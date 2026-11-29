@@ -602,6 +602,30 @@ _TOOLS: List[Dict[str, Any]] = [
 _TOOL_MAP: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {t["name"]: t["handler"] for t in _TOOLS}
 
 
+def _all_tools() -> List[Dict[str, Any]]:
+    combined = list(_TOOLS)
+    seen = {t["name"] for t in combined}
+    try:
+        from karius_academic_system.core.plugins import get_plugin_registry
+
+        for pt in get_plugin_registry().collect_mcp_tools():
+            nm = str(pt.get("name") or "")
+            if nm and nm not in seen:
+                seen.add(nm)
+                combined.append(
+                    {
+                        "name": nm,
+                        "description": str(pt.get("description") or ""),
+                        "inputSchema": pt.get("inputSchema") if isinstance(pt.get("inputSchema"), dict) else {"type": "object", "properties": {}},
+                        "annotations": pt.get("annotations") if isinstance(pt.get("annotations"), dict) else _ann(nm),
+                        "handler": pt["handler"],
+                    }
+                )
+    except Exception:
+        pass
+    return combined
+
+
 def get_agent_tool_schemas() -> List[Dict[str, Any]]:
     """Trả về danh sách schema công cụ chuẩn MCP 2026-07-28 (`name`, `description`, `inputSchema`, `annotations`)."""
     return [
@@ -611,7 +635,7 @@ def get_agent_tool_schemas() -> List[Dict[str, Any]]:
             "inputSchema": t["inputSchema"],
             "annotations": t["annotations"],
         }
-        for t in _TOOLS
+        for t in _all_tools()
     ]
 
 
@@ -626,15 +650,16 @@ def get_openai_tools_spec() -> List[Dict[str, Any]]:
                 "parameters": t["inputSchema"],
             },
         }
-        for t in _TOOLS
+        for t in _all_tools()
     ]
 
 
 def execute_agent_tool(name: str, arguments: Dict[str, Any] | None = None) -> Dict[str, Any]:
-    """Thực thi an toàn một công cụ KAS Agent theo tên và tham số JSON."""
-    fn = _TOOL_MAP.get(name)
+    """Thực thi an toàn một công cụ KAS Agent (lõi hoặc plugin) theo tên và tham số JSON."""
+    tmap = {t["name"]: t["handler"] for t in _all_tools()}
+    fn = tmap.get(name)
     if fn is None:
-        return {"ok": False, "error": f"Công cụ không tồn tại: `{name}`", "available_tools": sorted(_TOOL_MAP)}
+        return {"ok": False, "error": f"Công cụ không tồn tại: `{name}`", "available_tools": sorted(tmap)}
     try:
         return fn(dict(arguments or {}))
     except Exception as exc:

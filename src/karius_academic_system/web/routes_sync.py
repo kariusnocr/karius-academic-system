@@ -116,6 +116,7 @@ def _h_sync_conflict_resolve(params: Dict[str, str], query: Dict[str, str], body
 
 def _build_remote_backend(kind: str, root: str, opts: Dict[str, Any]) -> Tuple[Any, str]:
     k = kind.lower()
+    be: Any
     if k == "webdav":
         be = WebDAVBackend(
             root,
@@ -173,7 +174,8 @@ def _h_lan_manifest(params: Dict[str, str], query: Dict[str, str], body: Dict[st
 
 
 def _h_lan_diff(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
-    remote_files_raw = body.get("files") if isinstance(body.get("files"), dict) else {}
+    raw_files = body.get("files")
+    remote_files_raw: Dict[str, Any] = raw_files if isinstance(raw_files, dict) else {}
     peer_id = str(body.get("peer_id") or "lan-peer").strip()
     pinned_only = bool(body.get("pinned_only", False))
     local_res = se.build_lan_manifest(peer_id=peer_id)

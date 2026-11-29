@@ -588,7 +588,9 @@ class TestV230LanDeltaSyncAndMetadataMerge(_IsolatedVaultBase):
 # ============================================================================
 class TestV230AndroidApkV2AndWebParity(_IsolatedVaultBase):
     def test_v230_android_apk_v2_manifest_java_gradle_r8_and_frontend_assets(self) -> None:
-        self.assertEqual(__version__, "2.3.0")
+        maj, mn, pt = (int(x) for x in __version__.split(".")[:3])
+        self.assertGreaterEqual((maj, mn, pt), (2, 3, 0))
+        expected_vcode = maj * 10000 + mn * 100 + pt
 
         manifest = (REPO_ROOT / "packaging/android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         for tok in ("android.permission.CAMERA", "android.intent.action.SEND", "ACTION_SEND_MULTIPLE".replace("ACTION_", "android.intent.action."), "KasSyncJobService"):
@@ -596,7 +598,7 @@ class TestV230AndroidApkV2AndWebParity(_IsolatedVaultBase):
 
         java = (REPO_ROOT / "packaging/android/app/src/main/java/io/github/kariusnocr/kas/MainActivity.java").read_text(encoding="utf-8")
         for tok in (
-            'KAS_VERSION = "2.3.0"',
+            f'KAS_VERSION = "{__version__}"',
             "ACTION_OPEN_DOCUMENT_TREE",
             "EXTRA_ALLOW_MULTIPLE",
             "getClipData()",
@@ -618,8 +620,8 @@ class TestV230AndroidApkV2AndWebParity(_IsolatedVaultBase):
         self.assertIn("KasJsBridge", proguard)
 
         gradle = (REPO_ROOT / "packaging/android/app/build.gradle").read_text(encoding="utf-8")
-        self.assertIn("versionCode 20300", gradle)
-        self.assertIn('versionName "2.3.0"', gradle)
+        self.assertIn(f"versionCode {expected_vcode}", gradle)
+        self.assertIn(f'versionName "{__version__}"', gradle)
         self.assertIn("splits", gradle)
         self.assertIn("proguard-rules.pro", gradle)
         self.assertIn("signingConfigs", gradle)
@@ -630,7 +632,7 @@ class TestV230AndroidApkV2AndWebParity(_IsolatedVaultBase):
         self.assertIn("/api/backends/test", sync_js)
         sw = (REPO_ROOT / "src/karius_academic_system/web/static/sw.js").read_text(encoding="utf-8")
         self.assertIn("/static/js/sync_backends.js", sw)
-        self.assertIn("v2.3.0", sw)
+        self.assertIn(f"v{__version__}", sw)
 
     def test_v230_sync_and_android_endpoints_parity_on_stdlib_and_fastapi(self) -> None:
         # 1. stdlib-http (Windows 11 SAC-safe & Android Chaquopy)

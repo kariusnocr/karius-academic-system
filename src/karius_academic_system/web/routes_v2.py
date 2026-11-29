@@ -173,7 +173,8 @@ def _h_jobs_run(params: Dict[str, str], query: Dict[str, str], body: Dict[str, A
     if kind not in JOB_KINDS:
         return 422, {"detail": f"Loại tác vụ không hợp lệ `{kind}`.", "kinds": sorted(JOB_KINDS)}
     title, fn = JOB_KINDS[kind]
-    job_params = body.get("params") if isinstance(body.get("params"), dict) else {}
+    raw_params = body.get("params")
+    job_params: Dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
     job = get_job_queue().submit(kind, lambda ctx: fn(ctx, job_params), title=title, params=job_params)
     return 202, job
 
@@ -470,6 +471,30 @@ def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple
     return handle_mcp_http(payload, protocol_header=protocol_header)
 
 
+def _h_plugins_list(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.core.plugins import get_plugin_registry, plugins_dir
+
+    reg = get_plugin_registry()
+    items = reg.list_plugins()
+    return 200, {"ok": True, "plugins_dir": str(plugins_dir()), "count": len(items), "plugins": items}
+
+
+def _h_plugins_reload(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.core.plugins import get_plugin_registry
+
+    items = get_plugin_registry().discover(force=True)
+    return 200, {"ok": True, "count": len(items), "plugins": items}
+
+
+def _h_plugins_toggle(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.core.plugins import get_plugin_registry
+
+    name = str(params.get("name") or "").strip()
+    enabled = bool(body.get("enabled", True))
+    res = get_plugin_registry().set_enabled(name, enabled)
+    return (200 if res.get("ok") else 404), res
+
+
 from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
 from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
 
@@ -504,6 +529,10 @@ ROUTES: List[Route] = [
     *_build_academic_routes(Route),
     # Đồng bộ 2 Chiều, Đa Kho Đám mây & Android APK v2 (v2.3.0)
     *_build_sync_routes(Route),
+    # Hệ sinh thái Plugin v2.4.0 (`importlib.metadata.entry_points(group="kas.plugins")`)
+    Route("GET", "/api/plugins", _h_plugins_list, summary="Danh sách plugin KAS đã khám phá"),
+    Route("POST", "/api/plugins/reload", _h_plugins_reload, summary="Quét lại entry points & thư mục plugin"),
+    Route("POST", "/api/plugins/{name}/toggle", _h_plugins_toggle, summary="Bật hoặc tắt một plugin KAS"),
 ]
 
 

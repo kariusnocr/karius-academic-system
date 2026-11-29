@@ -42,19 +42,22 @@ def _h_exp_rename(params: Dict[str, str], query: Dict[str, str], body: Dict[str,
 
 
 def _h_exp_move(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
-    items = body.get("items") if isinstance(body.get("items"), list) else []
+    raw_items = body.get("items")
+    items: List[Any] = raw_items if isinstance(raw_items, list) else []
     res = exp_ops.move_entries([str(x) for x in items], str(body.get("dest_path") or ""))
     return (200 if res.get("ok") else 400), res
 
 
 def _h_exp_copy(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
-    items = body.get("items") if isinstance(body.get("items"), list) else []
+    raw_items = body.get("items")
+    items: List[Any] = raw_items if isinstance(raw_items, list) else []
     res = exp_ops.copy_entries([str(x) for x in items], str(body.get("dest_path") or ""))
     return (200 if res.get("ok") else 400), res
 
 
 def _h_exp_quarantine(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
-    items = body.get("items") if isinstance(body.get("items"), list) else []
+    raw_items = body.get("items")
+    items: List[Any] = raw_items if isinstance(raw_items, list) else []
     res = exp_ops.quarantine_entries([str(x) for x in items])
     return (200 if res.get("ok") else 400), res
 

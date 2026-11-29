@@ -417,7 +417,7 @@ def get_or_create_thumbnail(item_id_or_path: str, *, max_size: int = 320) -> Dic
     except ImportError:
         return {"ok": False, "error": "Cần thư viện Pillow để tạo thumbnail."}
 
-    img = None
+    img: Any = None
     try:
         if cat == "image" and ext != "svg":
             img = Image.open(src)
@@ -434,7 +434,7 @@ def get_or_create_thumbnail(item_id_or_path: str, *, max_size: int = 320) -> Dic
                 with fitz.open(str(src)) as doc:
                     if doc.page_count > 0:
                         pix = doc[0].get_pixmap(dpi=96)
-                        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                        img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
             except Exception:
                 img = None
         if img is None:

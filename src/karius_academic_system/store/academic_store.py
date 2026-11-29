@@ -377,7 +377,7 @@ class AcademicStore:
                 rows = self.db._conn.execute(
                     "SELECT note_id, doc_uid, title, body_md, links_json, obsidian_rel_path, created_at, updated_at "
                     "FROM notes ORDER BY updated_at DESC LIMIT ?",
-                    (max(1, int(limit))),
+                    (max(1, int(limit)),),
                 ).fetchall()
         out = []
         for r in rows:

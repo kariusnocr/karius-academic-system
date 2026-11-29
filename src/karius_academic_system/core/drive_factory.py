@@ -98,12 +98,12 @@ def create_backend(
         return RcloneBackend(target, **kwargs)
 
     if choice == "local" or (root_dir is not None) or (choice == "auto" and vc and vc.source_kind == "local"):
-        target = root_dir or (vc.root if vc and vc.source_kind == "local" else cfg.VAULT_ROOT)
-        if not target:
+        local_target: Path | str = root_dir or (vc.root if vc and vc.source_kind == "local" else cfg.VAULT_ROOT)
+        if not local_target:
             raise DriveError(
                 "Chưa cấu hình thư mục kho cục bộ. Thêm kho bằng: `kas vault add <tên> --nguon <đường_dẫn>`"
             )
-        return LocalFSBackend(target)
+        return LocalFSBackend(local_target)
 
     if choice in {"cli", "gdrive-cli"}:
         return GDriveCLIClient(**kwargs)
