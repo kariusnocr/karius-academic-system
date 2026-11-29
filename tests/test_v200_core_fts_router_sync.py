@@ -18,14 +18,14 @@ from unittest import mock
 
 from karius_academic_system import core as sc  # noqa: F401  (khởi tạo gói trước, tránh import vòng)
 from karius_academic_system.core.context import VaultContext, cross_vault_search
-from karius_academic_system.core.job_queue import EventBus, JobQueue, reset_job_queue
 from karius_academic_system.core.drive_api import GoogleDriveAPIClient
+from karius_academic_system.core.job_queue import EventBus, JobQueue, reset_job_queue
 from karius_academic_system.core.local_fs import LocalFSBackend
 from karius_academic_system.ops import fswatch, indexer
+from karius_academic_system.store.sqlite_store import SCHEMA_VERSION, StorageDB, new_doc_uid, split_text_chunks
 from karius_academic_system.web import routes_v2
 from karius_academic_system.web.app import start_embedded_server
 from karius_academic_system.web.streaming import UploadError, receive_multipart, safe_upload_name, sse_stream
-from karius_academic_system.store.sqlite_store import SCHEMA_VERSION, StorageDB, new_doc_uid, split_text_chunks
 
 
 def _index(*files: tuple[str, str, str, int, str]) -> dict:

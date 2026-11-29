@@ -86,7 +86,7 @@ where = ["src"]
 include = ["karius_academic_system*"]
 
 [tool.setuptools.package-data]
-karius_academic_system = ["data/*.json", "web/static/*"]
+karius_academic_system = ["data/*.json", "web/static/*", "web/static/js/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

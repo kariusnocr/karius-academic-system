@@ -4,6 +4,10 @@ const SHELL_ASSETS = [
   '/',
   '/static/styles.css?v=1.9.1',
   '/static/app.js?v=1.9.1',
+  '/static/js/main.js?v=1.9.1',
+  '/static/js/events.js',
+  '/static/js/search.js',
+  '/static/js/virtual-list.js',
   '/static/icon.svg',
   '/manifest.webmanifest',
 ];

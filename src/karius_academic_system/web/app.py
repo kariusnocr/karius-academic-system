@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from karius_academic_system import APP_NAME, APP_SHORT, __version__
 from karius_academic_system import core as sc
+from karius_academic_system.core.job_queue import get_event_bus
 from karius_academic_system.web import lifecycle as lc
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -58,13 +59,14 @@ def _read_static_asset(rel_name: str) -> Optional[Tuple[bytes, str]]:
     try:
         base = _STATIC_DIR.resolve()
         target = (base / clean).resolve()
-        if not target.is_file() or target.parent != base:
+        target.relative_to(base)  # chặn thoát khỏi thư mục static (symlink/`..`); cho phép thư mục con như `js/`
+        if not target.is_file():
             return None
         mime = _STATIC_MIME_TYPES.get(target.suffix.lower())
         if not mime:
             return None
         return target.read_bytes(), mime
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
@@ -1919,6 +1921,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
     httpd = http.server.ThreadingHTTPServer((host, port), _DashboardHandler)
 
     def _stop_this_httpd() -> None:
+        get_event_bus().close()
         try:
             httpd.shutdown()
             httpd.server_close()
@@ -2661,10 +2664,12 @@ def start_embedded_server(
             import uvicorn
 
             app = create_app()
-            config = uvicorn.Config(app, host=host, port=port, log_level="warning")
+            get_event_bus().reopen()
+            config = uvicorn.Config(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
             server = uvicorn.Server(config)
 
             def _stop_uvicorn() -> None:
+                get_event_bus().close()
                 android_bridge.stop_lan_discovery_responder()
                 server.should_exit = True
                 lc.unregister_shutdown_hook(_stop_uvicorn)
@@ -2685,6 +2690,7 @@ def start_embedded_server(
         except (ImportError, OSError, RuntimeError):
             pass
 
+    get_event_bus().reopen()
     httpd = create_stdlib_server(host=host, port=port)
     actual_port = int(httpd.server_address[1])
     android_bridge.set_active_server_binding(host, actual_port)
@@ -2695,6 +2701,7 @@ def start_embedded_server(
     th.start()
 
     def _stop() -> None:
+        get_event_bus().close()
         android_bridge.stop_lan_discovery_responder()
         hook = getattr(httpd, "_kas_stop_hook", None)
         if callable(hook):

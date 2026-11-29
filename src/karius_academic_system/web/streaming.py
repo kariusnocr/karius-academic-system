@@ -240,9 +240,11 @@ def sse_stream(
     # Kết nối mới (không có Last-Event-ID) chỉ nhận sự kiện từ thời điểm hiện tại; kết nối lại sẽ được phát bù.
     cursor = bus.last_seq if last_event_id is None else max(0, int(last_event_id))
     idle = 0
-    while not (should_stop and should_stop()):
+    while not (should_stop and should_stop()) and not bus.closed:
         events = bus.wait_for(cursor, timeout=heartbeat)
         if not events:
+            if bus.closed:
+                return
             idle += 1
             yield b": ping\n\n"
             if max_idle_beats is not None and idle >= max_idle_beats:

@@ -41,6 +41,17 @@ class EventBus:
         self._cond = threading.Condition()
         self._events: Deque[Dict[str, Any]] = deque(maxlen=capacity)
         self._seq = 0
+        self.closed = False
+
+    def close(self) -> None:
+        """Đánh thức và kết thúc mọi luồng SSE đang chờ (dùng khi tắt máy chủ để không treo tắt máy)."""
+        with self._cond:
+            self.closed = True
+            self._cond.notify_all()
+
+    def reopen(self) -> None:
+        with self._cond:
+            self.closed = False
 
     @property
     def last_seq(self) -> int:
@@ -62,6 +73,8 @@ class EventBus:
                 fresh = [e for e in self._events if e["id"] > after_seq]
                 if fresh:
                     return fresh
+                if self.closed:
+                    return []
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     return []
