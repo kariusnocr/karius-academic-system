@@ -36,6 +36,12 @@ media = [
   "Pillow>=9.4.0",
   "numpy>=1.24.0",
 ]
+digitizer = [
+  "Pillow>=9.4.0",
+  "numpy>=1.24.0",
+  "pymupdf>=1.24.0",
+  "opencv-python-headless>=4.8.0",
+]
 web = [
   "fastapi>=0.92.0",
   "uvicorn>=0.17.6",
@@ -61,6 +67,7 @@ all = [
 [project.scripts]
 kas = "karius_academic_system.cli.main:main"
 kas-desktop = "karius_academic_system.web.desktop:main"
+kas-digitizer = "karius_academic_system.digitizer.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/kariusnocr/storage-management-suite"

@@ -799,6 +799,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "vault",
         "duyet",
         "browse",
+        "so-hoa",
+        "digitize",
         "android",
         "logs",
         "nhat-ki",
@@ -846,6 +848,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _cmd_vault(rest)
     if cmd in {"duyet", "browse"}:
         return _cmd_browse(rest)
+    if cmd in {"so-hoa", "digitize"}:
+        from karius_academic_system.digitizer.cli import main as digitizer_main
+
+        return digitizer_main(rest)
     if cmd == "android":
         return _cmd_android(rest)
     if cmd in {"logs", "nhat-ki"}:

@@ -28,6 +28,7 @@ Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS** + **Goo
 | **Đa kho dữ liệu (Multi-Vault)** | Quản lý song song mọi thư mục cục bộ (PC, điện thoại Android, ổ rời, NAS, OneDrive) và mọi thư mục / Shared Drive trên Google Drive (OAuth 2.0 ngay trong UI). |
 | **Duyệt Kho & Xem Trước (`kas duyet`)** | Cây thư mục 3 khung (Desktop) / Drawer & Bottom Sheet Material 3 (Android), xem trực tiếp ảnh, PDF, audio/video (`HTTP 206`), văn bản, mã nguồn, DOCX/XLSX/PPTX/EPUB/ZIP. |
 | **Tìm kiếm & Chuẩn hóa V6/V7** | Chỉ mục SQLite WAL + FTS5 tiếng Việt có/không dấu (`<20 ms`), 4 bộ mẫu quy tắc đặt tên tùy chỉnh + Live Simulator, kiểm toán, chống trùng lặp, dọn rác hệ thống & hoàn tác 1 bước (**Undo Journal**). |
+| **Số hóa Tài liệu Học thuật (`kas so-hoa`)** | Chuyển đổi PDF scan, ảnh, EPUB, HTML, Office sang Word (`.docx`) chuẩn **Times New Roman** khổ A4, Mục lục tự động, `Heading 1–3`, bảo toàn 100% ký tự/chú thích/bảng biểu, xử lý theo đơn vị & đồng bộ Drive. |
 | **AI Chatbot & MCP Agent** | Máy chủ **MCP (JSON-RPC 2.0)** với 10 công cụ cho Claude Desktop, Cursor, Antigravity; Chatbot AI hỗ trợ chế độ cục bộ ngoại tuyến, Ollama, OpenAI, Gemini, Claude. |
 | **Android Gốc & Ghép nối PC Wi-Fi** | Ứng dụng tên gọn **`KAS`**, ký số phát hành cố định (`SHA-1`), tự cập nhật APK xác thực `SHA-256`, bật/tắt chia sẻ Wi-Fi LAN 1 chạm trên PC và tự khám phá PC cùng mạng qua UDP (`8766`). |
 | **Tự cài công cụ, Cập nhật & Gỡ sạch** | `kas setup` tự cài công cụ CLI & dữ liệu OCR tiếng Việt (`vie+eng`); `kas update` tự tải, xác thực `SHA256SUMS.txt`, tự khởi động lại & Rollback; `kas uninstall` gỡ sạch (bảo toàn 100% tài liệu). |
@@ -81,6 +82,11 @@ kas quet
 kas duyet
 kas db search "triet hoc"
 
+# Số hóa & chuyển đổi sách quét / tài liệu đa định dạng sang Word (.docx)
+kas so-hoa plan --input sach.pdf --work-dir ./du_an_so_hoa --scan-toc
+kas so-hoa process-rolling --work-dir ./du_an_so_hoa
+kas so-hoa assemble-master --work-dir ./du_an_so_hoa --confirmed
+
 # Mở ứng dụng giao diện & ghép nối điện thoại Android qua Wi-Fi
 kas desktop --browser --stdlib
 kas android serve --port 8765
@@ -111,12 +117,13 @@ src/karius_academic_system/
 ├── store/       # SQLite WAL + FTS5 & Unified Undo Journal
 ├── ops/         # Duyệt kho, Quét chỉ mục, Kiểm toán, Chuẩn hóa, V7, Trùng lặp, Setup, Update, Uninstall
 ├── media/       # Đọc đa định dạng, phân tích nội dung, ảnh/OCR, âm thanh, video
+├── digitizer/   # Số hóa tài liệu đa định dạng, TSV OCR, hậu kiểm QA & xuất bản Word (.docx) chuẩn học thuật
 ├── ai/          # 10 công cụ Agent, MCP Server (JSON-RPC 2.0) & Chatbot AI
 ├── web/         # Máy chủ Web (FastAPI / stdlib), Desktop Shell, Cầu nối Android & Giao diện tĩnh
 ├── cli/         # Điểm vào CLI `kas` & Trình nhập lệnh tích hợp (Console)
 └── sync/        # Đồng bộ Google Drive & kiểm toán bảo mật GitHub
 packaging/       # Bộ cài Windows SAC-safe, dự án Android Gradle/Chaquopy & PyInstaller (Windows/Linux)
-tests/           # Bộ kiểm thử tự động ngoại tuyến (90+ kiểm thử)
+tests/           # Bộ kiểm thử tự động ngoại tuyến (100+ kiểm thử)
 docs/            # Hướng dẫn cài đặt, tổng quan kiến trúc & quy ước Danh Mục V7
 ```
 
