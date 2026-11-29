@@ -130,4 +130,5 @@ docs/            # Hướng dẫn cài đặt, tổng quan kiến trúc & quy ư
 - [Hướng dẫn cài đặt & sử dụng chi tiết](docs/H%C6%B0%E1%BB%9Bng%20D%E1%BA%ABn%20C%C3%A0i%20%C4%90%E1%BA%B7t%20Ph%E1%BA%A7n%20M%E1%BB%81m%20-%20Storage.md)
 - [Tổng quan kiến trúc hệ thống](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Qu%E1%BA%A3n%20L%C3%BD.md)
 - [Quy ước Danh Mục V7](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Quy%20%C6%AF%E1%BB%9Bc%20Danh%20M%E1%BB%A5c%20V7.md)
+- [Kế hoạch nâng cấp toàn diện hệ thống (v1.9.1 → v2.4.0)](docs/K%E1%BA%BF%20Ho%E1%BA%A1ch%20N%C3%A2ng%20C%E1%BA%A5p%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Storage.md)
 - [Tải bản phát hành mới nhất (GitHub Releases)](https://github.com/kariusnocr/storage-management-suite/releases/latest)
