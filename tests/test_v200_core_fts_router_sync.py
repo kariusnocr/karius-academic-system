@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
+import socket
 import sqlite3
 import tempfile
+import threading
+import time
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
 from karius_academic_system import core as sc  # noqa: F401  (khởi tạo gói trước, tránh import vòng)
 from karius_academic_system.core.context import VaultContext, cross_vault_search
+from karius_academic_system.core.job_queue import EventBus, JobQueue, reset_job_queue
+from karius_academic_system.web import routes_v2
+from karius_academic_system.web.app import start_embedded_server
+from karius_academic_system.web.streaming import UploadError, receive_multipart, safe_upload_name, sse_stream
 from karius_academic_system.store.sqlite_store import SCHEMA_VERSION, StorageDB, new_doc_uid, split_text_chunks
 
 
@@ -222,6 +233,284 @@ class VaultContextTests(unittest.TestCase):
         res = cross_vault_search("bat ky")
         self.assertEqual(res["vaults_searched"], [])
         self.assertFalse(VaultContext.all()[0].has_db())
+
+
+class JobQueueTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        self.q = JobQueue(Path(self._td.name) / "jobs.db", max_workers=2)
+
+    def tearDown(self) -> None:
+        self.q.shutdown()
+        self._td.cleanup()
+
+    def test_progress_log_result_and_events(self) -> None:
+        def work(ctx):
+            ctx.log("bắt đầu")
+            ctx.progress(50, "một nửa")
+            return {"x": 1}
+
+        job = self.q.submit("demo", work, title="Demo")
+        done = self.q.wait(job["job_id"])
+        self.assertEqual(done["status"], "done")
+        self.assertEqual(done["progress"], 100.0)
+        self.assertEqual(done["result"], {"x": 1})
+        self.assertIn("bắt đầu", done["log"])
+        events = self.q.bus.wait_for(0, timeout=0.1)
+        self.assertTrue(events and all(e["event"] == "job" for e in events))
+        self.assertEqual(events[-1]["data"]["status"], "done")
+        # Đã kết thúc → có trong danh sách (không kèm log)
+        self.assertEqual(self.q.list()[0]["job_id"], job["job_id"])
+        self.assertNotIn("log", self.q.list()[0])
+
+    def test_cancel_running_job(self) -> None:
+        started = threading.Event()
+
+        def work(ctx):
+            started.set()
+            for _ in range(500):
+                ctx.check_cancel()
+                time.sleep(0.01)
+            return "không bao giờ tới đây"
+
+        job = self.q.submit("slow", work)
+        self.assertTrue(started.wait(2))
+        self.q.cancel(job["job_id"])
+        self.assertEqual(self.q.wait(job["job_id"])["status"], "cancelled")
+
+    def test_error_is_captured(self) -> None:
+        def boom(ctx):
+            raise ValueError("hỏng")
+
+        job = self.q.submit("boom", boom)
+        done = self.q.wait(job["job_id"])
+        self.assertEqual(done["status"], "error")
+        self.assertIn("hỏng", done["message"])
+
+    def test_unfinished_jobs_become_interrupted_after_restart(self) -> None:
+        self.q._conn.execute(
+            "INSERT INTO jobs(job_id, kind, title, status, created_at, updated_at) VALUES ('old','x','x','running',1,1)"
+        )
+        self.q._conn.commit()
+        path = self.q.db_path
+        self.q.shutdown()
+        q2 = JobQueue(path)
+        try:
+            self.assertEqual(q2.get("old")["status"], "interrupted")
+        finally:
+            q2.shutdown()
+        self.q = JobQueue(path)  # để tearDown đóng hợp lệ
+
+
+class SSETests(unittest.TestCase):
+    def test_bus_replay_and_heartbeat(self) -> None:
+        bus = EventBus()
+        bus.publish("job", {"n": 1})
+        bus.publish("job", {"n": 2})
+        gen = sse_stream(bus, last_event_id=1, heartbeat=0.05, max_idle_beats=1)
+        out = b"".join(gen)
+        self.assertIn(b"retry: 3000", out)
+        self.assertIn(b'id: 2\nevent: job\ndata: {"n": 2}', out)
+        self.assertNotIn(b'"n": 1', out)
+        self.assertIn(b": ping", out)
+
+
+def _multipart(parts: list[tuple[str, str | None, bytes]], boundary: str = "kasBOUNDARY123") -> tuple[bytes, str]:
+    out = io.BytesIO()
+    for name, filename, data in parts:
+        out.write(f"--{boundary}\r\n".encode())
+        disp = f'Content-Disposition: form-data; name="{name}"'
+        if filename is not None:
+            disp += f'; filename="{filename}"'
+        out.write(disp.encode("utf-8") + b"\r\n")
+        if filename is not None:
+            out.write(b"Content-Type: application/octet-stream\r\n")
+        out.write(b"\r\n" + data + b"\r\n")
+    out.write(f"--{boundary}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={boundary}"
+
+
+class MultipartTests(unittest.TestCase):
+    def test_streams_files_and_fields_with_tiny_reads(self) -> None:
+        payload = os.urandom(300_000) + b"\r\n--kasBOUNDARY12" + os.urandom(50_000)  # chứa tiền tố giống boundary
+        body, ctype = _multipart([("note", None, "ghi chú ✓".encode()), ("file", "Bài giảng.pdf", payload)])
+        with tempfile.TemporaryDirectory() as td:
+            stream = io.BytesIO(body)
+
+            def slow_read(n: int) -> bytes:
+                return stream.read(min(n, 777))
+
+            res = receive_multipart(slow_read, ctype, len(body), Path(td))
+            self.assertEqual(res["fields"], {"note": "ghi chú ✓"})
+            f = res["files"][0]
+            self.assertEqual(f["size"], len(payload))
+            self.assertEqual(Path(f["path"]).read_bytes(), payload)
+            self.assertEqual(f["filename"], "Bài giảng.pdf")
+            # Tải lại cùng tên → không ghi đè
+            stream.seek(0)
+            res2 = receive_multipart(stream.read, ctype, len(body), Path(td))
+            self.assertNotEqual(res2["files"][0]["saved_as"], f["saved_as"])
+
+    def test_rejects_traversal_oversize_and_garbage(self) -> None:
+        self.assertEqual(safe_upload_name("../../etc/passwd"), "passwd")
+        self.assertEqual(safe_upload_name("a:b*c?.txt"), "a_b_c_.txt")
+        self.assertTrue(safe_upload_name("CON.txt").startswith("_"))
+        with tempfile.TemporaryDirectory() as td:
+            body, ctype = _multipart([("file", "..\\..\\evil.sh", b"x")])
+            res = receive_multipart(io.BytesIO(body).read, ctype, len(body), Path(td))
+            self.assertEqual(res["files"][0]["saved_as"], "evil.sh")
+            self.assertEqual(Path(res["files"][0]["path"]).parent, Path(td))
+            with self.assertRaises(UploadError) as cm:
+                receive_multipart(io.BytesIO(body).read, ctype, len(body), Path(td), max_bytes=10)
+            self.assertEqual(cm.exception.status, 413)
+            with self.assertRaises(UploadError) as cm2:
+                receive_multipart(io.BytesIO(b"junk").read, "application/json", 4, Path(td))
+            self.assertEqual(cm2.exception.status, 415)
+            truncated = body[: len(body) // 2]
+            with self.assertRaises(UploadError):
+                receive_multipart(io.BytesIO(truncated).read, ctype, len(truncated), Path(td))
+            self.assertEqual(sorted(p.name for p in Path(td).iterdir()), ["evil.sh"])  # không để lại tệp dở
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _call(url: str, method: str = "GET", body: bytes | None = None, headers: dict | None = None) -> tuple[int, dict]:
+    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8") or "{}")
+
+
+class EngineParityTests(unittest.TestCase):
+    """Cùng một bộ kiểm thử HTTP chạy trên CẢ HAI engine (stdlib-http & FastAPI+uvicorn)."""
+
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        root = Path(self._td.name)
+        self._env = mock.patch.dict(os.environ, {"KAS_CONFIG_DIR": str(root / "cfg"), "KAS_DATA_DIR": str(root / "data")})
+        self._env.start()
+        sc.reload_config()
+        reset_job_queue()
+
+    def tearDown(self) -> None:
+        reset_job_queue()
+        self._env.stop()
+        sc.reload_config()
+        self._td.cleanup()
+
+    def _engines(self):
+        for prefer_stdlib in (True, False):
+            port = _free_port()
+            _, stop, engine = start_embedded_server(host="127.0.0.1", port=port, prefer_stdlib=prefer_stdlib)
+            yield engine, f"http://127.0.0.1:{port}", stop
+
+    def test_v2_routes_identical_on_both_engines(self) -> None:
+        seen = []
+        for engine, base, stop in self._engines():
+            try:
+                st, data = _call(base + "/api/routes")
+                self.assertEqual(st, 200, engine)
+                table = [(r["method"], r["path"]) for r in data["routes"]]
+                self.assertIn(("GET", "/api/events"), table)
+                seen.append((engine, table))
+                self.assertEqual(_call(base + "/api/jobs/khong-co")[0], 404, engine)
+                st, data = _call(base + "/api/jobs/run", "POST", b'{"kind":"khong-co"}', {"Content-Type": "application/json"})
+                self.assertEqual(st, 422, engine)
+                st, data = _call(base + "/api/search?q=abc&scope=content")
+                self.assertEqual((st, data["scope"], data["count"]), (200, "content", 0), engine)
+            finally:
+                stop()
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0][1], seen[1][1])
+        self.assertEqual({r.template for r in routes_v2.ROUTES}, {p for _, p in seen[0][1]})
+
+    def test_job_lifecycle_over_http_on_both_engines(self) -> None:
+        gate = threading.Event()
+
+        def slow(ctx, params):
+            ctx.progress(10, "bắt đầu")
+            while not gate.is_set():
+                ctx.check_cancel()
+                time.sleep(0.01)
+            return {"ok": True}
+
+        routes_v2.register_job_kind("test-slow", "Tác vụ chậm", slow)
+        try:
+            for engine, base, stop in self._engines():
+                try:
+                    gate.clear()
+                    hdr = {"Content-Type": "application/json"}
+                    st, job = _call(base + "/api/jobs/run", "POST", b'{"kind":"test-slow"}', hdr)
+                    self.assertEqual(st, 202, engine)
+                    jid = job["job_id"]
+                    st, cancelled = _call(base + f"/api/jobs/{jid}/cancel", "POST", b"{}", hdr)
+                    self.assertEqual(st, 200, engine)
+                    for _ in range(100):
+                        st, cur = _call(base + f"/api/jobs/{jid}")
+                        if cur["finished"]:
+                            break
+                        time.sleep(0.05)
+                    self.assertEqual(cur["status"], "cancelled", engine)
+                    st, lst = _call(base + "/api/jobs")
+                    self.assertEqual(st, 200)
+                    self.assertIn(jid, [j["job_id"] for j in lst["jobs"]])
+                    # Chạy tới hoàn tất
+                    gate.set()
+                    st, job2 = _call(base + "/api/jobs/run", "POST", b'{"kind":"test-slow"}', hdr)
+                    for _ in range(100):
+                        st, cur = _call(base + f"/api/jobs/{job2['job_id']}")
+                        if cur["finished"]:
+                            break
+                        time.sleep(0.05)
+                    self.assertEqual((cur["status"], cur["result"]), ("done", {"ok": True}), engine)
+                finally:
+                    stop()
+        finally:
+            routes_v2.JOB_KINDS.pop("test-slow", None)
+
+    def test_multipart_upload_on_both_engines(self) -> None:
+        data = os.urandom(200_000)
+        body, ctype = _multipart([("file", "Tài liệu.bin", data), ("tag", None, b"hoc-tap")])
+        for engine, base, stop in self._engines():
+            try:
+                st, res = _call(base + "/api/upload", "POST", body, {"Content-Type": ctype})
+                self.assertEqual(st, 201, (engine, res))
+                f = res["files"][0]
+                self.assertEqual(Path(f["path"]).read_bytes(), data, engine)
+                self.assertEqual(res["fields"], {"tag": "hoc-tap"})
+                self.assertTrue(f["path"].startswith(res["inbox"]))
+                st, err = _call(base + "/api/upload", "POST", b'{"a":1}', {"Content-Type": "application/json"})
+                self.assertEqual((st, err["code"]), (415, "not_multipart"), engine)
+            finally:
+                stop()
+
+    def test_sse_stream_delivers_job_events_on_both_engines(self) -> None:
+        for engine, base, stop in self._engines():
+            try:
+                req = urllib.request.Request(base + "/api/events")
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    self.assertTrue(resp.headers["Content-Type"].startswith("text/event-stream"), engine)
+                    self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff", engine)
+
+                    def fire() -> None:
+                        time.sleep(0.3)
+                        routes_v2.get_event_bus().publish("job", {"job_id": "evt-" + engine[:4], "status": "running"})
+
+                    threading.Thread(target=fire, daemon=True).start()
+                    text = ""
+                    deadline = time.monotonic() + 8
+                    while "evt-" not in text and time.monotonic() < deadline:
+                        text += resp.readline().decode("utf-8")
+                    self.assertIn("event: job", text, engine)
+                    self.assertIn("evt-" + engine[:4], text, engine)
+            finally:
+                stop()
 
 
 if __name__ == "__main__":
