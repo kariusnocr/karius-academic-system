@@ -97,9 +97,10 @@ jobs:
           python -m pip install -e ".[media,web,dev]"
 
       - name: Kiểm tra đồng nhất phiên bản & chuẩn 7-bit ASCII + CRLF
-        run: |
-          python packaging/sync_version.py --check
-          ruff check src tests packaging
+        run: python packaging/sync_version.py --check
+
+      - name: Kiểm tra Lint (`ruff`) trên Windows
+        run: ruff check src tests packaging
 
       - name: Kiểm tra cú pháp AST PowerShell 5.1 cho script cài đặt/gỡ cài đặt
         shell: powershell

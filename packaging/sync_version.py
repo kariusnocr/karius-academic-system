@@ -57,7 +57,8 @@ def _compute_expected_contents(root: Path, ver: str) -> List[Tuple[Path, bytes, 
         p = root / rel
         if not p.is_file():
             return
-        cur = p.read_text(encoding="utf-8")
+        with p.open("r", encoding="utf-8", newline="") as fh:
+            cur = fh.read()
         nxt = transform(cur)
         out.append((p, nxt.encode("utf-8"), False))
 

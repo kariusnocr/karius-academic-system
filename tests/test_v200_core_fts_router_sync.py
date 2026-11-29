@@ -367,7 +367,7 @@ def _multipart(parts: list[tuple[str, str | None, bytes]], boundary: str = "kasB
 
 class MultipartTests(unittest.TestCase):
     def test_streams_files_and_fields_with_tiny_reads(self) -> None:
-        payload = os.urandom(300_000) + b"\r\n--kasBOUNDARY12" + os.urandom(50_000)  # chứa tiền tố giống boundary
+        payload = os.urandom(300_000) + b"\r\n--kasBOUNDARY12X" + os.urandom(50_000)  # chứa tiền tố giống boundary nhưng không trùng khớp hoàn toàn
         body, ctype = _multipart([("note", None, "ghi chú ✓".encode()), ("file", "Bài giảng.pdf", payload)])
         with tempfile.TemporaryDirectory() as td:
             stream = io.BytesIO(body)

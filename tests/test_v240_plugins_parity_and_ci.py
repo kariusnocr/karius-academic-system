@@ -90,6 +90,9 @@ class _IsolatedV24Base(unittest.TestCase):
         preg.discover(force=True)
 
     def tearDown(self) -> None:
+        from karius_academic_system.core.job_queue import reset_job_queue
+
+        reset_job_queue()
         preg = get_plugin_registry()
         preg._programmatic.clear()
         for k, v in self._prev_env.items():
