@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.0.0</title>
+  <title>KAS — Karius Academic System v2.1.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.0.0" />
-  <script defer src="/static/app.js?v=2.0.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.0.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.1.0" />
+  <script defer src="/static/app.js?v=2.1.0"></script>
+  <script type="module" src="/static/js/main.js?v=2.1.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.0.0</span>
+            <span class="brand-ver" id="verTag">v2.1.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -736,11 +736,11 @@
                   <select id="mcpClientSel" style="padding:4px 8px; font-size:12px;" onchange="renderMcpSnippet()">
                     <option value="claude_desktop">Claude Desktop / Antigravity (stdio)</option>
                     <option value="cursor_antigravity">Cursor / Windsurf (stdio)</option>
-                    <option value="http_client">HTTP MCP Endpoint (/api/mcp)</option>
+                    <option value="http_client">Streamable HTTP MCP 2026-07-28 (/mcp)</option>
                   </select>
                 </div>
                 <p style="font-size:12px; color:var(--muted);">
-                  Dán cấu hình JSON bên dưới vào Claude Desktop, Cursor hoặc Antigravity để Agent thao tác trực tiếp mọi kho KAS qua <strong>10 công cụ MCP an toàn</strong>.
+                  Dán cấu hình JSON bên dưới vào Claude Desktop, Cursor hoặc Antigravity để Agent thao tác trực tiếp mọi kho KAS qua <strong>19 công cụ MCP 2026-07-28 an toàn</strong> và <strong>Resource Templates</strong>.
                 </p>
                 <pre class="console" id="mcpJsonBox" style="max-height:190px;"></pre>
                 <div class="row-actions" style="margin-top:8px;">

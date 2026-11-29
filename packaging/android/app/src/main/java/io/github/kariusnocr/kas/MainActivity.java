@@ -79,7 +79,7 @@ import java.util.Set;
 import java.util.TimeZone;
 
 public class MainActivity extends Activity {
-    private static final String KAS_VERSION = "2.0.0";
+    private static final String KAS_VERSION = "2.1.0";
     private static final String PREFS_NAME = "kas_android_prefs";
     private static final String KEY_SERVER_MODE = "server_mode";
     private static final String KEY_REMOTE_URL = "remote_url";

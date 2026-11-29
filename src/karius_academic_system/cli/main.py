@@ -830,6 +830,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         "browse",
         "so-hoa",
         "digitize",
+        "ocr",
+        "phien-am",
+        "transcribe",
         "android",
         "logs",
         "nhat-ki",
@@ -881,6 +884,42 @@ def main(argv: Optional[List[str]] = None) -> int:
         from karius_academic_system.digitizer.cli import main as digitizer_main
 
         return digitizer_main(rest)
+    if cmd == "ocr":
+        from karius_academic_system.core.ocr import make_searchable_pdfa
+
+        p_ocr = argparse.ArgumentParser(prog="kas ocr", description="Chuyển PDF scan sang PDF/A tìm kiếm được bằng OCRmyPDF.")
+        p_ocr.add_argument("pdf", help="Đường dẫn tệp PDF nguồn")
+        p_ocr.add_argument("--out", "-o", default="", help="Đường dẫn tệp PDF/A đầu ra (mặc định: <tên>_searchable.pdf)")
+        p_ocr.add_argument("--lang", default="", help="Ngôn ngữ Tesseract (mặc định tự nhận vie+eng)")
+        p_ocr.add_argument("--force-ocr", action="store_true", help="Chạy OCR lại kể cả trang đã có lớp chữ")
+        p_ocr.add_argument("--clean", action="store_true", help="Lọc nhiễu nền (cần unpaper)")
+        o_args = p_ocr.parse_args(rest)
+        res = make_searchable_pdfa(
+            Path(o_args.pdf),
+            Path(o_args.out) if o_args.out else None,
+            lang=o_args.lang or None,
+            clean=o_args.clean,
+            force_ocr=o_args.force_ocr,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if cmd in {"phien-am", "transcribe"}:
+        from karius_academic_system.media.transcriber import transcribe_media_file
+
+        p_tr = argparse.ArgumentParser(prog="kas phien-am", description="Phiên âm bài giảng audio/video (faster-whisper) vào FTS5/RAG.")
+        p_tr.add_argument("media_file", help="Đường dẫn tệp âm thanh hoặc video (.mp3/.wav/.m4a/.mp4...)")
+        p_tr.add_argument("--lang", default="", help="Mã ngôn ngữ (vi, en, hoặc bỏ trống để tự nhận diện)")
+        p_tr.add_argument("--model", default="small", help="Kích thước mô hình Whisper (tiny, base, small, medium, large-v3)")
+        p_tr.add_argument("--nap-fts", action="store_true", help="Nạp bản phiên âm trực tiếp vào SQLite FTS5 & Hybrid RAG")
+        t_args = p_tr.parse_args(rest)
+        res = transcribe_media_file(
+            Path(t_args.media_file),
+            language=t_args.lang or None,
+            model_size=t_args.model,
+            index_into_db=t_args.nap_fts,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
     if cmd == "android":
         return _cmd_android(rest)
     if cmd in {"logs", "nhat-ki"}:

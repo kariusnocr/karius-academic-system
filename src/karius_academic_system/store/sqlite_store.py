@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -149,9 +149,49 @@ CREATE TABLE IF NOT EXISTS doc_chunks (
     heading TEXT NOT NULL DEFAULT '',
     text_content TEXT NOT NULL DEFAULT '',
     text_ascii TEXT NOT NULL DEFAULT '',
+    locator TEXT NOT NULL DEFAULT '',
+    embed_model TEXT NOT NULL DEFAULT '',
+    vector_f32 BLOB,
     updated_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_doc_chunks_item ON doc_chunks(item_id);
+"""
+
+# Schema v3 (KAS 2.1.0): vector embeddings trong doc_chunks + ghi chú/highlight + lịch sử hội thoại AI.
+_SCHEMA_V3_SQL = """
+CREATE TABLE IF NOT EXISTS annotations (
+    ann_id TEXT PRIMARY KEY,
+    doc_uid TEXT NOT NULL,
+    item_id TEXT NOT NULL DEFAULT '',
+    locator TEXT NOT NULL DEFAULT '',
+    quote_text TEXT NOT NULL DEFAULT '',
+    note_md TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT 'yellow',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_annotations_doc ON annotations(doc_uid);
+CREATE INDEX IF NOT EXISTS idx_annotations_item ON annotations(item_id);
+
+CREATE TABLE IF NOT EXISTS ai_conversations (
+    conv_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    scope_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_ai_conv_updated ON ai_conversations(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+    msg_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conv_id TEXT NOT NULL REFERENCES ai_conversations(conv_id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    citations_json TEXT NOT NULL DEFAULT '[]',
+    tool_calls_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_ai_msg_conv ON ai_messages(conv_id, msg_id);
 """
 
 _CHUNKS_FTS5_SQL = """
@@ -222,7 +262,24 @@ class StorageDB:
         self._conn.row_factory = sqlite3.Row
         self.has_fts5 = True
         self.has_chunks_fts = False
+        self.has_sqlite_vec = self._try_load_sqlite_vec()
         self._init_schema()
+
+    def _try_load_sqlite_vec(self) -> bool:
+        """Tự động nạp tiện ích mở rộng `sqlite-vec` nếu được cài (tuỳ chọn, fallback thuần Python)."""
+        try:
+            import sqlite_vec  # type: ignore
+
+            self._conn.enable_load_extension(True)
+            sqlite_vec.load(self._conn)
+            self._conn.enable_load_extension(False)
+            return True
+        except Exception:
+            try:
+                self._conn.enable_load_extension(False)
+            except Exception:
+                pass
+            return False
 
     def _init_schema(self) -> None:
         with self._lock:
@@ -241,10 +298,19 @@ class StorageDB:
             return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
 
     def _migrate(self) -> None:
-        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2)."""
+        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2 → v3)."""
         current = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
         if current < 2:
             self._conn.executescript(_SCHEMA_V2_SQL)
+        if current < 3:
+            self._conn.executescript(_SCHEMA_V3_SQL)
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(doc_chunks)").fetchall()}
+            if "locator" not in cols:
+                self._conn.execute("ALTER TABLE doc_chunks ADD COLUMN locator TEXT NOT NULL DEFAULT ''")
+            if "embed_model" not in cols:
+                self._conn.execute("ALTER TABLE doc_chunks ADD COLUMN embed_model TEXT NOT NULL DEFAULT ''")
+            if "vector_f32" not in cols:
+                self._conn.execute("ALTER TABLE doc_chunks ADD COLUMN vector_f32 BLOB")
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True
@@ -427,6 +493,7 @@ class StorageDB:
                 cur.execute("UPDATE doc_chunks SET item_id = ? WHERE item_id = ?", (new_id, o["item_id"]))
                 if self.has_chunks_fts:
                     cur.execute("UPDATE chunks_fts SET item_id = ? WHERE item_id = ?", (new_id, o["item_id"]))
+                cur.execute("UPDATE annotations SET item_id = ? WHERE doc_uid = ?", (new_id, o["doc_uid"]))
                 relinked += 1
         # Xoá dữ liệu mồ côi còn lại
         if self.has_chunks_fts:
@@ -440,6 +507,66 @@ class StorageDB:
             row = self._conn.execute("SELECT doc_uid FROM documents WHERE item_id = ?", (item_id,)).fetchone()
         return row["doc_uid"] if row else ""
 
+    def ensure_doc_uid(self, item_id: str) -> str:
+        """Trả về `doc_uid` hiện có của `item_id` hoặc tạo mới gắn vào bảng `documents`."""
+        with self._lock:
+            row = self._conn.execute("SELECT doc_uid FROM documents WHERE item_id = ?", (item_id,)).fetchone()
+            if row:
+                return str(row["doc_uid"])
+            item = self._conn.execute("SELECT size, modified_time FROM items WHERE id = ?", (item_id,)).fetchone()
+            uid = new_doc_uid()
+            now = now_utc_iso()
+            self._conn.execute(
+                "INSERT INTO documents(doc_uid, item_id, size, modified_time, sha256, content_status, chunk_count, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, '', 'metadata_only', 0, ?, ?)",
+                (uid, item_id, int(item["size"]) if item else 0, str(item["modified_time"]) if item else "", now, now),
+            )
+            self._conn.commit()
+            return uid
+
+    def get_document(self, doc_uid_or_item_id: str) -> Optional[Dict[str, Any]]:
+        """Tra cứu thông tin tài liệu theo `doc_uid` hoặc `item_id` (gộp thêm trường từ bảng `items`)."""
+        key = str(doc_uid_or_item_id or "").strip()
+        if not key:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT d.doc_uid, d.item_id, d.size, d.modified_time, d.sha256, d.content_status, "
+                "d.chunk_count, d.is_starred, d.created_at, d.updated_at, "
+                "i.name, i.parent_path, i.mime_type, i.extra_json "
+                "FROM documents d LEFT JOIN items i ON i.id = d.item_id "
+                "WHERE d.doc_uid = ? OR d.item_id = ? LIMIT 1",
+                (key, key),
+            ).fetchone()
+            if row:
+                return dict(row)
+            item = self._conn.execute(
+                "SELECT id AS item_id, name, parent_path, mime_type, size, modified_time, extra_json "
+                "FROM items WHERE id = ? LIMIT 1",
+                (key,),
+            ).fetchone()
+        if item:
+            d = dict(item)
+            d.setdefault("doc_uid", "")
+            d.setdefault("chunk_count", 0)
+            return d
+        return None
+
+    def get_doc_chunks(self, doc_uid_or_item_id: str, limit: int = 200) -> List[Dict[str, Any]]:
+        """Đọc danh sách các phân đoạn văn bản (có `page_no`, `heading`, `locator`) của một tài liệu."""
+        key = str(doc_uid_or_item_id or "").strip()
+        if not key:
+            return []
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT chunk_id, item_id, doc_uid, chunk_index, page_no, heading, locator, "
+                "text_content, embed_model, updated_at "
+                "FROM doc_chunks WHERE doc_uid = ? OR item_id = ? "
+                "ORDER BY chunk_index ASC LIMIT ?",
+                (key, key, max(1, int(limit))),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def upsert_doc_chunks(
         self,
         item_id: str,
@@ -448,7 +575,7 @@ class StorageDB:
         size: Optional[int] = None,
         modified_time: Optional[str] = None,
         sha256: str = "",
-        chunks: Optional[Sequence[Tuple[int, str, str]]] = None,
+        chunks: Optional[Sequence[Tuple[Any, ...]]] = None,
     ) -> Dict[str, Any]:
         """Thay thế toàn bộ phân đoạn toàn văn của một tài liệu (giữ nguyên `doc_uid`) và cập nhật FTS5."""
         parts = list(chunks) if chunks is not None else split_text_chunks(text)
@@ -465,13 +592,16 @@ class StorageDB:
                 if self.has_chunks_fts:
                     cur.execute("DELETE FROM chunks_fts WHERE item_id = ?", (item_id,))
                 cur.execute("DELETE FROM doc_chunks WHERE item_id = ?", (item_id,))
-                for idx, (page_no, heading, body) in enumerate(parts):
-                    body = nfc(body)
+                for idx, raw_part in enumerate(parts):
+                    page_no = int(raw_part[0])
+                    heading = str(raw_part[1] or "")
+                    body = nfc(str(raw_part[2] or ""))
+                    locator = str(raw_part[3]) if len(raw_part) >= 4 and raw_part[3] else (f"page:{page_no}" if page_no > 0 else "")
                     ascii_txt = strip_accents(body).lower()
                     c = cur.execute(
-                        "INSERT INTO doc_chunks(item_id, doc_uid, chunk_index, page_no, heading, text_content, text_ascii, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (item_id, uid, idx, int(page_no), heading, body, ascii_txt, now),
+                        "INSERT INTO doc_chunks(item_id, doc_uid, chunk_index, page_no, heading, locator, text_content, text_ascii, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (item_id, uid, idx, page_no, heading, locator, body, ascii_txt, now),
                     )
                     if self.has_chunks_fts:
                         cur.execute(
@@ -492,6 +622,59 @@ class StorageDB:
                 raise
         return {"doc_uid": uid, "chunks": len(parts)}
 
+    def update_chunk_vectors(self, updates: Sequence[Tuple[int, str, bytes]]) -> int:
+        """Lưu hàng loạt vector float32 (`(chunk_id, embed_model, blob)`) vào `doc_chunks`."""
+        if not updates:
+            return 0
+        now = now_utc_iso()
+        with self._lock:
+            self._conn.executemany(
+                "UPDATE doc_chunks SET embed_model = ?, vector_f32 = ?, updated_at = ? WHERE chunk_id = ?",
+                [(model, sqlite3.Binary(blob), now, int(cid)) for cid, model, blob in updates],
+            )
+            self._conn.commit()
+        return len(updates)
+
+    def iter_chunks(
+        self,
+        *,
+        branch: Optional[str] = None,
+        item_ids: Optional[Sequence[str]] = None,
+        only_missing_for: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Lấy danh sách phân đoạn kèm thông tin tệp và `vector_f32` phục vụ Hybrid RAG & tạo embedding."""
+        sql = (
+            "SELECT c.chunk_id, c.item_id, c.doc_uid, c.chunk_index, c.page_no, c.heading, c.locator, "
+            "c.text_content, c.text_ascii, c.embed_model, c.vector_f32, "
+            "COALESCE(i.name, c.item_id) AS name, COALESCE(i.parent_path, '') AS parent_path, "
+            "COALESCE(i.mime_type, '') AS mime_type, COALESCE(i.size, 0) AS size, "
+            "COALESCE(i.modified_time, '') AS modified_time "
+            "FROM doc_chunks c LEFT JOIN items i ON i.id = c.item_id WHERE 1=1"
+        )
+        params: List[Any] = []
+        if branch:
+            prefix = branch.rstrip("/") + "/"
+            sql += " AND (i.parent_path = ? OR i.parent_path LIKE ?)"
+            params.extend([branch, prefix + "%"])
+        if item_ids:
+            clean_ids = [str(x) for x in item_ids if str(x)]
+            if clean_ids:
+                ph = ",".join("?" for _ in clean_ids)
+                sql += f" AND (c.item_id IN ({ph}) OR c.doc_uid IN ({ph}))"
+                params.extend(clean_ids)
+                params.extend(clean_ids)
+        if only_missing_for is not None:
+            sql += " AND (c.vector_f32 IS NULL OR c.embed_model != ?)"
+            params.append(only_missing_for)
+        sql += " ORDER BY c.chunk_id ASC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(max(1, int(limit)))
+        with self._lock:
+            rows = self._conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
     def delete_doc_chunks(self, item_id: str) -> None:
         with self._lock:
             if self.has_chunks_fts:
@@ -505,6 +688,211 @@ class StorageDB:
             d = self._conn.execute("SELECT COUNT(*) AS c FROM documents").fetchone()["c"]
             c = self._conn.execute("SELECT COUNT(*) AS c FROM doc_chunks").fetchone()["c"]
         return {"documents": int(d), "chunks": int(c)}
+
+    def rag_stats(self) -> Dict[str, Any]:
+        with self._lock:
+            d = self._conn.execute("SELECT COUNT(*) AS c FROM documents").fetchone()["c"]
+            c = self._conn.execute("SELECT COUNT(*) AS c FROM doc_chunks").fetchone()["c"]
+            e = self._conn.execute("SELECT COUNT(*) AS c FROM doc_chunks WHERE vector_f32 IS NOT NULL").fetchone()["c"]
+            models = [
+                r["embed_model"]
+                for r in self._conn.execute(
+                    "SELECT DISTINCT embed_model FROM doc_chunks WHERE embed_model != ''"
+                ).fetchall()
+            ]
+        return {
+            "documents": int(d),
+            "chunks": int(c),
+            "embedded_chunks": int(e),
+            "embed_models": models,
+            "has_fts5": bool(self.has_chunks_fts),
+            "has_sqlite_vec": bool(self.has_sqlite_vec),
+        }
+
+    # -- Ghi chú / Highlight (annotations, schema v3) -----------------------
+    def list_annotations(self, doc_uid_or_item_id: str) -> List[Dict[str, Any]]:
+        key = str(doc_uid_or_item_id or "").strip()
+        if not key:
+            return []
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT ann_id, doc_uid, item_id, locator, quote_text, note_md, color, created_at, updated_at "
+                "FROM annotations WHERE doc_uid = ? OR item_id = ? ORDER BY updated_at DESC",
+                (key, key),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def upsert_annotation(
+        self,
+        doc_uid: str,
+        *,
+        item_id: str = "",
+        locator: str = "",
+        quote_text: str = "",
+        note_md: str = "",
+        color: str = "yellow",
+        ann_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        aid = str(ann_id or "").strip() or f"ann_{new_doc_uid()[:16]}"
+        now = now_utc_iso()
+        with self._lock:
+            old = self._conn.execute("SELECT created_at FROM annotations WHERE ann_id = ?", (aid,)).fetchone()
+            created = old["created_at"] if old else now
+            self._conn.execute(
+                "INSERT INTO annotations(ann_id, doc_uid, item_id, locator, quote_text, note_md, color, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(ann_id) DO UPDATE SET locator=excluded.locator, quote_text=excluded.quote_text, "
+                "note_md=excluded.note_md, color=excluded.color, updated_at=excluded.updated_at",
+                (aid, doc_uid, item_id, locator, quote_text, note_md, color or "yellow", created, now),
+            )
+            self._conn.commit()
+        return {
+            "ann_id": aid,
+            "doc_uid": doc_uid,
+            "item_id": item_id,
+            "locator": locator,
+            "quote_text": quote_text,
+            "note_md": note_md,
+            "color": color or "yellow",
+            "created_at": created,
+            "updated_at": now,
+        }
+
+    def delete_annotation(self, ann_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM annotations WHERE ann_id = ?", (ann_id,))
+            self._conn.commit()
+        return cur.rowcount > 0
+
+    # -- Lịch sử hội thoại AI (ai_conversations / ai_messages, schema v3) ---
+    def create_conversation(
+        self,
+        title: str = "",
+        scope: Optional[Dict[str, Any]] = None,
+        conv_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        cid = str(conv_id or "").strip() or f"conv_{new_doc_uid()[:16]}"
+        now = now_utc_iso()
+        sc_json = json.dumps(scope or {}, ensure_ascii=False)
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO ai_conversations(conv_id, title, scope_json, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (cid, (title or "Hội thoại mới")[:120], sc_json, now, now),
+            )
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT conv_id, title, scope_json, created_at, updated_at FROM ai_conversations WHERE conv_id = ?",
+                (cid,),
+            ).fetchone()
+        out = dict(row) if row else {"conv_id": cid, "title": title, "scope_json": sc_json, "created_at": now, "updated_at": now}
+        try:
+            out["scope"] = json.loads(out.pop("scope_json", "{}") or "{}")
+        except Exception:
+            out["scope"] = {}
+        return out
+
+    def append_conversation_message(
+        self,
+        conv_id: str,
+        role: str,
+        content: str,
+        *,
+        citations: Optional[List[Dict[str, Any]]] = None,
+        tool_calls: Optional[List[Dict[str, Any]]] = None,
+        title_if_empty: str = "",
+    ) -> Dict[str, Any]:
+        now = now_utc_iso()
+        with self._lock:
+            exists = self._conn.execute("SELECT title FROM ai_conversations WHERE conv_id = ?", (conv_id,)).fetchone()
+            if not exists:
+                self._conn.execute(
+                    "INSERT INTO ai_conversations(conv_id, title, scope_json, created_at, updated_at) VALUES (?, ?, '{}', ?, ?)",
+                    (conv_id, (title_if_empty or content[:64] or "Hội thoại mới")[:120], now, now),
+                )
+            elif title_if_empty and exists["title"] in {"", "Hội thoại mới"}:
+                self._conn.execute(
+                    "UPDATE ai_conversations SET title = ?, updated_at = ? WHERE conv_id = ?",
+                    (title_if_empty[:120], now, conv_id),
+                )
+            else:
+                self._conn.execute("UPDATE ai_conversations SET updated_at = ? WHERE conv_id = ?", (now, conv_id))
+            cur = self._conn.execute(
+                "INSERT INTO ai_messages(conv_id, role, content, citations_json, tool_calls_json, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    conv_id,
+                    role,
+                    content,
+                    json.dumps(citations or [], ensure_ascii=False),
+                    json.dumps(tool_calls or [], ensure_ascii=False),
+                    now,
+                ),
+            )
+            self._conn.commit()
+            mid = cur.lastrowid
+        return {
+            "msg_id": mid,
+            "conv_id": conv_id,
+            "role": role,
+            "content": content,
+            "citations": citations or [],
+            "tool_calls": tool_calls or [],
+            "created_at": now,
+        }
+
+    def list_conversations(self, limit: int = 40) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT c.conv_id, c.title, c.scope_json, c.created_at, c.updated_at, "
+                "(SELECT COUNT(*) FROM ai_messages m WHERE m.conv_id = c.conv_id) AS message_count "
+                "FROM ai_conversations c ORDER BY c.updated_at DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["scope"] = json.loads(d.pop("scope_json", "{}") or "{}")
+            except Exception:
+                d["scope"] = {}
+            out.append(d)
+        return out
+
+    def get_conversation(self, conv_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT conv_id, title, scope_json, created_at, updated_at FROM ai_conversations WHERE conv_id = ?",
+                (conv_id,),
+            ).fetchone()
+            if not row:
+                return None
+            msgs = self._conn.execute(
+                "SELECT msg_id, role, content, citations_json, tool_calls_json, created_at "
+                "FROM ai_messages WHERE conv_id = ? ORDER BY msg_id ASC",
+                (conv_id,),
+            ).fetchall()
+        out = dict(row)
+        try:
+            out["scope"] = json.loads(out.pop("scope_json", "{}") or "{}")
+        except Exception:
+            out["scope"] = {}
+        out["messages"] = []
+        for m in msgs:
+            md = dict(m)
+            for jf, key in (("citations_json", "citations"), ("tool_calls_json", "tool_calls")):
+                try:
+                    md[key] = json.loads(md.pop(jf, "[]") or "[]")
+                except Exception:
+                    md[key] = []
+            out["messages"].append(md)
+        return out
+
+    def delete_conversation(self, conv_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM ai_conversations WHERE conv_id = ?", (conv_id,))
+            self._conn.commit()
+        return cur.rowcount > 0
 
     def search_content_fts(
         self,
