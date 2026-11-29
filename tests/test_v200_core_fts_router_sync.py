@@ -235,6 +235,38 @@ class VaultContextTests(unittest.TestCase):
         self.assertFalse(VaultContext.all()[0].has_db())
 
 
+class ExplorerCountsTests(unittest.TestCase):
+    def test_child_counts_batched_group_by(self) -> None:
+        from karius_academic_system.ops.explorer import _child_counts
+
+        with tempfile.TemporaryDirectory() as td:
+            db = StorageDB(Path(td) / "kas.db")
+            try:
+                index = {"Kho": {"id": "r", "depth": 0, "items": []}}
+                for i in range(30):
+                    index[f"Kho/F{i}"] = {
+                        "id": f"f{i}",
+                        "depth": 1,
+                        "items": [
+                            {"id": f"f{i}-{j}", "name": f"t{j}.txt", "mimeType": "text/plain", "size": 1, "modifiedTime": "t"}
+                            for j in range(i % 4)
+                        ],
+                    }
+                    index[f"Kho/F{i}/Sub"] = {"id": f"s{i}", "depth": 2, "items": []}
+                db.import_index_dict(index)
+                paths = [f"Kho/F{i}" for i in range(30)] + ["Kho/khong-co"]
+                before = []
+                db._conn.set_trace_callback(before.append)
+                counts = _child_counts(db, paths)
+                db._conn.set_trace_callback(None)
+                self.assertLessEqual(len([q for q in before if q.startswith("SELECT")]), 2)
+                self.assertEqual(counts["Kho/F7"], (1, 3))
+                self.assertEqual(counts["Kho/F8"], (1, 0))
+                self.assertEqual(counts["Kho/khong-co"], (0, 0))
+            finally:
+                db.close()
+
+
 class JobQueueTests(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
