@@ -111,7 +111,7 @@ def _quarantine_backup(local_root: Path, src: Path, reason: str = "sync_backup")
     rel_dst = dst.resolve().relative_to(local_root.resolve()).as_posix()
     try:
         with StorageDB() as db:
-            db.create_undo_batch(
+            db.record_undo_batch(
                 "sync_backup",
                 [
                     UndoAction(
@@ -1410,8 +1410,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0 if res.get("ok") else 1
     if args.cmd == "conflicts":
         with SyncStore() as store:
-            res = store.list_conflicts(status="all" if args.all else "open")
-        print(json.dumps(res, ensure_ascii=False, indent=2))
+            conflicts_list = store.list_conflicts(status="all" if args.all else "open")
+        print(json.dumps(conflicts_list, ensure_ascii=False, indent=2))
         return 0
     if args.cmd == "resolve":
         res = resolve_conflict(args.conflict_id, args.strategy)

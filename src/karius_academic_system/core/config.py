@@ -160,7 +160,7 @@ DANH_SACH_FOLDER: str = "[01] DANH SÁCH"
 DANH_SACH_PATH: str = ""
 QUARANTINE_FOLDER: str = "[07] KIỂM TRA"
 KIEM_TRA_FOLDER: str = "[07] KIỂM TRA"
-QUARANTINE_MARKERS = ("[07] KIỂM TRA", "[99] KIỂM TRA")
+QUARANTINE_MARKERS: tuple[str, ...] = ("[07] KIỂM TRA", "[99] KIỂM TRA")
 
 
 def _sync_core_facade() -> None:

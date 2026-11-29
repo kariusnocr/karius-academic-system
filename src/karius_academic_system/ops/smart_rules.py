@@ -96,14 +96,26 @@ def smart_rules_path() -> Path:
 
 def load_smart_rules() -> List[Dict[str, Any]]:
     p = smart_rules_path()
+    base: List[Dict[str, Any]] = [dict(r) for r in DEFAULT_SMART_RULES]
     if p.exists():
         try:
             raw = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                return sorted(raw, key=lambda r: int(r.get("priority", 100)))
+                base = list(raw)
         except Exception:
             pass
-    return [dict(r) for r in DEFAULT_SMART_RULES]
+    seen = {str(r.get("id") or "") for r in base}
+    try:
+        from karius_academic_system.core.plugins import get_plugin_registry
+
+        for pr in get_plugin_registry().collect_smart_rules():
+            rid = str(pr.get("id") or "")
+            if rid and rid not in seen:
+                seen.add(rid)
+                base.append(dict(pr))
+    except Exception:
+        pass
+    return sorted(base, key=lambda r: int(r.get("priority", 100)))
 
 
 def save_smart_rules(rules: Sequence[Dict[str, Any]]) -> Path:

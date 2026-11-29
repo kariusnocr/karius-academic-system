@@ -128,18 +128,18 @@ def _cmd_vault(argv: List[str]) -> int:
         return 0
 
     if args.action == "info":
-        vc = reg.get_vault(args.slug) if args.slug else sc.active_vault()
-        if not vc:
+        opt_vc = reg.get_vault(args.slug) if args.slug else sc.active_vault()
+        if not opt_vc:
             sc.log("Không tìm thấy kho tương ứng. Dùng `kas vault list` để xem danh sách.")
             return 1
         if args.as_json:
-            print(json.dumps(vc.to_dict(), ensure_ascii=False, indent=2))
+            print(json.dumps(opt_vc.to_dict(), ensure_ascii=False, indent=2))
         else:
-            sc.log(f"Kho      : {vc.slug} ({vc.name})")
-            sc.log(f"Nguồn    : {vc.source_kind} → {vc.root}")
-            sc.log(f"Backend  : {vc.effective_backend()} (cấu hình: {vc.backend})")
-            sc.log(f"Chế độ   : {vc.effective_mode()} (cấu hình: {vc.mode}, phát hiện: {vc.detected_mode or 'chưa quét'})")
-            sc.log(f"Quét cuối: {vc.last_scan_utc or 'chưa quét'}")
+            sc.log(f"Kho      : {opt_vc.slug} ({opt_vc.name})")
+            sc.log(f"Nguồn    : {opt_vc.source_kind} → {opt_vc.root}")
+            sc.log(f"Backend  : {opt_vc.effective_backend()} (cấu hình: {opt_vc.backend})")
+            sc.log(f"Chế độ   : {opt_vc.effective_mode()} (cấu hình: {opt_vc.mode}, phát hiện: {opt_vc.detected_mode or 'chưa quét'})")
+            sc.log(f"Quét cuối: {opt_vc.last_scan_utc or 'chưa quét'}")
             sc.log(f"Dữ liệu  : {sc.data_dir()}")
         return 0
 
@@ -175,17 +175,17 @@ def _cmd_vault(argv: List[str]) -> int:
         ds_id = drv.ensure_folder(sc.DANH_SACH_FOLDER, tq_id)
         nk_id = drv.ensure_folder("[02] NHẬT KÍ", tq_id)
         qt_id = drv.ensure_folder(sc.QUARANTINE_FOLDER, sc.ROOT_ID)
-        vc = sc.active_vault()
-        if vc is not None:
-            merged = dict(vc.known_ids)
+        act_vc = sc.active_vault()
+        if act_vc is not None:
+            merged = dict(act_vc.known_ids)
             merged.update({
                 sc.TONG_QUAN_FOLDER: tq_id,
                 f"{sc.TONG_QUAN_FOLDER}/{sc.DANH_SACH_FOLDER}": ds_id,
                 f"{sc.TONG_QUAN_FOLDER}/[02] NHẬT KÍ": nk_id,
                 sc.QUARANTINE_FOLDER: qt_id,
             })
-            reg.update_vault(vc.slug, known_ids=merged, mode="academic_v7", detected_mode="academic_v7")
-            sc.reload_config(vc.slug)
+            reg.update_vault(act_vc.slug, known_ids=merged, mode="academic_v7", detected_mode="academic_v7")
+            sc.reload_config(act_vc.slug)
         sc.log(f"Đã khởi tạo khung Chuẩn KAS V7 trong `{sc.ROOT_NAME}` (chế độ: academic_v7).")
         return 0
 
@@ -838,6 +838,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "smart-rules",
         "sync",
         "dong-bo",
+        "plugins",
         "android",
         "logs",
         "nhat-ki",
@@ -955,6 +956,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         from karius_academic_system.ops.sync_engine import main as sync_main
 
         return sync_main(rest)
+    if cmd == "plugins":
+        from karius_academic_system.core.plugins import main as plugins_main
+
+        return plugins_main(rest)
     if cmd == "android":
         return _cmd_android(rest)
     if cmd in {"logs", "nhat-ki"}:

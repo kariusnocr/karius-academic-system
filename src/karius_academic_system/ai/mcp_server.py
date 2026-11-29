@@ -268,7 +268,8 @@ def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return _rpc_error(None, -32600, "Invalid Request: expected JSON-RPC 2.0 object")
 
     method = str(request.get("method") or "")
-    params = request.get("params") if isinstance(request.get("params"), dict) else {}
+    raw_params = request.get("params")
+    params: Dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
     req_id = request.get("id")
     is_notification = "id" not in request
 
@@ -297,7 +298,8 @@ def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             result = {"tools": get_agent_tool_schemas()}
         elif method == "tools/call":
             t_name = str(params.get("name") or "")
-            t_args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            raw_t_args = params.get("arguments")
+            t_args: Dict[str, Any] = raw_t_args if isinstance(raw_t_args, dict) else {}
             out = execute_agent_tool(t_name, t_args)
             is_err = isinstance(out, dict) and out.get("ok") is False
             result = {
@@ -316,7 +318,8 @@ def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             result = {"prompts": _mcp_prompts()}
         elif method == "prompts/get":
             p_name = str(params.get("name") or "")
-            p_args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            raw_p_args = params.get("arguments")
+            p_args: Dict[str, Any] = raw_p_args if isinstance(raw_p_args, dict) else {}
             result = _get_mcp_prompt(p_name, p_args)
         else:
             if is_notification:

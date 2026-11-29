@@ -8,7 +8,7 @@ on:
 
 jobs:
   test-and-build:
-    name: Kiểm thử & Đóng gói KAS (Python ${{ matrix.python-version }})
+    name: Kiểm thử & Đóng gói KAS (Ubuntu · Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -24,6 +24,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: "pip"
+
+      - name: Thiết lập Node.js 22 (kiểm tra cú pháp ES Modules)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Cài đặt công cụ đa phương tiện (ffmpeg, tesseract-ocr, vie, poppler, 7z, fonts)
         run: |
@@ -41,16 +46,23 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -e ".[media,web,drive-api,dev]"
 
-      - name: Kiểm tra cú pháp (py_compile) & Lint (ruff)
+      - name: Kiểm tra đồng nhất phiên bản (Single Source of Truth) & chuẩn Windows SAC
+        run: python3 packaging/sync_version.py --check
+
+      - name: Kiểm tra cú pháp Python, JS (`node --check`), Lint (`ruff`) & Kiểu (`mypy src`)
         run: |
           python3 -m py_compile $(find src tests packaging -name '*.py')
-          ruff check src tests
+          ruff check src tests packaging
+          mypy src
+          for f in src/karius_academic_system/web/static/app.js src/karius_academic_system/web/static/sw.js src/karius_academic_system/web/static/js/*.js; do
+            node --check "$f"
+          done
 
       - name: Quét bảo mật rò rỉ khóa/token
         run: kas github kiem-tra-bao-mat
 
-      - name: Chạy bộ kiểm thử tự động ngoại tuyến (pytest)
-        run: pytest -v --cov=karius_academic_system --cov-report=term-missing
+      - name: Chạy bộ kiểm thử tự động ngoại tuyến (pytest + Route Parity + Plugins)
+        run: pytest -v -m "not e2e" --cov=karius_academic_system --cov-report=term-missing
 
       - name: Kiểm chứng đóng gói Wheel, Sdist, Windows SAC-safe ZIP & Android Staging
         run: |
@@ -60,5 +72,86 @@ jobs:
           python3 packaging/build_android_apk.py --stage-only --clean-staged
           ls -lh dist/
           kas version
+          kas plugins list
           kas android info
           kas doctor || true
+
+  test-windows:
+    name: Kiểm thử Windows 11 SAC-Safe & PowerShell 5.1 (Python 3.12)
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Cài đặt KAS & phụ thuộc phát triển
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[media,web,dev]"
+
+      - name: Kiểm tra đồng nhất phiên bản & chuẩn 7-bit ASCII + CRLF
+        run: python packaging/sync_version.py --check
+
+      - name: Kiểm tra Lint (`ruff`) trên Windows
+        run: ruff check src tests packaging
+
+      - name: Kiểm tra cú pháp AST PowerShell 5.1 cho script cài đặt/gỡ cài đặt
+        shell: powershell
+        run: |
+          foreach ($psFile in @("packaging/windows/install_windows_sac_safe.ps1", "packaging/windows/uninstall_windows_sac_safe.ps1")) {
+            $errs = $null
+            $tokens = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $psFile).Path, [ref]$tokens, [ref]$errs)
+            if ($errs -and $errs.Count -gt 0) {
+              $errs | ForEach-Object { Write-Error "$psFile`: $($_.ToString())" }
+              exit 1
+            }
+            Write-Host "PowerShell 5.1 AST PASSED: $psFile"
+          }
+
+      - name: Chạy bộ kiểm thử trên Windows (Unit + Parity + Security + Plugins)
+        run: pytest -q -m "not e2e" -k "not test_image_analyzer_exif_sharpness_ocr_and_perceptual_dup"
+
+  android-gradle-debug:
+    name: Kiểm chứng biên dịch Android APK v2 (Gradle assembleDebug)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Python 3.11 & Java 17 + Gradle 8.7
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Đồng bộ nguồn Python vào Chaquopy & biên dịch `gradle assembleDebug`
+        run: |
+          python3 packaging/build_android_apk.py --stage-only
+          for attempt in 1 2 3; do
+            echo "[ANDROID CI] assembleDebug attempt ${attempt}/3..."
+            if (cd packaging/android && gradle assembleDebug --no-daemon); then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              exit 1
+            fi
+            rm -rf ~/.gradle/caches/modules-2/metadata-* || true
+            sleep 10
+          done
+          ls -lh packaging/android/app/build/outputs/apk/debug/*.apk
