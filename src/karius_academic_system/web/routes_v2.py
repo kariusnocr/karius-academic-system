@@ -451,6 +451,18 @@ def handle_thumb(query: Dict[str, str]) -> Tuple[int, bytes, str]:
     return handle_thumb_binary(query)
 
 
+def handle_lan_file_get(query: Dict[str, str]) -> Tuple[int, bytes, str]:
+    from karius_academic_system.web.routes_sync import handle_lan_file_get as _get
+
+    return _get(query)
+
+
+def handle_lan_file_put(query: Dict[str, str], raw_bytes: bytes) -> Tuple[int, Any]:
+    from karius_academic_system.web.routes_sync import handle_lan_file_put as _put
+
+    return _put(query, raw_bytes)
+
+
 def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, Dict[str, str]]:
     """Điểm xử lý Stateless Streamable HTTP chuẩn MCP 2026-07-28 cho `/mcp` (dùng chung cho cả hai engine)."""
     from karius_academic_system.ai.mcp_server import handle_mcp_http
@@ -459,6 +471,7 @@ def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple
 
 
 from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
+from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
 
 ROUTES: List[Route] = [
     Route("GET", "/api/routes", _h_routes, summary="Danh sách tuyến v2 (khai báo một lần, dùng cho cả hai engine)"),
@@ -489,6 +502,8 @@ ROUTES: List[Route] = [
     Route("DELETE", "/mcp", lambda p, q, b: (204, {"ok": True}), summary="Kết thúc phiên MCP Stateless Streamable HTTP"),
     # Không gian Học thuật v2.2.0 (Explorer đọc-ghi, Reader/Notes, Citations, Tags/Bases, Smart Rules)
     *_build_academic_routes(Route),
+    # Đồng bộ 2 Chiều, Đa Kho Đám mây & Android APK v2 (v2.3.0)
+    *_build_sync_routes(Route),
 ]
 
 

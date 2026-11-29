@@ -28,10 +28,12 @@ REQUIRED_ANDROID_FILES = [
     ANDROID_DIR / "build.gradle",
     ANDROID_DIR / "gradle.properties",
     ANDROID_DIR / "app" / "build.gradle",
+    ANDROID_DIR / "app" / "proguard-rules.pro",
     ANDROID_DIR / "app" / "src" / "main" / "AndroidManifest.xml",
     ANDROID_DIR / "app" / "src" / "main" / "res" / "xml" / "network_security_config.xml",
     ANDROID_DIR / "app" / "src" / "main" / "java" / "io" / "github" / "kariusnocr" / "kas" / "MainActivity.java",
     ANDROID_DIR / "app" / "src" / "main" / "java" / "io" / "github" / "kariusnocr" / "kas" / "KasFileProvider.java",
+    ANDROID_DIR / "app" / "src" / "main" / "java" / "io" / "github" / "kariusnocr" / "kas" / "KasSyncJobService.java",
     ANDROID_DIR / "app" / "src" / "main" / "python" / "kas_android_boot.py",
     ANDROID_DIR / "install_android_termux.sh",
 ]
@@ -80,11 +82,21 @@ def extract_apk_fingerprints(apk_path: Path) -> str:
     return ""
 
 
-def build_apk(out_apk: Path, *, clean_staged: bool = True) -> Path:
+def build_apk(
+    out_apk: Path,
+    *,
+    clean_staged: bool = True,
+    split_abi: bool = False,
+    enable_r8: bool = False,
+) -> Path:
     stage_python_sources()
     gradle_bin = shutil.which("gradle")
     gradlew = ANDROID_DIR / ("gradlew.bat" if sys.platform.startswith("win") else "gradlew")
     cmd = [str(gradlew) if gradlew.exists() else (gradle_bin or "gradle"), "assembleRelease", "--no-daemon"]
+    if split_abi:
+        cmd.append("-PkasSplitAbi=true")
+    if enable_r8:
+        cmd.append("-PkasEnableR8=true")
 
     print(f"[ANDROID] Đang biên dịch APK bằng lệnh: {' '.join(cmd)}")
     try:
@@ -93,8 +105,9 @@ def build_apk(out_apk: Path, *, clean_staged: bool = True) -> Path:
         apks = sorted(outputs_dir.glob("*.apk"))
         if not apks:
             raise RuntimeError(f"Không tìm thấy tệp APK đầu ra trong {outputs_dir}")
+        preferred = next((p for p in apks if "arm64-v8a" in p.name), apks[0]) if split_abi else apks[0]
         out_apk.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(apks[0], out_apk)
+        shutil.copy2(preferred, out_apk)
         print(f"[ANDROID] Đã tạo gói APK cài đặt thành công: {out_apk} ({out_apk.stat().st_size:,} bytes)")
         fp = extract_apk_fingerprints(out_apk)
         if fp:
@@ -127,6 +140,16 @@ def main(argv: List[str] | None = None) -> int:
         action="store_true",
         help="Dọn thư mục Python tạm sau khi kiểm tra --stage-only",
     )
+    ap.add_argument(
+        "--split-abi",
+        action="store_true",
+        help="Tách APK theo ABI (`arm64-v8a` giảm ~40% dung lượng)",
+    )
+    ap.add_argument(
+        "--enable-r8",
+        action="store_true",
+        help="Bật R8 tối ưu mã Java với quy tắc an toàn `proguard-rules.pro`",
+    )
     args = ap.parse_args(argv)
 
     if args.stage_only:
@@ -136,7 +159,7 @@ def main(argv: List[str] | None = None) -> int:
             shutil.rmtree(staged, ignore_errors=True)
         return 0
 
-    build_apk(Path(args.out))
+    build_apk(Path(args.out), split_abi=args.split_abi, enable_r8=args.enable_r8)
     return 0
 
 

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -13,6 +14,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.content.res.ColorStateList;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -22,6 +24,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -32,6 +35,7 @@ import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -58,7 +62,9 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.DatagramPacket;
@@ -79,13 +85,16 @@ import java.util.Set;
 import java.util.TimeZone;
 
 public class MainActivity extends Activity {
-    private static final String KAS_VERSION = "2.2.0";
+    private static final String KAS_VERSION = "2.3.0";
     private static final String PREFS_NAME = "kas_android_prefs";
     private static final String KEY_SERVER_MODE = "server_mode";
     private static final String KEY_REMOTE_URL = "remote_url";
     private static final String KEY_LAST_THEME = "last_theme";
+    private static final String KEY_SAF_TREES = "saf_tree_uris";
     private static final int FILE_CHOOSER_REQ_CODE = 1001;
     private static final int STORAGE_PERM_REQ_CODE = 1002;
+    private static final int SAF_TREE_REQ_CODE = 1003;
+    private static final int CAMERA_PERM_REQ_CODE = 1004;
     private static final int LAN_DISCOVERY_PORT = 8766;
     private static final String LAN_DISCOVERY_PROBE = "KAS_DISCOVER_V1";
     private static final long MAX_NATIVE_LOG_BYTES = 512L * 1024L;
@@ -104,6 +113,7 @@ public class MainActivity extends Activity {
     private volatile boolean userManuallyNavigated = false;
     private volatile String pendingApkInstallPath = null;
     private volatile boolean recoveryDialogShowing = false;
+    private final List<JSONObject> pendingSharedItems = new ArrayList<>();
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -134,7 +144,15 @@ public class MainActivity extends Activity {
 
         setContentView(rootContainer);
         applySystemBarsTheme(false);
+        handleIncomingShareIntent(getIntent());
         startEmbeddedKasEngineAsync();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingShareIntent(intent);
     }
 
     @Override
@@ -431,6 +449,9 @@ public class MainActivity extends Activity {
                     Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
+                    boolean allowMultiple = (fileChooserParams != null
+                            && fileChooserParams.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple);
                     startActivityForResult(Intent.createChooser(intent, "Chọn tệp cho KAS"), FILE_CHOOSER_REQ_CODE);
                     return true;
                 } catch (Exception e) {
@@ -438,6 +459,27 @@ public class MainActivity extends Activity {
                     MainActivity.this.filePathCallback = null;
                     return false;
                 }
+            }
+
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                if (request == null) return;
+                runOnUiThread(() -> {
+                    try {
+                        Uri origin = request.getOrigin();
+                        String host = origin != null && origin.getHost() != null ? origin.getHost() : "";
+                        boolean trustedOrigin = "127.0.0.1".equals(host) || "localhost".equals(host)
+                                || host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.");
+                        if (trustedOrigin) {
+                            requestCameraPermissionIfNeeded();
+                            request.grant(request.getResources());
+                        } else {
+                            request.deny();
+                        }
+                    } catch (Exception e) {
+                        request.deny();
+                    }
+                });
             }
         });
 
@@ -961,6 +1003,266 @@ public class MainActivity extends Activity {
         }
     }
 
+    public void openSafFolderPicker() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            startActivityForResult(intent, SAF_TREE_REQ_CODE);
+            appendNativeLog("INFO", "saf", "Da mo trinh chon thu muc SAF (ACTION_OPEN_DOCUMENT_TREE)");
+        } catch (Exception e) {
+            appendNativeLog("ERROR", "saf", "Loi mo SAF folder picker: " + e.getMessage());
+            Toast.makeText(this, "Không thể mở bộ chọn thư mục SAF: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveSafTreeUri(Uri treeUri) {
+        if (treeUri == null) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        Set<String> prev = new LinkedHashSet<>(prefs.getStringSet(KEY_SAF_TREES, new LinkedHashSet<>()));
+        prev.add(treeUri.toString());
+        prefs.edit().putStringSet(KEY_SAF_TREES, prev).apply();
+    }
+
+    private String readSafFoldersJson() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            Set<String> saved = prefs.getStringSet(KEY_SAF_TREES, new LinkedHashSet<>());
+            JSONArray arr = new JSONArray();
+            if (saved != null) {
+                for (String u : saved) {
+                    JSONObject o = new JSONObject();
+                    o.put("uri", u);
+                    Uri parsed = Uri.parse(u);
+                    o.put("label", parsed.getLastPathSegment() != null ? parsed.getLastPathSegment() : u);
+                    arr.put(o);
+                }
+            }
+            return arr.toString();
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
+    private void requestCameraPermissionIfNeeded() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERM_REQ_CODE);
+        }
+    }
+
+    private String queryContentDisplayName(Uri uri) {
+        String fallback = "shared_" + System.currentTimeMillis();
+        if (uri == null) return fallback;
+        try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = cursor.getString(idx);
+                    if (name != null && !name.trim().isEmpty()) {
+                        return name.trim().replaceAll("[\\\\/:*?\"<>|\\x00]", "_");
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        if (last != null && !last.trim().isEmpty()) {
+            return last.trim().replaceAll("[\\\\/:*?\"<>|\\x00]", "_");
+        }
+        return fallback;
+    }
+
+    private File getKasInboxDir() {
+        File dir = new File(getFilesDir(), "kas/data/inbox");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private JSONObject copyContentUriToInbox(Uri uri) {
+        try {
+            String rawName = queryContentDisplayName(uri);
+            File inbox = getKasInboxDir();
+            File dst = new File(inbox, rawName);
+            int seq = 1;
+            while (dst.exists()) {
+                int dot = rawName.lastIndexOf('.');
+                String stem = dot > 0 ? rawName.substring(0, dot) : rawName;
+                String ext = dot > 0 ? rawName.substring(dot) : "";
+                dst = new File(inbox, stem + "_" + seq + ext);
+                seq++;
+            }
+            long total = 0L;
+            try (InputStream is = getContentResolver().openInputStream(uri);
+                 OutputStream os = new FileOutputStream(dst)) {
+                if (is == null) return null;
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    os.write(buf, 0, n);
+                    total += n;
+                }
+            }
+            JSONObject rec = new JSONObject();
+            rec.put("kind", "file");
+            rec.put("filename", dst.getName());
+            rec.put("path", dst.getAbsolutePath());
+            rec.put("size", total);
+            return rec;
+        } catch (Exception e) {
+            appendNativeLog("ERROR", "share_inbox", "Loi luu tep Share-to-KAS: " + e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void handleIncomingShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+        final List<JSONObject> received = new ArrayList<>();
+        try {
+            if (Intent.ACTION_SEND.equals(action)) {
+                Uri streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (streamUri != null) {
+                    JSONObject f = copyContentUriToInbox(streamUri);
+                    if (f != null) received.add(f);
+                } else {
+                    String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+                    String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                    if (sharedText != null && !sharedText.trim().isEmpty()) {
+                        File out = new File(getKasInboxDir(), "Share_" + System.currentTimeMillis() + ".md");
+                        String title = (subject != null && !subject.trim().isEmpty()) ? subject.trim() : "Chia se Android";
+                        String md = "# " + title + "\n\n" + sharedText.trim() + "\n";
+                        try (FileOutputStream fos = new FileOutputStream(out)) {
+                            fos.write(md.getBytes(StandardCharsets.UTF_8));
+                        }
+                        JSONObject rec = new JSONObject();
+                        rec.put("kind", "text");
+                        rec.put("title", title);
+                        rec.put("text", sharedText.trim());
+                        rec.put("filename", out.getName());
+                        rec.put("path", out.getAbsolutePath());
+                        received.add(rec);
+                    }
+                }
+            } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (uris != null) {
+                    for (Uri u : uris) {
+                        JSONObject f = copyContentUriToInbox(u);
+                        if (f != null) received.add(f);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            appendNativeLog("ERROR", "share_inbox", "Loi xu ly Share-to-KAS intent: " + e.getMessage());
+        }
+
+        if (!received.isEmpty()) {
+            synchronized (pendingSharedItems) {
+                pendingSharedItems.addAll(received);
+            }
+            appendNativeLog("INFO", "share_inbox", "Da nhan " + received.size() + " muc Share-to-KAS vao Inbox.");
+            Toast.makeText(this, "KAS đã nhận " + received.size() + " mục vào Inbox!", Toast.LENGTH_SHORT).show();
+            if (webView != null) {
+                JSONArray arr = new JSONArray();
+                for (JSONObject o : received) arr.put(o);
+                final String jsPayload = JSONObject.quote(arr.toString());
+                runOnUiThread(() -> webView.evaluateJavascript(
+                        "(function(){ if(window.kasOnSharedFilesReceived){ window.kasOnSharedFilesReceived(JSON.parse(" + jsPayload + ")); } })()",
+                        null
+                ));
+            }
+        }
+    }
+
+    public void connectWithQrPayload(final String rawPayload) {
+        if (rawPayload == null || rawPayload.trim().isEmpty()) {
+            return;
+        }
+        String trimmed = rawPayload.trim();
+        String parsedUrl = trimmed;
+        String parsedPin = "";
+        try {
+            if (trimmed.startsWith("kas://pair")) {
+                Uri u = Uri.parse(trimmed);
+                String qUrl = u.getQueryParameter("url");
+                String qPin = u.getQueryParameter("pin");
+                if (qUrl != null && !qUrl.trim().isEmpty()) {
+                    parsedUrl = qUrl.trim();
+                }
+                if (qPin != null) {
+                    parsedPin = qPin.trim();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        final String targetUrl = normalizeServerUrl(parsedUrl);
+        final String pin = parsedPin;
+        if (pin.isEmpty()) {
+            connectToRemotePcWithCheck(targetUrl);
+            return;
+        }
+
+        Toast.makeText(this, "Đang ghép nối QR tới PC " + targetUrl + "...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL pairEndpoint = new URL(targetUrl + "/api/android/lan-pair");
+                conn = (HttpURLConnection) pairEndpoint.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                JSONObject reqBody = new JSONObject();
+                reqBody.put("pin", pin);
+                reqBody.put("device_name", Build.MODEL != null ? Build.MODEL : "Android KAS");
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(reqBody.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int code = conn.getResponseCode();
+                if (code == 200) {
+                    String setCookie = conn.getHeaderField("Set-Cookie");
+                    if (setCookie != null && !setCookie.isEmpty()) {
+                        CookieManager.getInstance().setCookie(targetUrl, setCookie);
+                        CookieManager.getInstance().flush();
+                    }
+                    runOnUiThread(() -> {
+                        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                        prefs.edit()
+                                .putString(KEY_SERVER_MODE, "remote")
+                                .putString(KEY_REMOTE_URL, targetUrl)
+                                .apply();
+                        userManuallyNavigated = true;
+                        hideBootOverlaySmoothly();
+                        webView.loadUrl(targetUrl);
+                        Toast.makeText(MainActivity.this, "Ghép nối QR với PC thành công!", Toast.LENGTH_SHORT).show();
+                    });
+                    return;
+                }
+                runOnUiThread(() -> connectToRemotePcWithCheck(targetUrl));
+            } catch (Exception e) {
+                appendNativeLog("ERROR", "qr_pair", "Loi ghep noi QR: " + e.getMessage());
+                runOnUiThread(() -> connectToRemotePcWithCheck(targetUrl));
+            } finally {
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }, "kas-qr-pair").start();
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -968,13 +1270,47 @@ public class MainActivity extends Activity {
             if (filePathCallback == null) return;
             Uri[] results = null;
             if (resultCode == Activity.RESULT_OK && data != null) {
-                String dataString = data.getDataString();
-                if (dataString != null) {
-                    results = new Uri[]{Uri.parse(dataString)};
+                ClipData clipData = data.getClipData();
+                if (clipData != null && clipData.getItemCount() > 0) {
+                    results = new Uri[clipData.getItemCount()];
+                    for (int i = 0; i < clipData.getItemCount(); i++) {
+                        results[i] = clipData.getItemAt(i).getUri();
+                    }
+                } else {
+                    String dataString = data.getDataString();
+                    if (dataString != null) {
+                        results = new Uri[]{Uri.parse(dataString)};
+                    }
                 }
             }
             filePathCallback.onReceiveValue(results);
             filePathCallback = null;
+            return;
+        }
+        if (requestCode == SAF_TREE_REQ_CODE && resultCode == Activity.RESULT_OK && data != null) {
+            Uri treeUri = data.getData();
+            if (treeUri != null) {
+                try {
+                    int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    if (flags == 0) {
+                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                    }
+                    getContentResolver().takePersistableUriPermission(treeUri, flags);
+                } catch (Exception e) {
+                    appendNativeLog("WARNING", "saf", "Khong giu duoc quyen SAF lau dai: " + e.getMessage());
+                }
+                saveSafTreeUri(treeUri);
+                appendNativeLog("INFO", "saf", "Da chon thu muc SAF: " + treeUri.toString());
+                Toast.makeText(this, "Đã cấp quyền thư mục SAF cho KAS!", Toast.LENGTH_SHORT).show();
+                if (webView != null) {
+                    final String u = JSONObject.quote(treeUri.toString());
+                    final String lbl = JSONObject.quote(treeUri.getLastPathSegment() != null ? treeUri.getLastPathSegment() : treeUri.toString());
+                    runOnUiThread(() -> webView.evaluateJavascript(
+                            "(function(){ if(window.kasOnSafFolderSelected){ window.kasOnSafFolderSelected(" + u + ", " + lbl + "); } })()",
+                            null
+                    ));
+                }
+            }
         }
     }
 
@@ -1092,6 +1428,55 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void requestStorageAccess() {
             runOnUiThread(() -> requestAndroidStoragePermissionFlow());
+        }
+
+        @JavascriptInterface
+        public void openSafFolderPicker() {
+            runOnUiThread(() -> MainActivity.this.openSafFolderPicker());
+        }
+
+        @JavascriptInterface
+        public String getSafFolders() {
+            return readSafFoldersJson();
+        }
+
+        @JavascriptInterface
+        public String consumeSharedInboxQueue() {
+            JSONArray arr = new JSONArray();
+            synchronized (pendingSharedItems) {
+                for (JSONObject o : pendingSharedItems) {
+                    arr.put(o);
+                }
+                pendingSharedItems.clear();
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void connectWithQrPayload(String payload) {
+            runOnUiThread(() -> MainActivity.this.connectWithQrPayload(payload));
+        }
+
+        @JavascriptInterface
+        public void requestCameraPermission() {
+            runOnUiThread(() -> requestCameraPermissionIfNeeded());
+        }
+
+        @JavascriptInterface
+        public boolean scheduleBackgroundLanSync(int intervalMinutes, String remoteUrl, String lanToken, boolean pinnedOnly) {
+            return KasSyncJobService.schedulePeriodicSync(
+                    getApplicationContext(),
+                    intervalMinutes,
+                    localServerUrl,
+                    remoteUrl,
+                    lanToken,
+                    pinnedOnly
+            );
+        }
+
+        @JavascriptInterface
+        public void cancelBackgroundLanSync() {
+            KasSyncJobService.cancelPeriodicSync(getApplicationContext());
         }
     }
 }

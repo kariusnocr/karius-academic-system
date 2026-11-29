@@ -11,11 +11,20 @@ android {
         applicationId "io.github.kariusnocr.kas"
         minSdk 26
         targetSdk 34
-        versionCode 20200
-        versionName "2.2.0"
+        versionCode 20300
+        versionName "2.3.0"
 
         ndk {
             abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    splits {
+        abi {
+            enable (project.hasProperty("kasSplitAbi") || System.getenv("KAS_SPLIT_ABI") == "1")
+            reset()
+            include "arm64-v8a", "x86_64"
+            universalApk true
         }
     }
 
@@ -33,7 +42,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled (project.hasProperty("kasEnableR8") || System.getenv("KAS_ENABLE_R8") == "1")
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             def ksPath = System.getenv("KAS_KEYSTORE_PATH")
             if (ksPath != null && !ksPath.trim().isEmpty() && file(ksPath).exists()) {
                 signingConfig signingConfigs.release

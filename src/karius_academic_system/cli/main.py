@@ -836,6 +836,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "trich-dan",
         "cite",
         "smart-rules",
+        "sync",
+        "dong-bo",
         "android",
         "logs",
         "nhat-ki",
@@ -949,6 +951,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         res = smart_rules.run_smart_rules_on_file(sr_args.path, execute=sr_args.thuc_thi)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
+    if cmd in {"sync", "dong-bo"}:
+        from karius_academic_system.ops.sync_engine import main as sync_main
+
+        return sync_main(rest)
     if cmd == "android":
         return _cmd_android(rest)
     if cmd in {"logs", "nhat-ki"}:
