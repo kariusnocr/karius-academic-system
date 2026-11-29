@@ -280,7 +280,9 @@ class JobQueue:
         with self._lock:
             self._conn.execute(f"UPDATE jobs SET {', '.join(sets)} WHERE job_id = ?", vals)
             self._conn.commit()
-        self._emit(job_id)
+            # Phát sự kiện ngay trong khoá (RLock) để trạng thái DB và sự kiện SSE luôn
+            # nhất quán: không ai đọc được trạng thái cuối trước khi sự kiện tương ứng lên bus.
+            self._emit(job_id)
 
     def _emit(self, job_id: str) -> None:
         job = self.get(job_id)
