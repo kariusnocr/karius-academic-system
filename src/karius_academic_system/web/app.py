@@ -353,17 +353,29 @@ def _api_overview_data() -> Dict[str, Any]:
     }
 
 
-def _api_search_data(q: str, branch: Optional[str] = None, limit: int = 50) -> Dict[str, Any]:
+def _api_search_data(q: str, branch: Optional[str] = None, limit: int = 50, scope: str = "name") -> Dict[str, Any]:
+    """Tìm kiếm theo `scope`: `name` (tên tệp), `content` (nội dung toàn văn) hoặc `all` (gộp cả hai, ưu tiên khớp tên)."""
     t0 = time.perf_counter()
     norm_branch = sc.normalize_branch(branch) if branch else None
     lim = max(1, min(200, int(limit)))
+    scope = scope if scope in {"name", "content", "all"} else "name"
+    hits: List[Dict[str, Any]] = []
     with sc.StorageDB() as db:
-        hits = db.search_fts(q, branch=norm_branch, limit=lim)
+        if scope in {"name", "all"}:
+            for h in db.search_fts(q, branch=norm_branch, limit=lim):
+                h["match"] = "name"
+                hits.append(h)
+        if scope in {"content", "all"}:
+            seen = {h["id"] for h in hits}
+            for h in db.search_content_fts(q, branch=norm_branch, limit=lim):
+                if h["id"] not in seen:
+                    hits.append(h)
+        hits = hits[:lim]
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
     for h in hits:
         h["size_human"] = sc.human_size(h.get("size", 0))
         h["url"] = sc.drive_url(h["id"], h.get("mime_type", ""))
-    return {"query": q, "elapsed_ms": elapsed_ms, "count": len(hits), "results": hits}
+    return {"query": q, "scope": scope, "elapsed_ms": elapsed_ms, "count": len(hits), "results": hits}
 
 
 def _api_explorer_list_data(
@@ -1470,7 +1482,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     if not q:
                         self._send_json(422, {"detail": "Thiếu tham số truy vấn `q`."})
                         return
-                    self._send_json(200, _api_search_data(q, branch=_q1("branch"), limit=int(_q1("limit", "50") or "50")))
+                    self._send_json(200, _api_search_data(q, branch=_q1("branch"), limit=int(_q1("limit", "50") or "50"), scope=_q1("scope", "name") or "name"))
                     return
                 if path == "/api/explorer/list":
                     code, data = _api_explorer_list_data(
@@ -2335,8 +2347,9 @@ def create_app():
         q: str = Query(..., min_length=1),
         branch: Optional[str] = None,
         limit: int = Query(50, ge=1, le=200),
+        scope: str = "name",
     ) -> Dict[str, Any]:
-        return _api_search_data(q, branch=branch, limit=limit)
+        return _api_search_data(q, branch=branch, limit=limit, scope=scope)
 
     @app.get("/api/explorer/list")
     def api_explorer_list(
