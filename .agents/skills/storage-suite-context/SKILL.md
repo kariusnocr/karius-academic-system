@@ -34,7 +34,7 @@ description: Reference context for Karius Academic System (KAS) v1.9.0 (`kas`), 
 - **Auto-Setup, App Settings, Command Console, Account / App Lock, Naming Rules & AI/MCP Agent**:
   - `core/tools_env.py`, `ops/setup_tools.py`, `core/settings.py`, `cli/console.py`, `core/accounts.py`, `core/naming_rules.py`, `ai/{tools,mcp_server,bridge}.py`.
 - **Optional Personal Vault `[A] STORAGE`**:
-  - Root: `194HC3C2WC1BSzfK3cn_0_uUJ4vfDuBsr`, `[03] QUẢN LÝ`: `1dU9BqIFxdLyhsFzxZxOiKWVNHI0vk7W3`, `[01] DANH SÁCH`: `1GqdqbI1yVPD3e-HAenW6WioSQZpPaRYz`, `[07] KIỂM TRA`: `1dpIWrMRwREX-bSt4k-PxSzVxbLrj3XLy`.
+  - Root: `194HC3C2WC1BSzfK3cn_0_uUJ4vfDuBsr`, `[00] TỔNG QUAN`: `1ZLU1RnH4PpJ--CXXPjrum7uxncbOttZU`, `[01] DANH SÁCH`: `1GqdqbI1yVPD3e-HAenW6WioSQZpPaRYz`, `[03] QUẢN LÝ`: `1dU9BqIFxdLyhsFzxZxOiKWVNHI0vk7W3` (`[01] TÀI LIỆU HỆ THỐNG`: `1_xd_o0uvbGDsCRbXc78SWbxZ3Q8NfNKX`, `[02] GÓI PHÁT HÀNH`: `1Kj9B2ykujcWYJhkJwzJuq12mqMfPzQ7T`), `[07] KIỂM TRA`: `1dpIWrMRwREX-bSt4k-PxSzVxbLrj3XLy`.
 
 ## 3. Key Commands
 
@@ -54,3 +54,17 @@ kas mcp serve     | kas mcp config             # MCP Server for Claude/Cursor/An
 kas doctor | kas kiem-thu | kas quet           # Diagnostics, tests, indexing
 kas desktop --browser --stdlib                 # Windows 11 SAC-safe Desktop App
 ```
+
+## 4. Dev & Cloud Environment (`.agents/environment.json` & `.agents/setup.sh`)
+
+- **Auto-Setup**: `.agents/environment.json` runs `bash .agents/setup.sh`, which idempotently installs CI-parity system packages (`ffmpeg`, `tesseract-ocr`, `tesseract-ocr-vie`, `poppler-utils`, `p7zip-full`, `fonts-dejavu-core`), links `vie`/`eng`/`osd` tessdata into `~/.local/share/kas/tessdata`, installs `karius-academic-system[media,web,drive-api,dev]` editable (with `pyenv rehash` when applicable), and persists `PATH` + `TESSDATA_PREFIX` in `~/.bashrc` (stripping the non-interactive early-return guard).
+- **Pre-PR Verification Suite** (CI parity):
+  ```bash
+  python3 -m py_compile $(find src tests packaging -name '*.py')
+  ruff check src tests
+  kas github kiem-tra-bao-mat
+  python3 -m pytest -q                           # 91 offline tests
+  python3 packaging/build_android_apk.py --stage-only --clean-staged
+  bash -n packaging/android/install_android_termux.sh
+  kas doctor
+  ```
