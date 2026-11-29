@@ -9,7 +9,10 @@ from karius_academic_system.core.accounts import (
     account_status,
     add_custom_connector,
     authenticate_account,
+    authenticate_account_ex,
     change_account_password,
+    check_rate_limit,
+    clear_rate_limit,
     connect_github_token,
     create_session,
     delete_account,
@@ -20,15 +23,28 @@ from karius_academic_system.core.accounts import (
     get_all_integrations_summary,
     get_github_integration_status,
     get_google_oauth_login_state,
+    get_or_create_lan_pairing_pin,
     get_saved_github_token,
+    has_account,
     integrations_path,
     is_app_lock_enabled,
+    is_loopback_client,
     list_custom_connectors,
+    list_paired_lan_devices,
+    load_account,
+    pair_lan_device_with_pin,
+    record_auth_failure,
     register_account,
     remove_custom_connector,
+    reset_rate_limits,
+    revoke_all_paired_lan_devices,
+    revoke_paired_lan_device,
+    rotate_lan_pairing_pin,
     save_google_credentials_json,
+    sessions_db_path,
     start_google_oauth_login_async,
     update_account_profile,
+    verify_lan_device_token,
     verify_session,
 )
 from karius_academic_system.core.catalog_spec import (
@@ -178,6 +194,7 @@ from karius_academic_system.core.naming_rules import (
     vault_naming_rules_path,
 )
 from karius_academic_system.core.ocr import ocr_image_file, ocr_pdf_pages, ocr_pil_image, reset_ocr_cache, resolve_tesseract_lang
+from karius_academic_system.core.qrcode_svg import encode_qr_matrix, render_qr_svg
 from karius_academic_system.core.settings import (
     AppSettings,
     app_settings_path,
@@ -187,6 +204,7 @@ from karius_academic_system.core.settings import (
     reset_app_settings,
     save_app_settings,
 )
+from karius_academic_system.core.stream_capture import capture_thread_output
 from karius_academic_system.core.tools_env import (
     add_dirs_to_windows_user_path,
     discover_standard_tool_dirs,

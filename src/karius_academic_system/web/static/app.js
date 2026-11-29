@@ -82,9 +82,15 @@ const NAV_META = {
 /* ==================== CORE FETCH & AUTH GUARD ==================== */
 
 async function apiFetch(url, opts) {
-  const r = await fetch(url, opts);
+  const reqOpts = Object.assign({}, opts || {});
+  const hdrs = Object.assign({ 'X-KAS-Requested-With': 'fetch' }, reqOpts.headers || {});
+  reqOpts.headers = hdrs;
+  const r = await fetch(url, reqOpts);
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && data.locked) {
+  if (r.status === 401 && data.lan_pairing_required) {
+    const lanOv = document.getElementById('lanPairOverlay');
+    if (lanOv) lanOv.classList.add('open');
+  } else if (r.status === 401 && data.locked) {
     const ov = document.getElementById('lockOverlay');
     if (ov) ov.classList.add('open');
   }
@@ -509,7 +515,30 @@ function onPaletteKey(e) {
 
 /* ==================== KHÓA / ĐĂNG NHẬP KAS ==================== */
 
+async function tryAutoPairFromQuery() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const pin = (params.get('pair_pin') || '').replace(/\D+/g, '');
+    if (pin.length !== 6) return false;
+    params.delete('pair_pin');
+    const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + (window.location.hash || '');
+    window.history.replaceState({}, '', cleanUrl);
+    const { ok, data } = await apiFetch('/api/android/lan-pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin, device_name: navigator.userAgent.includes('Android') ? 'Android (Quét QR)' : 'Thiết bị (Quét QR)' }),
+    });
+    if (ok) {
+      showToast(data.message || 'Đã ghép nối thiết bị Wi-Fi LAN qua mã QR.', 'ok');
+      return true;
+    }
+    showToast(data.detail || 'Mã QR/PIN ghép nối đã hết hạn hoặc không hợp lệ.', 'warn', 5000);
+  } catch (_) {}
+  return false;
+}
+
 async function checkAccountGate() {
+  await tryAutoPairFromQuery();
   const { data: st } = await apiFetch('/api/account/status');
   const btn = document.getElementById('headerAccountBtn');
   if (btn) {
@@ -520,6 +549,13 @@ async function checkAccountGate() {
     }
   }
   const ov = document.getElementById('lockOverlay');
+  const lanOv = document.getElementById('lanPairOverlay');
+  if (st.lan_pairing_required) {
+    if (ov) ov.classList.remove('open');
+    if (lanOv) lanOv.classList.add('open');
+    return true;
+  }
+  if (lanOv) lanOv.classList.remove('open');
   if (st.locked) {
     const lu = document.getElementById('lockUser');
     if (lu) lu.value = (st.account && st.account.username) || '';
@@ -528,6 +564,70 @@ async function checkAccountGate() {
   }
   if (ov) ov.classList.remove('open');
   return false;
+}
+
+async function submitLanPinPair() {
+  const pinEl = document.getElementById('lanPairPinInput');
+  const nameEl = document.getElementById('lanPairDeviceName');
+  const errEl = document.getElementById('lanPairErr');
+  const pin = ((pinEl && pinEl.value) || '').replace(/\D+/g, '');
+  const deviceName = ((nameEl && nameEl.value) || '').trim();
+  if (errEl) errEl.textContent = '';
+  if (pin.length !== 6) {
+    if (errEl) errEl.textContent = 'Vui lòng nhập đủ 6 chữ số mã PIN hiển thị trên máy tính KAS.';
+    return;
+  }
+  const { ok, data } = await apiFetch('/api/android/lan-pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin, device_name: deviceName }),
+  });
+  if (!ok) {
+    if (errEl) errEl.textContent = data.detail || 'Ghép nối thất bại.';
+    return;
+  }
+  if (pinEl) pinEl.value = '';
+  const lanOv = document.getElementById('lanPairOverlay');
+  if (lanOv) lanOv.classList.remove('open');
+  showToast(data.message || 'Đã ghép nối thiết bị Wi-Fi LAN thành công.', 'ok');
+  await refreshAll();
+}
+
+async function loadLanPairingPin(rotate = false) {
+  const panel = document.getElementById('androidLanPinPanel');
+  const codeEl = document.getElementById('androidLanPinCode');
+  const qrEl = document.getElementById('androidLanQrBox');
+  const listEl = document.getElementById('androidLanDevicesList');
+  const { ok, data } = await apiFetch('/api/android/lan-pin', rotate ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' } : undefined);
+  if (!ok || !data || !data.pin) return null;
+  if (panel) panel.style.display = 'block';
+  if (codeEl) codeEl.textContent = String(data.pin);
+  if (qrEl && data.qr_svg) qrEl.innerHTML = data.qr_svg;
+  if (listEl) {
+    const devs = data.paired_devices || [];
+    if (!devs.length) {
+      listEl.innerHTML = '<span style="color:var(--muted);">Chưa có thiết bị LAN nào ghép nối.</span>';
+    } else {
+      const items = devs.map((d) =>
+        `<span style="display:inline-flex; align-items:center; gap:6px; margin:2px 6px 2px 0; padding:2px 7px; border-radius:6px; background:var(--surface-2); border:1px solid var(--border);">${esc(d.device_name || d.client_ip || d.device_id)} <button type="button" class="btn secondary sm" style="padding:1px 6px; font-size:10.5px;" onclick="revokeLanDevice('${esc(d.device_id)}', false)">Thu hồi</button></span>`
+      ).join('');
+      listEl.innerHTML = `<div style="margin-bottom:4px;">Thiết bị LAN đã ghép nối (${devs.length}):</div><div>${items} <button type="button" class="btn danger sm" style="padding:1px 7px; font-size:10.5px;" onclick="revokeLanDevice('', true)">Thu hồi tất cả</button></div>`;
+    }
+  }
+  if (rotate) showToast(`Đã tạo mã PIN LAN mới: ${data.pin}`, 'ok');
+  return data;
+}
+
+async function revokeLanDevice(deviceId, revokeAll = false) {
+  const { ok } = await apiFetch('/api/android/lan-devices/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(revokeAll ? { all: true } : { device_id: deviceId }),
+  });
+  if (ok) {
+    showToast(revokeAll ? 'Đã thu hồi toàn bộ thiết bị LAN.' : 'Đã thu hồi quyền truy cập thiết bị LAN.', 'ok');
+    await loadLanPairingPin(false);
+  }
 }
 
 async function submitLockLogin() {
@@ -3160,6 +3260,12 @@ async function loadAndroidEcosystemInfo() {
     } else {
       lanHintEl.textContent = 'Hiện PC chỉ lắng nghe nội bộ (127.0.0.1) nên điện thoại chưa truy cập được. Bấm "Bật Chia Sẻ Wi-Fi LAN" để mở ghép nối với Android.';
     }
+  }
+  const pinPanel = document.getElementById('androidLanPinPanel');
+  if (!isNative && lanEnabled) {
+    loadLanPairingPin(false).catch(() => {});
+  } else if (pinPanel) {
+    pinPanel.style.display = 'none';
   }
   return data;
 }

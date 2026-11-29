@@ -57,7 +57,7 @@ def _http_req(url: str, method: str = "GET", payload: dict | None = None, header
 
 class TestV19ShortNameAndSigning(unittest.TestCase):
     def test_version_short_labels_and_ascii_crlf_windows_scripts(self) -> None:
-        self.assertEqual(__version__, "1.9.0")
+        self.assertEqual(__version__, "1.9.1")
 
         # 1. Android Home Screen label = KAS
         strings_xml = (ANDROID_DIR / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
@@ -83,7 +83,7 @@ class TestV19ShortNameAndSigning(unittest.TestCase):
         self.assertIn('Join-Path $desktopDir "KAS.lnk"', inst_txt)
         self.assertIn('Join-Path $startMenuDir "KAS.lnk"', inst_txt)
         self.assertIn('Karius Academic System (KAS).lnk', inst_txt)
-        self.assertIn('1.9.0', inst_txt)
+        self.assertIn(__version__, inst_txt)
 
         uninst_txt = (WIN_DIR / "uninstall_windows_sac_safe.ps1").read_text(encoding="ascii")
         self.assertIn('Join-Path $desktopDir "KAS.lnk"', uninst_txt)
@@ -107,8 +107,8 @@ class TestV19ShortNameAndSigning(unittest.TestCase):
         self.assertIn('id="systemLogsCard"', html)
 
         gradle = (REPO_ROOT / "packaging" / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
-        self.assertIn("versionCode 10900", gradle)
-        self.assertIn('versionName "1.9.0"', gradle)
+        self.assertIn("versionCode 10901", gradle)
+        self.assertIn(f'versionName "{__version__}"', gradle)
         self.assertIn("signingConfigs", gradle)
         self.assertIn("KAS_KEYSTORE_PATH", gradle)
         self.assertIn('install "certifi"', gradle)
@@ -138,7 +138,7 @@ class TestV19ShortNameAndSigning(unittest.TestCase):
             encoding="utf-8"
         )
         for tok in (
-            'KAS_VERSION = "1.9.0"',
+            f'KAS_VERSION = "{__version__}"',
             "discoverLanPcServersBlocking",
             "connectToRemotePcWithCheck",
             "onReceivedError",
