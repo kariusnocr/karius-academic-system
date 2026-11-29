@@ -386,6 +386,9 @@ def _cmd_db(argv: List[str]) -> int:
     p_search.add_argument("query", help="Từ khóa tìm kiếm (có dấu hoặc không dấu)")
     p_search.add_argument("--nhanh", help="Giới hạn trong một nhánh")
     p_search.add_argument("--gioi-han", type=int, default=30, help="Số kết quả tối đa")
+    p_search.add_argument("--noi-dung", action="store_true", help="Tìm trong NỘI DUNG tài liệu (toàn văn) thay vì chỉ tên tệp")
+    p_search.add_argument("--tat-ca-kho", action="store_true", help="Tìm xuyên mọi kho đã đăng ký (tên + nội dung)")
+    sub.add_parser("index-content", help="Nạp bộ đệm văn bản đã trích xuất vào chỉ mục toàn văn SQLite")
     args = ap.parse_args(argv)
 
     with sc.StorageDB() as db:
@@ -409,10 +412,36 @@ def _cmd_db(argv: List[str]) -> int:
             return 0
         if args.action == "search":
             branch = sc.normalize_branch(args.nhanh) if args.nhanh else None
+            if args.tat_ca_kho:
+                from karius_academic_system.core.context import cross_vault_search
+
+                res = cross_vault_search(args.query, scope="content" if args.noi_dung else "all", limit=args.gioi_han)
+                sc.log(f"Tìm thấy {res['count']} kết quả trong {len(res['vaults_searched'])} kho cho `{args.query}`:")
+                for h in res["results"]:
+                    tag = "nội dung" if h.get("match") == "content" else "tên"
+                    sc.log(f"  • [{h.get('vault_name')}] {h['name']} ({tag}) — {h['parent_path']}  [{h['id']}]")
+                    if h.get("snippet"):
+                        sc.log(f"      {h['snippet']}")
+                return 0
+            if args.noi_dung:
+                hits = db.search_content_fts(args.query, branch=branch, limit=args.gioi_han)
+                sc.log(f"Tìm thấy {len(hits)} tài liệu có nội dung khớp `{args.query}`:")
+                for h in hits:
+                    pg = f" tr.{h['page_no']}" if h.get("page_no") else ""
+                    sc.log(f"  • {h['name']}{pg} — {h['parent_path']}  [{h['id']}]")
+                    sc.log(f"      {h['snippet']}")
+                return 0
             hits = db.search_fts(args.query, branch=branch, limit=args.gioi_han)
             sc.log(f"Tìm thấy {len(hits)} kết quả cho `{args.query}`:")
             for h in hits:
                 sc.log(f"  • {h['name']}  ({sc.human_size(h.get('size', 0))}) — {h['parent_path']}  [{h['id']}]")
+            return 0
+        if args.action == "index-content":
+            from karius_academic_system.media import file_reader as fr
+
+            res = fr.backfill_content_index(db)
+            st = db.content_stats()
+            sc.log(f"Đã nạp {res['indexed']} tài liệu (bỏ qua {res['skipped']}). Tổng: {st['documents']} tài liệu, {st['chunks']} phân đoạn.")
             return 0
     return 1
 

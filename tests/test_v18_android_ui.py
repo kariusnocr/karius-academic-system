@@ -41,7 +41,7 @@ class TestV18AndroidMaterialUi(unittest.TestCase):
         self.assertIn(f"/static/app.js?v={__version__}", sw)
 
         gradle = (REPO_ROOT / "packaging" / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
-        self.assertRegex(gradle, r"versionCode\s+10[89]\d\d")
+        self.assertRegex(gradle, r"versionCode\s+(?:10[89]|2\d\d)\d\d")
         self.assertIn(f'versionName "{__version__}"', gradle)
 
     def test_android_material3_html_shell_structure(self) -> None:

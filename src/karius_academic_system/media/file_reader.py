@@ -1473,7 +1473,50 @@ def save_cached_record(record: Dict[str, Any], text: str = "") -> Dict[str, Any]
     clean_rec["text_preview"] = trimmed_text[:MAX_PREVIEW_CHARS]
     sc.write_json(cache_record_path(fid), clean_rec)
     cache_text_path(fid).write_text(trimmed_text, encoding="utf-8")
+    index_text_into_db(fid, trimmed_text, clean_rec)
     return clean_rec
+
+
+def index_text_into_db(file_id: str, text: str, record: Optional[Dict[str, Any]] = None, db: Any = None) -> bool:
+    """Đưa văn bản trích xuất vào SQLite (`doc_chunks` + FTS5) để tìm theo nội dung; lỗi không làm hỏng luồng chính."""
+    try:
+        own = db is None
+        handle = db if db is not None else sc.StorageDB()
+        try:
+            if (text or "").strip():
+                rec = record or {}
+                handle.upsert_doc_chunks(
+                    file_id,
+                    text,
+                    modified_time=str(rec["modifiedTime"]) if rec.get("modifiedTime") else None,
+                    sha256=str(rec.get("sha256", "") or ""),
+                )
+            else:
+                handle.delete_doc_chunks(file_id)
+        finally:
+            if own:
+                handle.close()
+        return True
+    except Exception:
+        return False
+
+
+def backfill_content_index(db: Any = None) -> Dict[str, int]:
+    """Nạp toàn bộ bộ đệm văn bản `content_cache/` hiện có vào chỉ mục toàn văn SQLite."""
+    own = db is None
+    handle = db if db is not None else sc.StorageDB()
+    done = skipped = 0
+    try:
+        for rec in iter_cached_records(include_text=True):
+            txt = rec.get("text") or ""
+            if txt.strip() and index_text_into_db(rec["id"], txt, rec, db=handle):
+                done += 1
+            else:
+                skipped += 1
+    finally:
+        if own:
+            handle.close()
+    return {"indexed": done, "skipped": skipped}
 
 
 def iter_cached_records(

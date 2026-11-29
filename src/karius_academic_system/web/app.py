@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from karius_academic_system import APP_NAME, APP_SHORT, __version__
 from karius_academic_system import core as sc
+from karius_academic_system.core.job_queue import get_event_bus
 from karius_academic_system.web import lifecycle as lc
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -58,13 +59,14 @@ def _read_static_asset(rel_name: str) -> Optional[Tuple[bytes, str]]:
     try:
         base = _STATIC_DIR.resolve()
         target = (base / clean).resolve()
-        if not target.is_file() or target.parent != base:
+        target.relative_to(base)  # chặn thoát khỏi thư mục static (symlink/`..`); cho phép thư mục con như `js/`
+        if not target.is_file():
             return None
         mime = _STATIC_MIME_TYPES.get(target.suffix.lower())
         if not mime:
             return None
         return target.read_bytes(), mime
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
@@ -353,17 +355,40 @@ def _api_overview_data() -> Dict[str, Any]:
     }
 
 
-def _api_search_data(q: str, branch: Optional[str] = None, limit: int = 50) -> Dict[str, Any]:
+def _api_search_data(
+    q: str, branch: Optional[str] = None, limit: int = 50, scope: str = "name", all_vaults: bool = False
+) -> Dict[str, Any]:
+    """Tìm kiếm theo `scope`: `name` (tên tệp), `content` (nội dung toàn văn) hoặc `all` (gộp cả hai, ưu tiên khớp tên)."""
     t0 = time.perf_counter()
+    if all_vaults:
+        from karius_academic_system.core.context import cross_vault_search
+
+        data = cross_vault_search(q, scope=scope if scope != "name" else "all", limit=max(1, min(200, int(limit))))
+        data["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        for h in data["results"]:
+            h["size_human"] = sc.human_size(h.get("size", 0))
+            h["url"] = sc.drive_url(h["id"], h.get("mime_type", ""))
+        return data
     norm_branch = sc.normalize_branch(branch) if branch else None
     lim = max(1, min(200, int(limit)))
+    scope = scope if scope in {"name", "content", "all"} else "name"
+    hits: List[Dict[str, Any]] = []
     with sc.StorageDB() as db:
-        hits = db.search_fts(q, branch=norm_branch, limit=lim)
+        if scope in {"name", "all"}:
+            for h in db.search_fts(q, branch=norm_branch, limit=lim):
+                h["match"] = "name"
+                hits.append(h)
+        if scope in {"content", "all"}:
+            seen = {h["id"] for h in hits}
+            for h in db.search_content_fts(q, branch=norm_branch, limit=lim):
+                if h["id"] not in seen:
+                    hits.append(h)
+        hits = hits[:lim]
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
     for h in hits:
         h["size_human"] = sc.human_size(h.get("size", 0))
         h["url"] = sc.drive_url(h["id"], h.get("mime_type", ""))
-    return {"query": q, "elapsed_ms": elapsed_ms, "count": len(hits), "results": hits}
+    return {"query": q, "scope": scope, "elapsed_ms": elapsed_ms, "count": len(hits), "results": hits}
 
 
 def _api_explorer_list_data(
@@ -1338,6 +1363,51 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             except Exception:
                 return {}
 
+        def _serve_sse(self, last_event_id: Optional[int]) -> None:
+            """Phát luồng SSE (`/api/events`) cho tới khi máy khách ngắt kết nối."""
+            from karius_academic_system.web import routes_v2, streaming
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.send_header("X-Accel-Buffering", "no")
+            for sk, sv in _SECURITY_HEADERS:
+                self.send_header(sk, sv)
+            self.end_headers()
+            self.close_connection = True
+            try:
+                for chunk in streaming.sse_stream(routes_v2.event_bus(), last_event_id=last_event_id):
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
+
+        def _dispatch_v2(self, method: str, path: str, qs: Dict[str, List[str]], body: Dict[str, Any]) -> bool:
+            """Chuyển yêu cầu cho bảng định tuyến khai báo dùng chung (`web/routes_v2.py`); trả về True nếu đã xử lý."""
+            from karius_academic_system.web import routes_v2
+
+            found = routes_v2.match(method, path)
+            if not found:
+                return False
+            route, params = found
+            flat = {k: v[0] for k, v in qs.items() if v}
+            if route.stream == "sse":
+                last = self.headers.get("Last-Event-ID") or flat.get("last_event_id") or ""
+                self._serve_sse(int(last) if str(last).isdigit() else None)
+                return True
+            if route.stream == "upload":
+                code, data = routes_v2.handle_upload(
+                    self.rfile.read,
+                    str(self.headers.get("Content-Type") or ""),
+                    int(self.headers.get("Content-Length") or "0"),
+                )
+                self._send_json(code, data)
+                return True
+            code, data = routes_v2.dispatch(route, params, flat, body)
+            self._send_json(code, data)
+            return True
+
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
@@ -1384,6 +1454,8 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 denied = _check_request_access(path, sess_tok, lan_token=lan_tok, client_ip=client_ip)
                 if denied is not None:
                     self._send_json(denied[0], denied[1])
+                    return
+                if self._dispatch_v2("GET", path, qs, {}):
                     return
                 if path == "/api/android/info":
                     self._send_json(
@@ -1470,7 +1542,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     if not q:
                         self._send_json(422, {"detail": "Thiếu tham số truy vấn `q`."})
                         return
-                    self._send_json(200, _api_search_data(q, branch=_q1("branch"), limit=int(_q1("limit", "50") or "50")))
+                    self._send_json(200, _api_search_data(q, branch=_q1("branch"), limit=int(_q1("limit", "50") or "50"), scope=_q1("scope", "name") or "name", all_vaults=(_q1("all_vaults", "") or "").lower() in {"1", "true", "yes"}))
                     return
                 if path == "/api/explorer/list":
                     code, data = _api_explorer_list_data(
@@ -1605,7 +1677,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
-            body = self._read_json_body()
+            body = {} if path == "/api/upload" else self._read_json_body()
             sess_tok = self._session_token()
             lan_tok = self._lan_token()
             client_ip = self._client_ip()
@@ -1640,6 +1712,8 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 denied = _check_request_access(path, sess_tok, lan_token=lan_tok, client_ip=client_ip)
                 if denied is not None:
                     self._send_json(denied[0], denied[1])
+                    return
+                if self._dispatch_v2("POST", path, qs, body):
                     return
                 if path == "/api/account/register":
                     code, data, new_tok = _api_account_register_data(body)
@@ -1847,6 +1921,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
     httpd = http.server.ThreadingHTTPServer((host, port), _DashboardHandler)
 
     def _stop_this_httpd() -> None:
+        get_event_bus().close()
         try:
             httpd.shutdown()
             httpd.server_close()
@@ -2335,8 +2410,10 @@ def create_app():
         q: str = Query(..., min_length=1),
         branch: Optional[str] = None,
         limit: int = Query(50, ge=1, le=200),
+        scope: str = "name",
+        all_vaults: bool = False,
     ) -> Dict[str, Any]:
-        return _api_search_data(q, branch=branch, limit=limit)
+        return _api_search_data(q, branch=branch, limit=limit, scope=scope, all_vaults=all_vaults)
 
     @app.get("/api/explorer/list")
     def api_explorer_list(
@@ -2510,6 +2587,60 @@ def create_app():
             raise HTTPException(status_code=code, detail=data.get("detail", "Không tìm thấy tác vụ"))
         return data
 
+    # -- Tuyến v2 khai báo dùng chung (`web/routes_v2.py`) — cùng một bảng với engine stdlib --------------------
+    from karius_academic_system.web import routes_v2 as _rv2
+    from karius_academic_system.web import streaming as _streaming
+
+    def _register_v2_route(route: "_rv2.Route") -> None:
+        async def _endpoint(request: Request):
+            import tempfile
+
+            from starlette.concurrency import run_in_threadpool
+            from starlette.responses import StreamingResponse
+
+            flat = dict(request.query_params)
+            if route.stream == "sse":
+                last = request.headers.get("last-event-id") or flat.get("last_event_id") or ""
+                gen = _streaming.sse_stream(_rv2.event_bus(), last_event_id=int(last) if str(last).isdigit() else None)
+                return StreamingResponse(
+                    gen,
+                    media_type="text/event-stream",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+                )
+            if route.stream == "upload":
+                clen = int(request.headers.get("content-length") or "0")
+                if clen > _streaming.DEFAULT_MAX_UPLOAD_BYTES:
+                    return JSONResponse({"ok": False, "code": "too_large", "detail": "Tệp quá lớn."}, status_code=413)
+                spool = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+                try:
+                    received = 0
+                    async for chunk in request.stream():
+                        received += len(chunk)
+                        if received > _streaming.DEFAULT_MAX_UPLOAD_BYTES:
+                            return JSONResponse({"ok": False, "code": "too_large", "detail": "Tệp quá lớn."}, status_code=413)
+                        spool.write(chunk)
+                    spool.seek(0)
+                    code, data = await run_in_threadpool(
+                        _rv2.handle_upload, spool.read, request.headers.get("content-type", ""), received
+                    )
+                finally:
+                    spool.close()
+                return JSONResponse(data, status_code=code)
+            body: Dict[str, Any] = {}
+            if request.method.upper() in {"POST", "PUT", "PATCH"}:
+                try:
+                    parsed_body = await request.json()
+                    body = parsed_body if isinstance(parsed_body, dict) else {}
+                except Exception:
+                    body = {}
+            code, data = await run_in_threadpool(_rv2.dispatch, route, dict(request.path_params), flat, body)
+            return JSONResponse(data, status_code=code)
+
+        app.add_api_route(route.fastapi_path, _endpoint, methods=[route.method], name=f"v2 {route.method} {route.template}")
+
+    for _route in _rv2.ROUTES:
+        _register_v2_route(_route)
+
     @app.post("/api/shutdown")
     def api_shutdown() -> Dict[str, Any]:
         lc.trigger_graceful_shutdown(delay_sec=0.35, close_windows=True)
@@ -2533,10 +2664,12 @@ def start_embedded_server(
             import uvicorn
 
             app = create_app()
-            config = uvicorn.Config(app, host=host, port=port, log_level="warning")
+            get_event_bus().reopen()
+            config = uvicorn.Config(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
             server = uvicorn.Server(config)
 
             def _stop_uvicorn() -> None:
+                get_event_bus().close()
                 android_bridge.stop_lan_discovery_responder()
                 server.should_exit = True
                 lc.unregister_shutdown_hook(_stop_uvicorn)
@@ -2557,6 +2690,7 @@ def start_embedded_server(
         except (ImportError, OSError, RuntimeError):
             pass
 
+    get_event_bus().reopen()
     httpd = create_stdlib_server(host=host, port=port)
     actual_port = int(httpd.server_address[1])
     android_bridge.set_active_server_binding(host, actual_port)
@@ -2567,6 +2701,7 @@ def start_embedded_server(
     th.start()
 
     def _stop() -> None:
+        get_event_bus().close()
         android_bridge.stop_lan_discovery_responder()
         hook = getattr(httpd, "_kas_stop_hook", None)
         if callable(hook):

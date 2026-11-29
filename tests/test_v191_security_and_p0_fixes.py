@@ -358,7 +358,7 @@ class TestKASv191SecurityAndP0Fixes(unittest.TestCase):
         res_all = watcher.poll_once(fake_drive, "2026-11-29T00:00:00Z", branch=None)
         self.assertEqual(res_all["changed_count"], 2)
         self.assertEqual({v["name"] for v in res_all["violations"]}, {"bad_in_branch.pdf", "bad_outside_branch.pdf"})
-        self.assertEqual(__version__, "1.9.1")
+        self.assertEqual(__version__, "2.0.0")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "karius-academic-system"
-version = "1.9.1"
+version = "2.0.0"
 description = "Karius Academic System (KAS) — Hệ thống quản trị tri thức, đa kho dữ liệu (Local/Google Drive), tùy chỉnh quy tắc đặt tên & kết nối AI/MCP Agent"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -41,6 +41,9 @@ digitizer = [
   "numpy>=1.24.0",
   "pymupdf>=1.24.0",
   "opencv-python-headless>=4.8.0",
+]
+watch = [
+  "watchdog>=4.0.0",
 ]
 web = [
   "fastapi>=0.92.0",
@@ -83,7 +86,7 @@ where = ["src"]
 include = ["karius_academic_system*"]
 
 [tool.setuptools.package-data]
-karius_academic_system = ["data/*.json", "web/static/*"]
+karius_academic_system = ["data/*.json", "web/static/*", "web/static/js/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

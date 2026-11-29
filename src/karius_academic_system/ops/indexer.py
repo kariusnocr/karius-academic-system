@@ -169,6 +169,13 @@ def _infer_since_iso(old_index: dict, old_meta: Optional[dict], overlap_sec: int
         return None
 
 
+def _safe_start_token(drive) -> str:
+    try:
+        return str(drive.get_start_page_token() or "")
+    except Exception:
+        return ""
+
+
 def _drop_subtree(index: dict, prefix_path: str) -> None:
     sub_prefix = prefix_path.rstrip("/") + "/"
     for k in [p for p in list(index.keys()) if p == prefix_path or p.startswith(sub_prefix)]:
@@ -182,25 +189,56 @@ def incremental_crawl(
     workers: int = 32,
     threshold_folders: int = 200,
     overlap_sec: int = 90,
+    state: Optional[Dict[str, str]] = None,
 ) -> Tuple[dict, dict, int, bool]:
     """
     Quét tăng cường những thư mục bị thay đổi sau lần quét trước.
     Trả về `(new_index, errors, scanned_folders_count, fell_back_to_full)`.
+
+    Nếu Drive hỗ trợ Changes API (`list_changes`) và `old_meta["drive_change_token"]` còn hợp lệ, dùng nó (chính xác,
+    không bị trần 500 kết quả); ngược lại dự phòng sang `search(modified_after=...)`. `state["change_token"]` (nếu truyền
+    vào) nhận mốc Changes mới để lưu cho lần sau.
     """
     since_iso = _infer_since_iso(old_index, old_meta, overlap_sec)
-    if not old_index or not since_iso:
+    token = str((old_meta or {}).get("drive_change_token") or "")
+    if state is not None and hasattr(drive, "get_start_page_token") and not token:
+        state["change_token"] = _safe_start_token(drive)
+    if not old_index or (not since_iso and not token):
         sc.log("Chưa có chỉ mục/mốc thời gian trước đó → tự động quét toàn kho.")
         fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
         return fresh, errs, len(fresh), True
 
     SEARCH_RESULT_CAP = 500
-    sc.log(f"Đang dò biến động trên Drive từ mốc `{since_iso}Z`...")
-    changed = drive.search(modified_after=since_iso, include_trashed=True, max_results=SEARCH_RESULT_CAP)
-    sc.log(f"Phát hiện {len(changed)} mục có chỉnh sửa trên Drive; đang lọc thuộc phạm vi {sc.ROOT_NAME}...")
+    changed: Optional[List[dict]] = None
+    if token and hasattr(drive, "list_changes"):
+        try:
+            changed, next_token = drive.list_changes(token)
+            if state is not None:
+                state["change_token"] = next_token
+            sc.log(f"Drive Changes API: {len(changed)} biến động kể từ lần quét trước.")
+            if len(changed) > SEARCH_RESULT_CAP * 4:
+                sc.log("Số lượng biến động rất lớn → quét toàn kho.")
+                fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
+                return fresh, errs, len(fresh), True
+        except sc.DriveError as exc:
+            sc.log(f"Mốc Changes không dùng được ({str(exc)[:120]}) → dự phòng dò theo thời gian.")
+            changed = None
+            if state is not None and hasattr(drive, "get_start_page_token"):
+                state["change_token"] = _safe_start_token(drive)
+    if changed is None:
+        if not since_iso:
+            fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
+            return fresh, errs, len(fresh), True
+        sc.log(f"Đang dò biến động trên Drive từ mốc `{since_iso}Z`...")
+        changed = drive.search(modified_after=since_iso, include_trashed=True, max_results=SEARCH_RESULT_CAP)
+        sc.log(f"Phát hiện {len(changed)} mục có chỉnh sửa trên Drive; đang lọc thuộc phạm vi {sc.ROOT_NAME}...")
+        use_cap = True
+    else:
+        use_cap = False
     if not changed:
         return dict(old_index), {}, 0, False
     # Tương thích unit test: nếu FakeDrive trả đúng >= 100 mục không có modifiedTime hoặc đạt ngưỡng trần
-    if len(changed) >= SEARCH_RESULT_CAP or (len(changed) >= 100 and not any(c.get("modifiedTime") for c in changed)):
+    if use_cap and (len(changed) >= SEARCH_RESULT_CAP or (len(changed) >= 100 and not any(c.get("modifiedTime") for c in changed))):
         sc.log(f"Số lượng biến động lớn ({len(changed)} mục) → tự động quét toàn kho bằng stream_ls để đồng bộ tuyệt đối.")
         fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
         return fresh, errs, len(fresh), True
@@ -433,6 +471,10 @@ def main(argv: Optional[List[str]] = None):
     scan_mode = "full"
     branch = sc.normalize_branch(args.nhanh)
 
+    scan_state: Dict[str, str] = {}
+    if hasattr(drive, "get_start_page_token") and not (args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0):
+        # Lấy mốc Changes TRƯỚC khi quét đầy đủ để không bỏ sót biến động xảy ra trong lúc quét
+        scan_state["change_token"] = _safe_start_token(drive)
     if args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0:
         scan_mode = "incremental"
         new_index, errors, scanned_cnt, fell_back = incremental_crawl(
@@ -442,6 +484,7 @@ def main(argv: Optional[List[str]] = None):
             workers=args.luong,
             threshold_folders=args.nguong_tang_cuong,
             overlap_sec=sc.CONFIG["incremental_scan"]["lookback_overlap_seconds"],
+            state=scan_state,
         )
         if fell_back:
             scan_mode = "full"
@@ -491,6 +534,9 @@ def main(argv: Optional[List[str]] = None):
         "elapsed_sec": round(elapsed, 1),
         "totals": {"folders": nf, "files": nfl, "bytes": total},
     }
+    new_token = scan_state.get("change_token") or (old_meta or {}).get("drive_change_token") or ""
+    if new_token:
+        meta["drive_change_token"] = new_token
     sc.write_json(meta_path, meta)
 
     if args.kem_shortcut:

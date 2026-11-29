@@ -263,6 +263,30 @@ def _browse_local_vault(
     }
 
 
+def _child_counts(db: Any, paths: List[str]) -> Dict[str, Tuple[int, int]]:
+    """Đếm (thư mục con, tệp con) của nhiều thư mục bằng truy vấn `GROUP BY` theo lô — thay cho N+1 truy vấn `COUNT(*)`."""
+    out: Dict[str, Tuple[int, int]] = {p: (0, 0) for p in paths}
+    for start in range(0, len(paths), 500):
+        chunk = paths[start : start + 500]
+        marks = ",".join("?" for _ in chunk)
+        folders = {
+            r["parent_path"]: int(r["c"])
+            for r in db._conn.execute(
+                f"SELECT parent_path, COUNT(*) AS c FROM folders WHERE parent_path IN ({marks}) GROUP BY parent_path", chunk
+            )
+        }
+        files = {
+            r["parent_path"]: int(r["c"])
+            for r in db._conn.execute(
+                f"SELECT parent_path, COUNT(*) AS c FROM items WHERE parent_path IN ({marks}) AND mime_type != ? GROUP BY parent_path",
+                [*chunk, sc.FOLDER_MIME],
+            )
+        }
+        for p in chunk:
+            out[p] = (folders.get(p, 0), files.get(p, 0))
+    return out
+
+
 def _browse_indexed_vault(
     rel_path: str,
     root_name: str,
@@ -313,17 +337,14 @@ def _browse_indexed_vault(
         ).fetchall()
 
         folder_by_name = {r["name"]: r for r in sub_folders}
+        counts_sub = _child_counts(db, [r["path"] for r in sub_folders])
         entries: List[Dict[str, Any]] = []
         seen_folder_ids = set()
 
         for sf in sub_folders:
             seen_folder_ids.add(sf["id"])
             sf_rel = normalize_rel_path(sf["path"], root_name=db_root)
-            cf_cnt = db._conn.execute("SELECT COUNT(*) AS c FROM folders WHERE parent_path = ?", (sf["path"],)).fetchone()["c"]
-            ci_cnt = db._conn.execute(
-                "SELECT COUNT(*) AS c FROM items WHERE parent_path = ? AND mime_type != ?",
-                (sf["path"], sc.FOLDER_MIME),
-            ).fetchone()["c"]
+            cf_cnt, ci_cnt = counts_sub.get(sf["path"], (0, 0))
             entries.append({
                 "id": sf["id"],
                 "name": sf["name"],
@@ -376,13 +397,10 @@ def _browse_indexed_vault(
             (db_root,),
         ).fetchall()
         tree_branches: List[Dict[str, Any]] = []
+        counts_branch = _child_counts(db, [r["path"] for r in branch_rows])
         for br in branch_rows:
             br_rel = normalize_rel_path(br["path"], root_name=db_root)
-            cf_cnt = db._conn.execute("SELECT COUNT(*) AS c FROM folders WHERE parent_path = ?", (br["path"],)).fetchone()["c"]
-            ci_cnt = db._conn.execute(
-                "SELECT COUNT(*) AS c FROM items WHERE parent_path = ? AND mime_type != ?",
-                (br["path"], sc.FOLDER_MIME),
-            ).fetchone()["c"]
+            cf_cnt, ci_cnt = counts_branch.get(br["path"], (0, 0))
             tree_branches.append({
                 "name": br["name"],
                 "path": br_rel,

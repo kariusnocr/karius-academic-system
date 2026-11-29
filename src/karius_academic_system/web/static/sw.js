@@ -1,9 +1,13 @@
-/* Karius Academic System (KAS) v1.9.1 — Android & Desktop PWA Service Worker */
-const CACHE_NAME = 'kas-pwa-v1.9.1';
+/* Karius Academic System (KAS) v2.0.0 — Android & Desktop PWA Service Worker */
+const CACHE_NAME = 'kas-pwa-v2.0.0';
 const SHELL_ASSETS = [
   '/',
-  '/static/styles.css?v=1.9.1',
-  '/static/app.js?v=1.9.1',
+  '/static/styles.css?v=2.0.0',
+  '/static/app.js?v=2.0.0',
+  '/static/js/main.js?v=2.0.0',
+  '/static/js/events.js',
+  '/static/js/search.js',
+  '/static/js/virtual-list.js',
   '/static/icon.svg',
   '/manifest.webmanifest',
 ];

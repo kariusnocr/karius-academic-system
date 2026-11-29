@@ -54,9 +54,13 @@ def _tool_search(args: Dict[str, Any]) -> Dict[str, Any]:
     limit = max(1, min(100, int(args.get("limit") or 20)))
     if not query:
         return {"query": "", "count": 0, "results": []}
+    scope = str(args.get("scope") or "name")
     with sc.StorageDB() as db:
-        rows = db.search_fts(query, limit=limit)
-    return {"query": query, "count": len(rows), "results": rows}
+        rows = [] if scope == "content" else db.search_fts(query, limit=limit)
+        if scope in {"content", "all"}:
+            seen = {r["id"] for r in rows}
+            rows += [r for r in db.search_content_fts(query, limit=limit) if r["id"] not in seen]
+    return {"query": query, "scope": scope, "count": len(rows[:limit]), "results": rows[:limit]}
 
 
 def _tool_list_folder(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -218,12 +222,13 @@ _TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "kas_search",
-        "description": "Tìm kiếm toàn văn siêu tốc (SQLite FTS5) tên tệp/thư mục/đường dẫn trong kho hiện tại.",
+        "description": "Tìm kiếm toàn văn siêu tốc (SQLite FTS5) trong kho hiện tại: theo tên tệp/thư mục/đường dẫn (scope=name), theo NỘI DUNG tài liệu đã trích xuất (scope=content) hoặc cả hai (scope=all).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Từ khóa cần tìm kiếm (hỗ trợ tiếng Việt có hoặc không dấu)"},
                 "limit": {"type": "integer", "description": "Số kết quả tối đa (1..100)", "default": 20},
+                "scope": {"type": "string", "enum": ["name", "content", "all"], "description": "Phạm vi tìm kiếm", "default": "name"},
             },
             "required": ["query"],
         },

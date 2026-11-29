@@ -54,7 +54,7 @@ def main() -> int:
             "--name", "kas-desktop",
             "--paths", str(ROOT / "src"),
             "--add-data", f"{ROOT / 'src/karius_academic_system/data/kas_config.json'}{sep}karius_academic_system/data",
-            "--add-data", f"{ROOT / 'src/karius_academic_system/web/static/index.html'}{sep}karius_academic_system/web/static",
+            "--add-data", f"{ROOT / 'src/karius_academic_system/web/static'}{sep}karius_academic_system/web/static",
             "--collect-submodules", "karius_academic_system",
             str(entry),
         ]

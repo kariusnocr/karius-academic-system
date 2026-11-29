@@ -1,4 +1,4 @@
-"""Điểm vào Python nhúng trong APK Android (`kas_android_boot.py`) — KAS v1.9.1."""
+"""Điểm vào Python nhúng trong APK Android (`kas_android_boot.py`) — KAS v2.0.0."""
 
 from __future__ import annotations
 

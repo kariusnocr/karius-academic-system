@@ -113,15 +113,43 @@ def poll_once(
     }
 
 
+def _run_live_local(drive: Any, max_seconds: int = 0) -> int:
+    """Theo dõi thời gian thực kho cục bộ: gom sự kiện (debounce 500 ms) rồi chỉ quét lại thư mục bị tác động."""
+    from karius_academic_system.core.local_fs import LocalFSBackend
+    from karius_academic_system.ops import fswatch
+
+    if not isinstance(drive, LocalFSBackend):
+        sc.log("`--truc-tiep` chỉ áp dụng cho kho cục bộ. Kho Google Drive dùng chu kì dò Changes API (bỏ cờ này).")
+        return 2
+
+    def _on_batch(dirs: Any) -> None:
+        res = fswatch.apply_local_changes(drive, dirs)
+        sc.log(f"[{sc.now_utc_iso()}] {len(dirs)} thư mục biến động → quét lại {res['scanned']} thư mục (chỉ mục: {res['folders']} thư mục).")
+
+    with fswatch.DebouncedWatcher(drive.root, _on_batch) as w:
+        sc.log(f"Theo dõi thời gian thực `{drive.root}` bằng {w.mode}. Nhấn Ctrl+C để dừng.")
+        deadline = time.monotonic() + max_seconds if max_seconds > 0 else None
+        try:
+            while deadline is None or time.monotonic() < deadline:
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            sc.log("Đã dừng theo dõi.")
+    return 0
+
+
 def main(argv: List[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Theo dõi biến động kho [A] STORAGE và cảnh báo Chuẩn V6.")
     ap.add_argument("--chu-ki", type=int, default=300, help="Chu kì kiểm tra theo giây (mặc định 300s)")
     ap.add_argument("--mot-lan", action="store_true", help="Chỉ chạy 1 lượt rồi thoát")
     ap.add_argument("--tu-moc", help="Mốc thời gian ISO UTC bắt đầu dò (mặc định: hiện tại)")
     ap.add_argument("--nhanh", help="Giới hạn nhánh")
+    ap.add_argument("--truc-tiep", action="store_true", help="Kho cục bộ: theo dõi thời gian thực (OS events/watchdog hoặc quét-so-sánh) và tự cập nhật chỉ mục")
+    ap.add_argument("--toi-da-giay", type=int, default=0, help="Với --truc-tiep: tự dừng sau N giây (0 = chạy tới khi nhấn Ctrl+C)")
     args = ap.parse_args(argv)
 
     drive = sc.create_drive()
+    if args.truc_tiep:
+        return _run_live_local(drive, args.toi_da_giay)
     cursor = args.tu_moc or sc.now_utc_iso()
     branch = sc.normalize_branch(args.nhanh)
     sc.log(f"Đang theo dõi biến động kho từ mốc {cursor} (chu kì={args.chu_ki}s)...")

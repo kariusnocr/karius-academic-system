@@ -390,6 +390,62 @@ class GoogleDriveAPIClient:
                 break
         return collected[:target_max]
 
+    def get_start_page_token(self) -> str:
+        """Lấy mốc `changes` hiện tại của Drive (dùng làm điểm bắt đầu theo dõi biến động tăng cường)."""
+
+        def _call():
+            return self._service().changes().getStartPageToken(supportsAllDrives=True).execute()
+
+        res = self._exec(_call, "changes.getStartPageToken") or {}
+        return str(res.get("startPageToken") or "")
+
+    def list_changes(self, page_token: str, max_pages: int = 50) -> Tuple[List[dict], str]:
+        """
+        Liệt kê biến động kể từ `page_token` bằng Drive Changes API (chính xác, không bị trần 500 kết quả như `search`).
+        Trả về `(changes, next_start_page_token)`; mỗi phần tử có `id`, `removed`, và các trường tệp (nếu còn tồn tại).
+        """
+        changes: List[dict] = []
+        token: Optional[str] = page_token
+        new_start = page_token
+        pages = 0
+        while token and pages < max_pages:
+            pages += 1
+
+            def _call(pt=token):
+                return (
+                    self._service()
+                    .changes()
+                    .list(
+                        pageToken=pt,
+                        pageSize=1000,
+                        fields="nextPageToken, newStartPageToken, changes(fileId, removed, file(id, name, mimeType, size, modifiedTime, parents, trashed))",
+                        supportsAllDrives=True,
+                        includeItemsFromAllDrives=True,
+                        includeRemoved=True,
+                    )
+                    .execute()
+                )
+
+            res = self._exec(_call, "changes.list") or {}
+            for ch in res.get("changes") or []:
+                f = dict(ch.get("file") or {})
+                fid = ch.get("fileId") or f.get("id") or ""
+                if not fid:
+                    continue
+                f["id"] = fid
+                f["removed"] = bool(ch.get("removed") or f.get("trashed"))
+                changes.append(f)
+            if res.get("newStartPageToken"):
+                new_start = str(res["newStartPageToken"])
+                break
+            token = res.get("nextPageToken")
+            if token:
+                new_start = str(token)
+        else:
+            if token:
+                raise DriveError("Quá nhiều trang biến động — cần quét toàn kho.")
+        return changes, new_start
+
     def info(self, file_id: str) -> dict:
         def _call():
             return self._service().files().get(fileId=file_id, fields=_INFO_FIELDS, supportsAllDrives=True).execute()

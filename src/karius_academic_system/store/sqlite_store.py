@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import sqlite3
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -119,6 +122,95 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
+SCHEMA_VERSION = 2
+
+# Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
+_SCHEMA_V2_SQL = """
+CREATE TABLE IF NOT EXISTS documents (
+    doc_uid TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL UNIQUE,
+    size INTEGER NOT NULL DEFAULT 0,
+    modified_time TEXT NOT NULL DEFAULT '',
+    sha256 TEXT NOT NULL DEFAULT '',
+    content_status TEXT NOT NULL DEFAULT 'ok',
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    is_starred INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_documents_sha ON documents(sha256);
+
+CREATE TABLE IF NOT EXISTS doc_chunks (
+    chunk_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL,
+    doc_uid TEXT NOT NULL DEFAULT '',
+    chunk_index INTEGER NOT NULL DEFAULT 0,
+    page_no INTEGER NOT NULL DEFAULT 0,
+    heading TEXT NOT NULL DEFAULT '',
+    text_content TEXT NOT NULL DEFAULT '',
+    text_ascii TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_doc_chunks_item ON doc_chunks(item_id);
+"""
+
+_CHUNKS_FTS5_SQL = """
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+    chunk_id UNINDEXED,
+    item_id UNINDEXED,
+    text_ascii,
+    tokenize='unicode61'
+);
+"""
+
+CHUNK_TARGET_CHARS = 1200
+MAX_CHUNKS_PER_DOC = 500
+
+
+def new_doc_uid() -> str:
+    """Sinh `doc_uid` 32 ký tự hex sắp xếp theo thời gian (kiểu UUIDv7: 48-bit ms + ngẫu nhiên)."""
+    ms = int(time.time() * 1000) & ((1 << 48) - 1)
+    return f"{ms:012x}" + os.urandom(10).hex()
+
+
+def split_text_chunks(text: str, target: int = CHUNK_TARGET_CHARS) -> List[Tuple[int, str, str]]:
+    """Chia văn bản thành các phân đoạn `(page_no, heading, text)`; ngắt trang bằng ký tự form-feed `\\f`."""
+    out: List[Tuple[int, str, str]] = []
+    pages = (text or "").split("\f")
+    for page_idx, page in enumerate(pages, start=1):
+        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", page) if p.strip()]
+        buf: List[str] = []
+        size = 0
+        heading = ""
+
+        def flush() -> None:
+            nonlocal buf, size
+            if buf:
+                out.append((page_idx if len(pages) > 1 else 0, heading, "\n\n".join(buf)))
+                buf, size = [], 0
+
+        for para in paragraphs:
+            first = para.splitlines()[0].strip()
+            if len(first) <= 80 and (first.isupper() or first.startswith("#") or re.match(r"^(chương|phần|mục|chapter|section)\b", first, re.I)):
+                flush()
+                heading = first.lstrip("# ").strip()
+            while len(para) > target * 2:
+                cut = para.rfind(" ", 0, target)
+                cut = cut if cut > target // 2 else target
+                buf.append(para[:cut])
+                size += cut
+                flush()
+                para = para[cut:].strip()
+            buf.append(para)
+            size += len(para)
+            if size >= target:
+                flush()
+        flush()
+        if len(out) >= MAX_CHUNKS_PER_DOC:
+            break
+    return out[:MAX_CHUNKS_PER_DOC]
+
+
 class StorageDB:
     """Cơ sở dữ liệu SQLite (WAL + FTS5 / Android Fallback) lưu chỉ mục kho, trạng thái danh mục và sổ cái hoàn tác."""
 
@@ -129,6 +221,7 @@ class StorageDB:
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self.has_fts5 = True
+        self.has_chunks_fts = False
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -140,7 +233,25 @@ class StorageDB:
             except sqlite3.OperationalError:
                 self.has_fts5 = False
                 self._conn.executescript(_FTS_FALLBACK_SCHEMA_SQL)
+            self._migrate()
             self._conn.commit()
+
+    def schema_version(self) -> int:
+        with self._lock:
+            return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
+
+    def _migrate(self) -> None:
+        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2)."""
+        current = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
+        if current < 2:
+            self._conn.executescript(_SCHEMA_V2_SQL)
+        try:
+            self._conn.executescript(_CHUNKS_FTS5_SQL)
+            self.has_chunks_fts = True
+        except sqlite3.OperationalError:
+            self.has_chunks_fts = False
+        if current < SCHEMA_VERSION:
+            self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def close(self) -> None:
         with self._lock:
@@ -223,11 +334,17 @@ class StorageDB:
                     item_rows,
                 )
                 if rebuild_fts:
+                    # Giữ lại từ khóa TF-IDF/OCR đã có thay vì xoá sạch mỗi lần nhập chỉ mục.
+                    kept = {
+                        r[0]: r[1]
+                        for r in cur.execute("SELECT item_id, keywords FROM items_fts WHERE keywords != ''").fetchall()
+                    }
                     cur.execute("DELETE FROM items_fts")
                     cur.executemany(
                         "INSERT INTO items_fts(item_id, name, name_ascii, parent_path, keywords) VALUES (?, ?, ?, ?, ?)",
-                        fts_rows,
+                        [(a, b, c, d, kept.get(a, e)) for (a, b, c, d, e) in fts_rows],
                     )
+                self._relink_orphan_documents(cur)
                 cur.execute(
                     "INSERT INTO kv_meta(key, value, updated_at) VALUES (?, ?, ?) "
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
@@ -283,6 +400,183 @@ class StorageDB:
                     pass
             index[parent]["items"].append(rec)
         return index
+
+    # -- Tài liệu & phân đoạn toàn văn (schema v2) ---------------------------
+    def _relink_orphan_documents(self, cur: sqlite3.Cursor) -> int:
+        """Gắn lại `doc_uid`/phân đoạn cho tệp bị đổi tên/di chuyển (khớp 1-1 theo sha256 hoặc size+mtime); xoá phần mồ côi."""
+        orphans = cur.execute(
+            "SELECT doc_uid, item_id, size, modified_time, sha256 FROM documents "
+            "WHERE item_id NOT IN (SELECT id FROM items)"
+        ).fetchall()
+        relinked = 0
+        claimed: set = set()
+        for o in orphans:
+            if int(o["size"] or 0) <= 0:
+                continue
+            rows = cur.execute(
+                "SELECT id FROM items WHERE size = ? AND modified_time = ? "
+                "AND id NOT IN (SELECT item_id FROM documents)",
+                (o["size"], o["modified_time"]),
+            ).fetchall()
+            cands = [r["id"] for r in rows if r["id"] not in claimed]
+            same = [x for x in orphans if x["size"] == o["size"] and x["modified_time"] == o["modified_time"]]
+            if len(cands) == 1 and len(same) == 1:
+                new_id = cands[0]
+                claimed.add(new_id)
+                cur.execute("UPDATE documents SET item_id = ? WHERE doc_uid = ?", (new_id, o["doc_uid"]))
+                cur.execute("UPDATE doc_chunks SET item_id = ? WHERE item_id = ?", (new_id, o["item_id"]))
+                if self.has_chunks_fts:
+                    cur.execute("UPDATE chunks_fts SET item_id = ? WHERE item_id = ?", (new_id, o["item_id"]))
+                relinked += 1
+        # Xoá dữ liệu mồ côi còn lại
+        if self.has_chunks_fts:
+            cur.execute("DELETE FROM chunks_fts WHERE item_id NOT IN (SELECT id FROM items)")
+        cur.execute("DELETE FROM doc_chunks WHERE item_id NOT IN (SELECT id FROM items)")
+        cur.execute("DELETE FROM documents WHERE item_id NOT IN (SELECT id FROM items)")
+        return relinked
+
+    def get_doc_uid(self, item_id: str) -> str:
+        with self._lock:
+            row = self._conn.execute("SELECT doc_uid FROM documents WHERE item_id = ?", (item_id,)).fetchone()
+        return row["doc_uid"] if row else ""
+
+    def upsert_doc_chunks(
+        self,
+        item_id: str,
+        text: str,
+        *,
+        size: Optional[int] = None,
+        modified_time: Optional[str] = None,
+        sha256: str = "",
+        chunks: Optional[Sequence[Tuple[int, str, str]]] = None,
+    ) -> Dict[str, Any]:
+        """Thay thế toàn bộ phân đoạn toàn văn của một tài liệu (giữ nguyên `doc_uid`) và cập nhật FTS5."""
+        parts = list(chunks) if chunks is not None else split_text_chunks(text)
+        now = now_utc_iso()
+        with self._lock:
+            cur = self._conn.cursor()
+            row = cur.execute("SELECT size, modified_time FROM items WHERE id = ?", (item_id,)).fetchone()
+            sz = int(size if size is not None else (row["size"] if row else 0) or 0)
+            mt = str(modified_time if modified_time is not None else (row["modified_time"] if row else "") or "")
+            old = cur.execute("SELECT doc_uid, created_at FROM documents WHERE item_id = ?", (item_id,)).fetchone()
+            uid = old["doc_uid"] if old else new_doc_uid()
+            cur.execute("BEGIN")
+            try:
+                if self.has_chunks_fts:
+                    cur.execute("DELETE FROM chunks_fts WHERE item_id = ?", (item_id,))
+                cur.execute("DELETE FROM doc_chunks WHERE item_id = ?", (item_id,))
+                for idx, (page_no, heading, body) in enumerate(parts):
+                    body = nfc(body)
+                    ascii_txt = strip_accents(body).lower()
+                    c = cur.execute(
+                        "INSERT INTO doc_chunks(item_id, doc_uid, chunk_index, page_no, heading, text_content, text_ascii, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (item_id, uid, idx, int(page_no), heading, body, ascii_txt, now),
+                    )
+                    if self.has_chunks_fts:
+                        cur.execute(
+                            "INSERT INTO chunks_fts(chunk_id, item_id, text_ascii) VALUES (?, ?, ?)",
+                            (c.lastrowid, item_id, ascii_txt),
+                        )
+                cur.execute(
+                    "INSERT INTO documents(doc_uid, item_id, size, modified_time, sha256, content_status, chunk_count, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(item_id) DO UPDATE SET size=excluded.size, modified_time=excluded.modified_time, "
+                    "sha256=CASE WHEN excluded.sha256 != '' THEN excluded.sha256 ELSE documents.sha256 END, "
+                    "content_status=excluded.content_status, chunk_count=excluded.chunk_count, updated_at=excluded.updated_at",
+                    (uid, item_id, sz, mt, sha256, "ok" if parts else "empty", len(parts), old["created_at"] if old else now, now),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return {"doc_uid": uid, "chunks": len(parts)}
+
+    def delete_doc_chunks(self, item_id: str) -> None:
+        with self._lock:
+            if self.has_chunks_fts:
+                self._conn.execute("DELETE FROM chunks_fts WHERE item_id = ?", (item_id,))
+            self._conn.execute("DELETE FROM doc_chunks WHERE item_id = ?", (item_id,))
+            self._conn.execute("DELETE FROM documents WHERE item_id = ?", (item_id,))
+            self._conn.commit()
+
+    def content_stats(self) -> Dict[str, int]:
+        with self._lock:
+            d = self._conn.execute("SELECT COUNT(*) AS c FROM documents").fetchone()["c"]
+            c = self._conn.execute("SELECT COUNT(*) AS c FROM doc_chunks").fetchone()["c"]
+        return {"documents": int(d), "chunks": int(c)}
+
+    def search_content_fts(
+        self,
+        query: str,
+        branch: Optional[str] = None,
+        mime_prefix: Optional[str] = None,
+        limit: int = 30,
+    ) -> List[Dict[str, Any]]:
+        """Tìm theo NỘI DUNG tài liệu (FTS5 bm25, có dấu/không dấu); mỗi tài liệu trả về đoạn khớp tốt nhất kèm trích dẫn."""
+        q_clean = strip_accents((query or "").strip()).lower()
+        tokens = [t for t in "".join(ch if ch.isalnum() else " " for ch in q_clean).split() if t]
+        if not tokens:
+            return []
+        lim = max(1, int(limit))
+        where_extra = ""
+        extra_params: List[Any] = []
+        if branch:
+            prefix = branch.rstrip("/") + "/"
+            where_extra += " AND (i.parent_path = ? OR i.parent_path LIKE ?)"
+            extra_params += [branch, prefix + "%"]
+        if mime_prefix:
+            where_extra += " AND i.mime_type LIKE ?"
+            extra_params.append(mime_prefix + "%")
+        rows: List[sqlite3.Row] = []
+        with self._lock:
+            if self.has_chunks_fts:
+                expr = " AND ".join(f'"{t}"*' for t in tokens[:8])
+                sql = (
+                    "SELECT i.id, i.parent_path, i.name, i.mime_type, i.size, i.modified_time, "
+                    "c.chunk_id, c.chunk_index, c.page_no, c.heading, c.text_content, bm25(chunks_fts) AS score "
+                    "FROM chunks_fts f JOIN doc_chunks c ON c.chunk_id = f.chunk_id "
+                    "JOIN items i ON i.id = c.item_id "
+                    "WHERE chunks_fts MATCH ?" + where_extra + " ORDER BY score LIMIT ?"
+                )
+                try:
+                    rows = self._conn.execute(sql, [expr, *extra_params, lim * 5]).fetchall()
+                except sqlite3.OperationalError:
+                    rows = []
+            if not rows and not self.has_chunks_fts:
+                conds = " AND ".join("c.text_ascii LIKE ?" for _ in tokens[:8])
+                sql = (
+                    "SELECT i.id, i.parent_path, i.name, i.mime_type, i.size, i.modified_time, "
+                    "c.chunk_id, c.chunk_index, c.page_no, c.heading, c.text_content, 0.0 AS score "
+                    "FROM doc_chunks c JOIN items i ON i.id = c.item_id "
+                    "WHERE " + conds + where_extra + " LIMIT ?"
+                )
+                rows = self._conn.execute(sql, [*(f"%{t}%" for t in tokens[:8]), *extra_params, lim * 5]).fetchall()
+        seen: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            if r["id"] in seen:
+                continue
+            body = r["text_content"]
+            pos = strip_accents(body).lower().find(tokens[0])
+            start = max(0, pos - 60) if pos >= 0 else 0
+            snippet = body[start : start + 220].replace("\n", " ").strip()
+            seen[r["id"]] = {
+                "id": r["id"],
+                "parent_path": r["parent_path"],
+                "name": r["name"],
+                "mime_type": r["mime_type"],
+                "size": r["size"],
+                "modified_time": r["modified_time"],
+                "chunk_index": r["chunk_index"],
+                "page_no": r["page_no"],
+                "heading": r["heading"],
+                "snippet": ("…" if start else "") + snippet,
+                "score": r["score"],
+                "match": "content",
+            }
+            if len(seen) >= lim:
+                break
+        return list(seen.values())
 
     def has_index(self) -> bool:
         with self._lock:
