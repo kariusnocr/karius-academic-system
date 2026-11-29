@@ -179,3 +179,135 @@ def ocr_pdf_pages(path: Path, max_ocr_pages: int = 5, dpi: int = 150) -> Tuple[s
         return "\n".join(chunks), lang
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def ocrmypdf_available() -> bool:
+    """Kiểm tra xem `ocrmypdf` (CLI hoặc mô-đun Python) có khả dụng hay không."""
+    if find_cli_tool("ocrmypdf"):
+        return True
+    try:
+        import importlib.util
+
+        return importlib.util.find_spec("ocrmypdf") is not None
+    except Exception:
+        return False
+
+
+def make_searchable_pdfa(
+    src_pdf: Path,
+    dst_pdf: Optional[Path] = None,
+    *,
+    lang: Optional[str] = None,
+    deskew: bool = True,
+    clean: bool = False,
+    skip_text: bool = True,
+    force_ocr: bool = False,
+    output_type: str = "pdfa",
+    extract_sidecar: bool = True,
+    timeout: int = 600,
+) -> dict:
+    """Chuyển PDF scan thành **PDF/A tìm kiếm được** qua `ocrmypdf` (giữ nguyên tệp gốc an toàn).
+
+    Mặc định xuất ra `<tên>_searchable.pdf` kế bên tệp gốc (không ghi đè tệp gốc trừ khi `dst_pdf == src_pdf`,
+    khi đó dùng tệp tạm + thay thế nguyên tử sau khi xác minh thành công).
+    """
+    src = Path(src_pdf).resolve()
+    if not src.is_file():
+        return {"ok": False, "engine": "ocrmypdf", "error": f"Không tìm thấy tệp PDF nguồn: {src}"}
+
+    cli_bin = find_cli_tool("ocrmypdf")
+    if not cli_bin:
+        try:
+            import importlib.util
+            import sys
+
+            if importlib.util.find_spec("ocrmypdf") is not None:
+                cmd_base = [sys.executable, "-m", "ocrmypdf"]
+            else:
+                cmd_base = []
+        except Exception:
+            cmd_base = []
+    else:
+        cmd_base = [cli_bin]
+
+    if not cmd_base:
+        return {
+            "ok": False,
+            "engine": "ocrmypdf",
+            "input_path": str(src),
+            "error": "Chưa cài `ocrmypdf`. Cài tuỳ chọn bằng: `pip install ocrmypdf` (kèm `tesseract` & `ghostscript`).",
+        }
+
+    detected_lang, tess_prefix = resolve_tesseract_lang()
+    eff_lang = (lang or detected_lang or "vie+eng").strip()
+    out_path = Path(dst_pdf).resolve() if dst_pdf else src.with_name(f"{src.stem}_searchable.pdf")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    in_place = out_path == src
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="kas_pdfa_"))
+    tmp_out = tmp_dir / "out.pdf"
+    sidecar_path = tmp_dir / "sidecar.txt"
+    env = os.environ.copy()
+    if tess_prefix:
+        env["TESSDATA_PREFIX"] = tess_prefix
+
+    cmd = [*cmd_base, "-l", eff_lang, "--output-type", output_type or "pdfa"]
+    if deskew:
+        cmd.append("--deskew")
+    if clean:
+        cmd.append("--clean")
+    if force_ocr:
+        cmd.append("--force-ocr")
+    elif skip_text:
+        cmd.append("--skip-text")
+    if extract_sidecar:
+        cmd.extend(["--sidecar", str(sidecar_path)])
+    cmd.extend([str(src), str(tmp_out)])
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        if proc.returncode != 0 or not tmp_out.is_file():
+            err_msg = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()[:600]
+            return {
+                "ok": False,
+                "engine": "ocrmypdf",
+                "input_path": str(src),
+                "output_path": str(out_path),
+                "lang": eff_lang,
+                "command": cmd,
+                "error": err_msg,
+            }
+        sidecar_text = ""
+        if extract_sidecar and sidecar_path.is_file():
+            sidecar_text = nfc(sidecar_path.read_text(encoding="utf-8", errors="replace")).strip()
+        if in_place:
+            backup = src.with_name(f"{src.stem}.orig_backup{src.suffix}")
+            if not backup.exists():
+                shutil.copy2(src, backup)
+            shutil.move(str(tmp_out), str(out_path))
+        else:
+            shutil.move(str(tmp_out), str(out_path))
+        return {
+            "ok": True,
+            "engine": "ocrmypdf",
+            "input_path": str(src),
+            "output_path": str(out_path),
+            "preserved_original": not in_place,
+            "lang": eff_lang,
+            "output_type": output_type or "pdfa",
+            "output_bytes": out_path.stat().st_size,
+            "sidecar_text": sidecar_text,
+            "sidecar_chars": len(sidecar_text),
+            "command": cmd,
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "ok": False,
+            "engine": "ocrmypdf",
+            "input_path": str(src),
+            "output_path": str(out_path),
+            "error": f"Quá thời gian xử lý OCRmyPDF ({timeout}s).",
+        }
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+

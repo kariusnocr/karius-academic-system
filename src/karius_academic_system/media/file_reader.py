@@ -1478,18 +1478,23 @@ def save_cached_record(record: Dict[str, Any], text: str = "") -> Dict[str, Any]
 
 
 def index_text_into_db(file_id: str, text: str, record: Optional[Dict[str, Any]] = None, db: Any = None) -> bool:
-    """Đưa văn bản trích xuất vào SQLite (`doc_chunks` + FTS5) để tìm theo nội dung; lỗi không làm hỏng luồng chính."""
+    """Đưa văn bản trích xuất vào SQLite (`doc_chunks` + FTS5 + locator) để tìm theo nội dung & RAG; lỗi không làm hỏng luồng chính."""
     try:
+        from karius_academic_system.ai.rag import split_academic_chunks
+
         own = db is None
         handle = db if db is not None else sc.StorageDB()
         try:
             if (text or "").strip():
                 rec = record or {}
+                ext = str(rec.get("ext") or Path(str(rec.get("name") or "")).suffix or "").lstrip(".")
+                chunks = split_academic_chunks(text, source_ext=ext)
                 handle.upsert_doc_chunks(
                     file_id,
                     text,
                     modified_time=str(rec["modifiedTime"]) if rec.get("modifiedTime") else None,
                     sha256=str(rec.get("sha256", "") or ""),
+                    chunks=chunks,
                 )
             else:
                 handle.delete_doc_chunks(file_id)

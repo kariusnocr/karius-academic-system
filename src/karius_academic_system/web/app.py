@@ -817,15 +817,21 @@ def _api_rules_preview_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
 
 def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
     from karius_academic_system.ai import AI_PROVIDERS, ai_config_path, generate_mcp_client_config, load_ai_config
+    from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
+    from karius_academic_system.ai.rag import EMBEDDING_PROVIDERS
 
     cfg = load_ai_config()
     return {
         "config_path": str(ai_config_path()),
         "config": cfg.masked_dict(),
         "providers": AI_PROVIDERS,
+        "embed_providers": EMBEDDING_PROVIDERS,
         "mcp": {
+            "protocol_version": MCP_PROTOCOL_VERSION,
+            "supported_protocol_versions": list(SUPPORTED_PROTOCOL_VERSIONS),
             "stdio_command": "kas mcp serve",
             "http_endpoint": f"http://127.0.0.1:{port}/api/mcp",
+            "streamable_http_endpoint": f"http://127.0.0.1:{port}/mcp",
             "claude_desktop": generate_mcp_client_config(client="claude", http_port=port),
             "cursor_antigravity": generate_mcp_client_config(client="cursor", http_port=port),
             "http_client": generate_mcp_client_config(client="http", http_port=port),
@@ -850,6 +856,12 @@ def _api_ai_config_save_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]
         cfg.base_url = str(body["base_url"]).strip().rstrip("/")
     if "model" in body and body["model"] is not None:
         cfg.model = str(body["model"]).strip()
+    if "embed_provider" in body and body["embed_provider"] is not None:
+        cfg.embed_provider = str(body["embed_provider"]).strip()
+    if "embed_model" in body and body["embed_model"] is not None:
+        cfg.embed_model = str(body["embed_model"]).strip()
+    if "embed_base_url" in body and body["embed_base_url"] is not None:
+        cfg.embed_base_url = str(body["embed_base_url"]).strip().rstrip("/")
     if body.get("clear_api_key"):
         cfg.api_key = ""
     elif body.get("api_key"):
@@ -868,9 +880,20 @@ def _api_ai_chat_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     message = str(body.get("message") or "").strip()
     if not message:
         return 400, {"detail": "Vui lòng nhập nội dung câu hỏi cho Trợ Lý AI."}
-    history = body.get("history") if isinstance(body.get("history"), list) else []
+    history = body.get("history") if isinstance(body.get("history"), list) else None
+    scope = body.get("scope") if isinstance(body.get("scope"), dict) else None
+    conv_id = str(body.get("conversation_id") or "").strip() or None
+    persist = bool(body.get("persist", False))
+    use_rag = bool(body.get("use_rag", True))
     try:
-        res = chat_with_agent(message, history=history)
+        res = chat_with_agent(
+            message,
+            history=history,
+            conversation_id=conv_id,
+            scope=scope,
+            persist=persist,
+            use_rag=use_rag,
+        )
         return 200, res
     except Exception as exc:
         return 502, {"ok": False, "detail": str(exc)}
@@ -1059,7 +1082,7 @@ def _check_request_access(
     client_ip: str = "",
 ) -> Optional[Tuple[int, Dict[str, Any]]]:
     """Kiểm tra quyền truy cập API cho cả khóa ứng dụng (App Lock) lẫn thiết bị Wi-Fi LAN."""
-    if not path.startswith("/api/") or path in _PUBLIC_API_PATHS:
+    if (not path.startswith("/api/") and path != "/mcp") or path in _PUBLIC_API_PATHS:
         return None
 
     # Đăng ký tài khoản chỉ được phép khi chưa có tài khoản nào; nếu đã có sẽ trả 403 chống chiếm quyền
@@ -1352,21 +1375,21 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self._send_bytes(status, data, "application/json; charset=utf-8", extra_headers=extra_headers)
 
-        def _read_json_body(self) -> Dict[str, Any]:
+        def _read_json_any(self) -> Any:
             raw_len = int(self.headers.get("Content-Length") or "0")
             if raw_len <= 0:
                 return {}
             raw = self.rfile.read(min(raw_len, 4 * 1024 * 1024))
             try:
-                parsed = json.loads(raw.decode("utf-8"))
-                return parsed if isinstance(parsed, dict) else {}
+                return json.loads(raw.decode("utf-8"))
             except Exception:
                 return {}
 
-        def _serve_sse(self, last_event_id: Optional[int]) -> None:
-            """Phát luồng SSE (`/api/events`) cho tới khi máy khách ngắt kết nối."""
-            from karius_academic_system.web import routes_v2, streaming
+        def _read_json_body(self) -> Dict[str, Any]:
+            parsed = self._read_json_any()
+            return parsed if isinstance(parsed, dict) else {}
 
+        def _serve_sse_chunks(self, gen: Any) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -1377,13 +1400,19 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             self.end_headers()
             self.close_connection = True
             try:
-                for chunk in streaming.sse_stream(routes_v2.event_bus(), last_event_id=last_event_id):
+                for chunk in gen:
                     self.wfile.write(chunk)
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, OSError):
                 return
 
-        def _dispatch_v2(self, method: str, path: str, qs: Dict[str, List[str]], body: Dict[str, Any]) -> bool:
+        def _serve_sse(self, last_event_id: Optional[int]) -> None:
+            """Phát luồng SSE (`/api/events`) cho tới khi máy khách ngắt kết nối."""
+            from karius_academic_system.web import routes_v2, streaming
+
+            self._serve_sse_chunks(streaming.sse_stream(routes_v2.event_bus(), last_event_id=last_event_id))
+
+        def _dispatch_v2(self, method: str, path: str, qs: Dict[str, List[str]], body: Any) -> bool:
             """Chuyển yêu cầu cho bảng định tuyến khai báo dùng chung (`web/routes_v2.py`); trả về True nếu đã xử lý."""
             from karius_academic_system.web import routes_v2
 
@@ -1396,6 +1425,15 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 last = self.headers.get("Last-Event-ID") or flat.get("last_event_id") or ""
                 self._serve_sse(int(last) if str(last).isdigit() else None)
                 return True
+            if route.stream == "ai_sse":
+                bdict = body if isinstance(body, dict) else {}
+                self._serve_sse_chunks(routes_v2.handle_ai_chat_stream(bdict))
+                return True
+            if route.stream == "mcp":
+                proto = str(self.headers.get("MCP-Protocol-Version") or "")
+                code, data, extra_hdrs = routes_v2.handle_mcp_streamable_http(body, protocol_header=proto)
+                self._send_json(code, data, extra_headers=list(extra_hdrs.items()))
+                return True
             if route.stream == "upload":
                 code, data = routes_v2.handle_upload(
                     self.rfile.read,
@@ -1404,7 +1442,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 )
                 self._send_json(code, data)
                 return True
-            code, data = routes_v2.dispatch(route, params, flat, body)
+            code, data = routes_v2.dispatch(route, params, flat, body if isinstance(body, dict) else {})
             self._send_json(code, data)
             return True
 
@@ -1673,16 +1711,51 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 sc.record_exception("web_http", exc, message=f"HTTP GET 500 tại {path}: {exc}", source="stdlib-http")
                 self._send_json(500, {"detail": str(exc)})
 
-        def do_POST(self) -> None:
+        def do_DELETE(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
-            body = {} if path == "/api/upload" else self._read_json_body()
             sess_tok = self._session_token()
             lan_tok = self._lan_token()
             client_ip = self._client_ip()
             try:
-                if path.startswith("/api/"):
+                if path.startswith("/api/") or path == "/mcp":
+                    csrf_err = _check_csrf_origin(
+                        host_header=str(self.headers.get("Host") or ""),
+                        origin_header=str(self.headers.get("Origin") or ""),
+                        referer_header=str(self.headers.get("Referer") or ""),
+                    )
+                    if csrf_err:
+                        self._send_json(403, {"ok": False, "code": "csrf_origin_mismatch", "detail": csrf_err})
+                        return
+                denied = _check_request_access(path, sess_tok, lan_token=lan_tok, client_ip=client_ip)
+                if denied is not None:
+                    self._send_json(denied[0], denied[1])
+                    return
+                if path == "/mcp":
+                    self._send_json(204, {"ok": True})
+                    return
+                if self._dispatch_v2("DELETE", path, qs, {}):
+                    return
+                self._send_json(404, {"detail": f"Không tìm thấy đường dẫn DELETE {path}"})
+            except Exception as exc:
+                self._send_json(500, {"detail": str(exc)})
+
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+            if path == "/api/upload":
+                body: Any = {}
+            elif path == "/mcp":
+                body = self._read_json_any()
+            else:
+                body = self._read_json_body()
+            sess_tok = self._session_token()
+            lan_tok = self._lan_token()
+            client_ip = self._client_ip()
+            try:
+                if path.startswith("/api/") or path == "/mcp":
                     csrf_err = _check_csrf_origin(
                         host_header=str(self.headers.get("Host") or ""),
                         origin_header=str(self.headers.get("Origin") or ""),
@@ -1962,7 +2035,7 @@ def create_app():
     @app.middleware("http")
     async def kas_auth_guard(request: Request, call_next):
         path = request.url.path
-        if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/"):
+        if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and (path.startswith("/api/") or path == "/mcp"):
             csrf_err = _check_csrf_origin(
                 host_header=request.headers.get("host", ""),
                 origin_header=request.headers.get("origin", ""),
@@ -2607,6 +2680,25 @@ def create_app():
                     media_type="text/event-stream",
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
                 )
+            if route.stream == "ai_sse":
+                try:
+                    parsed_body = await request.json()
+                    bdict = parsed_body if isinstance(parsed_body, dict) else {}
+                except Exception:
+                    bdict = {}
+                return StreamingResponse(
+                    _rv2.handle_ai_chat_stream(bdict),
+                    media_type="text/event-stream",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+                )
+            if route.stream == "mcp":
+                try:
+                    raw_payload = await request.json()
+                except Exception:
+                    raw_payload = {}
+                proto = request.headers.get("mcp-protocol-version", "")
+                code, data, extra_hdrs = await run_in_threadpool(_rv2.handle_mcp_streamable_http, raw_payload, proto)
+                return JSONResponse(data, status_code=code, headers=extra_hdrs)
             if route.stream == "upload":
                 clen = int(request.headers.get("content-length") or "0")
                 if clen > _streaming.DEFAULT_MAX_UPLOAD_BYTES:

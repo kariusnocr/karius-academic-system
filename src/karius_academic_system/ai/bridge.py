@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from karius_academic_system import APP_NAME, __version__
 from karius_academic_system import core as sc
@@ -63,6 +63,9 @@ class AIConfig:
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
     temperature: float = 0.2
     max_tool_rounds: int = 5
+    embed_provider: str = "local_tfidf"
+    embed_model: str = ""
+    embed_base_url: str = ""
 
     def masked_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -101,6 +104,12 @@ def load_ai_config() -> AIConfig:
         data["model"] = os.environ["KAS_AI_MODEL"].strip()
     if os.environ.get("KAS_AI_API_KEY"):
         data["api_key"] = os.environ["KAS_AI_API_KEY"].strip()
+    if os.environ.get("KAS_EMBED_PROVIDER"):
+        data["embed_provider"] = os.environ["KAS_EMBED_PROVIDER"].strip()
+    if os.environ.get("KAS_EMBED_MODEL"):
+        data["embed_model"] = os.environ["KAS_EMBED_MODEL"].strip()
+    if os.environ.get("KAS_EMBED_BASE_URL"):
+        data["embed_base_url"] = os.environ["KAS_EMBED_BASE_URL"].strip()
 
     prov = str(data.get("provider") or "builtin_offline")
     if prov not in AI_PROVIDERS:
@@ -114,6 +123,9 @@ def load_ai_config() -> AIConfig:
         system_prompt=str(data.get("system_prompt") or DEFAULT_SYSTEM_PROMPT),
         temperature=float(data.get("temperature", 0.2)),
         max_tool_rounds=max(1, min(8, int(data.get("max_tool_rounds", 5)))),
+        embed_provider=str(data.get("embed_provider") or "local_tfidf").strip(),
+        embed_model=str(data.get("embed_model") or "").strip(),
+        embed_base_url=str(data.get("embed_base_url") or "").rstrip("/"),
     )
 
 
@@ -143,7 +155,11 @@ def _http_post_json(url: str, payload: Dict[str, Any], headers: Dict[str, str], 
         raise RuntimeError(f"Không kết nối được tới AI Provider ({url}): {exc.reason}") from exc
 
 
-def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]:
+def _run_builtin_offline_agent(
+    message: str,
+    *,
+    scope: Optional[Dict[str, Any]] = None,
+) -> Tuple[str, List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Trợ lý Agent cục bộ thông minh chạy 100% ngoại tuyến không cần API key."""
     msg = message.strip()
     low = sc.strip_accents(msg).lower()
@@ -170,7 +186,7 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
             f"- **Đề xuất:** `{item['suggested']}`\n"
             f"- **Trạng thái:** {'Đạt chuẩn ✅' if item['compliant'] else 'Cần chỉnh sửa ⚠️'}\n\n"
             f"**Chi tiết:**\n{issues_txt}"
-        ), trace
+        ), trace, []
 
     # 2. Chuyển kho ("chuyển kho <slug>")
     m_sw = re.search(r"(?:chuyen kho|chon kho|doi kho|use vault)\s+([a-z0-9_-]+)", low)
@@ -178,8 +194,8 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
         res = _call("kas_switch_vault", {"slug": m_sw.group(1)})
         if res.get("ok"):
             v = res["active_vault"]
-            return f"Đã chuyển sang kho **`{v['slug']}`** ({v['name']} · `{v['source_kind']}:{v['root']}`).", trace
-        return f"Không thể chuyển kho: {res.get('error')}", trace
+            return f"Đã chuyển sang kho **`{v['slug']}`** ({v['name']} · `{v['source_kind']}:{v['root']}`).", trace, []
+        return f"Không thể chuyển kho: {res.get('error')}", trace, []
 
     # 3. Liệt kê kho ("danh sách kho", "các kho")
     if any(k in low for k in ("danh sach kho", "cac kho", "liet ke kho", "list vault", "vaults")):
@@ -191,12 +207,12 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
                 "Hãy dùng tab **Kho Dữ Liệu** hoặc chạy lệnh:\n"
                 "- `kas vault add \"Tài Liệu\" \"D:\\TaiLieu\"`\n"
                 "- `kas vault add \"Kho Drive\" \"https://drive.google.com/drive/folders/<ID>\"`"
-            ), trace
+            ), trace, []
         lines = [f"### Danh sách kho đã kết nối ({len(vaults)} kho)\n"]
         for v in vaults:
             mark = " **(Đang chọn)**" if v["slug"] == res.get("active_slug") else ""
             lines.append(f"- `{v['slug']}` — **{v['name']}**{mark} · `{v['source_kind']}` · chế độ `{v.get('mode')}`")
-        return "\n".join(lines), trace
+        return "\n".join(lines), trace, []
 
     # 4. Quy tắc đặt tên
     if any(k in low for k in ("quy tac", "naming rule", "preset")):
@@ -208,13 +224,13 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
             f"- **Thư mục:** tiền tố bắt buộc=`{r['folder_require_index_prefix']}` (`{r['folder_index_style']}`), kiểu chữ=`{r['folder_case']}`\n"
             f"- **Tệp tin:** kiểu chữ=`{r['file_case']}`, phân cách=`{r['file_separator']}`, đuôi chữ thường=`{r['lowercase_extension']}`\n"
             f"- **Tùy chỉnh ngay:** mở tab **Quy Tắc Đặt Tên** hoặc chạy `kas rules presets` / `kas rules apply-preset <tên>`."
-        ), trace
+        ), trace, []
 
     # 5. Kiểm toán / kiểm tra lỗi
     if any(k in low for k in ("kiem toan", "kiem tra loi", "audit", "loi dat ten", "vi pham")):
         res = _call("kas_audit", {"max_issues": 10})
         if not res.get("ok"):
-            return f"Chưa thể kiểm toán: {res.get('error')}", trace
+            return f"Chưa thể kiểm toán: {res.get('error')}", trace, []
         sev = res.get("by_severity") or {}
         top = "\n".join(f"- `{c['code']}`: **{c['count']}**" for c in (res.get("top_codes") or [])[:8]) or "- Không có phát hiện nào 🎉"
         return (
@@ -222,20 +238,20 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
             f"- **Tổng phát hiện:** `{res['total_findings']}` "
             f"(LỖI: `{sev.get('LỖI', 0)}`, CẢNH BÁO: `{sev.get('CẢNH BÁO', 0)}`, GỢI Ý: `{sev.get('GỢI Ý', 0)}`)\n\n"
             f"**Nhóm mã nổi bật:**\n{top}"
-        ), trace
+        ), trace, []
 
     # 6. Lịch sử hoàn tác
     if any(k in low for k in ("hoan tac", "undo", "lich su")):
         res = _call("kas_undo_list", {"limit": 10})
         batches = res.get("batches") or []
         if not batches:
-            return "Hiện chưa có lô thao tác nào trong Sổ cái Hoàn tác của kho này.", trace
+            return "Hiện chưa có lô thao tác nào trong Sổ cái Hoàn tác của kho này.", trace, []
         lines = [f"### Sổ cái Hoàn tác ({len(batches)} lô gần nhất)\n"]
         for b in batches:
             act_cnt = b.get("action_count", b.get("actions_count", 0))
             st_lbl = b.get("status") or ("Đã hoàn tác" if b.get("undone_at") else "Khả dụng")
             lines.append(f"- `{b['batch_id']}` ({b['kind']}) — {b.get('description', '')} · `{act_cnt}` mục · `{st_lbl}`")
-        return "\n".join(lines), trace
+        return "\n".join(lines), trace, []
 
     # 7. Tìm kiếm ("tìm ...", "search ...")
     m_search = re.search(r"(?:tim kiem|tim tai lieu|tim tep|tim|search|tra cuu)\s+(.+)", low)
@@ -245,13 +261,32 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
         res = _call("kas_search", {"query": q, "limit": 12})
         rows = res.get("results") or []
         if not rows:
-            return f"Không tìm thấy mục nào khớp với `{q}` trong chỉ mục hiện tại. (Nếu kho chưa quét, hãy chạy `kas quet`.)", trace
+            return f"Không tìm thấy mục nào khớp với `{q}` trong chỉ mục hiện tại. (Nếu kho chưa quét, hãy chạy `kas quet`.)", trace, []
         lines = [f"### Kết quả tìm kiếm `{q}` ({len(rows)} mục đầu)\n"]
         for r in rows:
             is_dir = bool(r.get("is_folder") or r.get("mime_type") == sc.FOLDER_MIME)
             icon = "📁" if is_dir else "📄"
             lines.append(f"- {icon} **{r['name']}** — `{r['parent_path']}`")
-        return "\n".join(lines), trace
+        return "\n".join(lines), trace, []
+
+    # 7b. Hỏi đáp tri thức theo ngữ cảnh Hybrid RAG (khi kho có nội dung đã trích xuất & câu hỏi không phải lệnh thống kê)
+    is_stats_q = any(k in low for k in ("thong ke", "tong quan", "bao nhieu tep", "bao nhieu thu muc", "stats", "overview"))
+    if not is_stats_q:
+        rag_citations = _retrieve_rag_citations(msg, scope=scope)
+        if rag_citations:
+            trace.append(
+                {
+                    "tool": "kas_hybrid_search",
+                    "arguments": {"query": msg, "scope": scope or {}},
+                    "result": {"count": len(rag_citations), "citations": rag_citations},
+                }
+            )
+            lines = [f"### Tổng hợp từ tài liệu trong kho ({len(rag_citations)} nguồn khớp)\n"]
+            for cit in rag_citations[:5]:
+                hd = f" — *{cit['heading']}*" if cit.get("heading") else ""
+                lines.append(f"- **[{cit['index']}] {cit['label']}**{hd}: {cit['snippet']}")
+            lines.append("\n> Bấm vào thẻ trích dẫn `[1]`, `[2]` bên dưới để nhảy thẳng tới tệp và vị trí nguồn trong Duyệt Kho.")
+            return "\n".join(lines), trace, rag_citations
 
     # 8. Thống kê tổng quan (hoặc câu hỏi chung)
     res = _call("kas_vault_stats", {})
@@ -269,8 +304,8 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
             "- *\"Kiểm tra lỗi đặt tên trong kho\"*\n"
             "- *\"Thử tên 01_bai_tap_cuoi_ky.PDF\"*\n"
             "- *\"Liệt kê các kho dữ liệu\"* hoặc *\"Xem quy tắc đặt tên\"*\n\n"
-            "> Mẹo: Bạn có thể kết nối **Gemini / OpenAI / Ollama (local) / Claude** ngay ở mục **Cấu hình AI Provider** phía trên hoặc kết nối **Claude Desktop / Cursor / Antigravity** qua giao thức **MCP**."
-        ), trace
+            "> Mẹo: Bạn có thể dùng **Study Studio** hoặc kết nối **Gemini / OpenAI / Ollama (local) / Claude** cùng giao thức **MCP 2026-07-28**."
+        ), trace, []
 
     return (
         f"Xin chào! Tôi là **Trợ Lý Cục Bộ {APP_NAME} (KAS v{__version__})**.\n"
@@ -279,7 +314,65 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
         "- *\"Xem quy tắc đặt tên\"*\n"
         "- *\"Thử tên 01_tai_lieu_hoc_tap.PDF\"*\n"
         "Hoặc thiết lập LLM ngoài (**Ollama / Gemini / OpenAI / Claude**) để trò chuyện tự do với đầy đủ Tool Calling!"
-    ), trace
+    ), trace, []
+
+
+def _retrieve_rag_citations(
+    query: str,
+    *,
+    scope: Optional[Dict[str, Any]] = None,
+    cfg: Optional[AIConfig] = None,
+    limit: int = 5,
+) -> List[Dict[str, Any]]:
+    """Truy xuất ngữ cảnh Hybrid RAG theo phạm vi chọn (`vault` / `folder` / `files`) và tạo danh sách trích dẫn có chỉ mục."""
+    try:
+        from karius_academic_system.ai.rag import hybrid_search
+
+        sc_dict = scope if isinstance(scope, dict) else {}
+        branch = str(sc_dict.get("branch") or "").strip() or None
+        raw_ids = sc_dict.get("item_ids")
+        item_ids = [str(x) for x in raw_ids if str(x)] if isinstance(raw_ids, list) else None
+        res = hybrid_search(
+            query,
+            limit=limit,
+            branch=branch,
+            item_ids=item_ids,
+            provider=(cfg.embed_provider if cfg else "local_tfidf"),
+            model=(cfg.embed_model if cfg else ""),
+            base_url=(cfg.embed_base_url if cfg else ""),
+            api_key=(cfg.api_key if cfg else ""),
+        )
+        hits = res.get("results") or []
+        citations: List[Dict[str, Any]] = []
+        for idx, h in enumerate(hits, start=1):
+            citations.append(
+                {
+                    "index": idx,
+                    "chunk_id": h.get("chunk_id"),
+                    "doc_uid": h.get("doc_uid", ""),
+                    "item_id": h.get("item_id", ""),
+                    "name": h.get("name", ""),
+                    "parent_path": h.get("parent_path", ""),
+                    "page_no": int(h.get("page_no") or 0),
+                    "locator": h.get("locator", ""),
+                    "heading": h.get("heading", ""),
+                    "label": h.get("citation_label") or h.get("name", ""),
+                    "snippet": h.get("snippet", ""),
+                    "rrf_score": h.get("rrf_score", 0.0),
+                }
+            )
+        return citations
+    except Exception:
+        return []
+
+
+def _augment_system_prompt_with_rag(base_prompt: str, citations: List[Dict[str, Any]]) -> str:
+    if not citations:
+        return base_prompt
+    ctx_lines = ["\n\n[NGỮ CẢNH HYBRID RAG TỪ KHO — hãy trích dẫn bằng [1], [2]... khi sử dụng thông tin:]"]
+    for c in citations[:5]:
+        ctx_lines.append(f"[{c['index']}] {c['label']} ({c['parent_path']}): {c['snippet']}")
+    return base_prompt + "\n".join(ctx_lines)
 
 
 def _chat_openai_compat(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
@@ -437,52 +530,173 @@ def chat_with_agent(
     *,
     history: Optional[List[Dict[str, Any]]] = None,
     config: Optional[AIConfig] = None,
+    conversation_id: Optional[str] = None,
+    scope: Optional[Dict[str, Any]] = None,
+    persist: bool = False,
+    use_rag: bool = True,
 ) -> Dict[str, Any]:
-    """Gửi câu hỏi tới AI Chatbot/Agent được cấu hình (tự động thực thi Tool Calling trên kho KAS hiện hành)."""
+    """Gửi câu hỏi tới AI Chatbot/Agent (hỗ trợ Hybrid RAG theo phạm vi nguồn, trích dẫn bấm nhảy & lưu hội thoại SQLite)."""
     cfg = config or load_ai_config()
-    msgs = list(history or [])
+    conv_id = str(conversation_id or "").strip()
+    should_persist = bool(persist or conv_id)
+
+    msgs: List[Dict[str, Any]] = []
+    if history is not None:
+        msgs = list(history)
+    elif conv_id:
+        try:
+            with sc.StorageDB() as db:
+                saved = db.get_conversation(conv_id)
+                if saved:
+                    msgs = [{"role": m["role"], "content": m["content"]} for m in saved.get("messages", [])[-16:]]
+                    if not scope and saved.get("scope"):
+                        scope = saved["scope"]
+        except Exception:
+            pass
     msgs.append({"role": "user", "content": message})
 
-    if cfg.provider == "builtin_offline":
-        reply, trace = _run_builtin_offline_agent(message)
-    elif cfg.provider == "openai_compat":
-        reply, trace = _chat_openai_compat(cfg, msgs)
-    elif cfg.provider == "gemini":
-        reply, trace = _chat_gemini(cfg, msgs)
-    elif cfg.provider == "anthropic":
-        reply, trace = _chat_anthropic(cfg, msgs)
+    citations: List[Dict[str, Any]] = []
+    if cfg.provider == "builtin_offline" or cfg.provider not in AI_PROVIDERS:
+        reply, trace, citations = _run_builtin_offline_agent(message, scope=scope)
     else:
-        reply, trace = _run_builtin_offline_agent(message)
+        if use_rag:
+            citations = _retrieve_rag_citations(message, scope=scope, cfg=cfg)
+        eff_cfg = AIConfig(**{**asdict(cfg), "system_prompt": _augment_system_prompt_with_rag(cfg.system_prompt, citations)})
+        if cfg.provider == "openai_compat":
+            reply, trace = _chat_openai_compat(eff_cfg, msgs)
+        elif cfg.provider == "gemini":
+            reply, trace = _chat_gemini(eff_cfg, msgs)
+        elif cfg.provider == "anthropic":
+            reply, trace = _chat_anthropic(eff_cfg, msgs)
+        else:
+            reply, trace, citations = _run_builtin_offline_agent(message, scope=scope)
+
+    if should_persist:
+        try:
+            with sc.StorageDB() as db:
+                if not conv_id:
+                    created = db.create_conversation(title=message.strip()[:80], scope=scope or {})
+                    conv_id = created["conv_id"]
+                db.append_conversation_message(conv_id, "user", message, title_if_empty=message.strip()[:80])
+                db.append_conversation_message(conv_id, "assistant", reply, citations=citations, tool_calls=trace)
+        except Exception:
+            pass
 
     return {
         "ok": True,
         "provider": cfg.provider,
         "model": cfg.model,
+        "conversation_id": conv_id,
+        "scope": scope or {},
         "reply": reply,
+        "citations": citations,
         "tool_calls": trace,
     }
+
+
+def _sse_frame(event: str, data: Any) -> bytes:
+    payload = json.dumps(data, ensure_ascii=False)
+    return f"event: {event}\ndata: {payload}\n\n".encode("utf-8")
+
+
+def stream_chat_with_agent(
+    message: str,
+    *,
+    history: Optional[List[Dict[str, Any]]] = None,
+    config: Optional[AIConfig] = None,
+    conversation_id: Optional[str] = None,
+    scope: Optional[Dict[str, Any]] = None,
+    persist: bool = True,
+    use_rag: bool = True,
+) -> Iterator[bytes]:
+    """Phát luồng phản hồi AI theo từng token qua SSE (`meta` -> `tool` -> `token`... -> `done`)."""
+    res = chat_with_agent(
+        message,
+        history=history,
+        config=config,
+        conversation_id=conversation_id,
+        scope=scope,
+        persist=persist,
+        use_rag=use_rag,
+    )
+    yield _sse_frame(
+        "meta",
+        {
+            "conversation_id": res.get("conversation_id", ""),
+            "provider": res.get("provider", ""),
+            "model": res.get("model", ""),
+            "scope": res.get("scope", {}),
+            "citations": res.get("citations", []),
+        },
+    )
+    for tc in res.get("tool_calls") or []:
+        yield _sse_frame("tool", {"tool": tc.get("tool", ""), "arguments": tc.get("arguments", {})})
+    # Tách theo cụm từ/dòng để hiển thị mượt trên trình duyệt kể cả chế độ ngoại tuyến & stdlib-http
+    reply = str(res.get("reply") or "")
+    pieces = re.findall(r"\S+\s*|\n+", reply) or [reply]
+    buf: List[str] = []
+    for piece in pieces:
+        buf.append(piece)
+        if len(buf) >= 4 or "\n" in piece:
+            yield _sse_frame("token", {"text": "".join(buf)})
+            buf = []
+    if buf:
+        yield _sse_frame("token", {"text": "".join(buf)})
+    yield _sse_frame("done", res)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(description="Trợ lý Chatbot AI & Agent tích hợp trong Karius Academic System (KAS).")
+    ap = argparse.ArgumentParser(description="Trợ lý Chatbot AI, Hybrid RAG & Study Studio tích hợp trong KAS.")
     sub = ap.add_subparsers(dest="sub", required=True)
-    sub.add_parser("status", help="Xem cấu hình AI Provider hiện tại")
-    p_cfg = sub.add_parser("config", help="Cấu hình nhà cung cấp AI (builtin_offline | openai_compat | gemini | anthropic)")
+    sub.add_parser("status", help="Xem cấu hình AI Provider & Hybrid RAG hiện tại")
+    p_cfg = sub.add_parser("config", help="Cấu hình nhà cung cấp AI & Embedding")
     p_cfg.add_argument("--provider", choices=list(AI_PROVIDERS))
     p_cfg.add_argument("--model")
     p_cfg.add_argument("--base-url")
     p_cfg.add_argument("--api-key")
+    p_cfg.add_argument("--embed-provider", choices=["local_tfidf", "ollama", "openai_compat", "gemini", "model2vec"])
+    p_cfg.add_argument("--embed-model")
+    p_cfg.add_argument("--embed-base-url")
     p_cfg.add_argument("--clear-key", action="store_true", help="Xóa API key đã lưu")
     p_ask = sub.add_parser("ask", help="Hỏi 1 câu trực tiếp với AI Agent trên kho hiện tại")
     p_ask.add_argument("question", nargs="+")
     sub.add_parser("chat", help="Mở phiên trò chuyện tương tác với KAS AI Agent trong terminal")
+
+    p_ri = sub.add_parser("rag-index", help="Tạo/cập nhật chỉ mục vector embeddings trong SQLite")
+    p_ri.add_argument("--provider", default="", help="local_tfidf | ollama | openai_compat | gemini | model2vec")
+    p_ri.add_argument("--model", default="")
+    p_ri.add_argument("--force", action="store_true")
+
+    p_rs = sub.add_parser("rag-search", help="Tìm kiếm lai Hybrid RAG (BM25 + Vector RRF)")
+    p_rs.add_argument("query", nargs="+")
+    p_rs.add_argument("--limit", type=int, default=8)
+    p_rs.add_argument("--nhanh", "--branch", dest="branch", default="")
+
+    p_rel = sub.add_parser("related", help="Tìm Tài liệu liên quan (See Also) cho một doc_uid hoặc item_id")
+    p_rel.add_argument("doc_id")
+    p_rel.add_argument("--limit", type=int, default=6)
+
+    p_st = sub.add_parser("study", help="Study Studio 1 chạm (summary | matrix | mindmap | flashcards)")
+    p_st.add_argument("kind", choices=["summary", "matrix", "mindmap", "flashcards"])
+    p_st.add_argument("--topic", default="")
+    p_st.add_argument("--nhanh", "--branch", dest="branch", default="")
+    p_st.add_argument("--count", type=int, default=12)
+    p_st.add_argument("--format", choices=["md", "json", "csv", "tsv"], default="md")
     args = ap.parse_args(argv)
 
     if args.sub == "status":
         cfg = load_ai_config()
-        print(json.dumps({"config_path": str(ai_config_path()), "config": cfg.masked_dict(), "providers": AI_PROVIDERS}, ensure_ascii=False, indent=2))
+        with sc.StorageDB() as db:
+            rag_st = db.rag_stats()
+        print(
+            json.dumps(
+                {"config_path": str(ai_config_path()), "config": cfg.masked_dict(), "providers": AI_PROVIDERS, "rag": rag_st},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 0
     if args.sub == "config":
         cfg = load_ai_config()
@@ -496,12 +710,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             cfg.base_url = args.base_url.rstrip("/")
         if args.model is not None:
             cfg.model = args.model
+        if args.embed_provider is not None:
+            cfg.embed_provider = args.embed_provider
+        if args.embed_model is not None:
+            cfg.embed_model = args.embed_model
+        if args.embed_base_url is not None:
+            cfg.embed_base_url = args.embed_base_url.rstrip("/")
         if args.clear_key:
             cfg.api_key = ""
         elif args.api_key is not None:
             cfg.api_key = args.api_key
         saved = save_ai_config(cfg)
-        sc.log(f"Đã lưu cấu hình AI tại {saved}: provider={cfg.provider} | model={cfg.model}")
+        sc.log(f"Đã lưu cấu hình AI tại {saved}: provider={cfg.provider} | model={cfg.model} | embed={cfg.embed_provider}")
         return 0
     if args.sub == "ask":
         q = " ".join(args.question).strip()
@@ -510,6 +730,44 @@ def main(argv: Optional[List[str]] = None) -> int:
             sc.log(f"[AI Agent đã gọi {len(res['tool_calls'])} công cụ: {', '.join(t['tool'] for t in res['tool_calls'])}]")
         print(res["reply"])
         return 0
+    if args.sub == "rag-index":
+        from karius_academic_system.ai.rag import index_embeddings
+
+        cfg = load_ai_config()
+        res = index_embeddings(
+            provider=args.provider or cfg.embed_provider,
+            model=args.model or cfg.embed_model,
+            base_url=cfg.embed_base_url,
+            api_key=cfg.api_key,
+            force=args.force,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.sub == "rag-search":
+        from karius_academic_system.ai.rag import hybrid_search
+
+        res = hybrid_search(" ".join(args.query), limit=args.limit, branch=args.branch or None)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.sub == "related":
+        from karius_academic_system.ai.rag import find_related_documents
+
+        res = find_related_documents(args.doc_id, limit=args.limit)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.sub == "study":
+        from karius_academic_system.ai.study_studio import run_study_studio
+
+        res = run_study_studio(args.kind, topic=args.topic, branch=args.branch or None, count=args.count)
+        if args.format == "json":
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        elif args.format == "csv" and res.get("csv"):
+            print(res["csv"])
+        elif args.format == "tsv" and res.get("anki_tsv"):
+            print(res["anki_tsv"])
+        else:
+            print(res.get("markdown") or json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
     if args.sub == "chat":
         cfg = load_ai_config()
         sc.log(f"=== {APP_NAME} AI Agent ({cfg.provider} / {cfg.model}) — gõ 'exit' để thoát ===")

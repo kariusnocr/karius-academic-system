@@ -727,20 +727,21 @@ class TestV200ExplorerVirtualAndPackaging(unittest.TestCase):
         from karius_academic_system import __version__
 
         root = Path(__file__).resolve().parent.parent
-        self.assertEqual(__version__, "2.0.0")
-        self.assertIn('version = "2.0.0"', (root / "pyproject.toml").read_text(encoding="utf-8"))
+        maj, mn, pt = (int(x) for x in __version__.split(".")[:3])
+        self.assertGreaterEqual((maj, mn, pt), (2, 0, 0))
+        self.assertIn(f'version = "{__version__}"', (root / "pyproject.toml").read_text(encoding="utf-8"))
         index_html = (root / "src" / "karius_academic_system" / "web" / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("v2.0.0", index_html)
-        self.assertIn("/static/js/main.js?v=2.0.0", index_html)
+        self.assertIn(f"v{__version__}", index_html)
+        self.assertIn(f"/static/js/main.js?v={__version__}", index_html)
         sw_js = (root / "src" / "karius_academic_system" / "web" / "static" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("kas-pwa-v2.0.0", sw_js)
+        self.assertIn(f"kas-pwa-v{__version__}", sw_js)
         gradle = (root / "packaging" / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
-        self.assertIn("versionCode 20000", gradle)
-        self.assertIn('versionName "2.0.0"', gradle)
+        self.assertIn(f"versionCode {maj * 10000 + mn * 100 + pt}", gradle)
+        self.assertIn(f'versionName "{__version__}"', gradle)
         main_java = (
             root / "packaging" / "android" / "app" / "src" / "main" / "java" / "io" / "github" / "kariusnocr" / "kas" / "MainActivity.java"
         ).read_text(encoding="utf-8")
-        self.assertIn('KAS_VERSION = "2.0.0"', main_java)
+        self.assertIn(f'KAS_VERSION = "{__version__}"', main_java)
 
 
 if __name__ == "__main__":

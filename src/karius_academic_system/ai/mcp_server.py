@@ -1,21 +1,36 @@
-"""Máy chủ Model Context Protocol (MCP — JSON-RPC 2.0) thuần Python cho Karius Academic System (KAS).
+"""Máy chủ Model Context Protocol (MCP `2026-07-28` / `2025-11-25` / `2024-11-05` — JSON-RPC 2.0) thuần Python cho KAS v2.1.0.
 
-Hỗ trợ kết nối trực tiếp KAS với Claude Desktop, Cursor, Windsurf, Antigravity, VS Code Copilot
-và mọi AI Agent chuẩn MCP thông qua `kas mcp serve` (stdio) hoặc HTTP `POST /api/mcp`.
+Hỗ trợ:
+- Thương lượng phiên bản giao thức `2026-07-28`, `2025-11-25` và tương thích ngược `2024-11-05`.
+- Stateless Streamable HTTP (`POST /mcp` và `POST /api/mcp`) + stdio (`kas mcp serve`).
+- 19+ công cụ kèm Tool Annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
+- Resource Templates (`kas://vault/{slug}/file/{doc_uid}`, `.../content/{doc_uid}`, `.../annotations/{doc_uid}`).
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from karius_academic_system import APP_NAME, __version__
 from karius_academic_system import core as sc
 from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.core.naming_rules import get_active_naming_rules
 
-MCP_PROTOCOL_VERSION = "2024-11-05"
+MCP_PROTOCOL_VERSION = "2026-07-28"
+SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2024-11-05")
+
+_TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations)/(?P<doc_uid>.+)$")
+
+
+def negotiate_protocol_version(requested: Optional[str]) -> str:
+    """Thương lượng phiên bản MCP: khớp `2026-07-28`, `2025-11-25`, `2024-11-05`; mặc định mới nhất `2026-07-28`."""
+    req = str(requested or "").strip()
+    if req in SUPPORTED_PROTOCOL_VERSIONS:
+        return req
+    return MCP_PROTOCOL_VERSION
 
 
 def _mcp_resources() -> List[Dict[str, Any]]:
@@ -38,28 +53,104 @@ def _mcp_resources() -> List[Dict[str, Any]]:
             "description": "Bộ quy tắc đặt tên tùy chỉnh hoặc preset đang áp dụng cho kho hiện hành.",
             "mimeType": "application/json",
         },
+        {
+            "uri": "kas://active/rag-status",
+            "name": "Trạng thái Hybrid RAG & Động cơ v2.1",
+            "description": "Thống kê số tài liệu/phân đoạn/vector trong SQLite và trạng thái FTS5/sqlite-vec/OCRmyPDF/Whisper.",
+            "mimeType": "application/json",
+        },
     ]
+
+
+def _mcp_resource_templates() -> List[Dict[str, Any]]:
+    return [
+        {
+            "uriTemplate": "kas://vault/{slug}/file/{doc_uid}",
+            "name": "Siêu dữ liệu tài liệu theo doc_uid",
+            "description": "Đọc thông tin tài liệu (tên, đường dẫn, dung lượng, sha256, chunk_count) theo mã kho và `doc_uid` (hoặc `item_id`).",
+            "mimeType": "application/json",
+        },
+        {
+            "uriTemplate": "kas://vault/{slug}/content/{doc_uid}",
+            "name": "Nội dung văn bản trích xuất của tài liệu",
+            "description": "Đọc toàn văn các phân đoạn (kèm số trang, tiêu đề, locator) của tài liệu theo `doc_uid`.",
+            "mimeType": "text/markdown",
+        },
+        {
+            "uriTemplate": "kas://vault/{slug}/annotations/{doc_uid}",
+            "name": "Highlight và ghi chú của tài liệu",
+            "description": "Đọc danh sách highlight/ghi chú học thuật gắn với tài liệu theo `doc_uid`.",
+            "mimeType": "application/json",
+        },
+    ]
+
+
+def _open_vault_db(slug: str) -> sc.StorageDB:
+    from karius_academic_system.core.context import VaultContext
+
+    clean = str(slug or "").strip()
+    if not clean or clean == "active":
+        return sc.StorageDB()
+    ctx = VaultContext.get(clean)
+    if ctx is not None:
+        return ctx.open_db()
+    act = sc.active_vault()
+    if act and act.slug == clean:
+        return sc.StorageDB()
+    raise KeyError(f"Không tìm thấy kho `{clean}` cho tài nguyên MCP.")
 
 
 def _read_mcp_resource(uri: str) -> Dict[str, Any]:
     if uri == "kas://vaults":
         payload = execute_agent_tool("kas_list_vaults", {})
+        mime = "application/json"
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
     elif uri == "kas://active/stats":
         payload = execute_agent_tool("kas_vault_stats", {})
+        mime = "application/json"
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
     elif uri == "kas://active/naming-rules":
         rules, source = get_active_naming_rules()
         payload = {"source": source, "rules": rules.to_dict()}
+        mime = "application/json"
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+    elif uri == "kas://active/rag-status":
+        payload = execute_agent_tool("kas_doctor_report", {})
+        mime = "application/json"
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
     else:
-        raise KeyError(f"Không tìm thấy tài nguyên MCP: {uri}")
-    return {
-        "contents": [
-            {
-                "uri": uri,
-                "mimeType": "application/json",
-                "text": json.dumps(payload, ensure_ascii=False, indent=2),
-            }
-        ]
-    }
+        m = _TEMPLATE_URI_RE.match(uri or "")
+        if not m:
+            raise KeyError(f"Không tìm thấy tài nguyên MCP: {uri}")
+        slug = m.group("slug")
+        kind = m.group("kind")
+        doc_uid = m.group("doc_uid")
+        with _open_vault_db(slug) as db:
+            if kind == "file":
+                doc = db.get_document(doc_uid)
+                if not doc:
+                    raise KeyError(f"Không tìm thấy tài liệu `{doc_uid}` trong kho `{slug}`.")
+                mime = "application/json"
+                text = json.dumps({"vault": slug, "document": doc}, ensure_ascii=False, indent=2)
+            elif kind == "content":
+                doc = db.get_document(doc_uid)
+                chunks = db.get_doc_chunks(doc_uid, limit=200)
+                if not doc and not chunks:
+                    raise KeyError(f"Không có nội dung cho `{doc_uid}` trong kho `{slug}`.")
+                title = (doc or {}).get("name") or doc_uid
+                parts = [f"# {title}\n"]
+                for ch in chunks:
+                    loc = ch.get("locator") or (f"page:{ch['page_no']}" if ch.get("page_no") else f"chunk:{ch['chunk_index']}")
+                    hd = f" — {ch['heading']}" if ch.get("heading") else ""
+                    parts.append(f"## [{loc}]{hd}\n{ch.get('text_content', '')}\n")
+                mime = "text/markdown"
+                text = "\n".join(parts).strip()
+            else:  # annotations
+                anns = db.list_annotations(doc_uid)
+                mime = "application/json"
+                text = json.dumps({"vault": slug, "doc_uid": doc_uid, "count": len(anns), "annotations": anns}, ensure_ascii=False, indent=2)
+
+    return {"contents": [{"uri": uri, "mimeType": mime, "text": text}]}
 
 
 def _mcp_prompts() -> List[Dict[str, Any]]:
@@ -75,6 +166,20 @@ def _mcp_prompts() -> List[Dict[str, Any]]:
             "name": "kas_organize_vault",
             "description": "Phân tích cấu trúc, dung lượng và gợi ý sắp xếp/chọn preset quy tắc đặt tên tối ưu cho kho hiện hành.",
             "arguments": [],
+        },
+        {
+            "name": "kas_study_guide",
+            "description": "Tổng hợp hướng dẫn ôn tập (tóm tắt có trích dẫn + mind map + flashcards) cho một chủ đề trong kho.",
+            "arguments": [
+                {"name": "topic", "description": "Chủ đề hoặc học phần cần ôn tập", "required": True},
+            ],
+        },
+        {
+            "name": "kas_research_synthesis",
+            "description": "Tìm kiếm lai Hybrid RAG và lập bảng ma trận so sánh các tài liệu liên quan đến một câu hỏi nghiên cứu.",
+            "arguments": [
+                {"name": "question", "description": "Câu hỏi nghiên cứu cần tổng hợp tài liệu", "required": True},
+            ],
         },
     ]
 
@@ -116,6 +221,40 @@ def _get_mcp_prompt(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 }
             ],
         }
+    if name == "kas_study_guide":
+        topic = str(arguments.get("topic") or "chủ đề chính của kho").strip()
+        return {
+            "description": f"Hướng dẫn ôn tập học thuật: {topic}",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Hãy dùng `kas_hybrid_search` và `kas_study_studio` (`summary`, `mindmap`, `flashcards`) "
+                            f"cho chủ đề `{topic}` để lập bộ tài liệu ôn tập có trích dẫn nguồn rõ ràng."
+                        ),
+                    },
+                }
+            ],
+        }
+    if name == "kas_research_synthesis":
+        question = str(arguments.get("question") or "").strip()
+        return {
+            "description": "Tổng hợp nghiên cứu qua Hybrid RAG",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Hãy gọi `kas_hybrid_search` với câu hỏi `{question}`, mở rộng tài liệu bằng `kas_related_documents`, "
+                            f"và tạo bảng so sánh bằng `kas_study_studio(kind='matrix')` kèm trích dẫn số trang chính xác."
+                        ),
+                    },
+                }
+            ],
+        }
     raise KeyError(f"Không tìm thấy prompt MCP: {name}")
 
 
@@ -124,7 +263,7 @@ def _rpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
 
 
 def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Xử lý 1 thông điệp JSON-RPC 2.0 chuẩn MCP (trả `None` cho notification không cần phản hồi)."""
+    """Xử lý 1 thông điệp JSON-RPC 2.0 chuẩn MCP 2026-07-28 (trả `None` cho notification không cần phản hồi)."""
     if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
         return _rpc_error(None, -32600, "Invalid Request: expected JSON-RPC 2.0 object")
 
@@ -135,8 +274,10 @@ def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
     try:
         if method == "initialize":
+            negotiated = negotiate_protocol_version(params.get("protocolVersion"))
             result: Dict[str, Any] = {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "protocolVersion": negotiated,
+                "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
                 "capabilities": {
                     "tools": {"listChanged": False},
                     "resources": {"subscribe": False, "listChanged": False},
@@ -166,6 +307,8 @@ def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             }
         elif method == "resources/list":
             result = {"resources": _mcp_resources()}
+        elif method == "resources/templates/list":
+            result = {"resourceTemplates": _mcp_resource_templates()}
         elif method == "resources/read":
             uri = str(params.get("uri") or "")
             result = _read_mcp_resource(uri)
@@ -193,6 +336,31 @@ def handle_mcp_jsonrpc(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
+def handle_mcp_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, Dict[str, str]]:
+    """Xử lý yêu cầu Stateless Streamable HTTP chuẩn MCP `2026-07-28` (hỗ trợ cả đơn và batch JSON-RPC)."""
+    proto = negotiate_protocol_version(protocol_header)
+    headers = {"MCP-Protocol-Version": proto}
+    if isinstance(payload, list):
+        if not payload:
+            return 400, _rpc_error(None, -32600, "Invalid Request: empty JSON-RPC batch"), headers
+        responses = []
+        for item in payload:
+            r = handle_mcp_jsonrpc(item)
+            if r is not None:
+                responses.append(r)
+        if not responses:
+            return 202, {"ok": True, "accepted": True}, headers
+        return 200, responses, headers
+    if isinstance(payload, dict):
+        resp = handle_mcp_jsonrpc(payload)
+        if resp is None:
+            return 202, {"ok": True, "accepted": True}, headers
+        if isinstance(resp.get("result"), dict) and resp["result"].get("protocolVersion"):
+            headers["MCP-Protocol-Version"] = str(resp["result"]["protocolVersion"])
+        return 200, resp, headers
+    return 400, _rpc_error(None, -32600, "Invalid Request: expected JSON object or array"), headers
+
+
 def generate_mcp_client_config(client: str = "generic", http_port: int = 8765) -> Dict[str, Any]:
     """Sinh đoạn cấu hình JSON sẵn sàng dán vào Claude Desktop, Cursor, Windsurf, Antigravity hoặc client MCP bất kỳ."""
     py_exe = sys.executable or "python3"
@@ -205,8 +373,10 @@ def generate_mcp_client_config(client: str = "generic", http_port: int = 8765) -
         return {
             "mcpServers": {
                 "karius-academic-system": {
-                    "url": f"http://127.0.0.1:{http_port}/api/mcp",
-                    "transport": "http",
+                    "url": f"http://127.0.0.1:{http_port}/mcp",
+                    "legacyUrl": f"http://127.0.0.1:{http_port}/api/mcp",
+                    "transport": "streamable-http",
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
                 }
             }
         }
@@ -265,13 +435,14 @@ def serve_mcp_stdio() -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(description="Máy chủ MCP (Model Context Protocol) cho Karius Academic System (KAS).")
+    ap = argparse.ArgumentParser(description="Máy chủ MCP 2026-07-28 (Model Context Protocol) cho Karius Academic System (KAS).")
     sub = ap.add_subparsers(dest="sub", required=True)
     sub.add_parser("serve", help="Khởi động MCP Server (JSON-RPC 2.0 qua stdio)")
     p_cfg = sub.add_parser("config", help="In cấu hình JSON kết nối Claude Desktop / Cursor / Antigravity / AI Agent")
     p_cfg.add_argument("--client", choices=["generic", "claude", "cursor", "antigravity", "http"], default="generic")
     p_cfg.add_argument("--port", type=int, default=8765)
     sub.add_parser("tools", help="Liệt kê các công cụ MCP mà KAS cung cấp cho Agent")
+    sub.add_parser("templates", help="Liệt kê các Resource Templates chuẩn MCP 2026-07-28")
     args = ap.parse_args(argv)
 
     if args.sub == "serve":
@@ -281,6 +452,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.sub == "tools":
         for t in get_agent_tool_schemas():
-            sc.log(f"• {t['name']:24s} — {t['description']}")
+            ann = t.get("annotations") or {}
+            ro = "RO" if ann.get("readOnlyHint") else "RW"
+            sc.log(f"• [{ro}] {t['name']:26s} — {t['description']}")
+        return 0
+    if args.sub == "templates":
+        for tpl in _mcp_resource_templates():
+            sc.log(f"• {tpl['uriTemplate']:42s} — {tpl['description']}")
         return 0
     return 0

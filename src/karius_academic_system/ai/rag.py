@@ -1,0 +1,615 @@
+"""Động cơ Hybrid RAG cục bộ trong 1 tệp SQLite (`kas.db`) — KAS v2.1.0.
+
+Kết hợp tìm kiếm từ vựng **FTS5 (BM25)** và tìm kiếm ngữ nghĩa **Vector KNN** (`sqlite-vec` tuỳ chọn
+hoặc cosine float32 thuần Python/NumPy) qua **Reciprocal Rank Fusion (`k = 60`)**.
+Hỗ trợ cắm-rút bộ tạo vector: `local_tfidf` (100% ngoại tuyến), `ollama` (`bge-m3`, `nomic-embed-text`),
+`openai_compat`, `gemini`, và `model2vec` (tuỳ chọn).
+"""
+
+from __future__ import annotations
+
+import array
+import hashlib
+import json
+import math
+import re
+import time
+import urllib.error
+import urllib.request
+from collections import Counter
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+from karius_academic_system import core as sc
+from karius_academic_system.store.sqlite_store import CHUNK_TARGET_CHARS, MAX_CHUNKS_PER_DOC, StorageDB, split_text_chunks
+
+LOCAL_EMBED_DIM = 192
+LOCAL_EMBED_MODEL = f"local_tfidf:{LOCAL_EMBED_DIM}"
+DEFAULT_RRF_K = 60
+
+EMBEDDING_PROVIDERS: Dict[str, Dict[str, Any]] = {
+    "local_tfidf": {
+        "name": "KAS Local Hybrid Vector (100% Ngoại Tuyến, Không Cần GPU/API)",
+        "default_model": LOCAL_EMBED_MODEL,
+        "default_base_url": "",
+        "requires_api_key": False,
+    },
+    "ollama": {
+        "name": "Ollama Cục Bộ (bge-m3 / nomic-embed-text)",
+        "default_model": "bge-m3",
+        "default_base_url": "http://localhost:11434",
+        "requires_api_key": False,
+    },
+    "openai_compat": {
+        "name": "OpenAI-Compatible Embeddings",
+        "default_model": "text-embedding-3-small",
+        "default_base_url": "https://api.openai.com/v1",
+        "requires_api_key": True,
+    },
+    "gemini": {
+        "name": "Google Gemini Embeddings (text-embedding-004)",
+        "default_model": "text-embedding-004",
+        "default_base_url": "https://generativelanguage.googleapis.com/v1beta",
+        "requires_api_key": True,
+    },
+    "model2vec": {
+        "name": "Model2Vec / ONNX Ngoại Tuyến (tuỳ chọn)",
+        "default_model": "minishlab/potion-multilingual-128M",
+        "default_base_url": "",
+        "requires_api_key": False,
+    },
+}
+
+_STOPWORDS = frozenset(
+    {
+        "va", "cua", "la", "trong", "cho", "voi", "cac", "nhung", "mot", "duoc", "khi", "tu", "den",
+        "nay", "do", "nhu", "ve", "theo", "tai", "co", "khong", "da", "se", "dang", "hay", "hoac",
+        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "into", "about",
+    }
+)
+
+
+def _tokenize_ascii(text: str) -> List[str]:
+    norm = sc.strip_accents(text or "").lower()
+    return [t for t in re.findall(r"[a-z0-9]+", norm) if len(t) >= 2 and t not in _STOPWORDS]
+
+
+def pack_vector(vec: Sequence[float]) -> bytes:
+    """Nén vector số thực thành BLOB float32 chuẩn IEEE-754 little-endian."""
+    arr = array.array("f", (float(x) for x in vec))
+    return arr.tobytes()
+
+
+def unpack_vector(blob: Any) -> array.array:
+    """Giải nén BLOB float32 thành mảng `array('f')`."""
+    arr = array.array("f")
+    if blob:
+        arr.frombytes(bytes(blob))
+    return arr
+
+
+def _l2_normalize(vec: List[float]) -> List[float]:
+    norm = math.sqrt(sum(v * v for v in vec))
+    if norm <= 1e-12:
+        return vec
+    inv = 1.0 / norm
+    return [v * inv for v in vec]
+
+
+def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
+    """Tính độ tương đồng cosine giữa 2 vector cùng chiều (hỗ trợ cả `array('f')` và `list[float]`)."""
+    n = min(len(a), len(b))
+    if n == 0 or len(a) != len(b):
+        return 0.0
+    dot = 0.0
+    na = 0.0
+    nb = 0.0
+    for x, y in zip(a, b):
+        dot += x * y
+        na += x * x
+        nb += y * y
+    denom = math.sqrt(na * nb)
+    return float(dot / denom) if denom > 1e-12 else 0.0
+
+
+def local_tfidf_embed(text: str, dim: int = LOCAL_EMBED_DIM) -> List[float]:
+    """Tạo vector ngữ nghĩa đặc 192 chiều hoàn toàn ngoại tuyến (unigram + bigram + char-3gram có dấu/không dấu)."""
+    tokens = _tokenize_ascii(text)
+    if not tokens:
+        return [0.0] * dim
+
+    features: Counter[str] = Counter()
+    for tok in tokens:
+        features[f"w:{tok}"] += 2
+        if len(tok) >= 4:
+            for i in range(len(tok) - 2):
+                features[f"c:{tok[i : i + 3]}"] += 1
+    for i in range(len(tokens) - 1):
+        features[f"b:{tokens[i]}_{tokens[i + 1]}"] += 2
+
+    vec = [0.0] * dim
+    for feat, cnt in features.items():
+        h = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+        idx = int.from_bytes(h[:4], "little") % dim
+        sign = 1.0 if (h[4] & 1) == 0 else -1.0
+        weight = 1.0 + math.log(float(cnt))
+        vec[idx] += sign * weight
+    return _l2_normalize(vec)
+
+
+def _post_json(url: str, payload: Dict[str, Any], headers: Optional[Dict[str, str]] = None, timeout: int = 30) -> Dict[str, Any]:
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=raw, headers={"Content-Type": "application/json", **(headers or {})}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"Embedding HTTP {exc.code}: {body}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Không kết nối được tới dịch vụ Embedding ({url}): {exc.reason}") from exc
+
+
+def embed_texts(
+    texts: Sequence[str],
+    *,
+    provider: str = "local_tfidf",
+    model: str = "",
+    base_url: str = "",
+    api_key: str = "",
+    allow_fallback: bool = True,
+    timeout: int = 30,
+) -> Tuple[str, List[List[float]]]:
+    """Tạo vector cho danh sách văn bản theo bộ cung cấp đã chọn; trả về `(model_id, vectors)`."""
+    prov = (provider or "local_tfidf").strip().lower()
+    if prov not in EMBEDDING_PROVIDERS:
+        prov = "local_tfidf"
+    meta = EMBEDDING_PROVIDERS[prov]
+    eff_model = (model or meta["default_model"]).strip()
+    eff_url = (base_url or meta["default_base_url"]).rstrip("/")
+
+    if prov == "local_tfidf":
+        return LOCAL_EMBED_MODEL, [local_tfidf_embed(t) for t in texts]
+
+    try:
+        if prov == "ollama":
+            try:
+                resp = _post_json(f"{eff_url}/api/embed", {"model": eff_model, "input": list(texts)}, timeout=timeout)
+                embs = resp.get("embeddings")
+                if isinstance(embs, list) and len(embs) == len(texts):
+                    return f"ollama:{eff_model}", [_l2_normalize([float(x) for x in v]) for v in embs]
+            except RuntimeError:
+                pass
+            vecs = []
+            for t in texts:
+                r = _post_json(f"{eff_url}/api/embeddings", {"model": eff_model, "prompt": t}, timeout=timeout)
+                vecs.append(_l2_normalize([float(x) for x in (r.get("embedding") or [])]))
+            return f"ollama:{eff_model}", vecs
+
+        if prov == "openai_compat":
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+            resp = _post_json(f"{eff_url}/embeddings", {"model": eff_model, "input": list(texts)}, headers=headers, timeout=timeout)
+            data = sorted(resp.get("data") or [], key=lambda x: int(x.get("index", 0)))
+            vecs = [_l2_normalize([float(x) for x in item.get("embedding", [])]) for item in data]
+            if len(vecs) != len(texts):
+                raise RuntimeError("Số lượng vector trả về không khớp đầu vào.")
+            return f"openai:{eff_model}", vecs
+
+        if prov == "gemini":
+            if not api_key:
+                raise RuntimeError("Thiếu API Key cho Google Gemini Embeddings.")
+            vecs = []
+            url = f"{eff_url}/models/{eff_model}:embedContent?key={api_key}"
+            for t in texts:
+                resp = _post_json(url, {"content": {"parts": [{"text": t}]}}, timeout=timeout)
+                vals = (resp.get("embedding") or {}).get("values") or []
+                vecs.append(_l2_normalize([float(x) for x in vals]))
+            return f"gemini:{eff_model}", vecs
+
+        if prov == "model2vec":
+            from model2vec import StaticModel  # type: ignore
+
+            mdl = StaticModel.from_pretrained(eff_model)
+            mat = mdl.encode(list(texts))
+            return f"model2vec:{eff_model}", [_l2_normalize([float(x) for x in row]) for row in mat]
+    except Exception:
+        if not allow_fallback:
+            raise
+    return LOCAL_EMBED_MODEL, [local_tfidf_embed(t) for t in texts]
+
+
+def split_academic_chunks(
+    text: str,
+    *,
+    source_ext: str = "",
+    target: int = CHUNK_TARGET_CHARS,
+) -> List[Tuple[int, str, str, str]]:
+    """Chia văn bản học thuật giữ ngữ cảnh tiêu đề, số trang PDF, EPUB CFI hoặc mốc thời gian `[MM:SS]`."""
+    ext = (source_ext or "").lower().lstrip(".")
+    base = split_text_chunks(text, target=target)
+    out: List[Tuple[int, str, str, str]] = []
+    for idx, (page_no, heading, body) in enumerate(base[:MAX_CHUNKS_PER_DOC]):
+        m_time = re.search(r"\[(\d{2}:\d{2}(?::\d{2})?)\]", body)
+        if ext == "epub":
+            spine = max(1, page_no or (idx + 1))
+            locator = f"epubcfi(/6/{spine * 2}!/4/{(idx + 1) * 2})"
+        elif m_time:
+            locator = f"time:{m_time.group(1)}"
+        elif page_no > 0:
+            locator = f"page:{page_no}"
+        else:
+            locator = f"chunk:{idx}"
+        out.append((page_no, heading, body, locator))
+    return out
+
+
+def index_embeddings(
+    *,
+    db: Optional[StorageDB] = None,
+    provider: str = "local_tfidf",
+    model: str = "",
+    base_url: str = "",
+    api_key: str = "",
+    force: bool = False,
+    branch: Optional[str] = None,
+    item_ids: Optional[Sequence[str]] = None,
+    batch_size: int = 32,
+    progress_cb: Optional[Callable[[float, str], None]] = None,
+) -> Dict[str, Any]:
+    """Tạo và lưu vector float32 cho các phân đoạn trong `doc_chunks` của SQLite hiện hành."""
+    t0 = time.monotonic()
+    own = db is None
+    handle = db or StorageDB()
+    try:
+        meta = EMBEDDING_PROVIDERS.get((provider or "local_tfidf").lower(), EMBEDDING_PROVIDERS["local_tfidf"])
+        expected_id = LOCAL_EMBED_MODEL if (provider or "local_tfidf").lower() == "local_tfidf" else f"{provider}:{model or meta['default_model']}"
+        rows = handle.iter_chunks(
+            branch=branch,
+            item_ids=item_ids,
+            only_missing_for=None if force else expected_id,
+        )
+        total = len(rows)
+        updated = 0
+        used_model = expected_id
+        for start in range(0, total, max(1, int(batch_size))):
+            batch = rows[start : start + batch_size]
+            texts = [f"{r.get('name', '')}\n{r.get('heading', '')}\n{r.get('text_content', '')}" for r in batch]
+            used_model, vecs = embed_texts(
+                texts,
+                provider=provider,
+                model=model,
+                base_url=base_url,
+                api_key=api_key,
+                allow_fallback=True,
+            )
+            updates = [(int(r["chunk_id"]), used_model, pack_vector(v)) for r, v in zip(batch, vecs) if v]
+            updated += handle.update_chunk_vectors(updates)
+            if progress_cb and total > 0:
+                progress_cb(100.0 * min(total, start + len(batch)) / total, f"{min(total, start + len(batch))}/{total} phân đoạn")
+        stats = handle.rag_stats()
+        return {
+            "ok": True,
+            "embed_model": used_model,
+            "indexed_chunks": updated,
+            "total_candidates": total,
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "stats": stats,
+        }
+    finally:
+        if own:
+            handle.close()
+
+
+def _make_snippet(body: str, tokens: Sequence[str], max_len: int = 240) -> str:
+    ascii_body = sc.strip_accents(body).lower()
+    pos = -1
+    for tok in tokens:
+        idx = ascii_body.find(tok)
+        if idx >= 0:
+            pos = idx
+            break
+    start = max(0, pos - 60) if pos >= 0 else 0
+    snip = re.sub(r"\s+", " ", body[start : start + max_len]).strip()
+    return ("…" if start > 0 else "") + snip
+
+
+def _citation_label(name: str, page_no: int, locator: str) -> str:
+    if page_no and int(page_no) > 0:
+        return f"{name} · tr.{page_no}"
+    if locator.startswith("time:"):
+        return f"{name} · {locator[5:]}"
+    if locator.startswith("epubcfi("):
+        return f"{name} · EPUB"
+    return name
+
+
+def _bm25_chunk_ranking(
+    handle: StorageDB,
+    tokens: Sequence[str],
+    *,
+    branch: Optional[str],
+    item_ids: Optional[Sequence[str]],
+    limit: int,
+) -> List[Dict[str, Any]]:
+    if not tokens:
+        return []
+    where_extra = ""
+    extra_params: List[Any] = []
+    if branch:
+        prefix = branch.rstrip("/") + "/"
+        where_extra += " AND (i.parent_path = ? OR i.parent_path LIKE ?)"
+        extra_params.extend([branch, prefix + "%"])
+    if item_ids:
+        clean_ids = [str(x) for x in item_ids if str(x)]
+        if clean_ids:
+            ph = ",".join("?" for _ in clean_ids)
+            where_extra += f" AND (c.item_id IN ({ph}) OR c.doc_uid IN ({ph}))"
+            extra_params.extend(clean_ids)
+            extra_params.extend(clean_ids)
+
+    rows: List[Any] = []
+    with handle._lock:
+        if handle.has_chunks_fts:
+            # Dùng OR cho truy vấn dài để cải thiện độ phủ RAG, ưu tiên khớp nhiều từ nhờ BM25.
+            expr = " OR ".join(f'"{t}"*' for t in tokens[:10])
+            sql = (
+                "SELECT c.chunk_id, c.item_id, c.doc_uid, c.chunk_index, c.page_no, c.heading, c.locator, "
+                "c.text_content, COALESCE(i.name, c.item_id) AS name, COALESCE(i.parent_path, '') AS parent_path, "
+                "COALESCE(i.mime_type, '') AS mime_type, COALESCE(i.size, 0) AS size, "
+                "bm25(chunks_fts) AS bm25_score "
+                "FROM chunks_fts f JOIN doc_chunks c ON c.chunk_id = f.chunk_id "
+                "LEFT JOIN items i ON i.id = c.item_id "
+                "WHERE chunks_fts MATCH ?" + where_extra + " ORDER BY bm25_score ASC LIMIT ?"
+            )
+            try:
+                rows = handle._conn.execute(sql, [expr, *extra_params, limit]).fetchall()
+            except Exception:
+                rows = []
+        if not rows:
+            conds = " OR ".join("c.text_ascii LIKE ?" for _ in tokens[:6])
+            sql = (
+                "SELECT c.chunk_id, c.item_id, c.doc_uid, c.chunk_index, c.page_no, c.heading, c.locator, "
+                "c.text_content, COALESCE(i.name, c.item_id) AS name, COALESCE(i.parent_path, '') AS parent_path, "
+                "COALESCE(i.mime_type, '') AS mime_type, COALESCE(i.size, 0) AS size, 0.0 AS bm25_score "
+                "FROM doc_chunks c LEFT JOIN items i ON i.id = c.item_id "
+                "WHERE (" + conds + ")" + where_extra + " LIMIT ?"
+            )
+            rows = handle._conn.execute(sql, [*(f"%{t}%" for t in tokens[:6]), *extra_params, limit]).fetchall()
+    return [dict(r) for r in rows]
+
+
+def hybrid_search(
+    query: str,
+    *,
+    db: Optional[StorageDB] = None,
+    limit: int = 10,
+    branch: Optional[str] = None,
+    item_ids: Optional[Sequence[str]] = None,
+    provider: str = "local_tfidf",
+    model: str = "",
+    base_url: str = "",
+    api_key: str = "",
+    rrf_k: int = DEFAULT_RRF_K,
+) -> Dict[str, Any]:
+    """Tìm kiếm lai BM25 (FTS5) + Vector KNN hợp nhất bằng Reciprocal Rank Fusion (`k = 60`)."""
+    t0 = time.monotonic()
+    q = (query or "").strip()
+    lim = max(1, min(100, int(limit or 10)))
+    if not q:
+        return {"ok": True, "query": "", "count": 0, "rrf_k": rrf_k, "elapsed_ms": 0.0, "results": []}
+
+    own = db is None
+    handle = db or StorageDB()
+    try:
+        tokens = _tokenize_ascii(q)
+        pool_limit = max(lim * 5, 50)
+
+        # 1. Kênh từ vựng BM25 (FTS5)
+        bm25_rows = _bm25_chunk_ranking(handle, tokens, branch=branch, item_ids=item_ids, limit=pool_limit)
+        bm25_ranks: Dict[int, int] = {}
+        chunk_meta: Dict[int, Dict[str, Any]] = {}
+        for rank, row in enumerate(bm25_rows, start=1):
+            cid = int(row["chunk_id"])
+            bm25_ranks[cid] = rank
+            chunk_meta[cid] = row
+
+        # 2. Kênh Vector KNN (ưu tiên vector đã lưu cùng mô hình; tự tính nhanh bằng local_tfidf nếu chưa nạp)
+        all_chunks = handle.iter_chunks(branch=branch, item_ids=item_ids)
+        used_model = LOCAL_EMBED_MODEL
+        query_vec: List[float] = []
+        if all_chunks:
+            stored_models = Counter(str(c.get("embed_model") or "") for c in all_chunks if c.get("vector_f32"))
+            dominant_model = stored_models.most_common(1)[0][0] if stored_models else ""
+            if provider != "local_tfidf":
+                used_model, vecs = embed_texts([q], provider=provider, model=model, base_url=base_url, api_key=api_key, allow_fallback=True)
+                query_vec = vecs[0] if vecs else local_tfidf_embed(q)
+            elif dominant_model and dominant_model != LOCAL_EMBED_MODEL:
+                query_vec = local_tfidf_embed(q)
+                used_model = LOCAL_EMBED_MODEL
+            else:
+                query_vec = local_tfidf_embed(q)
+                used_model = LOCAL_EMBED_MODEL
+
+        vec_scored: List[Tuple[float, int, Dict[str, Any]]] = []
+        for c in all_chunks:
+            cid = int(c["chunk_id"])
+            blob = c.get("vector_f32")
+            if blob and c.get("embed_model") == used_model:
+                cvec: Sequence[float] = unpack_vector(blob)
+            else:
+                cvec = local_tfidf_embed(f"{c.get('name', '')}\n{c.get('heading', '')}\n{c.get('text_content', '')}")
+            sim = cosine_similarity(query_vec, cvec)
+            if sim > 0.01:
+                vec_scored.append((sim, cid, c))
+        vec_scored.sort(key=lambda x: x[0], reverse=True)
+
+        vec_ranks: Dict[int, int] = {}
+        vec_sims: Dict[int, float] = {}
+        for rank, (sim, cid, c) in enumerate(vec_scored[:pool_limit], start=1):
+            vec_ranks[cid] = rank
+            vec_sims[cid] = sim
+            chunk_meta.setdefault(cid, c)
+
+        # 3. Hợp nhất xếp hạng bằng Reciprocal Rank Fusion (RRF, k = 60)
+        fused: List[Dict[str, Any]] = []
+        k_val = max(1, int(rrf_k))
+        for cid, meta in chunk_meta.items():
+            rb = bm25_ranks.get(cid)
+            rv = vec_ranks.get(cid)
+            rrf_score = (1.0 / (k_val + rb) if rb else 0.0) + (1.0 / (k_val + rv) if rv else 0.0)
+            body = str(meta.get("text_content") or "")
+            page_no = int(meta.get("page_no") or 0)
+            locator = str(meta.get("locator") or (f"page:{page_no}" if page_no > 0 else ""))
+            name = str(meta.get("name") or meta.get("item_id") or "")
+            fused.append(
+                {
+                    "chunk_id": cid,
+                    "doc_uid": str(meta.get("doc_uid") or ""),
+                    "item_id": str(meta.get("item_id") or ""),
+                    "id": str(meta.get("item_id") or ""),
+                    "name": name,
+                    "parent_path": str(meta.get("parent_path") or ""),
+                    "mime_type": str(meta.get("mime_type") or ""),
+                    "page_no": page_no,
+                    "locator": locator,
+                    "heading": str(meta.get("heading") or ""),
+                    "snippet": _make_snippet(body, tokens),
+                    "text_content": body,
+                    "citation_label": _citation_label(name, page_no, locator),
+                    "rrf_score": round(rrf_score, 6),
+                    "cosine": round(vec_sims.get(cid, 0.0), 4),
+                    "bm25_rank": rb,
+                    "vec_rank": rv,
+                    "match": "hybrid" if (rb and rv) else ("bm25" if rb else "vector"),
+                }
+            )
+        fused.sort(key=lambda r: (r["rrf_score"], r["cosine"]), reverse=True)
+        top = fused[:lim]
+        return {
+            "ok": True,
+            "query": q,
+            "embed_model": used_model,
+            "rrf_k": k_val,
+            "has_fts5": bool(handle.has_chunks_fts),
+            "has_sqlite_vec": bool(handle.has_sqlite_vec),
+            "count": len(top),
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "results": top,
+        }
+    finally:
+        if own:
+            handle.close()
+
+
+def _average_vectors(vecs: Sequence[Sequence[float]]) -> List[float]:
+    if not vecs:
+        return []
+    dim = len(vecs[0])
+    acc = [0.0] * dim
+    used = 0
+    for v in vecs:
+        if len(v) != dim:
+            continue
+        for i, val in enumerate(v):
+            acc[i] += float(val)
+        used += 1
+    if not used:
+        return []
+    return _l2_normalize([x / used for x in acc])
+
+
+def find_related_documents(
+    doc_uid_or_item_id: str,
+    *,
+    db: Optional[StorageDB] = None,
+    limit: int = 6,
+) -> Dict[str, Any]:
+    """Tìm 'Tài liệu liên quan' (See Also kiểu DEVONthink) dựa trên vector trung bình và từ khóa chung."""
+    t0 = time.monotonic()
+    key = str(doc_uid_or_item_id or "").strip()
+    lim = max(1, min(25, int(limit or 6)))
+    if not key:
+        return {"ok": False, "error": "Thiếu mã tài liệu (`item_id` hoặc `doc_uid`).", "related": []}
+
+    own = db is None
+    handle = db or StorageDB()
+    try:
+        target = handle.get_document(key)
+        if not target:
+            return {"ok": False, "error": f"Không tìm thấy tài liệu `{key}`.", "related": []}
+        target_item_id = str(target.get("item_id") or "")
+        all_chunks = handle.iter_chunks()
+
+        by_doc: Dict[str, Dict[str, Any]] = {}
+        for c in all_chunks:
+            iid = str(c["item_id"])
+            entry = by_doc.setdefault(
+                iid,
+                {
+                    "item_id": iid,
+                    "doc_uid": str(c.get("doc_uid") or ""),
+                    "name": str(c.get("name") or iid),
+                    "parent_path": str(c.get("parent_path") or ""),
+                    "mime_type": str(c.get("mime_type") or ""),
+                    "size": int(c.get("size") or 0),
+                    "vectors": [],
+                    "tokens": Counter(),
+                },
+            )
+            blob = c.get("vector_f32")
+            if blob and c.get("embed_model") == LOCAL_EMBED_MODEL:
+                entry["vectors"].append(unpack_vector(blob))
+            else:
+                entry["vectors"].append(local_tfidf_embed(f"{c.get('name', '')}\n{c.get('heading', '')}\n{c.get('text_content', '')}"))
+            entry["tokens"].update(_tokenize_ascii(f"{c.get('name', '')} {c.get('heading', '')} {c.get('text_content', '')[:800]}"))
+
+        # Xây vector đại diện cho tài liệu mục tiêu (kể cả khi chỉ mới có tên tệp)
+        if target_item_id in by_doc:
+            t_vec = _average_vectors(by_doc[target_item_id]["vectors"])
+            t_tokens = set(k for k, _ in by_doc[target_item_id]["tokens"].most_common(40))
+        else:
+            t_txt = f"{target.get('name', '')} {target.get('parent_path', '')}"
+            t_vec = local_tfidf_embed(t_txt)
+            t_tokens = set(_tokenize_ascii(t_txt))
+
+        scored: List[Dict[str, Any]] = []
+        for iid, entry in by_doc.items():
+            if iid == target_item_id:
+                continue
+            d_vec = _average_vectors(entry["vectors"])
+            sim = cosine_similarity(t_vec, d_vec)
+            d_tokens = set(k for k, _ in entry["tokens"].most_common(40))
+            shared = sorted(t_tokens & d_tokens)[:6]
+            bonus = min(0.15, 0.03 * len(shared))
+            score = min(1.0, sim + bonus)
+            if score <= 0.05:
+                continue
+            scored.append(
+                {
+                    "item_id": iid,
+                    "id": iid,
+                    "doc_uid": entry["doc_uid"],
+                    "name": entry["name"],
+                    "parent_path": entry["parent_path"],
+                    "mime_type": entry["mime_type"],
+                    "size": entry["size"],
+                    "similarity": round(score, 4),
+                    "shared_terms": shared,
+                    "reason": f"Chủ đề chung: {', '.join(shared[:4])}" if shared else "Ngữ nghĩa tương đồng cao",
+                }
+            )
+        scored.sort(key=lambda r: r["similarity"], reverse=True)
+        return {
+            "ok": True,
+            "source": {
+                "item_id": target_item_id,
+                "doc_uid": str(target.get("doc_uid") or ""),
+                "name": str(target.get("name") or target_item_id),
+                "parent_path": str(target.get("parent_path") or ""),
+            },
+            "count": len(scored[:lim]),
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "related": scored[:lim],
+        }
+    finally:
+        if own:
+            handle.close()

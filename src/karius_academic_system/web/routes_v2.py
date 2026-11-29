@@ -1,17 +1,19 @@
-"""Bảng định tuyến khai báo dùng chung cho cả hai máy chủ web (stdlib-http & FastAPI) — KAS v2.0.0.
+"""Bảng định tuyến khai báo dùng chung cho cả hai máy chủ web (stdlib-http & FastAPI) — KAS v2.1.0.
 
 Mỗi tuyến được khai báo MỘT lần (`Route`) và được cả hai engine gắn vào, bảo đảm tương đương 100% về đường dẫn,
-xác thực, CSRF và tiêu đề bảo mật. Các tuyến cũ trong `web/app.py` sẽ được chuyển dần sang đây.
+xác thực, CSRF và tiêu đề bảo mật.
 
-Handler có chữ ký `(params, query, body) -> (status_code, payload)`; riêng các tuyến truyền dòng (`stream="sse"`,
-`stream="upload"`) được engine xử lý bằng các tiện ích trong `web/streaming.py`.
+Handler có chữ ký `(params, query, body) -> (status_code, payload)`; các tuyến truyền dòng (`stream="sse"`,
+`stream="upload"`, `stream="ai_sse"`, `stream="mcp"`) được cả hai engine xử lý thống nhất.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from karius_academic_system import core as sc
 from karius_academic_system.core.job_queue import JobContext, get_event_bus, get_job_queue
@@ -25,7 +27,7 @@ class Route:
     method: str
     template: str  # ví dụ `/api/jobs/{job_id}`
     handler: Optional[Handler] = None
-    stream: str = ""  # "" | "sse" | "upload"
+    stream: str = ""  # "" | "sse" | "upload" | "ai_sse" | "mcp"
     summary: str = ""
 
     @property
@@ -68,10 +70,78 @@ def _job_index_content(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, int
     return {"indexed": done, "skipped": skipped}
 
 
+def _job_rag_embed(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Tạo/cập nhật chỉ mục vector embeddings trong `doc_chunks` của SQLite."""
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.rag import index_embeddings
+
+    cfg = load_ai_config()
+    provider = str(params.get("provider") or cfg.embed_provider or "local_tfidf")
+    model = str(params.get("model") or cfg.embed_model or "")
+    force = bool(params.get("force", False))
+    branch = str(params.get("branch") or "").strip() or None
+
+    def _on_prog(pct: float, msg: str) -> None:
+        ctx.check_cancel()
+        ctx.progress(pct, msg)
+
+    res = index_embeddings(
+        provider=provider,
+        model=model,
+        base_url=cfg.embed_base_url,
+        api_key=cfg.api_key,
+        force=force,
+        branch=branch,
+        progress_cb=_on_prog,
+    )
+    ctx.log(f"Đã nạp vector cho {res['indexed_chunks']} phân đoạn ({res['embed_model']}).")
+    return res
+
+
+def _job_ocr_pdfa(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Chuyển PDF scan sang PDF/A tìm kiếm được qua `ocrmypdf`."""
+    from karius_academic_system.core.ocr import make_searchable_pdfa
+
+    src = str(params.get("src_pdf") or params.get("path") or "").strip()
+    dst = str(params.get("dst_pdf") or "").strip() or None
+    ctx.progress(15.0, f"Đang chạy OCRmyPDF cho {Path(src).name}...")
+    res = make_searchable_pdfa(
+        Path(src),
+        Path(dst) if dst else None,
+        lang=str(params.get("lang") or "") or None,
+        deskew=bool(params.get("deskew", True)),
+        clean=bool(params.get("clean", False)),
+        force_ocr=bool(params.get("force_ocr", False)),
+        output_type=str(params.get("output_type") or "pdfa"),
+    )
+    ctx.progress(100.0, "Hoàn tất OCRmyPDF" if res.get("ok") else res.get("error", "Lỗi"))
+    return res
+
+
+def _job_transcribe_media(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Phiên âm bài giảng audio/video bằng `faster-whisper` và nạp vào FTS5/RAG."""
+    from karius_academic_system.media.transcriber import transcribe_media_file
+
+    src = str(params.get("path") or "").strip()
+    ctx.progress(10.0, f"Đang phiên âm {Path(src).name}...")
+    res = transcribe_media_file(
+        Path(src),
+        language=str(params.get("language") or "") or None,
+        model_size=str(params.get("model_size") or "small"),
+        item_id=str(params.get("item_id") or "") or None,
+        index_into_db=bool(params.get("index_into_db", True)),
+    )
+    ctx.progress(100.0, "Hoàn tất phiên âm" if res.get("ok") else res.get("error", "Lỗi"))
+    return res
+
+
 register_job_kind("index-content", "Nạp văn bản vào chỉ mục toàn văn", _job_index_content)
+register_job_kind("rag-embed", "Tạo chỉ mục vector Hybrid RAG", _job_rag_embed)
+register_job_kind("ocr-pdfa", "Chuyển PDF scan sang PDF/A tìm kiếm được", _job_ocr_pdfa)
+register_job_kind("transcribe-media", "Phiên âm bài giảng audio/video vào FTS5/RAG", _job_transcribe_media)
 
 
-# -- Handlers ----------------------------------------------------------------------
+# -- Handlers Core v2 --------------------------------------------------------------
 def _h_routes(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     return 200, {
         "routes": [
@@ -115,6 +185,218 @@ def _h_vault_contexts(params: Dict[str, str], query: Dict[str, str], body: Dict[
     return 200, {"active": active.slug, "vaults": [c.to_dict() for c in VaultContext.all()]}
 
 
+# -- Handlers Hybrid RAG, Study Studio, Conversations, Annotations & v2.1 Engines --
+def _h_rag_status(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.rag import EMBEDDING_PROVIDERS
+    from karius_academic_system.media.transcriber import detect_v21_engines
+
+    cfg = load_ai_config()
+    with sc.StorageDB() as db:
+        st = db.rag_stats()
+    return 200, {
+        "ok": True,
+        "stats": st,
+        "embed_provider": cfg.embed_provider,
+        "embed_model": cfg.embed_model,
+        "embed_providers": EMBEDDING_PROVIDERS,
+        "engines_v21": detect_v21_engines(),
+    }
+
+
+def _h_rag_search(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.rag import hybrid_search
+
+    q = str(body.get("query") or query.get("q") or "").strip()
+    if not q:
+        return 400, {"ok": False, "detail": "Thiếu từ khóa truy vấn `query`."}
+    limit = max(1, min(50, int(body.get("limit") or 10)))
+    branch = str(body.get("branch") or "").strip() or None
+    raw_ids = body.get("item_ids")
+    item_ids = [str(x) for x in raw_ids if str(x)] if isinstance(raw_ids, list) else None
+    rrf_k = max(1, int(body.get("rrf_k") or 60))
+    cfg = load_ai_config()
+    res = hybrid_search(
+        q,
+        limit=limit,
+        branch=branch,
+        item_ids=item_ids,
+        provider=str(body.get("provider") or cfg.embed_provider or "local_tfidf"),
+        model=str(body.get("model") or cfg.embed_model or ""),
+        base_url=cfg.embed_base_url,
+        api_key=cfg.api_key,
+        rrf_k=rrf_k,
+    )
+    return 200, res
+
+
+def _h_rag_index(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.rag import index_embeddings
+
+    if body.get("background") or body.get("async"):
+        title, fn = JOB_KINDS["rag-embed"]
+        job = get_job_queue().submit("rag-embed", lambda ctx: fn(ctx, body), title=title, params=body)
+        return 202, {"ok": True, "queued": True, "job": job}
+    cfg = load_ai_config()
+    res = index_embeddings(
+        provider=str(body.get("provider") or cfg.embed_provider or "local_tfidf"),
+        model=str(body.get("model") or cfg.embed_model or ""),
+        base_url=cfg.embed_base_url,
+        api_key=cfg.api_key,
+        force=bool(body.get("force", False)),
+        branch=str(body.get("branch") or "").strip() or None,
+    )
+    return 200, res
+
+
+def _h_rag_related(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.rag import find_related_documents
+
+    key = str(query.get("doc_uid") or query.get("item_id") or query.get("id") or "").strip()
+    if not key:
+        return 400, {"ok": False, "detail": "Thiếu tham số `item_id` hoặc `doc_uid`."}
+    try:
+        limit = max(1, min(20, int(query.get("limit", "6") or "6")))
+    except ValueError:
+        limit = 6
+    res = find_related_documents(key, limit=limit)
+    return (200 if res.get("ok") else 404), res
+
+
+def _h_ai_conv_list(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    try:
+        limit = max(1, min(100, int(query.get("limit", "40") or "40")))
+    except ValueError:
+        limit = 40
+    with sc.StorageDB() as db:
+        convs = db.list_conversations(limit=limit)
+    return 200, {"ok": True, "count": len(convs), "conversations": convs}
+
+
+def _h_ai_conv_get(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    with sc.StorageDB() as db:
+        conv = db.get_conversation(params["conv_id"])
+    return (200, {"ok": True, "conversation": conv}) if conv else (404, {"ok": False, "detail": "Không thấy hội thoại."})
+
+
+def _h_ai_conv_delete(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    with sc.StorageDB() as db:
+        deleted = db.delete_conversation(params["conv_id"])
+    return (200, {"ok": True, "deleted": True, "conv_id": params["conv_id"]}) if deleted else (404, {"ok": False, "detail": "Không thấy hội thoại."})
+
+
+def _h_study_generate(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.study_studio import export_matrix_xlsx, run_study_studio
+
+    kind = str(body.get("kind") or "summary").strip()
+    topic = str(body.get("topic") or "").strip()
+    branch = str(body.get("branch") or "").strip() or None
+    raw_ids = body.get("item_ids")
+    item_ids = [str(x) for x in raw_ids if str(x)] if isinstance(raw_ids, list) else None
+    count = max(1, min(40, int(body.get("count") or 12)))
+    res = run_study_studio(kind, item_ids=item_ids, branch=branch, topic=topic, count=count)
+    if res.get("ok") and kind == "matrix" and body.get("export_xlsx"):
+        xlsx_bytes = export_matrix_xlsx(res["headers"], res["rows"])
+        res["xlsx_base64"] = base64.b64encode(xlsx_bytes).decode("ascii")
+    return (200 if res.get("ok") else 400), res
+
+
+def _h_annotations_list(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    key = str(query.get("doc_uid") or query.get("item_id") or "").strip()
+    if not key:
+        return 400, {"ok": False, "detail": "Thiếu `doc_uid` hoặc `item_id`."}
+    with sc.StorageDB() as db:
+        anns = db.list_annotations(key)
+    return 200, {"ok": True, "count": len(anns), "annotations": anns}
+
+
+def _h_annotations_upsert(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    key = str(body.get("doc_uid") or body.get("item_id") or "").strip()
+    if not key:
+        return 400, {"ok": False, "detail": "Thiếu `doc_uid` hoặc `item_id`."}
+    with sc.StorageDB() as db:
+        doc = db.get_document(key)
+        doc_uid = str(doc["doc_uid"]) if doc and doc.get("doc_uid") else db.ensure_doc_uid(key)
+        item_id = str(doc["item_id"]) if doc and doc.get("item_id") else key
+        ann = db.upsert_annotation(
+            doc_uid,
+            item_id=item_id,
+            locator=str(body.get("locator") or ""),
+            quote_text=str(body.get("quote_text") or ""),
+            note_md=str(body.get("note_md") or ""),
+            color=str(body.get("color") or "yellow"),
+            ann_id=str(body.get("ann_id") or "") or None,
+        )
+    return 200, {"ok": True, "annotation": ann}
+
+
+def _h_annotations_delete(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    with sc.StorageDB() as db:
+        deleted = db.delete_annotation(params["ann_id"])
+    return (200, {"ok": True, "deleted": True, "ann_id": params["ann_id"]}) if deleted else (404, {"ok": False, "detail": "Không thấy ghi chú."})
+
+
+def _h_ocr_pdfa(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.core.ocr import make_searchable_pdfa
+
+    src = str(body.get("src_pdf") or body.get("path") or "").strip()
+    if not src:
+        return 400, {"ok": False, "detail": "Thiếu đường dẫn tệp PDF nguồn (`path`)."}
+    if body.get("background"):
+        title, fn = JOB_KINDS["ocr-pdfa"]
+        job = get_job_queue().submit("ocr-pdfa", lambda ctx: fn(ctx, body), title=title, params=body)
+        return 202, {"ok": True, "queued": True, "job": job}
+    dst = str(body.get("dst_pdf") or "").strip() or None
+    res = make_searchable_pdfa(
+        Path(src),
+        Path(dst) if dst else None,
+        lang=str(body.get("lang") or "") or None,
+        deskew=bool(body.get("deskew", True)),
+        clean=bool(body.get("clean", False)),
+        force_ocr=bool(body.get("force_ocr", False)),
+        output_type=str(body.get("output_type") or "pdfa"),
+    )
+    return (200 if res.get("ok") else 422), res
+
+
+def _h_media_transcribe(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.media.transcriber import transcribe_media_file
+
+    src = str(body.get("path") or "").strip()
+    if not src:
+        return 400, {"ok": False, "detail": "Thiếu đường dẫn tệp âm thanh/video (`path`)."}
+    if body.get("background"):
+        title, fn = JOB_KINDS["transcribe-media"]
+        job = get_job_queue().submit("transcribe-media", lambda ctx: fn(ctx, body), title=title, params=body)
+        return 202, {"ok": True, "queued": True, "job": job}
+    res = transcribe_media_file(
+        Path(src),
+        language=str(body.get("language") or "") or None,
+        model_size=str(body.get("model_size") or "small"),
+        item_id=str(body.get("item_id") or "") or None,
+        index_into_db=bool(body.get("index_into_db", True)),
+    )
+    return (200 if res.get("ok") else 422), res
+
+
+def _h_mcp_info(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system import APP_NAME, __version__
+    from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
+
+    return 200, {
+        "name": "karius-academic-system",
+        "title": APP_NAME,
+        "version": __version__,
+        "transport": "streamable-http",
+        "stateless": True,
+        "protocolVersion": MCP_PROTOCOL_VERSION,
+        "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
+        "endpoint": "/mcp",
+    }
+
+
 def handle_upload(read: Callable[[int], bytes], content_type: str, content_length: int) -> Tuple[int, Any]:
     """Nhận tệp `multipart/form-data` vào `<data_dir>/inbox/` (dùng chung cho cả hai engine)."""
     dest = sc.data_dir() / "inbox"
@@ -123,6 +405,39 @@ def handle_upload(read: Callable[[int], bytes], content_type: str, content_lengt
     except UploadError as exc:
         return exc.status, {"ok": False, "code": exc.code, "detail": exc.detail}
     return 201, {"ok": True, "inbox": str(dest), **res}
+
+
+def handle_ai_chat_stream(body: Dict[str, Any]) -> Iterator[bytes]:
+    """Luồng SSE token cho Chatbot AI v2 (`/api/ai/chat/stream`), dùng chung cho cả stdlib-http và FastAPI."""
+    from karius_academic_system.ai.bridge import _sse_frame, stream_chat_with_agent
+
+    message = str(body.get("message") or "").strip()
+    if not message:
+        yield _sse_frame("error", {"detail": "Vui lòng nhập nội dung câu hỏi cho Trợ Lý AI."})
+        return
+    history = body.get("history") if isinstance(body.get("history"), list) else None
+    scope = body.get("scope") if isinstance(body.get("scope"), dict) else None
+    conv_id = str(body.get("conversation_id") or "").strip() or None
+    persist = bool(body.get("persist", True))
+    use_rag = bool(body.get("use_rag", True))
+    try:
+        yield from stream_chat_with_agent(
+            message,
+            history=history,
+            conversation_id=conv_id,
+            scope=scope,
+            persist=persist,
+            use_rag=use_rag,
+        )
+    except Exception as exc:
+        yield _sse_frame("error", {"detail": str(exc)})
+
+
+def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, Dict[str, str]]:
+    """Điểm xử lý Stateless Streamable HTTP chuẩn MCP 2026-07-28 cho `/mcp` (dùng chung cho cả hai engine)."""
+    from karius_academic_system.ai.mcp_server import handle_mcp_http
+
+    return handle_mcp_http(payload, protocol_header=protocol_header)
 
 
 ROUTES: List[Route] = [
@@ -134,6 +449,24 @@ ROUTES: List[Route] = [
     Route("GET", "/api/vaults/contexts", _h_vault_contexts, summary="Ngữ cảnh mọi kho đã đăng ký"),
     Route("GET", "/api/events", None, stream="sse", summary="Luồng sự kiện SSE (tiến độ tác vụ thời gian thực)"),
     Route("POST", "/api/upload", None, stream="upload", summary="Tải lên multipart/form-data vào hộp thư đến"),
+    # Hybrid RAG, Study Studio, Conversations, Annotations & MCP 2026-07-28 (v2.1.0)
+    Route("GET", "/api/rag/status", _h_rag_status, summary="Trạng thái Hybrid RAG, FTS5, sqlite-vec & động cơ v2.1"),
+    Route("POST", "/api/rag/search", _h_rag_search, summary="Tìm kiếm lai BM25 + Vector KNN (RRF k=60)"),
+    Route("POST", "/api/rag/index", _h_rag_index, summary="Lập chỉ mục vector embeddings trong SQLite"),
+    Route("GET", "/api/rag/related", _h_rag_related, summary="Tài liệu liên quan (See Also) cho tài liệu đang xem"),
+    Route("GET", "/api/ai/conversations", _h_ai_conv_list, summary="Danh sách lịch sử hội thoại AI trong SQLite"),
+    Route("GET", "/api/ai/conversations/{conv_id}", _h_ai_conv_get, summary="Chi tiết hội thoại AI kèm trích dẫn"),
+    Route("DELETE", "/api/ai/conversations/{conv_id}", _h_ai_conv_delete, summary="Xoá một hội thoại AI"),
+    Route("POST", "/api/ai/chat/stream", None, stream="ai_sse", summary="Chatbot AI v2 phát token trực tiếp qua SSE"),
+    Route("POST", "/api/study/generate", _h_study_generate, summary="Study Studio 1 chạm (summary/matrix/mindmap/flashcards)"),
+    Route("GET", "/api/annotations", _h_annotations_list, summary="Danh sách highlight/ghi chú của tài liệu"),
+    Route("POST", "/api/annotations", _h_annotations_upsert, summary="Thêm hoặc cập nhật highlight/ghi chú"),
+    Route("DELETE", "/api/annotations/{ann_id}", _h_annotations_delete, summary="Xoá highlight/ghi chú"),
+    Route("POST", "/api/ocr/pdfa", _h_ocr_pdfa, summary="Chuyển PDF scan sang PDF/A tìm kiếm được qua OCRmyPDF"),
+    Route("POST", "/api/media/transcribe", _h_media_transcribe, summary="Phiên âm bài giảng audio/video qua faster-whisper"),
+    Route("GET", "/mcp", _h_mcp_info, summary="Thông tin máy chủ MCP 2026-07-28 Stateless Streamable HTTP"),
+    Route("POST", "/mcp", None, stream="mcp", summary="Điểm cuối MCP 2026-07-28 Stateless Streamable HTTP"),
+    Route("DELETE", "/mcp", lambda p, q, b: (204, {"ok": True}), summary="Kết thúc phiên MCP Stateless Streamable HTTP"),
 ]
 
 

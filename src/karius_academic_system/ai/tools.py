@@ -194,16 +194,166 @@ def _tool_undo_list(args: Dict[str, Any]) -> Dict[str, Any]:
     return {"count": len(batches), "batches": batches}
 
 
+def _tool_hybrid_search(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ai.rag import hybrid_search
+
+    query = str(args.get("query") or "").strip()
+    limit = max(1, min(50, int(args.get("limit") or 10)))
+    branch = str(args.get("branch") or "").strip() or None
+    raw_ids = args.get("item_ids")
+    item_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else None
+    rrf_k = max(1, int(args.get("rrf_k") or 60))
+    return hybrid_search(query, limit=limit, branch=branch, item_ids=item_ids, rrf_k=rrf_k)
+
+
+def _tool_related_documents(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ai.rag import find_related_documents
+
+    key = str(args.get("doc_uid") or args.get("item_id") or "").strip()
+    limit = max(1, min(20, int(args.get("limit") or 6)))
+    return find_related_documents(key, limit=limit)
+
+
+def _tool_read_document_chunks(args: Dict[str, Any]) -> Dict[str, Any]:
+    key = str(args.get("doc_uid") or args.get("item_id") or "").strip()
+    limit = max(1, min(200, int(args.get("limit") or 40)))
+    if not key:
+        return {"ok": False, "error": "Thiếu `doc_uid` hoặc `item_id`."}
+    with sc.StorageDB() as db:
+        doc = db.get_document(key)
+        chunks = db.get_doc_chunks(key, limit=limit)
+    if not doc and not chunks:
+        return {"ok": False, "error": f"Không tìm thấy tài liệu hoặc nội dung cho `{key}`."}
+    return {"ok": True, "document": doc, "chunk_count": len(chunks), "chunks": chunks}
+
+
+def _tool_rag_index_embeddings(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ai.rag import index_embeddings
+
+    provider = str(args.get("provider") or "local_tfidf").strip()
+    model = str(args.get("model") or "").strip()
+    force = bool(args.get("force", False))
+    branch = str(args.get("branch") or "").strip() or None
+    return index_embeddings(provider=provider, model=model, force=force, branch=branch)
+
+
+def _tool_study_studio(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ai.study_studio import run_study_studio
+
+    kind = str(args.get("kind") or "summary").strip()
+    topic = str(args.get("topic") or "").strip()
+    branch = str(args.get("branch") or "").strip() or None
+    raw_ids = args.get("item_ids")
+    item_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else None
+    count = max(1, min(40, int(args.get("count") or 10)))
+    return run_study_studio(kind, item_ids=item_ids, branch=branch, topic=topic, count=count)
+
+
+def _tool_cross_vault_search(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.core.context import cross_vault_search
+
+    query = str(args.get("query") or "").strip()
+    scope = str(args.get("scope") or "all").strip()
+    limit = max(1, min(100, int(args.get("limit") or 30)))
+    if not query:
+        return {"ok": True, "query": "", "count": 0, "results": []}
+    return cross_vault_search(query, scope=scope, limit=limit)
+
+
+def _tool_jobs_status(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.core.job_queue import get_job_queue
+
+    q = get_job_queue()
+    jid = str(args.get("job_id") or "").strip()
+    if jid:
+        job = q.get(jid)
+        return {"ok": bool(job), "job": job} if job else {"ok": False, "error": f"Không thấy tác vụ `{jid}`."}
+    limit = max(1, min(100, int(args.get("limit") or 20)))
+    status = str(args.get("status") or "").strip()
+    jobs = q.list(limit=limit, status=status)
+    return {"ok": True, "count": len(jobs), "jobs": jobs}
+
+
+def _tool_doctor_report(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.media.transcriber import detect_v21_engines
+
+    with sc.StorageDB() as db:
+        st = db.stats_summary()
+        rag_st = db.rag_stats()
+    return {
+        "ok": True,
+        "version": __version__,
+        "vault": sc.ROOT_NAME,
+        "db_schema_version": 3,
+        "stats": st,
+        "rag": rag_st,
+        "engines_v21": detect_v21_engines(),
+    }
+
+
+def _tool_annotations_manage(args: Dict[str, Any]) -> Dict[str, Any]:
+    action = str(args.get("action") or "list").strip().lower()
+    key = str(args.get("doc_uid") or args.get("item_id") or "").strip()
+    with sc.StorageDB() as db:
+        if action == "list":
+            if not key:
+                return {"ok": False, "error": "Thiếu `doc_uid` hoặc `item_id`."}
+            anns = db.list_annotations(key)
+            return {"ok": True, "count": len(anns), "annotations": anns}
+        if action == "add":
+            if not key:
+                return {"ok": False, "error": "Thiếu `doc_uid` hoặc `item_id`."}
+            doc = db.get_document(key)
+            doc_uid = str(doc["doc_uid"]) if doc and doc.get("doc_uid") else db.ensure_doc_uid(key)
+            item_id = str(doc["item_id"]) if doc and doc.get("item_id") else key
+            ann = db.upsert_annotation(
+                doc_uid,
+                item_id=item_id,
+                locator=str(args.get("locator") or ""),
+                quote_text=str(args.get("quote_text") or ""),
+                note_md=str(args.get("note_md") or ""),
+                color=str(args.get("color") or "yellow"),
+                ann_id=str(args.get("ann_id") or "") or None,
+            )
+            return {"ok": True, "annotation": ann}
+        if action == "delete":
+            aid = str(args.get("ann_id") or "").strip()
+            if not aid:
+                return {"ok": False, "error": "Thiếu `ann_id` cần xóa."}
+            deleted = db.delete_annotation(aid)
+            return {"ok": deleted, "deleted": deleted, "ann_id": aid}
+    return {"ok": False, "error": f"Hành động không hợp lệ: `{action}`. Hợp lệ: list, add, delete."}
+
+
+def _ann(
+    title: str,
+    *,
+    read_only: bool = True,
+    destructive: bool = False,
+    idempotent: bool = True,
+    open_world: bool = False,
+) -> Dict[str, Any]:
+    return {
+        "title": title,
+        "readOnlyHint": read_only,
+        "destructiveHint": destructive,
+        "idempotentHint": idempotent,
+        "openWorldHint": open_world,
+    }
+
+
 _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_list_vaults",
         "description": "Liệt kê toàn bộ các kho dữ liệu (Local Folder và Google Drive) đã kết nối với Karius Academic System (KAS) cùng kho đang kích hoạt.",
+        "annotations": _ann("Liệt kê kho dữ liệu KAS", read_only=True),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "handler": _tool_list_vaults,
     },
     {
         "name": "kas_switch_vault",
         "description": "Chuyển đổi kho dữ liệu đang hoạt động trong KAS sang mã kho `slug` được chỉ định.",
+        "annotations": _ann("Chuyển kho dữ liệu đang hoạt động", read_only=False, destructive=False, idempotent=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -217,12 +367,14 @@ _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_vault_stats",
         "description": "Lấy thống kê tổng quan kho đang hoạt động (tổng thư mục, tổng tệp, dung lượng, phân bố loại định dạng, thời điểm quét gần nhất).",
+        "annotations": _ann("Thống kê tổng quan kho", read_only=True),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "handler": _tool_vault_stats,
     },
     {
         "name": "kas_search",
         "description": "Tìm kiếm toàn văn siêu tốc (SQLite FTS5) trong kho hiện tại: theo tên tệp/thư mục/đường dẫn (scope=name), theo NỘI DUNG tài liệu đã trích xuất (scope=content) hoặc cả hai (scope=all).",
+        "annotations": _ann("Tìm kiếm FTS5 theo tên và nội dung", read_only=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -237,6 +389,7 @@ _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_list_folder",
         "description": "Liệt kê các tệp và thư mục con bên trong một đường dẫn cụ thể của kho đang hoạt động.",
+        "annotations": _ann("Liệt kê mục trong thư mục", read_only=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -249,6 +402,7 @@ _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_audit",
         "description": "Chạy kiểm toán quy ước đặt tên (chỉ đọc, an toàn tuyệt đối) theo bộ quy tắc tùy chỉnh của kho hiện tại và trả về thống kê cùng ví dụ vi phạm.",
+        "annotations": _ann("Kiểm toán quy tắc đặt tên", read_only=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -261,6 +415,7 @@ _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_preview_rename",
         "description": "Kiểm tra & xem trước tên sau khi chuẩn hóa theo quy tắc đặt tên đang bật hoặc theo một preset cụ thể (chỉ đọc, không sửa tệp thật).",
+        "annotations": _ann("Xem trước chuẩn hóa tên", read_only=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -279,12 +434,14 @@ _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_naming_rules_get",
         "description": "Đọc bộ quy tắc đặt tên đang áp dụng cho kho hiện tại cùng danh sách các preset có sẵn.",
+        "annotations": _ann("Đọc quy tắc đặt tên", read_only=True),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "handler": _tool_naming_rules_get,
     },
     {
         "name": "kas_naming_rules_set",
         "description": "Áp dụng preset hoặc tùy chỉnh chi tiết quy tắc đặt tên cho kho hiện hành (`vault`) hoặc mặc định toàn cục (`global`).",
+        "annotations": _ann("Cập nhật quy tắc đặt tên", read_only=False, destructive=False, idempotent=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -298,6 +455,7 @@ _TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_undo_list",
         "description": "Xem danh sách các lô thao tác gần đây trong Sổ cái Hoàn tác Hợp nhất của kho hiện tại.",
+        "annotations": _ann("Liệt kê sổ cái hoàn tác", read_only=True),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -306,18 +464,152 @@ _TOOLS: List[Dict[str, Any]] = [
         },
         "handler": _tool_undo_list,
     },
+    {
+        "name": "kas_hybrid_search",
+        "description": "Tìm kiếm lai Hybrid RAG (FTS5 BM25 + Vector KNN hợp nhất bằng Reciprocal Rank Fusion k=60) trả về phân đoạn kèm số trang, locator và trích dẫn nguồn.",
+        "annotations": _ann("Tìm kiếm lai Hybrid RAG (BM25 + Vector RRF)", read_only=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Câu hỏi hoặc cụm khái niệm cần tìm ngữ nghĩa & từ khóa"},
+                "limit": {"type": "integer", "description": "Số đoạn kết quả tối đa (1..50)", "default": 10},
+                "branch": {"type": "string", "description": "Tùy chọn giới hạn trong một nhánh thư mục"},
+                "item_ids": {"type": "array", "items": {"type": "string"}, "description": "Tùy chọn giới hạn trong danh sách item_id/doc_uid"},
+                "rrf_k": {"type": "integer", "description": "Hằng số k của Reciprocal Rank Fusion", "default": 60},
+            },
+            "required": ["query"],
+        },
+        "handler": _tool_hybrid_search,
+    },
+    {
+        "name": "kas_related_documents",
+        "description": "Tìm 'Tài liệu liên quan' (See Also kiểu DEVONthink) tương đồng ngữ nghĩa với một tài liệu theo `doc_uid` hoặc `item_id`.",
+        "annotations": _ann("Tìm tài liệu liên quan (See Also)", read_only=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "doc_uid": {"type": "string", "description": "Định danh bền vững doc_uid của tài liệu"},
+                "item_id": {"type": "string", "description": "Hoặc item_id của tài liệu"},
+                "limit": {"type": "integer", "description": "Số tài liệu liên quan tối đa (1..20)", "default": 6},
+            },
+        },
+        "handler": _tool_related_documents,
+    },
+    {
+        "name": "kas_read_document_chunks",
+        "description": "Đọc các phân đoạn văn bản đã trích xuất (kèm số trang, tiêu đề, locator) của một tài liệu theo `doc_uid` hoặc `item_id`.",
+        "annotations": _ann("Đọc nội dung phân đoạn tài liệu", read_only=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "doc_uid": {"type": "string", "description": "Định danh bền vững doc_uid"},
+                "item_id": {"type": "string", "description": "Hoặc item_id của tài liệu"},
+                "limit": {"type": "integer", "description": "Số phân đoạn tối đa (1..200)", "default": 40},
+            },
+        },
+        "handler": _tool_read_document_chunks,
+    },
+    {
+        "name": "kas_rag_index_embeddings",
+        "description": "Tạo hoặc cập nhật vector embeddings trong SQLite `doc_chunks` phục vụ Hybrid RAG & See Also (hỗ trợ local_tfidf ngoại tuyến, ollama, openai_compat, gemini).",
+        "annotations": _ann("Tạo chỉ mục vector Hybrid RAG", read_only=False, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "provider": {"type": "string", "enum": ["local_tfidf", "ollama", "openai_compat", "gemini", "model2vec"], "default": "local_tfidf"},
+                "model": {"type": "string", "description": "Tên mô hình embedding (tùy chọn)"},
+                "branch": {"type": "string", "description": "Chỉ lập chỉ mục trong nhánh thư mục này"},
+                "force": {"type": "boolean", "description": "Tính lại cả những đoạn đã có vector", "default": False},
+            },
+        },
+        "handler": _tool_rag_index_embeddings,
+    },
+    {
+        "name": "kas_study_studio",
+        "description": "Study Studio học thuật 1 chạm: tạo Tóm tắt có trích dẫn (`summary`), Ma trận so sánh + CSV (`matrix`), Mind Map Mermaid (`mindmap`), hoặc Flashcards/Quiz + Anki TSV (`flashcards`).",
+        "annotations": _ann("Study Studio tổng hợp học thuật", read_only=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["summary", "matrix", "mindmap", "flashcards"], "default": "summary"},
+                "topic": {"type": "string", "description": "Chủ đề trọng tâm (tùy chọn)"},
+                "branch": {"type": "string", "description": "Giới hạn trong một nhánh thư mục"},
+                "item_ids": {"type": "array", "items": {"type": "string"}, "description": "Danh sách tệp chọn để tổng hợp"},
+                "count": {"type": "integer", "description": "Số thẻ Flashcards cần sinh (1..40)", "default": 10},
+            },
+            "required": ["kind"],
+        },
+        "handler": _tool_study_studio,
+    },
+    {
+        "name": "kas_cross_vault_search",
+        "description": "Tìm kiếm hợp nhất xuyên toàn bộ các kho Local và Google Drive đã kết nối trong KAS (theo tên, nội dung hoặc cả hai).",
+        "annotations": _ann("Tìm kiếm xuyên nhiều kho dữ liệu", read_only=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Từ khóa cần tìm trên mọi kho"},
+                "scope": {"type": "string", "enum": ["name", "content", "all"], "default": "all"},
+                "limit": {"type": "integer", "description": "Số kết quả tối đa (1..100)", "default": 30},
+            },
+            "required": ["query"],
+        },
+        "handler": _tool_cross_vault_search,
+    },
+    {
+        "name": "kas_jobs_status",
+        "description": "Xem danh sách hoặc kiểm tra trạng thái, tiến độ của các tác vụ nền trong hàng đợi `JobQueue`.",
+        "annotations": _ann("Trạng thái hàng đợi tác vụ nền", read_only=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string", "description": "Mã tác vụ cụ thể (bỏ trống để liệt kê gần nhất)"},
+                "status": {"type": "string", "description": "Lọc theo trạng thái (queued, running, done, failed, cancelled)"},
+                "limit": {"type": "integer", "default": 20},
+            },
+        },
+        "handler": _tool_jobs_status,
+    },
+    {
+        "name": "kas_doctor_report",
+        "description": "Chẩn đoán nhanh hệ thống KAS: thống kê kho, trạng thái chỉ mục RAG/FTS5/`sqlite-vec` và động cơ tùy chọn (`ocrmypdf`, `docling`, `markitdown`, `faster_whisper`).",
+        "annotations": _ann("Báo cáo chẩn đoán hệ thống & động cơ v2.1", read_only=True),
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "handler": _tool_doctor_report,
+    },
+    {
+        "name": "kas_annotations_manage",
+        "description": "Quản lý ghi chú & highlight (`list` / `add` / `delete`) gắn với tài liệu theo `doc_uid` hoặc `item_id`.",
+        "annotations": _ann("Quản lý highlight & ghi chú tài liệu", read_only=False, destructive=True, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "add", "delete"], "default": "list"},
+                "doc_uid": {"type": "string", "description": "Định danh doc_uid"},
+                "item_id": {"type": "string", "description": "Hoặc item_id"},
+                "ann_id": {"type": "string", "description": "Mã ghi chú (khi cập nhật hoặc xóa)"},
+                "locator": {"type": "string", "description": "Vị trí trích dẫn (vd: page:3 hoặc epubcfi(...))"},
+                "quote_text": {"type": "string", "description": "Đoạn văn bản được highlight"},
+                "note_md": {"type": "string", "description": "Nội dung ghi chú Markdown"},
+                "color": {"type": "string", "default": "yellow"},
+            },
+            "required": ["action"],
+        },
+        "handler": _tool_annotations_manage,
+    },
 ]
 
 _TOOL_MAP: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {t["name"]: t["handler"] for t in _TOOLS}
 
 
 def get_agent_tool_schemas() -> List[Dict[str, Any]]:
-    """Trả về danh sách schema công cụ chuẩn MCP (`name`, `description`, `inputSchema`)."""
+    """Trả về danh sách schema công cụ chuẩn MCP 2026-07-28 (`name`, `description`, `inputSchema`, `annotations`)."""
     return [
         {
             "name": t["name"],
             "description": t["description"],
             "inputSchema": t["inputSchema"],
+            "annotations": t["annotations"],
         }
         for t in _TOOLS
     ]
