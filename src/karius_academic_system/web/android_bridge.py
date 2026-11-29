@@ -503,10 +503,15 @@ def bootstrap_android_vault(
     sc.reload_config(vc.slug)
 
     try:
+        import io
+
+        from karius_academic_system.core.local_fs import LocalFSBackend
         from karius_academic_system.ops import indexer
 
-        idx = indexer.scan_local_vault(target_dir.resolve())
-        sc.save_index(idx, snapshot=False)
+        backend = LocalFSBackend(target_dir.resolve())
+        with sc.capture_thread_output(io.StringIO()):
+            idx, _errors = indexer.crawl(backend, vc.name, backend.root_id, 0, workers=4)
+        sc.save_index(idx)
     except Exception as exc:
         sc.record_exception("android_vault", exc, message="Lỗi quét chỉ mục ban đầu cho Kho Android")
 

@@ -2,7 +2,6 @@
 
 import argparse
 import collections
-import contextlib
 import http.server
 import io
 import json
@@ -707,7 +706,7 @@ def _api_task_run_data(command: str, args: Optional[List[str]] = None) -> Tuple[
         buf = io.StringIO()
         rc = 0
         try:
-            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            with sc.capture_thread_output(buf):
                 rc = invoke_module_in_process(command, arg_list)
         except Exception as exc:
             buf.write(f"\n[LỖI] {exc}\n")
@@ -974,39 +973,188 @@ def _api_console_clear_history_data() -> Dict[str, Any]:
     return {"ok": True}
 
 
-# ==================== TÀI KHOẢN & KẾT NỐI BÊN THỨ 3 ====================
+# ==================== TÀI KHOẢN, BẢO MẬT LAN & KẾT NỐI BÊN THỨ 3 ====================
 
 _PUBLIC_API_PATHS = {
     "/api/health",
     "/api/account/status",
     "/api/account/login",
-    "/api/account/register",
+    "/api/android/lan-pair",
 }
+
+_SECURITY_HEADERS: List[Tuple[str, str]] = [
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "SAMEORIGIN"),
+    ("Referrer-Policy", "same-origin"),
+]
+
+
+def _extract_cookie_value(cookie_header: str, cookie_name: str) -> str:
+    for part in (cookie_header or "").split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            if k.strip() == cookie_name:
+                return v.strip()
+    return ""
 
 
 def _extract_session_token(cookie_header: str = "", header_token: str = "") -> str:
     if header_token:
         return header_token.strip()
-    for part in (cookie_header or "").split(";"):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            if k.strip() == "kas_session":
-                return v.strip()
-    return ""
+    return _extract_cookie_value(cookie_header, "kas_session")
 
 
-def _is_request_locked(path: str, session_token: str) -> bool:
+def _extract_lan_device_token(cookie_header: str = "", header_token: str = "") -> str:
+    if header_token:
+        return header_token.strip()
+    return _extract_cookie_value(cookie_header, "kas_lan_device")
+
+
+def _check_csrf_origin(host_header: str, origin_header: str = "", referer_header: str = "") -> Optional[str]:
+    """Chặn yêu cầu POST xuyên nguồn (Cross-Origin CSRF) từ trình duyệt bên ngoài, giữ tương thích CLI/same-origin."""
+    host = (host_header or "").strip().lower()
+    if not host:
+        return None
+    for label, hdr in (("Origin", origin_header), ("Referer", referer_header)):
+        val = (hdr or "").strip()
+        if not val or val.lower() == "null":
+            continue
+        parsed = urllib.parse.urlparse(val)
+        netloc = (parsed.netloc or "").strip().lower()
+        if netloc and netloc != host:
+            return f"Từ chối yêu cầu xuyên nguồn ({label} `{netloc}` không khớp máy chủ `{host}`)."
+    return None
+
+
+def _check_request_access(
+    path: str,
+    session_token: str,
+    *,
+    lan_token: str = "",
+    client_ip: str = "",
+) -> Optional[Tuple[int, Dict[str, Any]]]:
+    """Kiểm tra quyền truy cập API cho cả khóa ứng dụng (App Lock) lẫn thiết bị Wi-Fi LAN."""
     if not path.startswith("/api/") or path in _PUBLIC_API_PATHS:
-        return False
-    if not sc.is_app_lock_enabled():
-        return False
-    return sc.verify_session(session_token) is None
+        return None
+
+    # Đăng ký tài khoản chỉ được phép khi chưa có tài khoản nào; nếu đã có sẽ trả 403 chống chiếm quyền
+    if path == "/api/account/register":
+        if sc.has_account():
+            return 403, {
+                "ok": False,
+                "code": "account_already_exists",
+                "detail": "Tài khoản KAS đã tồn tại. Không thể đăng ký ghi đè — hãy đăng nhập và đổi mật khẩu hoặc xóa tài khoản trước.",
+            }
+        if not sc.is_loopback_client(client_ip) and not sc.verify_lan_device_token(lan_token):
+            return 401, {
+                "detail": "Thiết bị trên mạng Wi-Fi LAN cần nhập mã PIN 6 số trên máy tính để ghép nối trước khi thao tác.",
+                "locked": True,
+                "lan_pairing_required": True,
+            }
+        return None
+
+    has_app_sess = sc.verify_session(session_token, expected_scope="app") is not None
+    if sc.is_app_lock_enabled():
+        if not has_app_sess:
+            return 401, {
+                "detail": "Phiên làm việc đang bị khóa. Vui lòng đăng nhập tài khoản KAS.",
+                "locked": True,
+                "lan_pairing_required": False,
+            }
+        return None
+
+    if not sc.is_loopback_client(client_ip):
+        if has_app_sess or sc.verify_lan_device_token(lan_token) is not None:
+            return None
+        return 401, {
+            "detail": "Thiết bị trên mạng Wi-Fi LAN cần ghép nối bằng mã PIN 6 số hoặc quét mã QR trên máy tính.",
+            "locked": True,
+            "lan_pairing_required": True,
+        }
+    return None
+
+
+def _is_request_locked(
+    path: str,
+    session_token: str,
+    *,
+    lan_token: str = "",
+    client_ip: str = "",
+) -> bool:
+    return _check_request_access(path, session_token, lan_token=lan_token, client_ip=client_ip) is not None
 
 
 def _session_cookie_header(token: Optional[str]) -> str:
     if token:
         return f"kas_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"
     return "kas_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+
+
+def _lan_device_cookie_header(token: Optional[str]) -> str:
+    if token:
+        return f"kas_lan_device={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
+    return "kas_lan_device=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+
+
+def _api_android_lan_pin_data(*, port: int = 8765, rotate: bool = False) -> Dict[str, Any]:
+    from karius_academic_system.web import android_bridge
+
+    pin_info = sc.rotate_lan_pairing_pin() if rotate else sc.get_or_create_lan_pairing_pin()
+    info = android_bridge.detect_android_environment(port=port)
+    lan_urls = info.get("lan_urls") or []
+    primary_url = str(lan_urls[0] if lan_urls else f"http://127.0.0.1:{port}").rstrip("/")
+    pairing_url = f"{primary_url}/?pair_pin={pin_info['pin']}"
+    qr_svg = sc.render_qr_svg(pairing_url, border=2, size_px=184)
+    return {
+        "ok": True,
+        "pin": pin_info["pin"],
+        "expires_in_seconds": pin_info["expires_in_seconds"],
+        "lan_url": primary_url,
+        "pairing_url": pairing_url,
+        "qr_svg": qr_svg,
+        "lan_sharing_enabled": bool(info.get("lan_sharing_enabled")),
+        "paired_devices": sc.list_paired_lan_devices(),
+    }
+
+
+def _api_android_lan_pair_data(
+    body: Dict[str, Any],
+    *,
+    client_ip: str = "",
+) -> Tuple[int, Dict[str, Any], Optional[str], int]:
+    res = sc.pair_lan_device_with_pin(
+        pin=str(body.get("pin") or ""),
+        device_name=str(body.get("device_name") or ""),
+        client_ip=client_ip,
+    )
+    if res.get("ok"):
+        tok = str(res["token"])
+        return (
+            200,
+            {
+                "ok": True,
+                "device_name": res.get("device_name", ""),
+                "message": res.get("message", "Đã ghép nối thành công."),
+                "status": sc.account_status(None, lan_token=tok, client_ip=client_ip),
+            },
+            tok,
+            0,
+        )
+    if res.get("rate_limited"):
+        retry = int(res.get("retry_after") or 60)
+        return 429, {"ok": False, "detail": res.get("detail", "Quá nhiều lần thử sai."), "retry_after": retry}, None, retry
+    return 401, {"ok": False, "detail": res.get("detail", "Mã PIN không hợp lệ.")}, None, 0
+
+
+def _api_android_lan_revoke_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
+    if bool(body.get("all")):
+        cnt = sc.revoke_all_paired_lan_devices()
+        return 200, {"ok": True, "revoked_count": cnt, "paired_devices": sc.list_paired_lan_devices()}
+    did = str(body.get("device_id") or "").strip()
+    if not did:
+        return 400, {"detail": "Thiếu `device_id` hoặc `all=true`."}
+    ok = sc.revoke_paired_lan_device(did)
+    return 200, {"ok": ok, "revoked": ok, "paired_devices": sc.list_paired_lan_devices()}
 
 
 def _api_account_register_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any], Optional[str]]:
@@ -1017,20 +1165,32 @@ def _api_account_register_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any
             display_name=str(body.get("display_name") or ""),
             email=str(body.get("email") or ""),
             require_login=bool(body.get("require_login", False)),
+            allow_overwrite=False,
         )
         return 200, {"ok": True, "account": prof, "status": sc.account_status(token)}, token
+    except PermissionError as exc:
+        return 403, {"ok": False, "code": "account_already_exists", "detail": str(exc)}, None
     except ValueError as exc:
         return 400, {"detail": str(exc)}, None
 
 
-def _api_account_login_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any], Optional[str]]:
-    ok, msg, token = sc.authenticate_account(
+def _api_account_login_data(
+    body: Dict[str, Any],
+    *,
+    client_ip: str = "",
+) -> Tuple[int, Dict[str, Any], Optional[str], int]:
+    res = sc.authenticate_account_ex(
         username=str(body.get("username") or ""),
         password=str(body.get("password") or ""),
+        client_key=client_ip or "local",
     )
-    if not ok or not token:
-        return 401, {"ok": False, "detail": msg}, None
-    return 200, {"ok": True, "message": msg, "status": sc.account_status(token)}, token
+    if res.get("rate_limited"):
+        retry = int(res.get("retry_after") or 60)
+        return 429, {"ok": False, "detail": str(res.get("message") or ""), "retry_after": retry}, None, retry
+    token = res.get("token")
+    if not res.get("ok") or not token:
+        return 401, {"ok": False, "detail": str(res.get("message") or "Đăng nhập thất bại.")}, None, 0
+    return 200, {"ok": True, "message": str(res.get("message") or ""), "status": sc.account_status(token, client_ip=client_ip)}, str(token), 0
 
 
 def _api_account_logout_data(session_token: str) -> Tuple[int, Dict[str, Any]]:
@@ -1128,6 +1288,16 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 header_token=str(self.headers.get("X-KAS-Session") or ""),
             )
 
+        def _lan_token(self) -> str:
+            return _extract_lan_device_token(
+                cookie_header=str(self.headers.get("Cookie") or ""),
+                header_token=str(self.headers.get("X-KAS-LAN-Token") or ""),
+            )
+
+        def _client_ip(self) -> str:
+            addr = getattr(self, "client_address", None)
+            return str(addr[0]) if isinstance(addr, tuple) and addr else ""
+
         def _send_bytes(
             self,
             status: int,
@@ -1139,6 +1309,10 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            sent_keys = {hk.lower() for hk, _ in (extra_headers or [])}
+            for sk, sv in _SECURITY_HEADERS:
+                if sk.lower() not in sent_keys:
+                    self.send_header(sk, sv)
             for hk, hv in extra_headers or []:
                 self.send_header(hk, hv)
             self.end_headers()
@@ -1169,6 +1343,8 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
             sess_tok = self._session_token()
+            lan_tok = self._lan_token()
+            client_ip = self._client_ip()
 
             def _q1(key: str, default: Optional[str] = None) -> Optional[str]:
                 vals = qs.get(key)
@@ -1190,7 +1366,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     if asset is None:
                         self._send_json(404, {"detail": "Không tìm thấy sw.js"})
                         return
-                    self._send_bytes(200, asset[0], asset[1])
+                    self._send_bytes(200, asset[0], asset[1], extra_headers=[("Service-Worker-Allowed", "/")])
                     return
                 if path.startswith("/static/"):
                     asset = _read_static_asset(urllib.parse.unquote(path[len("/static/"):]))
@@ -1203,10 +1379,11 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     self._send_json(200, _api_health_data())
                     return
                 if path == "/api/account/status":
-                    self._send_json(200, sc.account_status(sess_tok))
+                    self._send_json(200, sc.account_status(sess_tok, lan_token=lan_tok, client_ip=client_ip))
                     return
-                if _is_request_locked(path, sess_tok):
-                    self._send_json(401, {"detail": "Phiên làm việc đang bị khóa. Vui lòng đăng nhập tài khoản KAS.", "locked": True})
+                denied = _check_request_access(path, sess_tok, lan_token=lan_tok, client_ip=client_ip)
+                if denied is not None:
+                    self._send_json(denied[0], denied[1])
                     return
                 if path == "/api/android/info":
                     self._send_json(
@@ -1215,6 +1392,12 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                             port=int(self.server.server_address[1]),
                             listening_host=str(self.server.server_address[0]),
                         ),
+                    )
+                    return
+                if path == "/api/android/lan-pin":
+                    self._send_json(
+                        200,
+                        _api_android_lan_pin_data(port=int(self.server.server_address[1]), rotate=False),
                     )
                     return
                 if path == "/api/logs":
@@ -1424,19 +1607,44 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             qs = urllib.parse.parse_qs(parsed.query)
             body = self._read_json_body()
             sess_tok = self._session_token()
+            lan_tok = self._lan_token()
+            client_ip = self._client_ip()
             try:
-                if path == "/api/account/register":
-                    code, data, new_tok = _api_account_register_data(body)
-                    hdrs = [("Set-Cookie", _session_cookie_header(new_tok))] if new_tok else None
-                    self._send_json(code, data, extra_headers=hdrs)
+                if path.startswith("/api/"):
+                    csrf_err = _check_csrf_origin(
+                        host_header=str(self.headers.get("Host") or ""),
+                        origin_header=str(self.headers.get("Origin") or ""),
+                        referer_header=str(self.headers.get("Referer") or ""),
+                    )
+                    if csrf_err:
+                        self._send_json(403, {"ok": False, "code": "csrf_origin_mismatch", "detail": csrf_err})
+                        return
+                if path == "/api/android/lan-pair":
+                    code, data, new_lan_tok, retry = _api_android_lan_pair_data(body, client_ip=client_ip)
+                    hdrs: List[Tuple[str, str]] = []
+                    if new_lan_tok:
+                        hdrs.append(("Set-Cookie", _lan_device_cookie_header(new_lan_tok)))
+                    if retry > 0:
+                        hdrs.append(("Retry-After", str(retry)))
+                    self._send_json(code, data, extra_headers=hdrs or None)
                     return
                 if path == "/api/account/login":
-                    code, data, new_tok = _api_account_login_data(body)
-                    hdrs = [("Set-Cookie", _session_cookie_header(new_tok))] if new_tok else None
-                    self._send_json(code, data, extra_headers=hdrs)
+                    code, data, new_tok, retry = _api_account_login_data(body, client_ip=client_ip)
+                    hdrs = []
+                    if new_tok:
+                        hdrs.append(("Set-Cookie", _session_cookie_header(new_tok)))
+                    if retry > 0:
+                        hdrs.append(("Retry-After", str(retry)))
+                    self._send_json(code, data, extra_headers=hdrs or None)
                     return
-                if _is_request_locked(path, sess_tok):
-                    self._send_json(401, {"detail": "Phiên làm việc đang bị khóa. Vui lòng đăng nhập tài khoản KAS.", "locked": True})
+                denied = _check_request_access(path, sess_tok, lan_token=lan_tok, client_ip=client_ip)
+                if denied is not None:
+                    self._send_json(denied[0], denied[1])
+                    return
+                if path == "/api/account/register":
+                    code, data, new_tok = _api_account_register_data(body)
+                    hdrs = [("Set-Cookie", _session_cookie_header(new_tok))] if new_tok else []
+                    self._send_json(code, data, extra_headers=hdrs or None)
                     return
                 if path == "/api/account/logout":
                     code, data = _api_account_logout_data(sess_tok)
@@ -1611,6 +1819,14 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     )
                     self._send_json(code, data)
                     return
+                if path == "/api/android/lan-pin":
+                    srv_port = int(self.server.server_address[1])
+                    self._send_json(200, _api_android_lan_pin_data(port=srv_port, rotate=True))
+                    return
+                if path == "/api/android/lan-devices/revoke":
+                    code, data = _api_android_lan_revoke_data(body)
+                    self._send_json(code, data)
+                    return
                 if path == "/api/logs/client":
                     code, data = _api_logs_client_data(body)
                     self._send_json(code, data)
@@ -1659,18 +1875,46 @@ def create_app():
         description="Hệ thống quản trị tri thức, đa kho dữ liệu, cài đặt, dòng lệnh, tài khoản, kết nối bên thứ 3 & AI/MCP Agent.",
     )
 
+    def _req_client_ip(request: Request) -> str:
+        return str(request.client.host) if request.client and request.client.host else ""
+
+    def _req_lan_tok(request: Request) -> str:
+        return _extract_lan_device_token(
+            cookie_header=request.headers.get("cookie", ""),
+            header_token=request.headers.get("x-kas-lan-token", ""),
+        )
+
     @app.middleware("http")
     async def kas_auth_guard(request: Request, call_next):
+        path = request.url.path
+        if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/"):
+            csrf_err = _check_csrf_origin(
+                host_header=request.headers.get("host", ""),
+                origin_header=request.headers.get("origin", ""),
+                referer_header=request.headers.get("referer", ""),
+            )
+            if csrf_err:
+                resp = JSONResponse({"ok": False, "code": "csrf_origin_mismatch", "detail": csrf_err}, status_code=403)
+                for sk, sv in _SECURITY_HEADERS:
+                    resp.headers.setdefault(sk, sv)
+                return resp
+
         tok = _extract_session_token(
             cookie_header=request.headers.get("cookie", ""),
             header_token=request.headers.get("x-kas-session", ""),
         )
-        if _is_request_locked(request.url.path, tok):
-            return JSONResponse(
-                {"detail": "Phiên làm việc đang bị khóa. Vui lòng đăng nhập tài khoản KAS.", "locked": True},
-                status_code=401,
-            )
-        return await call_next(request)
+        lan_tok = _req_lan_tok(request)
+        client_ip = _req_client_ip(request)
+        denied = _check_request_access(path, tok, lan_token=lan_tok, client_ip=client_ip)
+        if denied is not None:
+            resp = JSONResponse(denied[1], status_code=denied[0])
+            for sk, sv in _SECURITY_HEADERS:
+                resp.headers.setdefault(sk, sv)
+            return resp
+        resp = await call_next(request)
+        for sk, sv in _SECURITY_HEADERS:
+            resp.headers.setdefault(sk, sv)
+        return resp
 
     class VaultAddRequest(BaseModel):
         source: str
@@ -1738,8 +1982,42 @@ def create_app():
 
     @app.get("/api/android/info")
     def api_android_info(request: Request) -> Dict[str, Any]:
-        port = int(request.url.port or 8765)
-        return _api_android_info_data(port=port)
+        from karius_academic_system.web import android_bridge
+
+        cur_host, cur_port = android_bridge.get_active_server_binding()
+        port = int(cur_port or request.url.port or 8765)
+        return _api_android_info_data(port=port, listening_host=cur_host)
+
+    @app.get("/api/android/lan-pin")
+    def api_android_lan_pin_get(request: Request) -> Dict[str, Any]:
+        from karius_academic_system.web import android_bridge
+
+        _, cur_port = android_bridge.get_active_server_binding()
+        port = int(cur_port or request.url.port or 8765)
+        return _api_android_lan_pin_data(port=port, rotate=False)
+
+    @app.post("/api/android/lan-pin")
+    def api_android_lan_pin_rotate(request: Request) -> Dict[str, Any]:
+        from karius_academic_system.web import android_bridge
+
+        _, cur_port = android_bridge.get_active_server_binding()
+        port = int(cur_port or request.url.port or 8765)
+        return _api_android_lan_pin_data(port=port, rotate=True)
+
+    @app.post("/api/android/lan-pair")
+    def api_android_lan_pair(request: Request, body: Dict[str, Any] = Body(default={})):
+        code, data, new_lan_tok, retry = _api_android_lan_pair_data(body, client_ip=_req_client_ip(request))
+        resp = JSONResponse(data, status_code=code)
+        if new_lan_tok:
+            resp.headers["Set-Cookie"] = _lan_device_cookie_header(new_lan_tok)
+        if retry > 0:
+            resp.headers["Retry-After"] = str(retry)
+        return resp
+
+    @app.post("/api/android/lan-devices/revoke")
+    def api_android_lan_revoke(body: Dict[str, Any] = Body(default={})):
+        code, data = _api_android_lan_revoke_data(body)
+        return JSONResponse(data, status_code=code)
 
     @app.post("/api/android/init-vault")
     def api_android_init_vault(body: Dict[str, Any] = Body(default={})):
@@ -1797,26 +2075,30 @@ def create_app():
     # --- Account & 3rd-Party Integrations ---
     @app.get("/api/account/status")
     def api_account_status(request: Request) -> Dict[str, Any]:
-        return sc.account_status(_req_tok(request))
+        return sc.account_status(
+            _req_tok(request),
+            lan_token=_req_lan_tok(request),
+            client_ip=_req_client_ip(request),
+        )
 
     @app.post("/api/account/register")
     def api_account_register(body: Dict[str, Any] = Body(...)):
         code, data, new_tok = _api_account_register_data(body)
         if code != 200:
-            raise HTTPException(status_code=code, detail=data.get("detail", "Lỗi đăng ký"))
+            return JSONResponse(data, status_code=code)
         resp = JSONResponse(data)
         if new_tok:
             resp.headers["Set-Cookie"] = _session_cookie_header(new_tok)
         return resp
 
     @app.post("/api/account/login")
-    def api_account_login(body: Dict[str, Any] = Body(...)):
-        code, data, new_tok = _api_account_login_data(body)
-        if code != 200:
-            raise HTTPException(status_code=code, detail=data.get("detail", "Lỗi đăng nhập"))
-        resp = JSONResponse(data)
+    def api_account_login(request: Request, body: Dict[str, Any] = Body(...)):
+        code, data, new_tok, retry = _api_account_login_data(body, client_ip=_req_client_ip(request))
+        resp = JSONResponse(data, status_code=code)
         if new_tok:
             resp.headers["Set-Cookie"] = _session_cookie_header(new_tok)
+        if retry > 0:
+            resp.headers["Retry-After"] = str(retry)
         return resp
 
     @app.post("/api/account/logout")
@@ -2007,8 +2289,12 @@ def create_app():
         return JSONResponse(data)
 
     @app.get("/api/ai/config")
-    def api_ai_config_get() -> Dict[str, Any]:
-        return _api_ai_config_get_data()
+    def api_ai_config_get(request: Request) -> Dict[str, Any]:
+        from karius_academic_system.web import android_bridge
+
+        _, cur_port = android_bridge.get_active_server_binding()
+        port = int(cur_port or request.url.port or 8765)
+        return _api_ai_config_get_data(port=port)
 
     @app.post("/api/ai/config")
     def api_ai_config_save(body: Dict[str, Any] = Body(...)):

@@ -232,7 +232,9 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
             return "Hiện chưa có lô thao tác nào trong Sổ cái Hoàn tác của kho này.", trace
         lines = [f"### Sổ cái Hoàn tác ({len(batches)} lô gần nhất)\n"]
         for b in batches:
-            lines.append(f"- `{b['batch_id']}` ({b['kind']}) — {b['description']} · `{b['actions_count']}` mục · `{b['status']}`")
+            act_cnt = b.get("action_count", b.get("actions_count", 0))
+            st_lbl = b.get("status") or ("Đã hoàn tác" if b.get("undone_at") else "Khả dụng")
+            lines.append(f"- `{b['batch_id']}` ({b['kind']}) — {b.get('description', '')} · `{act_cnt}` mục · `{st_lbl}`")
         return "\n".join(lines), trace
 
     # 7. Tìm kiếm ("tìm ...", "search ...")
@@ -246,7 +248,8 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
             return f"Không tìm thấy mục nào khớp với `{q}` trong chỉ mục hiện tại. (Nếu kho chưa quét, hãy chạy `kas quet`.)", trace
         lines = [f"### Kết quả tìm kiếm `{q}` ({len(rows)} mục đầu)\n"]
         for r in rows:
-            icon = "📁" if r.get("is_folder") else "📄"
+            is_dir = bool(r.get("is_folder") or r.get("mime_type") == sc.FOLDER_MIME)
+            icon = "📁" if is_dir else "📄"
             lines.append(f"- {icon} **{r['name']}** — `{r['parent_path']}`")
         return "\n".join(lines), trace
 
@@ -254,10 +257,13 @@ def _run_builtin_offline_agent(message: str) -> Tuple[str, List[Dict[str, Any]]]
     res = _call("kas_vault_stats", {})
     st = res.get("stats") or {}
     v = res.get("vault") or {}
-    if st.get("total_items", 0) > 0:
+    total_folders = int(st.get("total_folders", st.get("folders", 0)) or 0)
+    total_files = int(st.get("total_files", st.get("files", 0)) or 0)
+    total_items = int(st.get("total_items", total_folders + total_files) or 0)
+    if total_items > 0:
         return (
             f"### Tổng quan kho `{v.get('name') or sc.ROOT_NAME}` (Trợ Lý Cục Bộ KAS)\n"
-            f"- **Thư mục:** `{st.get('folders', 0):,}` | **Tệp tin:** `{st.get('files', 0):,}` | **Dung lượng:** `{sc.human_size(int(st.get('total_bytes', 0)))}`\n\n"
+            f"- **Thư mục:** `{total_folders:,}` | **Tệp tin:** `{total_files:,}` | **Dung lượng:** `{sc.human_size(int(st.get('total_bytes', 0)))}`\n\n"
             "Bạn có thể hỏi trực tiếp bằng tiếng Việt như:\n"
             "- *\"Tìm tài liệu triết học\"*\n"
             "- *\"Kiểm tra lỗi đặt tên trong kho\"*\n"

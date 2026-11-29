@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
@@ -23,9 +25,21 @@ from karius_academic_system.core.utils import now_utc_iso
 
 _PBKDF2_ITERATIONS = 200_000
 _SESSION_TTL_SECONDS = 7 * 24 * 3600
+_LAN_DEVICE_TTL_SECONDS = 30 * 24 * 3600
+_LAN_PIN_TTL_SECONDS = 600
+_RATE_LIMIT_MAX_FAILS = 5
+_RATE_LIMIT_WINDOW_SECONDS = 300
 
 _SESSIONS_LOCK = threading.Lock()
-_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS: Dict[Tuple[str, str], List[float]] = {}
+_LAN_PIN_LOCK = threading.Lock()
+_LAN_PIN_STATE: Dict[str, Any] = {
+    "pin": "",
+    "created_at": 0.0,
+    "expires_at": 0.0,
+    "config_dir": "",
+}
 
 _GOOGLE_OAUTH_LOCK = threading.Lock()
 _GOOGLE_OAUTH_STATE: Dict[str, Any] = {
@@ -38,6 +52,10 @@ _GOOGLE_OAUTH_STATE: Dict[str, Any] = {
 
 def account_path() -> Path:
     return _cfg.user_config_dir() / "account.json"
+
+
+def sessions_db_path() -> Path:
+    return _cfg.user_config_dir() / "sessions.db"
 
 
 def integrations_path() -> Path:
@@ -73,6 +91,43 @@ def _mask_secret(secret: str) -> str:
     return "***" if s else ""
 
 
+def _hash_token(token: str) -> str:
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+
+
+def _open_sessions_db() -> sqlite3.Connection:
+    p = sessions_db_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    is_new = not p.exists()
+    conn = sqlite3.connect(str(p), timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sessions (
+            token_hash TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL,
+            username TEXT NOT NULL,
+            scope TEXT NOT NULL DEFAULT 'app',
+            device_name TEXT NOT NULL DEFAULT '',
+            client_ip TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            last_seen_at REAL NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_scope ON sessions(scope)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at)")
+    conn.commit()
+    if is_new:
+        try:
+            os.chmod(p, 0o600)
+        except OSError:
+            pass
+    return conn
+
+
 def _hash_password(password: str, salt_hex: Optional[str] = None) -> Tuple[str, str]:
     salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
@@ -103,65 +158,316 @@ def load_account() -> Dict[str, Any]:
     return _read_json_dict(account_path())
 
 
+def has_account() -> bool:
+    acc = load_account()
+    return bool(acc.get("username") and acc.get("password_hash"))
+
+
 def is_app_lock_enabled() -> bool:
     acc = load_account()
     return bool(acc.get("username") and acc.get("password_hash") and acc.get("require_login"))
 
 
-def create_session(username: str) -> str:
+def is_loopback_client(client_ip: str) -> bool:
+    """Trả `True` nếu địa chỉ máy khách thuộc loopback cục bộ (`127.0.0.1`, `::1`, `testclient`)."""
+    raw = (client_ip or "").strip().lower()
+    if not raw or raw in {"localhost", "testclient"}:
+        return True
+    if raw.startswith("::ffff:"):
+        raw = raw[len("::ffff:") :]
+    if "%" in raw:
+        raw = raw.split("%", 1)[0]
+    try:
+        return ipaddress.ip_address(raw).is_loopback
+    except ValueError:
+        return False
+
+
+def check_rate_limit(scope: str, client_key: str) -> Tuple[bool, int]:
+    """Kiểm tra giới hạn tốc độ thử sai (`5 lần / 300s`). Trả `(allowed, retry_after_sec)`."""
+    now = time.monotonic()
+    key = (scope, (client_key or "local").strip().lower())
+    with _RATE_LIMIT_LOCK:
+        hits = [ts for ts in _RATE_LIMIT_BUCKETS.get(key, []) if now - ts < _RATE_LIMIT_WINDOW_SECONDS]
+        if hits:
+            _RATE_LIMIT_BUCKETS[key] = hits
+        else:
+            _RATE_LIMIT_BUCKETS.pop(key, None)
+        if len(hits) >= _RATE_LIMIT_MAX_FAILS:
+            retry_after = max(1, int(_RATE_LIMIT_WINDOW_SECONDS - (now - hits[0])))
+            return False, retry_after
+        return True, 0
+
+
+def record_auth_failure(scope: str, client_key: str) -> None:
+    now = time.monotonic()
+    key = (scope, (client_key or "local").strip().lower())
+    with _RATE_LIMIT_LOCK:
+        hits = [ts for ts in _RATE_LIMIT_BUCKETS.get(key, []) if now - ts < _RATE_LIMIT_WINDOW_SECONDS]
+        hits.append(now)
+        _RATE_LIMIT_BUCKETS[key] = hits
+
+
+def clear_rate_limit(scope: str, client_key: str) -> None:
+    key = (scope, (client_key or "local").strip().lower())
+    with _RATE_LIMIT_LOCK:
+        _RATE_LIMIT_BUCKETS.pop(key, None)
+
+
+def reset_rate_limits() -> None:
+    with _RATE_LIMIT_LOCK:
+        _RATE_LIMIT_BUCKETS.clear()
+
+
+def create_session(
+    username: str,
+    *,
+    scope: str = "app",
+    device_name: str = "",
+    client_ip: str = "",
+    ttl_seconds: Optional[int] = None,
+) -> str:
     token = secrets.token_urlsafe(32)
+    token_hash = _hash_token(token)
+    device_id = secrets.token_hex(6)
     now = time.time()
+    ttl = int(ttl_seconds if ttl_seconds is not None else (_LAN_DEVICE_TTL_SECONDS if scope == "lan_device" else _SESSION_TTL_SECONDS))
     with _SESSIONS_LOCK:
-        # Dọn phiên hết hạn
-        expired = [k for k, v in _SESSIONS.items() if v["expires_at"] < now]
-        for k in expired:
-            _SESSIONS.pop(k, None)
-        _SESSIONS[token] = {
-            "username": username,
-            "created_at": now,
-            "expires_at": now + _SESSION_TTL_SECONDS,
-        }
+        conn = _open_sessions_db()
+        try:
+            conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
+            conn.execute(
+                """
+                INSERT INTO sessions(token_hash, device_id, username, scope, device_name, client_ip, created_at, expires_at, last_seen_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (token_hash, device_id, username, scope, device_name.strip()[:80], client_ip.strip()[:64], now, now + ttl, now),
+            )
+            conn.commit()
+        finally:
+            conn.close()
     return token
 
 
-def verify_session(token: Optional[str]) -> Optional[Dict[str, Any]]:
+def verify_session(token: Optional[str], *, expected_scope: Optional[str] = "app") -> Optional[Dict[str, Any]]:
     if not token:
         return None
+    token_hash = _hash_token(token)
     now = time.time()
     with _SESSIONS_LOCK:
-        sess = _SESSIONS.get(token)
-        if not sess:
+        if not sessions_db_path().exists():
             return None
-        if sess["expires_at"] < now:
-            _SESSIONS.pop(token, None)
-            return None
-        return dict(sess)
+        conn = _open_sessions_db()
+        try:
+            row = conn.execute("SELECT * FROM sessions WHERE token_hash = ?", (token_hash,)).fetchone()
+            if not row:
+                return None
+            if float(row["expires_at"]) < now:
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+                conn.commit()
+                return None
+            if expected_scope and str(row["scope"]) != expected_scope:
+                return None
+            return {
+                "device_id": str(row["device_id"]),
+                "username": str(row["username"]),
+                "scope": str(row["scope"]),
+                "device_name": str(row["device_name"]),
+                "client_ip": str(row["client_ip"]),
+                "created_at": float(row["created_at"]),
+                "expires_at": float(row["expires_at"]),
+            }
+        finally:
+            conn.close()
+
+
+def verify_lan_device_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
+    return verify_session(token, expected_scope="lan_device")
 
 
 def destroy_session(token: Optional[str]) -> bool:
     if not token:
         return False
+    token_hash = _hash_token(token)
     with _SESSIONS_LOCK:
-        return _SESSIONS.pop(token, None) is not None
+        if not sessions_db_path().exists():
+            return False
+        conn = _open_sessions_db()
+        try:
+            cur = conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            conn.close()
 
 
-def destroy_all_sessions() -> None:
+def destroy_all_sessions(*, scope: Optional[str] = None) -> None:
     with _SESSIONS_LOCK:
-        _SESSIONS.clear()
+        if not sessions_db_path().exists():
+            return
+        conn = _open_sessions_db()
+        try:
+            if scope:
+                conn.execute("DELETE FROM sessions WHERE scope = ?", (scope,))
+            else:
+                conn.execute("DELETE FROM sessions")
+            conn.commit()
+        finally:
+            conn.close()
 
 
-def account_status(session_token: Optional[str] = None) -> Dict[str, Any]:
+def get_or_create_lan_pairing_pin(*, ttl_seconds: int = _LAN_PIN_TTL_SECONDS, force_new: bool = False) -> Dict[str, Any]:
+    """Lấy hoặc xoay mã PIN 6 chữ số để ghép nối điện thoại/thiết bị trên mạng Wi-Fi LAN."""
+    now = time.time()
+    cfg_dir = str(_cfg.user_config_dir())
+    with _LAN_PIN_LOCK:
+        expired = now >= float(_LAN_PIN_STATE.get("expires_at") or 0.0)
+        same_cfg = _LAN_PIN_STATE.get("config_dir") == cfg_dir
+        if force_new or expired or not _LAN_PIN_STATE.get("pin") or not same_cfg:
+            pin = f"{secrets.randbelow(1_000_000):06d}"
+            _LAN_PIN_STATE.update(
+                {
+                    "pin": pin,
+                    "created_at": now,
+                    "expires_at": now + max(60, int(ttl_seconds)),
+                    "config_dir": cfg_dir,
+                }
+            )
+        remaining = max(0, int(float(_LAN_PIN_STATE["expires_at"]) - now))
+        return {
+            "pin": str(_LAN_PIN_STATE["pin"]),
+            "expires_in_seconds": remaining,
+            "expires_at": float(_LAN_PIN_STATE["expires_at"]),
+        }
+
+
+def rotate_lan_pairing_pin(*, ttl_seconds: int = _LAN_PIN_TTL_SECONDS) -> Dict[str, Any]:
+    return get_or_create_lan_pairing_pin(ttl_seconds=ttl_seconds, force_new=True)
+
+
+def pair_lan_device_with_pin(
+    pin: str,
+    *,
+    device_name: str = "",
+    client_ip: str = "",
+) -> Dict[str, Any]:
+    """Xác thực mã PIN 6 số và cấp phiên ghép nối lâu dài (`lan_device`) cho thiết bị trên LAN."""
+    rate_key = client_ip or "lan"
+    allowed, retry_after = check_rate_limit("lan_pair", rate_key)
+    if not allowed:
+        return {
+            "ok": False,
+            "rate_limited": True,
+            "retry_after": retry_after,
+            "detail": f"Thử sai mã PIN quá nhiều lần. Vui lòng thử lại sau {retry_after} giây.",
+        }
+
+    supplied = "".join(ch for ch in str(pin or "").strip() if ch.isdigit())
+    cur = get_or_create_lan_pairing_pin()
+    expected = cur["pin"]
+    if len(supplied) != 6 or not hmac.compare_digest(supplied, expected):
+        record_auth_failure("lan_pair", rate_key)
+        return {
+            "ok": False,
+            "rate_limited": False,
+            "detail": "Mã PIN ghép nối 6 chữ số không chính xác hoặc đã hết hạn.",
+        }
+
+    clear_rate_limit("lan_pair", rate_key)
+    label = (device_name or "").strip() or (f"Thiết bị LAN ({client_ip})" if client_ip else "Thiết bị Wi-Fi LAN")
+    token = create_session(
+        username="lan_device",
+        scope="lan_device",
+        device_name=label,
+        client_ip=client_ip,
+    )
+    return {
+        "ok": True,
+        "token": token,
+        "device_name": label,
+        "message": f"Đã ghép nối thiết bị `{label}` thành công.",
+    }
+
+
+def list_paired_lan_devices() -> List[Dict[str, Any]]:
+    now = time.time()
+    with _SESSIONS_LOCK:
+        if not sessions_db_path().exists():
+            return []
+        conn = _open_sessions_db()
+        try:
+            conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
+            conn.commit()
+            rows = conn.execute(
+                "SELECT device_id, device_name, client_ip, created_at, expires_at FROM sessions WHERE scope = 'lan_device' ORDER BY created_at DESC"
+            ).fetchall()
+            return [
+                {
+                    "device_id": str(r["device_id"]),
+                    "device_name": str(r["device_name"] or "Thiết bị LAN"),
+                    "client_ip": str(r["client_ip"] or ""),
+                    "created_at": float(r["created_at"]),
+                    "expires_at": float(r["expires_at"]),
+                }
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+
+def revoke_paired_lan_device(device_id: str) -> bool:
+    did = (device_id or "").strip()
+    if not did:
+        return False
+    with _SESSIONS_LOCK:
+        if not sessions_db_path().exists():
+            return False
+        conn = _open_sessions_db()
+        try:
+            cur = conn.execute("DELETE FROM sessions WHERE scope = 'lan_device' AND device_id = ?", (did,))
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            conn.close()
+
+
+def revoke_all_paired_lan_devices() -> int:
+    with _SESSIONS_LOCK:
+        if not sessions_db_path().exists():
+            return 0
+        conn = _open_sessions_db()
+        try:
+            cur = conn.execute("DELETE FROM sessions WHERE scope = 'lan_device'")
+            conn.commit()
+            return int(cur.rowcount or 0)
+        finally:
+            conn.close()
+
+
+def account_status(
+    session_token: Optional[str] = None,
+    *,
+    lan_token: Optional[str] = None,
+    client_ip: str = "",
+) -> Dict[str, Any]:
     acc = load_account()
     has_acc = bool(acc.get("username") and acc.get("password_hash"))
     req_login = bool(has_acc and acc.get("require_login", False))
-    sess = verify_session(session_token)
+    sess = verify_session(session_token, expected_scope="app")
     authenticated = bool(sess and sess.get("username") == acc.get("username")) if has_acc else False
-    locked = req_login and not authenticated
+    is_lan = not is_loopback_client(client_ip)
+    lan_paired = bool(authenticated or verify_lan_device_token(lan_token)) if is_lan else True
+    lan_pairing_required = bool(is_lan and not req_login and not lan_paired)
+    locked = (req_login and not authenticated) or lan_pairing_required
     return {
         "has_account": has_acc,
         "require_login": req_login,
         "authenticated": authenticated,
         "locked": locked,
+        "is_lan_client": is_lan,
+        "lan_paired": lan_paired,
+        "lan_pairing_required": lan_pairing_required,
+        "paired_devices_count": len(list_paired_lan_devices()),
         "account": _public_account_view(acc),
         "account_path": str(account_path()),
     }
@@ -174,7 +480,12 @@ def register_account(
     display_name: str = "",
     email: str = "",
     require_login: bool = False,
+    allow_overwrite: bool = False,
 ) -> Tuple[Dict[str, Any], str]:
+    if has_account() and not allow_overwrite:
+        raise PermissionError(
+            "Tài khoản KAS đã tồn tại. Vui lòng đăng nhập và dùng chức năng Đổi mật khẩu hoặc Xóa tài khoản trước khi đăng ký mới."
+        )
     uname = (username or "").strip()
     if len(uname) < 2:
         raise ValueError("Tên đăng nhập phải có ít nhất 2 ký tự.")
@@ -193,24 +504,70 @@ def register_account(
         "last_login_utc": now_iso,
     }
     _write_secret_json(account_path(), record)
-    destroy_all_sessions()
-    token = create_session(uname)
+    destroy_all_sessions(scope="app")
+    token = create_session(uname, scope="app")
     return _public_account_view(record) or {}, token
 
 
-def authenticate_account(username: str, password: str) -> Tuple[bool, str, Optional[str]]:
+def authenticate_account_ex(
+    username: str,
+    password: str,
+    *,
+    client_key: str = "local",
+) -> Dict[str, Any]:
+    allowed, retry_after = check_rate_limit("login", client_key)
+    if not allowed:
+        return {
+            "ok": False,
+            "rate_limited": True,
+            "retry_after": retry_after,
+            "message": f"Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau {retry_after} giây.",
+            "token": None,
+        }
     acc = load_account()
     if not acc.get("username") or not acc.get("password_hash"):
-        return False, "Chưa có tài khoản KAS nào được tạo trên máy này.", None
+        return {
+            "ok": False,
+            "rate_limited": False,
+            "retry_after": 0,
+            "message": "Chưa có tài khoản KAS nào được tạo trên máy này.",
+            "token": None,
+        }
     uname = (username or "").strip()
     if uname.lower() != str(acc["username"]).lower():
-        return False, "Tên đăng nhập không đúng.", None
+        record_auth_failure("login", client_key)
+        return {
+            "ok": False,
+            "rate_limited": False,
+            "retry_after": 0,
+            "message": "Tên đăng nhập không đúng.",
+            "token": None,
+        }
     if not _verify_password(password or "", str(acc.get("password_salt", "")), str(acc.get("password_hash", ""))):
-        return False, "Mật khẩu không đúng.", None
+        record_auth_failure("login", client_key)
+        return {
+            "ok": False,
+            "rate_limited": False,
+            "retry_after": 0,
+            "message": "Mật khẩu không đúng.",
+            "token": None,
+        }
+    clear_rate_limit("login", client_key)
     acc["last_login_utc"] = now_utc_iso()
     _write_secret_json(account_path(), acc)
-    token = create_session(str(acc["username"]))
-    return True, "Đăng nhập thành công.", token
+    token = create_session(str(acc["username"]), scope="app", client_ip=client_key)
+    return {
+        "ok": True,
+        "rate_limited": False,
+        "retry_after": 0,
+        "message": "Đăng nhập thành công.",
+        "token": token,
+    }
+
+
+def authenticate_account(username: str, password: str, *, client_key: str = "local") -> Tuple[bool, str, Optional[str]]:
+    res = authenticate_account_ex(username, password, client_key=client_key)
+    return bool(res["ok"]), str(res["message"]), res["token"]
 
 
 def update_account_profile(
@@ -257,7 +614,7 @@ def delete_account(password: str = "") -> bool:
     p = account_path()
     if p.exists():
         p.unlink()
-    destroy_all_sessions()
+    destroy_all_sessions(scope="app")
     return True
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import io
 import json
 import shlex
@@ -131,7 +130,7 @@ def run_console_command_sync(raw_command: str) -> Dict[str, Any]:
     buf = io.StringIO()
     rc = 0
     try:
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        with sc.capture_thread_output(buf):
             res = kas_main(argv)
             rc = int(res) if isinstance(res, int) else 0
     except SystemExit as exc:
