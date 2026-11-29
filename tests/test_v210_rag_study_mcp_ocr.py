@@ -170,7 +170,7 @@ class TestV210HybridRagAndSchemaV3(_IsolatedVaultTestCase):
     def test_schema_v3_migration_locators_and_hybrid_rrf_search(self) -> None:
         with StorageDB() as db:
             self.assertEqual(db.schema_version(), SCHEMA_VERSION)
-            self.assertEqual(SCHEMA_VERSION, 3)
+            self.assertGreaterEqual(SCHEMA_VERSION, 3)
             # EPUB CFI & PDF page locator được bảo toàn
             hegel_chunks = db.get_doc_chunks(self.hegel_uid)
             self.assertTrue(hegel_chunks[0]["locator"].startswith("epubcfi("))
@@ -491,7 +491,7 @@ class TestV210WebParityStdlibAndFastAPI(_IsolatedVaultTestCase):
         self.assertEqual(client.delete("/mcp").status_code, 204)
 
     def test_v210_version_and_frontend_rag_studio_assets(self) -> None:
-        self.assertEqual(__version__, "2.1.0")
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (2, 1, 0))
         root = Path(__file__).resolve().parent.parent
         rag_js = (root / "src" / "karius_academic_system" / "web" / "static" / "js" / "rag_studio.js").read_text(encoding="utf-8")
         self.assertIn("/api/ai/chat/stream", rag_js)

@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -135,6 +135,10 @@ CREATE TABLE IF NOT EXISTS documents (
     content_status TEXT NOT NULL DEFAULT 'ok',
     chunk_count INTEGER NOT NULL DEFAULT 0,
     is_starred INTEGER NOT NULL DEFAULT 0,
+    thumb_path TEXT NOT NULL DEFAULT '',
+    reading_status TEXT NOT NULL DEFAULT 'unread',
+    reading_locator TEXT NOT NULL DEFAULT '',
+    reading_progress REAL NOT NULL DEFAULT 0.0,
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
 );
@@ -192,6 +196,75 @@ CREATE TABLE IF NOT EXISTS ai_messages (
     created_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_ai_msg_conv ON ai_messages(conv_id, msg_id);
+"""
+
+# Schema v4 (KAS 2.2.0): Thẻ phân cấp, Bộ sưu tập ảo (Bases), Trích dẫn học thuật (DOI/ISBN/BibTeX) & Ghi chú Wikilinks.
+_SCHEMA_V4_SQL = """
+CREATE TABLE IF NOT EXISTS tags (
+    tag_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    color TEXT NOT NULL DEFAULT '#6366f1',
+    parent_tag TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_tags_parent ON tags(parent_tag);
+
+CREATE TABLE IF NOT EXISTS document_tags (
+    doc_uid TEXT NOT NULL,
+    tag_id INTEGER NOT NULL REFERENCES tags(tag_id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (doc_uid, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_doc_tags_tag ON document_tags(tag_id);
+
+CREATE TABLE IF NOT EXISTS collections (
+    col_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    filter_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS collection_items (
+    col_id TEXT NOT NULL REFERENCES collections(col_id) ON DELETE CASCADE,
+    doc_uid TEXT NOT NULL,
+    added_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (col_id, doc_uid)
+);
+
+CREATE TABLE IF NOT EXISTS citations (
+    doc_uid TEXT PRIMARY KEY,
+    cite_key TEXT NOT NULL DEFAULT '',
+    doi TEXT NOT NULL DEFAULT '',
+    isbn TEXT NOT NULL DEFAULT '',
+    arxiv_id TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    authors_json TEXT NOT NULL DEFAULT '[]',
+    year INTEGER NOT NULL DEFAULT 0,
+    venue TEXT NOT NULL DEFAULT '',
+    publisher TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    bibtex_raw TEXT NOT NULL DEFAULT '',
+    source_api TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_citations_key ON citations(cite_key);
+CREATE INDEX IF NOT EXISTS idx_citations_doi ON citations(doi);
+CREATE INDEX IF NOT EXISTS idx_citations_isbn ON citations(isbn);
+
+CREATE TABLE IF NOT EXISTS notes (
+    note_id TEXT PRIMARY KEY,
+    doc_uid TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    body_md TEXT NOT NULL DEFAULT '',
+    links_json TEXT NOT NULL DEFAULT '[]',
+    obsidian_rel_path TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_notes_doc ON notes(doc_uid);
+CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title);
 """
 
 _CHUNKS_FTS5_SQL = """
@@ -298,7 +371,7 @@ class StorageDB:
             return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
 
     def _migrate(self) -> None:
-        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2 → v3)."""
+        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2 → v3 → v4)."""
         current = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
         if current < 2:
             self._conn.executescript(_SCHEMA_V2_SQL)
@@ -311,6 +384,17 @@ class StorageDB:
                 self._conn.execute("ALTER TABLE doc_chunks ADD COLUMN embed_model TEXT NOT NULL DEFAULT ''")
             if "vector_f32" not in cols:
                 self._conn.execute("ALTER TABLE doc_chunks ADD COLUMN vector_f32 BLOB")
+        if current < 4:
+            self._conn.executescript(_SCHEMA_V4_SQL)
+            dcols = {r[1] for r in self._conn.execute("PRAGMA table_info(documents)").fetchall()}
+            if "thumb_path" not in dcols:
+                self._conn.execute("ALTER TABLE documents ADD COLUMN thumb_path TEXT NOT NULL DEFAULT ''")
+            if "reading_status" not in dcols:
+                self._conn.execute("ALTER TABLE documents ADD COLUMN reading_status TEXT NOT NULL DEFAULT 'unread'")
+            if "reading_locator" not in dcols:
+                self._conn.execute("ALTER TABLE documents ADD COLUMN reading_locator TEXT NOT NULL DEFAULT ''")
+            if "reading_progress" not in dcols:
+                self._conn.execute("ALTER TABLE documents ADD COLUMN reading_progress REAL NOT NULL DEFAULT 0.0")
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True

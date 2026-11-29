@@ -1,4 +1,5 @@
-// KAS v2.1.0 — Điểm vào của các mô-đun ES (nạp sau app.js cổ điển; không cần bundler).
+// KAS v2.2.0 — Điểm vào của các mô-đun ES (nạp sau app.js cổ điển; không cần bundler).
+import { initAcademicWorkspaceUi } from './academic_workspace.js';
 import { connectEvents, onJobUpdate } from './events.js';
 import { initRagStudioUi, refreshConversations, refreshRagStatus } from './rag_studio.js';
 import { initSearchUi } from './search.js';
@@ -11,6 +12,7 @@ globalThis.KASRagStudio = { refreshRagStatus, refreshConversations };
 function boot() {
   initSearchUi();
   initRagStudioUi();
+  initAcademicWorkspaceUi();
   connectEvents();
   onJobUpdate((job) => {
     const badge = document.getElementById('consoleStatusBadge');
