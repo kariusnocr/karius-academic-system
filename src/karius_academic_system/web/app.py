@@ -1434,6 +1434,19 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 code, data, extra_hdrs = routes_v2.handle_mcp_streamable_http(body, protocol_header=proto)
                 self._send_json(code, data, extra_headers=list(extra_hdrs.items()))
                 return True
+            if route.stream == "thumb":
+                code, raw_bytes, ctype = routes_v2.handle_thumb(flat)
+                self._send_bytes(code, raw_bytes, ctype)
+                return True
+            if route.stream == "upload_to":
+                code, data = routes_v2.handle_upload_to(
+                    flat.get("path", ""),
+                    self.rfile.read,
+                    str(self.headers.get("Content-Type") or ""),
+                    int(self.headers.get("Content-Length") or "0"),
+                )
+                self._send_json(code, data)
+                return True
             if route.stream == "upload":
                 code, data = routes_v2.handle_upload(
                     self.rfile.read,
@@ -1745,7 +1758,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
-            if path == "/api/upload":
+            if path in {"/api/upload", "/api/explorer/upload-to"}:
                 body: Any = {}
             elif path == "/mcp":
                 body = self._read_json_any()
@@ -2699,7 +2712,12 @@ def create_app():
                 proto = request.headers.get("mcp-protocol-version", "")
                 code, data, extra_hdrs = await run_in_threadpool(_rv2.handle_mcp_streamable_http, raw_payload, proto)
                 return JSONResponse(data, status_code=code, headers=extra_hdrs)
-            if route.stream == "upload":
+            if route.stream == "thumb":
+                from starlette.responses import Response
+
+                code, raw_bytes, ctype = await run_in_threadpool(_rv2.handle_thumb, flat)
+                return Response(content=raw_bytes, status_code=code, media_type=ctype)
+            if route.stream in {"upload", "upload_to"}:
                 clen = int(request.headers.get("content-length") or "0")
                 if clen > _streaming.DEFAULT_MAX_UPLOAD_BYTES:
                     return JSONResponse({"ok": False, "code": "too_large", "detail": "Tệp quá lớn."}, status_code=413)
@@ -2712,9 +2730,14 @@ def create_app():
                             return JSONResponse({"ok": False, "code": "too_large", "detail": "Tệp quá lớn."}, status_code=413)
                         spool.write(chunk)
                     spool.seek(0)
-                    code, data = await run_in_threadpool(
-                        _rv2.handle_upload, spool.read, request.headers.get("content-type", ""), received
-                    )
+                    if route.stream == "upload_to":
+                        code, data = await run_in_threadpool(
+                            _rv2.handle_upload_to, flat.get("path", ""), spool.read, request.headers.get("content-type", ""), received
+                        )
+                    else:
+                        code, data = await run_in_threadpool(
+                            _rv2.handle_upload, spool.read, request.headers.get("content-type", ""), received
+                        )
                 finally:
                     spool.close()
                 return JSONResponse(data, status_code=code)

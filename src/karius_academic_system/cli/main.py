@@ -833,6 +833,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         "ocr",
         "phien-am",
         "transcribe",
+        "trich-dan",
+        "cite",
+        "smart-rules",
         "android",
         "logs",
         "nhat-ki",
@@ -918,6 +921,32 @@ def main(argv: Optional[List[str]] = None) -> int:
             model_size=t_args.model,
             index_into_db=t_args.nap_fts,
         )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if cmd in {"trich-dan", "cite"}:
+        from karius_academic_system.ops.citations import main as cite_main
+
+        return cite_main(rest)
+    if cmd == "smart-rules":
+        from karius_academic_system.ops import smart_rules
+
+        p_sr = argparse.ArgumentParser(prog="kas smart-rules", description="Smart Automation Rules Engine.")
+        s_sr = p_sr.add_subparsers(dest="act", required=True)
+        s_sr.add_parser("list", help="Liệt kê các quy tắc tự động hóa đang kích hoạt")
+        p_ev = s_sr.add_parser("test", help="Chạy thử đánh giá quy tắc trên 1 tên tệp")
+        p_ev.add_argument("filename")
+        p_ev.add_argument("--text", default="")
+        p_rn = s_sr.add_parser("run", help="Chạy Smart Rules trên 1 tệp trong kho cục bộ")
+        p_rn.add_argument("path")
+        p_rn.add_argument("--thuc-thi", action="store_true")
+        sr_args = p_sr.parse_args(rest)
+        if sr_args.act == "list":
+            print(json.dumps({"path": str(smart_rules.smart_rules_path()), "rules": smart_rules.load_smart_rules()}, ensure_ascii=False, indent=2))
+            return 0
+        if sr_args.act == "test":
+            print(json.dumps(smart_rules.evaluate_file(sr_args.filename, text=sr_args.text), ensure_ascii=False, indent=2))
+            return 0
+        res = smart_rules.run_smart_rules_on_file(sr_args.path, execute=sr_args.thuc_thi)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
     if cmd == "android":

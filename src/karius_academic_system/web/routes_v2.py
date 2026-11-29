@@ -433,12 +433,32 @@ def handle_ai_chat_stream(body: Dict[str, Any]) -> Iterator[bytes]:
         yield _sse_frame("error", {"detail": str(exc)})
 
 
+def handle_upload_to(
+    dest_rel_path: str,
+    read: Callable[[int], bytes],
+    content_type: str,
+    content_length: int,
+) -> Tuple[int, Any]:
+    """Tải tệp kéo-thả trực tiếp vào thư mục đang duyệt trong Explorer v2."""
+    from karius_academic_system.ops.explorer_ops import upload_to_folder
+
+    return upload_to_folder(dest_rel_path, read, content_type, content_length)
+
+
+def handle_thumb(query: Dict[str, str]) -> Tuple[int, bytes, str]:
+    from karius_academic_system.web.routes_academic import handle_thumb_binary
+
+    return handle_thumb_binary(query)
+
+
 def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, Dict[str, str]]:
     """Điểm xử lý Stateless Streamable HTTP chuẩn MCP 2026-07-28 cho `/mcp` (dùng chung cho cả hai engine)."""
     from karius_academic_system.ai.mcp_server import handle_mcp_http
 
     return handle_mcp_http(payload, protocol_header=protocol_header)
 
+
+from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
 
 ROUTES: List[Route] = [
     Route("GET", "/api/routes", _h_routes, summary="Danh sách tuyến v2 (khai báo một lần, dùng cho cả hai engine)"),
@@ -467,6 +487,8 @@ ROUTES: List[Route] = [
     Route("GET", "/mcp", _h_mcp_info, summary="Thông tin máy chủ MCP 2026-07-28 Stateless Streamable HTTP"),
     Route("POST", "/mcp", None, stream="mcp", summary="Điểm cuối MCP 2026-07-28 Stateless Streamable HTTP"),
     Route("DELETE", "/mcp", lambda p, q, b: (204, {"ok": True}), summary="Kết thúc phiên MCP Stateless Streamable HTTP"),
+    # Không gian Học thuật v2.2.0 (Explorer đọc-ghi, Reader/Notes, Citations, Tags/Bases, Smart Rules)
+    *_build_academic_routes(Route),
 ]
 
 
