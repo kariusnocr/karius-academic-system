@@ -706,5 +706,42 @@ class LocalWatcherTests(unittest.TestCase):
             self.assertNotIn("Kho/C", final)
 
 
+class TestV200ExplorerVirtualAndPackaging(unittest.TestCase):
+    def test_explorer_integrates_kas_virtual_and_event_delegation(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        app_js = (root / "src" / "karius_academic_system" / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("window.KASVirtual.mountVirtualTable", app_js)
+        self.assertIn("window.KASVirtual.chunkedSlice", app_js)
+        self.assertIn("_bindExplorerDelegation", app_js)
+        self.assertIn("scrollToIndex", app_js)
+
+    def test_pyinstaller_bundles_full_web_static_directory(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        spec = (root / "packaging" / "pyinstaller.spec").read_text(encoding="utf-8")
+        build_bin = (root / "packaging" / "build_binary.py").read_text(encoding="utf-8")
+        self.assertIn('"web" / "static"), "karius_academic_system/web/static"', spec)
+        self.assertNotIn("web/static/index.html", build_bin)
+        self.assertIn("src/karius_academic_system/web/static", build_bin)
+
+    def test_synchronized_v200_versions(self) -> None:
+        from karius_academic_system import __version__
+
+        root = Path(__file__).resolve().parent.parent
+        self.assertEqual(__version__, "2.0.0")
+        self.assertIn('version = "2.0.0"', (root / "pyproject.toml").read_text(encoding="utf-8"))
+        index_html = (root / "src" / "karius_academic_system" / "web" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("v2.0.0", index_html)
+        self.assertIn("/static/js/main.js?v=2.0.0", index_html)
+        sw_js = (root / "src" / "karius_academic_system" / "web" / "static" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("kas-pwa-v2.0.0", sw_js)
+        gradle = (root / "packaging" / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
+        self.assertIn("versionCode 20000", gradle)
+        self.assertIn('versionName "2.0.0"', gradle)
+        main_java = (
+            root / "packaging" / "android" / "app" / "src" / "main" / "java" / "io" / "github" / "kariusnocr" / "kas" / "MainActivity.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn('KAS_VERSION = "2.0.0"', main_java)
+
+
 if __name__ == "__main__":
     unittest.main()

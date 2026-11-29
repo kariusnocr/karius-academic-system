@@ -23,7 +23,7 @@ hiddenimports = (
 
 datas = [
     (str(SRC / "karius_academic_system" / "data" / "kas_config.json"), "karius_academic_system/data"),
-    (str(SRC / "karius_academic_system" / "web" / "static" / "index.html"), "karius_academic_system/web/static"),
+    (str(SRC / "karius_academic_system" / "web" / "static"), "karius_academic_system/web/static"),
 ]
 
 a = Analysis(

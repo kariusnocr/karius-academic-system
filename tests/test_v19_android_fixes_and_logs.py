@@ -57,7 +57,7 @@ def _http_req(url: str, method: str = "GET", payload: dict | None = None, header
 
 class TestV19ShortNameAndSigning(unittest.TestCase):
     def test_version_short_labels_and_ascii_crlf_windows_scripts(self) -> None:
-        self.assertEqual(__version__, "1.9.1")
+        self.assertEqual(__version__, "2.0.0")
 
         # 1. Android Home Screen label = KAS
         strings_xml = (ANDROID_DIR / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
@@ -107,7 +107,7 @@ class TestV19ShortNameAndSigning(unittest.TestCase):
         self.assertIn('id="systemLogsCard"', html)
 
         gradle = (REPO_ROOT / "packaging" / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
-        self.assertIn("versionCode 10901", gradle)
+        self.assertIn("versionCode 20000", gradle)
         self.assertIn(f'versionName "{__version__}"', gradle)
         self.assertIn("signingConfigs", gradle)
         self.assertIn("KAS_KEYSTORE_PATH", gradle)

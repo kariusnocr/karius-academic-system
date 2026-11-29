@@ -2268,10 +2268,20 @@ const _expState = {
   loadSeq: 0,
   previewSeq: 0,
   lastPreviewText: '',
+  vctrl: null,
+  gridShown: 600,
   _suppressAutoLoad: false,
 };
 
+function _destroyExplorerVirtual() {
+  if (_expState.vctrl) {
+    try { _expState.vctrl.destroy(); } catch (_) {}
+    _expState.vctrl = null;
+  }
+}
+
 function resetExplorerState() {
+  _destroyExplorerVirtual();
   _expState.path = '';
   _expState.parentPath = null;
   _expState.currentId = '';
@@ -2288,6 +2298,7 @@ function resetExplorerState() {
   _expState.history = [];
   _expState.historyIdx = -1;
   _expState.lastPreviewText = '';
+  _expState.gridShown = 600;
   const flt = document.getElementById('explorerFilter');
   if (flt) flt.value = '';
 }
@@ -2673,12 +2684,56 @@ async function toggleTreeNode(relPath) {
   renderExplorerTree();
 }
 
+function _bindExplorerDelegation(box) {
+  if (!box || box.dataset.expDelegated) return;
+  box.dataset.expDelegated = '1';
+
+  const getTouchUi = () => Boolean(window.KASAndroid)
+    || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+    || ('ontouchstart' in window && window.innerWidth <= 920);
+
+  box.addEventListener('click', (ev) => {
+    const loadMoreBtn = ev.target.closest('[data-action="load-more-grid"]');
+    if (loadMoreBtn) {
+      const next = Number(loadMoreBtn.getAttribute('data-next-shown')) || (_expState.gridShown + 600);
+      _expState.gridShown = next;
+      renderExplorerEntries();
+      return;
+    }
+    const node = ev.target.closest('[data-entry-idx]');
+    if (!node || !box.contains(node)) return;
+    const idx = Number(node.getAttribute('data-entry-idx'));
+    if (!Number.isFinite(idx)) return;
+    const entry = _expState.entries[idx];
+    if (getTouchUi() && entry && entry.is_folder) {
+      triggerAndroidHaptic();
+      activateExplorerEntry(idx);
+      return;
+    }
+    selectExplorerIndex(idx);
+    if (window.innerWidth <= 860 && entry) {
+      openExplorerPreviewSheet();
+    }
+  });
+
+  box.addEventListener('dblclick', (ev) => {
+    const node = ev.target.closest('[data-entry-idx]');
+    if (!node || !box.contains(node)) return;
+    const idx = Number(node.getAttribute('data-entry-idx'));
+    if (Number.isFinite(idx)) activateExplorerEntry(idx);
+  });
+}
+
 function renderExplorerEntries(statsObj) {
   const box = document.getElementById('explorerEntries');
   const foot = document.getElementById('explorerFootStats');
   if (!box) return;
 
+  _destroyExplorerVirtual();
+  _bindExplorerDelegation(box);
+
   const entries = _expState.entries;
+  if (statsObj) _expState.gridShown = 600;
   if (foot && statsObj) {
     const flt = (document.getElementById('explorerFilter')?.value || '').trim();
     const baseTxt = `${fmt(statsObj.folders || 0)} thư mục · ${fmt(statsObj.files || 0)} tệp · ${statsObj.size_human || '0 B'}`;
@@ -2709,7 +2764,10 @@ function renderExplorerEntries(statsObj) {
   }
 
   if (_expState.viewMode === 'grid') {
-    box.innerHTML = `<div class="explorer-grid">${entries.map((it, idx) => {
+    const slice = (window.KASVirtual && typeof window.KASVirtual.chunkedSlice === 'function')
+      ? window.KASVirtual.chunkedSlice(entries, _expState.gridShown, 600)
+      : { visible: entries, end: entries.length, remaining: 0, nextShown: entries.length };
+    const tilesHtml = slice.visible.map((it, idx) => {
       const sel = idx === _expState.selectedIdx ? 'selected' : '';
       const subMeta = it.is_folder
         ? `${fmt(it.child_folders || 0)} TM · ${fmt(it.child_files || 0)} tệp`
@@ -2723,9 +2781,17 @@ function renderExplorerEntries(statsObj) {
           <div class="explorer-tile-name">${esc(it.name)}</div>
           <div class="explorer-tile-meta">${subMeta}</div>
         </div>`;
-    }).join('')}</div>`;
+    }).join('');
+    const moreHtml = slice.remaining > 0
+      ? `<div style="padding:14px; text-align:center;">
+          <button type="button" class="btn secondary sm" data-action="load-more-grid" data-next-shown="${slice.nextShown}">
+            Hiển thị thêm (còn ${fmt(slice.remaining)} mục)
+          </button>
+        </div>`
+      : '';
+    box.innerHTML = `<div class="explorer-grid">${tilesHtml}</div>${moreHtml}`;
   } else {
-    const rows = entries.map((it, idx) => {
+    const renderRow = (it, idx) => {
       const sel = idx === _expState.selectedIdx ? 'selected' : '';
       const catLabel = explorerCategoryLabel(it.category, it.ext);
       const subInfo = it.is_folder
@@ -2753,36 +2819,29 @@ function renderExplorerEntries(statsObj) {
           <td style="font-size:12px; color:var(--text-2); white-space:nowrap;">${subInfo}</td>
           <td style="font-size:11.5px; color:var(--muted); white-space:nowrap;">${esc(fmtShortTime(it.modified_time))}</td>
         </tr>`;
-    }).join('');
+    };
     box.innerHTML = `
       <div class="explorer-list-wrap">
         <table class="explorer-table">
           <thead><tr><th>Tên mục</th><th>Loại</th><th>Dung lượng / Mục con</th><th>Cập nhật</th></tr></thead>
-          <tbody>${rows}</tbody>
+          <tbody></tbody>
         </table>
       </div>`;
+    const wrap = box.querySelector('.explorer-list-wrap');
+    const tbody = box.querySelector('tbody');
+    if (window.KASVirtual && typeof window.KASVirtual.mountVirtualTable === 'function' && wrap && tbody) {
+      _expState.vctrl = window.KASVirtual.mountVirtualTable({
+        wrap,
+        tbody,
+        items: entries,
+        renderRow,
+        colSpan: 4,
+        overscan: 8,
+      });
+    } else if (tbody) {
+      tbody.innerHTML = entries.map(renderRow).join('');
+    }
   }
-
-  const isTouchUi = Boolean(window.KASAndroid)
-    || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
-    || ('ontouchstart' in window && window.innerWidth <= 920);
-
-  box.querySelectorAll('[data-entry-idx]').forEach((node) => {
-    const idx = Number(node.getAttribute('data-entry-idx'));
-    node.addEventListener('click', () => {
-      const entry = _expState.entries[idx];
-      if (isTouchUi && entry && entry.is_folder) {
-        triggerAndroidHaptic();
-        activateExplorerEntry(idx);
-        return;
-      }
-      selectExplorerIndex(idx);
-      if (window.innerWidth <= 860 && entry) {
-        openExplorerPreviewSheet();
-      }
-    });
-    node.addEventListener('dblclick', () => activateExplorerEntry(idx));
-  });
 }
 
 function selectExplorerIndex(idx, { scrollIntoView = false } = {}) {
@@ -2791,12 +2850,19 @@ function selectExplorerIndex(idx, { scrollIntoView = false } = {}) {
   const entry = _expState.entries[idx];
   _expState.selectedId = entry.id || '';
 
+  if (_expState.viewMode === 'grid' && idx >= _expState.gridShown) {
+    _expState.gridShown = Math.ceil((idx + 1) / 600) * 600;
+    renderExplorerEntries();
+  } else if (scrollIntoView && _expState.vctrl) {
+    _expState.vctrl.scrollToIndex(idx);
+  }
+
   const box = document.getElementById('explorerEntries');
   if (box) {
     box.querySelectorAll('[data-entry-idx]').forEach((el) => {
       const match = Number(el.getAttribute('data-entry-idx')) === idx;
       el.classList.toggle('selected', match);
-      if (match && scrollIntoView) {
+      if (match && scrollIntoView && !_expState.vctrl) {
         el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     });

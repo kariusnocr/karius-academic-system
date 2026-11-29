@@ -57,7 +57,7 @@ class TestKASv151LifecycleRestartClose(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_version_runtime_registry_and_isolated_browser_command(self) -> None:
-        self.assertTrue(__version__.startswith("1."), __version__)
+        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
 
         rt_path = lc.register_runtime(host="127.0.0.1", port=8765, stdlib=True, mode="desktop", browser_pid=4242)
         self.assertTrue(rt_path.exists())
