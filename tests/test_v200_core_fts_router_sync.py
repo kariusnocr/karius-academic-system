@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from karius_academic_system import core as sc  # noqa: F401  (khởi tạo gói trước, tránh import vòng)
+from karius_academic_system.core.context import VaultContext, cross_vault_search
 from karius_academic_system.store.sqlite_store import SCHEMA_VERSION, StorageDB, new_doc_uid, split_text_chunks
 
 
@@ -152,6 +155,73 @@ class ContentSearchTests(unittest.TestCase):
                 self.assertEqual(db.search_content_fts("du phong")[0]["id"], "f1")
             finally:
                 db.close()
+
+
+class VaultContextTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+        self._env = mock.patch.dict(
+            os.environ,
+            {"HOME": str(self.tmp / "home"), "KAS_CONFIG_DIR": str(self.tmp / "cfg")},
+        )
+        self._env.start()
+        os.environ.pop("KAS_DATA_DIR", None)
+        sc.reload_config()
+
+    def tearDown(self) -> None:
+        self._env.stop()
+        sc.reload_config()
+        self._td.cleanup()
+
+    def _make_vault(self, name: str, text: str, fname: str) -> VaultContext:
+        src = self.tmp / name
+        src.mkdir()
+        reg = sc.get_vault_registry()
+        vc = reg.add_vault(str(src), name=name, activate=False)
+        ctx = VaultContext.from_vault(vc)
+        with ctx.open_db() as db:
+            db.import_index_dict(
+                {
+                    name: {"id": "r", "depth": 0, "items": []},
+                    f"{name}/Tai lieu": {
+                        "id": "d",
+                        "depth": 1,
+                        "items": [{"id": f"{name}-1", "name": fname, "mimeType": "text/plain", "size": 5, "modifiedTime": "t"}],
+                    },
+                }
+            )
+            db.upsert_doc_chunks(f"{name}-1", text)
+        return ctx
+
+    def test_contexts_are_isolated_and_do_not_touch_globals(self) -> None:
+        before = sc.VAULT_SLUG
+        a = self._make_vault("KhoA", "Sinh học tế bào và ty thể", "sinh hoc.txt")
+        b = self._make_vault("KhoB", "Lịch sử Việt Nam thế kỷ XX", "lich su.txt")
+        self.assertEqual(sc.VAULT_SLUG, before)
+        self.assertNotEqual(a.db_path, b.db_path)
+        self.assertEqual({c.slug for c in VaultContext.all()}, {a.slug, b.slug})
+        self.assertEqual(VaultContext.get(a.slug).db_path, a.db_path)
+        self.assertIsNone(VaultContext.get("khong-ton-tai"))
+
+    def test_cross_vault_search_merges_name_and_content(self) -> None:
+        a = self._make_vault("KhoA", "Sinh học tế bào và ty thể", "sinh hoc.txt")
+        b = self._make_vault("KhoB", "Lịch sử Việt Nam thế kỷ XX — sinh học dân số", "lich su.txt")
+        res = cross_vault_search("sinh hoc")
+        vaults = {h["vault"] for h in res["results"]}
+        self.assertEqual(vaults, {a.slug, b.slug})
+        self.assertEqual(res["results"][0]["match"], "name")  # khớp tên đứng trước
+        only_b = cross_vault_search("sinh hoc", scope="content", slugs=[b.slug])
+        self.assertEqual([h["vault"] for h in only_b["results"]], [b.slug])
+        self.assertEqual(cross_vault_search("xyz khong co")["count"], 0)
+
+    def test_cross_vault_skips_vaults_without_database(self) -> None:
+        src = self.tmp / "ChuaQuet"
+        src.mkdir()
+        sc.get_vault_registry().add_vault(str(src), name="ChuaQuet", activate=False)
+        res = cross_vault_search("bat ky")
+        self.assertEqual(res["vaults_searched"], [])
+        self.assertFalse(VaultContext.all()[0].has_db())
 
 
 if __name__ == "__main__":

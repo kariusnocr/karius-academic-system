@@ -387,6 +387,7 @@ def _cmd_db(argv: List[str]) -> int:
     p_search.add_argument("--nhanh", help="Giới hạn trong một nhánh")
     p_search.add_argument("--gioi-han", type=int, default=30, help="Số kết quả tối đa")
     p_search.add_argument("--noi-dung", action="store_true", help="Tìm trong NỘI DUNG tài liệu (toàn văn) thay vì chỉ tên tệp")
+    p_search.add_argument("--tat-ca-kho", action="store_true", help="Tìm xuyên mọi kho đã đăng ký (tên + nội dung)")
     sub.add_parser("index-content", help="Nạp bộ đệm văn bản đã trích xuất vào chỉ mục toàn văn SQLite")
     args = ap.parse_args(argv)
 
@@ -411,6 +412,17 @@ def _cmd_db(argv: List[str]) -> int:
             return 0
         if args.action == "search":
             branch = sc.normalize_branch(args.nhanh) if args.nhanh else None
+            if args.tat_ca_kho:
+                from karius_academic_system.core.context import cross_vault_search
+
+                res = cross_vault_search(args.query, scope="content" if args.noi_dung else "all", limit=args.gioi_han)
+                sc.log(f"Tìm thấy {res['count']} kết quả trong {len(res['vaults_searched'])} kho cho `{args.query}`:")
+                for h in res["results"]:
+                    tag = "nội dung" if h.get("match") == "content" else "tên"
+                    sc.log(f"  • [{h.get('vault_name')}] {h['name']} ({tag}) — {h['parent_path']}  [{h['id']}]")
+                    if h.get("snippet"):
+                        sc.log(f"      {h['snippet']}")
+                return 0
             if args.noi_dung:
                 hits = db.search_content_fts(args.query, branch=branch, limit=args.gioi_han)
                 sc.log(f"Tìm thấy {len(hits)} tài liệu có nội dung khớp `{args.query}`:")

@@ -336,24 +336,36 @@ def _read_app_settings_raw() -> Dict[str, Any]:
         return {}
 
 
-def data_dir() -> Path:
+def data_dir_for(slug: str = "", *, create: bool = True) -> Path:
     """
-    Thư mục dữ liệu cục bộ (SQLite DB, chỉ mục, cache, báo cáo) tách biệt riêng cho từng kho.
+    Thư mục dữ liệu cục bộ của MỘT kho cụ thể (không phụ thuộc kho đang kích hoạt) — nền tảng của `VaultContext`.
     Thứ tự ưu tiên: `KAS_DATA_DIR` > `app_settings.data_dir_override` > `~/.local/share/kas/vaults/<slug>` > `~/.local/share/kas/default`.
     """
     env = os.environ.get("KAS_DATA_DIR")
     if env:
         p = Path(env).expanduser()
-        p.mkdir(parents=True, exist_ok=True)
-        return p
-    override_root = str(_read_app_settings_raw().get("data_dir_override") or "").strip()
-    base = Path(override_root).expanduser() if override_root else (Path.home() / ".local" / "share" / "kas")
-    if VAULT_SLUG:
-        p = base / "vaults" / VAULT_SLUG
     else:
-        p = base / "default"
-    p.mkdir(parents=True, exist_ok=True)
+        override_root = str(_read_app_settings_raw().get("data_dir_override") or "").strip()
+        base = Path(override_root).expanduser() if override_root else (Path.home() / ".local" / "share" / "kas")
+        p = base / "vaults" / slug if slug else base / "default"
+    if create:
+        p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def db_path_for(slug: str = "", *, create: bool = False) -> Path:
+    """Đường dẫn `kas.db` của một kho (giữ tương thích `storage.db` cũ); mặc định KHÔNG tạo thư mục mới."""
+    d = data_dir_for(slug, create=create)
+    p = d / "kas.db"
+    legacy = d / "storage.db"
+    if not p.exists() and legacy.exists():
+        return legacy
+    return p
+
+
+def data_dir() -> Path:
+    """Thư mục dữ liệu cục bộ (SQLite DB, chỉ mục, cache, báo cáo) tách biệt riêng cho kho đang hoạt động."""
+    return data_dir_for(VAULT_SLUG)
 
 
 def db_path() -> Path:
