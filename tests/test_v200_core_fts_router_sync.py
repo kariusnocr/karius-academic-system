@@ -19,6 +19,9 @@ from unittest import mock
 from karius_academic_system import core as sc  # noqa: F401  (khởi tạo gói trước, tránh import vòng)
 from karius_academic_system.core.context import VaultContext, cross_vault_search
 from karius_academic_system.core.job_queue import EventBus, JobQueue, reset_job_queue
+from karius_academic_system.core.drive_api import GoogleDriveAPIClient
+from karius_academic_system.core.local_fs import LocalFSBackend
+from karius_academic_system.ops import fswatch, indexer
 from karius_academic_system.web import routes_v2
 from karius_academic_system.web.app import start_embedded_server
 from karius_academic_system.web.streaming import UploadError, receive_multipart, safe_upload_name, sse_stream
@@ -543,6 +546,164 @@ class EngineParityTests(unittest.TestCase):
                     self.assertIn("evt-" + engine[:4], text, engine)
             finally:
                 stop()
+
+
+class _FakeChanges:
+    """Giả lập `service.changes()` của Google Drive API v3 (phân trang + newStartPageToken)."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    def getStartPageToken(self, **kw):  # noqa: N802
+        return mock.Mock(execute=lambda: {"startPageToken": "100"})
+
+    def list(self, **kw):
+        self.calls.append(kw)
+        if kw["pageToken"] == "100":
+            return mock.Mock(
+                execute=lambda: {
+                    "nextPageToken": "101",
+                    "changes": [{"fileId": "f1", "removed": False, "file": {"id": "f1", "name": "a.pdf", "modifiedTime": "2026-02-01T00:00:00Z"}}],
+                }
+            )
+        return mock.Mock(
+            execute=lambda: {
+                "newStartPageToken": "150",
+                "changes": [
+                    {"fileId": "f2", "removed": True},
+                    {"fileId": "f3", "removed": False, "file": {"id": "f3", "name": "tr.pdf", "trashed": True}},
+                ],
+            }
+        )
+
+
+class DriveChangesTests(unittest.TestCase):
+    def test_client_paginates_changes_and_returns_new_token(self) -> None:
+        fake = _FakeChanges()
+        svc = mock.Mock()
+        svc.changes.return_value = fake
+        client = GoogleDriveAPIClient(service_factory=lambda: svc)
+        self.assertEqual(client.get_start_page_token(), "100")
+        changes, nxt = client.list_changes("100")
+        self.assertEqual(nxt, "150")
+        self.assertEqual([c["id"] for c in changes], ["f1", "f2", "f3"])
+        self.assertEqual([c["removed"] for c in changes], [False, True, True])
+        self.assertEqual([c["pageToken"] for c in fake.calls], ["100", "101"])
+
+    def test_incremental_crawl_uses_changes_api_and_falls_back(self) -> None:
+        class Drive:
+            backend_name = "fake"
+
+            def __init__(self, fail: bool = False) -> None:
+                self.fail = fail
+                self.searched = False
+                self.listed: list[str] = []
+
+            def get_start_page_token(self) -> str:
+                return "tok-new"
+
+            def list_changes(self, token: str):
+                self.listed.append(token)
+                if self.fail:
+                    raise sc.DriveError("token hết hạn")
+                return [], "tok-2"
+
+            def search(self, **kw):
+                self.searched = True
+                return []
+
+        old_index = {"Kho": {"id": "root", "depth": 0, "items": [{"id": "x", "name": "x.txt", "mimeType": "text/plain", "modifiedTime": "2026-01-01T00:00:00Z"}]}}
+        meta = {"drive_change_token": "tok-1", "scanned_iso": "2026-01-02T00:00:00Z"}
+        with mock.patch.object(sc, "ROOT_NAME", "Kho"), mock.patch.object(sc, "ROOT_ID", "root"):
+            d = Drive()
+            st: dict = {}
+            idx, errs, n, full = indexer.incremental_crawl(d, old_index, meta, state=st)
+            self.assertEqual((d.listed, d.searched, st["change_token"], full, n), (["tok-1"], False, "tok-2", False, 0))
+            d2 = Drive(fail=True)
+            st2: dict = {}
+            indexer.incremental_crawl(d2, old_index, meta, state=st2)
+            self.assertTrue(d2.searched)  # dự phòng theo thời gian
+            self.assertEqual(st2["change_token"], "tok-new")
+
+
+class LocalWatcherTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        self.root = Path(self._td.name).resolve() / "Kho"
+        (self.root / "A").mkdir(parents=True)
+        (self.root / "A" / "x.txt").write_text("x")
+
+    def tearDown(self) -> None:
+        self._td.cleanup()
+
+    def test_snapshot_diff_detects_add_modify_remove(self) -> None:
+        s1 = fswatch.snapshot_tree(self.root)
+        (self.root / "A" / "y.txt").write_text("y")
+        (self.root / "B").mkdir()
+        s2 = fswatch.snapshot_tree(self.root)
+        self.assertEqual(fswatch.diff_snapshots(s1, s2), {self.root / "A", self.root, self.root / "B"})
+        (self.root / "A" / "y.txt").unlink()
+        (self.root / "B").rmdir()
+        s3 = fswatch.snapshot_tree(self.root)
+        self.assertIn(self.root / "B", fswatch.diff_snapshots(s2, s3))
+
+    def test_debounce_coalesces_burst_into_single_batch(self) -> None:
+        got: list[set] = []
+        done = threading.Event()
+
+        def on_batch(dirs: set) -> None:
+            got.append(dirs)
+            done.set()
+
+        w = fswatch.DebouncedWatcher(self.root, on_batch, debounce=0.3, poll_interval=0.1, prefer_native=False)
+        w.start()
+        try:
+            self.assertEqual(w.mode, "polling")
+            for i in range(20):
+                (self.root / "A" / f"f{i}.txt").write_text(str(i))
+                time.sleep(0.01)
+            self.assertTrue(done.wait(5))
+            time.sleep(0.8)
+        finally:
+            w.stop()
+        self.assertEqual(len(got), 1, got)
+        self.assertIn(self.root / "A", got[0])
+
+    @unittest.skipUnless(fswatch.watchdog_available(), "watchdog chưa được cài (tuỳ chọn)")
+    def test_native_watchdog_backend_detects_changes(self) -> None:
+        got: list[set] = []
+        done = threading.Event()
+        w = fswatch.DebouncedWatcher(self.root, lambda d: (got.append(d), done.set()), debounce=0.3)
+        w.start()
+        try:
+            self.assertEqual(w.mode, "watchdog")
+            time.sleep(0.3)
+            (self.root / "A" / "moi.txt").write_text("m")
+            self.assertTrue(done.wait(5))
+        finally:
+            w.stop()
+        self.assertIn(self.root / "A", got[0])
+
+    def test_refresh_local_dirs_handles_add_rename_delete_and_new_subtree(self) -> None:
+        backend = LocalFSBackend(self.root)
+        with mock.patch.object(sc, "ROOT_NAME", "Kho"), mock.patch.object(sc, "ROOT_ID", backend.root_id):
+            index, _ = indexer.crawl(backend, "Kho", backend.root_id, 0, workers=2)
+            self.assertEqual([i["name"] for i in index["Kho/A"]["items"]], ["x.txt"])
+            (self.root / "A" / "x.txt").rename(self.root / "A" / "doi-ten.txt")
+            (self.root / "C" / "D").mkdir(parents=True)
+            (self.root / "C" / "D" / "z.txt").write_text("z")
+            new_index, scanned = fswatch.refresh_local_dirs(backend, index, {self.root / "A", self.root})
+            self.assertEqual([i["name"] for i in new_index["Kho/A"]["items"]], ["doi-ten.txt"])
+            self.assertIn("Kho/C/D", new_index)
+            self.assertEqual([i["name"] for i in new_index["Kho/C/D"]["items"]], ["z.txt"])
+            self.assertGreaterEqual(scanned, 4)
+            # Xoá thư mục con → bị loại khỏi chỉ mục; thư mục đã xoá được xử lý qua cha còn tồn tại
+            import shutil
+
+            shutil.rmtree(self.root / "C")
+            final, _ = fswatch.refresh_local_dirs(backend, new_index, {self.root / "C" / "D"})
+            self.assertNotIn("Kho/C/D", final)
+            self.assertNotIn("Kho/C", final)
 
 
 if __name__ == "__main__":
