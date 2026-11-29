@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -267,6 +267,70 @@ CREATE INDEX IF NOT EXISTS idx_notes_doc ON notes(doc_uid);
 CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title);
 """
 
+# Schema v5 (KAS 2.3.0): Đồng bộ 2 chiều (PC <-> Android LAN Delta Sync & Local <-> Cloud bisync), Offline Pinning & Giải quyết Xung đột.
+_SCHEMA_V5_SQL = """
+CREATE TABLE IF NOT EXISTS sync_peers (
+    peer_id TEXT PRIMARY KEY,
+    peer_name TEXT NOT NULL DEFAULT '',
+    peer_kind TEXT NOT NULL DEFAULT 'gdrive',
+    endpoint_url TEXT NOT NULL DEFAULT '',
+    device_id TEXT NOT NULL DEFAULT '',
+    changes_page_token TEXT NOT NULL DEFAULT '',
+    last_sync_at TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS sync_states (
+    peer_id TEXT NOT NULL,
+    rel_path TEXT NOT NULL,
+    doc_uid TEXT NOT NULL DEFAULT '',
+    base_local_sha256 TEXT NOT NULL DEFAULT '',
+    base_remote_id TEXT NOT NULL DEFAULT '',
+    base_remote_hash TEXT NOT NULL DEFAULT '',
+    base_remote_mtime TEXT NOT NULL DEFAULT '',
+    pinned INTEGER NOT NULL DEFAULT 0,
+    last_synced_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (peer_id, rel_path)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_states_pinned ON sync_states(pinned);
+CREATE INDEX IF NOT EXISTS idx_sync_states_doc ON sync_states(doc_uid);
+
+CREATE TABLE IF NOT EXISTS sync_conflicts (
+    conflict_id TEXT PRIMARY KEY,
+    peer_id TEXT NOT NULL,
+    rel_path TEXT NOT NULL,
+    doc_uid TEXT NOT NULL DEFAULT '',
+    local_sha256 TEXT NOT NULL DEFAULT '',
+    remote_sha256 TEXT NOT NULL DEFAULT '',
+    local_mtime TEXT NOT NULL DEFAULT '',
+    remote_mtime TEXT NOT NULL DEFAULT '',
+    remote_id TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT 'both_modified',
+    status TEXT NOT NULL DEFAULT 'open',
+    resolution TEXT NOT NULL DEFAULT '',
+    backup_path TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    resolved_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sync_conflicts_status ON sync_conflicts(status, peer_id);
+
+CREATE TABLE IF NOT EXISTS sync_runs (
+    run_id TEXT PRIMARY KEY,
+    peer_id TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'bisync',
+    execute INTEGER NOT NULL DEFAULT 0,
+    pushed INTEGER NOT NULL DEFAULT 0,
+    pulled INTEGER NOT NULL DEFAULT 0,
+    conflicts INTEGER NOT NULL DEFAULT 0,
+    pinned_synced INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ok',
+    started_at TEXT NOT NULL DEFAULT '',
+    finished_at TEXT NOT NULL DEFAULT '',
+    summary_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_sync_runs_peer ON sync_runs(peer_id, started_at DESC);
+"""
+
 _CHUNKS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     chunk_id UNINDEXED,
@@ -395,6 +459,8 @@ class StorageDB:
                 self._conn.execute("ALTER TABLE documents ADD COLUMN reading_locator TEXT NOT NULL DEFAULT ''")
             if "reading_progress" not in dcols:
                 self._conn.execute("ALTER TABLE documents ADD COLUMN reading_progress REAL NOT NULL DEFAULT 0.0")
+        if current < 5:
+            self._conn.executescript(_SCHEMA_V5_SQL)
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True

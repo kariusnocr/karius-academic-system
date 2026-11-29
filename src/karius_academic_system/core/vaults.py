@@ -56,10 +56,24 @@ def detect_source_kind(source: str) -> Tuple[str, str]:
     Nhận diện tự động nguồn kho dữ liệu:
     - Trả về `("local", resolved_path)` nếu là thư mục cục bộ (Windows/Linux/Android/NAS/OneDrive...).
     - Trả về `("gdrive", folder_id)` nếu là URL hoặc Folder ID của Google Drive.
+    - Trả về `("webdav", url)` cho WebDAV / Nextcloud / OwnCloud.
+    - Trả về `("s3", s3_uri)` cho Amazon S3 / Cloudflare R2 / MinIO (`s3://bucket/prefix`).
+    - Trả về `("rclone", spec)` cho Adapter `rclone` (`rclone:remote:path`).
     """
     raw = (source or "").strip().strip('"').strip("'")
     if not raw:
         return "local", ""
+    low = raw.lower()
+    if low.startswith(("webdav://", "webdavs://", "dav://", "davs://")):
+        return "webdav", raw
+    if (low.startswith("http://") or low.startswith("https://")) and (
+        "/remote.php/dav" in low or "/webdav" in low or "/dav/" in low
+    ):
+        return "webdav", raw
+    if low.startswith("s3://"):
+        return "s3", raw
+    if low.startswith("rclone:") and ":" in raw[7:]:
+        return "rclone", raw
     if "drive.google.com" in raw or "docs.google.com" in raw:
         return "gdrive", extract_drive_folder_id(raw)
     if _WIN_DRIVE_RE.match(raw) or raw.startswith(("/", "\\", "~", "./", "../", ".\\", "..\\")):
@@ -137,9 +151,9 @@ class VaultConfig:
 
     slug: str
     name: str
-    source_kind: str = "local"  # "local" | "gdrive"
-    root: str = ""  # đường dẫn cục bộ hoặc Drive Folder ID
-    backend: str = "auto"  # "auto" | "local" | "gdrive-api" | "gdrive-cli"
+    source_kind: str = "local"  # "local" | "gdrive" | "webdav" | "s3" | "rclone"
+    root: str = ""  # đường dẫn cục bộ, Drive Folder ID, URL WebDAV, s3://..., hoặc rclone:...
+    backend: str = "auto"  # "auto" | "local" | "gdrive-api" | "gdrive-cli" | "webdav" | "s3" | "rclone"
     mode: str = "auto"  # "auto" | "academic_v7" | "general"
     detected_mode: str = ""
     tong_quan_folder: str = "[00] TỔNG QUAN"
@@ -153,6 +167,10 @@ class VaultConfig:
     last_scan_utc: str = ""
 
     def effective_backend(self) -> str:
+        if self.source_kind in {"webdav", "s3", "rclone"}:
+            return self.source_kind
+        if self.backend in {"webdav", "s3", "rclone"}:
+            return self.backend
         if self.source_kind == "local" or self.backend == "local":
             return "local"
         if self.backend in {"gdrive-api", "api"}:

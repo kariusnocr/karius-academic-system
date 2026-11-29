@@ -1438,6 +1438,16 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 code, raw_bytes, ctype = routes_v2.handle_thumb(flat)
                 self._send_bytes(code, raw_bytes, ctype)
                 return True
+            if route.stream == "lan_file_get":
+                code, raw_bytes, ctype = routes_v2.handle_lan_file_get(flat)
+                self._send_bytes(code, raw_bytes, ctype)
+                return True
+            if route.stream == "lan_file_put":
+                clen = max(0, int(self.headers.get("Content-Length") or "0"))
+                raw_payload = self.rfile.read(clen) if clen else b""
+                code, data = routes_v2.handle_lan_file_put(flat, raw_payload)
+                self._send_json(code, data)
+                return True
             if route.stream == "upload_to":
                 code, data = routes_v2.handle_upload_to(
                     flat.get("path", ""),
@@ -1758,7 +1768,7 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
-            if path in {"/api/upload", "/api/explorer/upload-to"}:
+            if path in {"/api/upload", "/api/explorer/upload-to", "/api/sync/lan/file"}:
                 body: Any = {}
             elif path == "/mcp":
                 body = self._read_json_any()
@@ -2717,6 +2727,15 @@ def create_app():
 
                 code, raw_bytes, ctype = await run_in_threadpool(_rv2.handle_thumb, flat)
                 return Response(content=raw_bytes, status_code=code, media_type=ctype)
+            if route.stream == "lan_file_get":
+                from starlette.responses import Response
+
+                code, raw_bytes, ctype = await run_in_threadpool(_rv2.handle_lan_file_get, flat)
+                return Response(content=raw_bytes, status_code=code, media_type=ctype)
+            if route.stream == "lan_file_put":
+                raw_payload = await request.body()
+                code, data = await run_in_threadpool(_rv2.handle_lan_file_put, flat, raw_payload)
+                return JSONResponse(data, status_code=code)
             if route.stream in {"upload", "upload_to"}:
                 clen = int(request.headers.get("content-length") or "0")
                 if clen > _streaming.DEFAULT_MAX_UPLOAD_BYTES:

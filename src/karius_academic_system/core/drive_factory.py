@@ -6,6 +6,13 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from karius_academic_system.core import config as cfg
+from karius_academic_system.core.cloud_backends import (
+    RcloneBackend,
+    S3Backend,
+    WebDAVBackend,
+    is_rclone_available,
+    list_rclone_remotes,
+)
 from karius_academic_system.core.drive_api import GoogleDriveAPIClient, auth_status, is_google_api_installed
 from karius_academic_system.core.drive_base import DriveError, DriveProtocol
 from karius_academic_system.core.drive_cli import GDriveCLIClient, find_gdrive_bin, is_gdrive_cli_available
@@ -13,7 +20,7 @@ from karius_academic_system.core.local_fs import LocalFSBackend
 
 
 def detect_drive_backends() -> Dict[str, Any]:
-    """Chẩn đoán trạng thái sẵn sàng của cả 3 trình điều khiển (`local`, `cli`, `api`)."""
+    """Chẩn đoán trạng thái sẵn sàng của mọi trình điều khiển (`local`, `cli`, `api`, `webdav`, `s3`, `rclone`)."""
     cli_ok = is_gdrive_cli_available()
     cli_bin = ""
     if cli_ok:
@@ -22,6 +29,8 @@ def detect_drive_backends() -> Dict[str, Any]:
         except DriveError:
             cli_ok = False
     api_info = auth_status()
+    rclone_ok = is_rclone_available()
+    rclone_remotes = list_rclone_remotes() if rclone_ok else []
     pref = cfg.drive_backend_preference()
     vc = cfg.active_vault()
     local_root = ""
@@ -31,7 +40,11 @@ def detect_drive_backends() -> Dict[str, Any]:
         local_root = cfg.VAULT_ROOT
 
     selected = "none"
-    if pref == "local" or (vc and vc.source_kind == "local"):
+    if vc and vc.source_kind in {"webdav", "s3", "rclone"}:
+        selected = vc.source_kind
+    elif pref in {"webdav", "s3", "rclone"}:
+        selected = pref
+    elif pref == "local" or (vc and vc.source_kind == "local"):
         selected = "local"
     elif pref == "cli" and cli_ok:
         selected = "cli"
@@ -50,6 +63,9 @@ def detect_drive_backends() -> Dict[str, Any]:
         "local": {"available": True, "root": local_root},
         "cli": {"available": cli_ok, "bin": cli_bin},
         "api": api_info,
+        "webdav": {"available": True, "engine": "stdlib-http-rfc4918"},
+        "s3": {"available": True, "engine": "stdlib-sigv4-s3-r2-minio"},
+        "rclone": {"available": rclone_ok, "remotes": rclone_remotes},
     }
 
 
@@ -59,9 +75,27 @@ def create_backend(
     root_dir: Optional[Path | str] = None,
     **kwargs: Any,
 ) -> DriveProtocol:
-    """Khởi tạo trình điều khiển lưu trữ phù hợp với kho đang kích hoạt (`local` | `cli` | `api` | `auto`)."""
+    """Khởi tạo trình điều khiển lưu trữ phù hợp (`local` | `cli` | `api` | `webdav` | `s3` | `rclone` | `auto`)."""
     vc = cfg.active_vault()
     choice = (backend or cfg.drive_backend_preference() or "auto").strip().lower()
+
+    if choice == "webdav" or (choice == "auto" and vc and vc.source_kind == "webdav"):
+        target = str(root_dir or (vc.root if vc else "")).strip()
+        if not target:
+            raise DriveError("Chưa cấu hình URL WebDAV/Nextcloud cho kho.")
+        return WebDAVBackend(target, **kwargs)
+
+    if choice in {"s3", "r2", "minio"} or (choice == "auto" and vc and vc.source_kind == "s3"):
+        target = str(root_dir or (vc.root if vc else "")).strip()
+        if not target:
+            raise DriveError("Chưa cấu hình đường dẫn `s3://bucket/prefix` cho kho.")
+        return S3Backend(target, **kwargs)
+
+    if choice == "rclone" or (choice == "auto" and vc and vc.source_kind == "rclone"):
+        target = str(root_dir or (vc.root if vc else "")).strip()
+        if not target:
+            raise DriveError("Chưa cấu hình định danh `rclone:remote:path` cho kho.")
+        return RcloneBackend(target, **kwargs)
 
     if choice == "local" or (root_dir is not None) or (choice == "auto" and vc and vc.source_kind == "local"):
         target = root_dir or (vc.root if vc and vc.source_kind == "local" else cfg.VAULT_ROOT)
@@ -76,7 +110,9 @@ def create_backend(
     if choice in {"api", "gdrive-api"}:
         return GoogleDriveAPIClient(**kwargs)
     if choice != "auto":
-        raise DriveError(f"Backend lưu trữ không hợp lệ: `{choice}` (hỗ trợ `auto`, `local`, `cli`, `api`).")
+        raise DriveError(
+            f"Backend lưu trữ không hợp lệ: `{choice}` (hỗ trợ `auto`, `local`, `cli`, `api`, `webdav`, `s3`, `rclone`)."
+        )
 
     if is_gdrive_cli_available():
         return GDriveCLIClient(**kwargs)
@@ -85,6 +121,7 @@ def create_backend(
     raise DriveError(
         "Không tìm thấy trình điều khiển Google Drive nào sẵn sàng.\n"
         "- Với thư mục cục bộ: dùng `kas vault add <tên> --nguon <đường_dẫn_thư_mục>` (chạy 100% ngoại tuyến).\n"
+        "- Với WebDAV/S3/rclone: dùng `kas vault add <tên> --nguon webdav://...|s3://...|rclone:remote:path`.\n"
         "- Với Google Drive trên máy cá nhân: cài `google-api-python-client google-auth-oauthlib` và chạy `kas auth login`.\n"
         "- Trên cloud VM: bảo đảm CLI `gdrive` nằm trong PATH hoặc đặt `GDRIVE_BIN`."
     )

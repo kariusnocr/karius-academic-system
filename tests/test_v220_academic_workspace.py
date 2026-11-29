@@ -259,7 +259,7 @@ class TestV220CitationsReaderNotesAndSmartRules(_AcademicVaultBase):
         item_id = "loc:Inbox/01_bai_giang_triet_hoc.PDF"
         with AcademicStore() as astore:
             self.assertEqual(astore.db.schema_version(), SCHEMA_VERSION)
-            self.assertEqual(SCHEMA_VERSION, 4)
+            self.assertGreaterEqual(SCHEMA_VERSION, 4)
             astore.set_starred(item_id, True)
             astore.update_reading_state(item_id, status="reading", locator="page:7", progress=45.0)
             astore.set_document_tags(item_id, ["hoc-thuat/triet-hoc/kant", "on-thi"])
@@ -401,7 +401,7 @@ class TestV220WebParityStdlibAndFastAPI(_AcademicVaultBase):
         self.assertTrue(r_th.content.startswith(b"\xff\xd8"))
 
     def test_v220_version_and_frontend_academic_assets(self) -> None:
-        self.assertEqual(__version__, "2.2.0")
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (2, 2, 0))
         root = Path(__file__).resolve().parent.parent
         acad_js = (root / "src" / "karius_academic_system" / "web" / "static" / "js" / "academic_workspace.js").read_text(encoding="utf-8")
         self.assertIn("/api/explorer/mkdir", acad_js)
