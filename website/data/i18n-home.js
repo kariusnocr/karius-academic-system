@@ -72,7 +72,7 @@ export const PAGE_DICT = {
     "home.platLinTitle": "Linux & Docker GHCR",
     "home.platLinBadge": "x86_64 · Python",
     "home.platLin1": "Nhị phân độc lập kas-linux-x64 hoặc cài wheel/pip Python 3.10+.",
-    "home.platLin2": "Ảnh Docker chính thức ghcr.io/kariusnocr/storage-management-suite:2.4.0.",
+    "home.platLin2": "Ảnh Docker chính thức ghcr.io/kariusnocr/karius-academic-system:2.4.0.",
     "home.platLin3": "Tích hợp đầy đủ OCRmyPDF, Tesseract (vie), FFmpeg & Whisper.",
     "home.platLinCta": "Tải cho Linux / Docker",
 
@@ -160,7 +160,7 @@ export const PAGE_DICT = {
     "home.platLinTitle": "Linux & Docker GHCR",
     "home.platLinBadge": "x86_64 · Python",
     "home.platLin1": "Standalone kas-linux-x64 binary or Python 3.10+ wheel/pip install.",
-    "home.platLin2": "Official GHCR image ghcr.io/kariusnocr/storage-management-suite:2.4.0.",
+    "home.platLin2": "Official GHCR image ghcr.io/kariusnocr/karius-academic-system:2.4.0.",
     "home.platLin3": "Full pipeline support for OCRmyPDF, Tesseract (vie), FFmpeg & Whisper.",
     "home.platLinCta": "Download for Linux / Docker",
 

@@ -61,7 +61,7 @@ UA_MACOS = (
 # ---------------------------------------------------------------------------
 
 EXPECTED_V240_TAG = "v2.4.0"
-EXPECTED_DOCKER_IMAGE = "ghcr.io/kariusnocr/storage-management-suite:2.4.0"
+EXPECTED_DOCKER_IMAGE = "ghcr.io/kariusnocr/karius-academic-system:2.4.0"
 
 ANDROID_PACKAGE_ID = "io.github.kariusnocr.kas"
 ANDROID_CERT_SHA1 = "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC"
@@ -158,7 +158,7 @@ def build_mock_v250_sha256sums() -> str:
 
 def build_mock_v250_release() -> dict[str, Any]:
     """Return a rich GitHub Releases API payload for mocked `v2.5.0`."""
-    base_dl = "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.5.0"
+    base_dl = "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.5.0"
     assets: list[dict[str, Any]] = []
     sizes = {
         "kas-windows-sac-safe.zip": 712_000,
@@ -190,7 +190,7 @@ def build_mock_v250_release() -> dict[str, Any]:
         "tag_name": "v2.5.0",
         "name": "KAS v2.5.0 — Live Mock Release",
         "published_at": "2026-12-15T10:00:00Z",
-        "html_url": "https://github.com/kariusnocr/storage-management-suite/releases/tag/v2.5.0",
+        "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.5.0",
         "draft": False,
         "prerelease": False,
         "body": (
@@ -210,7 +210,7 @@ def build_mock_releases_list() -> list[dict[str, Any]]:
             "tag_name": "v2.4.0",
             "name": "v2.4.0",
             "published_at": "2026-11-29T14:22:57Z",
-            "html_url": "https://github.com/kariusnocr/storage-management-suite/releases/tag/v2.4.0",
+            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.4.0",
             "draft": False,
             "prerelease": False,
             "body": "Official KAS v2.4.0 release with MCP 2026-07-28, Hybrid RAG, Study Studio, and Android APK v2.",
@@ -433,7 +433,7 @@ class PageGuard:
         self.context.route("https://fonts.gstatic.com/**", _handle_fonts_bin)
         self.context.route("https://api.github.com/**", _handle_github_api)
         self.context.route(
-            "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.5.0/SHA256SUMS.txt",
+            "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.5.0/SHA256SUMS.txt",
             _handle_mock_sums,
         )
 

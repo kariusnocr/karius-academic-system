@@ -37,4 +37,5 @@ grep -q "TESSDATA_PREFIX=${TESS_DIR}" "${BASHRC}" || echo "export TESSDATA_PREFI
 export PATH="${HOME}/.local/bin:${PATH}"
 export TESSDATA_PREFIX="${TESS_DIR}"
 
-echo "Karius Academic System (KAS) 1.0.0 ready (CLI: $(command -v kas || echo 'python3 -m karius_academic_system'))."
+KAS_VER="$(kas version 2>/dev/null | head -n1 || echo 'KAS v2.4.0')"
+echo "Karius Academic System (${KAS_VER}) ready (CLI: $(command -v kas || echo 'python3 -m karius_academic_system'))."

@@ -2,8 +2,8 @@
   "tag_name": "v2.4.0",
   "name": "v2.4.0",
   "published_at": "2026-11-29T14:22:57Z",
-  "html_url": "https://github.com/kariusnocr/storage-management-suite/releases/tag/v2.4.0",
-  "docker_image": "ghcr.io/kariusnocr/storage-management-suite:2.4.0",
+  "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.4.0",
+  "docker_image": "ghcr.io/kariusnocr/karius-academic-system:2.4.0",
   "android_cert": {
     "package": "io.github.kariusnocr.kas",
     "min_sdk": 26,
@@ -18,43 +18,43 @@
       "name": "kas-windows-sac-safe.zip",
       "size": 697568,
       "sha256": "e23a42be21e7006f1b5e4f7d43b56907c0b2152d1725d501c25a59fba3d2b928",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-windows-sac-safe.zip"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/kas-windows-sac-safe.zip"
     },
     {
       "name": "kas-windows-x64.exe",
       "size": 58225859,
       "sha256": "5c409aad650379af976f048a314b52c371e00f0bb2731a6fc8ee24e6bd4bc79f",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-windows-x64.exe"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/kas-windows-x64.exe"
     },
     {
       "name": "kas-linux-x64",
       "size": 77716688,
       "sha256": "ce388e57c63179a3ee5b452b73d23dd63c47219424513b5d828690dc3c7050ec",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-linux-x64"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/kas-linux-x64"
     },
     {
       "name": "kas-android.apk",
       "size": 34331285,
       "sha256": "eefd648106db84107ca843adfd86a1bae8169b82ffd3c7f95e3cffb56defe6c5",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-android.apk"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/kas-android.apk"
     },
     {
       "name": "karius_academic_system-2.4.0-py3-none-any.whl",
       "size": 696102,
       "sha256": "ff79534b6cdca2aee236d3792a239c0b5b4e094ff5a16eeaa25e57559e31615c",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/karius_academic_system-2.4.0-py3-none-any.whl"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/karius_academic_system-2.4.0-py3-none-any.whl"
     },
     {
       "name": "karius_academic_system-2.4.0.tar.gz",
       "size": 732471,
       "sha256": "fd185ffa52e2f2bda48b0b641c3cdfed097b733e2f97538ef220211ccf8682b8",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/karius_academic_system-2.4.0.tar.gz"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/karius_academic_system-2.4.0.tar.gz"
     },
     {
       "name": "SHA256SUMS.txt",
       "size": 553,
       "sha256": "c4394c3be4e4b1707b80d720582ccaa5ede140bd7c264a589b9660a47b3724bc",
-      "browser_download_url": "https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/SHA256SUMS.txt"
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/SHA256SUMS.txt"
     }
   ]
 }
