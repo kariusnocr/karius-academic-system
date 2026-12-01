@@ -1183,10 +1183,11 @@
           </div>
 
           <div class="card" style="margin-bottom:16px;">
+            <div id="doctorAndroidBanner" style="display:none; margin-bottom:14px; padding:12px 14px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border); font-size:12.5px; line-height:1.5; color:var(--text);"></div>
             <div class="row-actions" style="margin-bottom:14px;">
-              <button class="btn secondary sm" onclick="runAutoSetup('python')">Chỉ cài thư viện Python</button>
-              <button class="btn secondary sm" onclick="runAutoSetup('tools')">Chỉ cài công cụ CLI (gh, git, 7z, ffmpeg, tesseract, poppler)</button>
-              <button class="btn secondary sm" onclick="runAutoSetup('ocr_data')">Chỉ tải dữ liệu OCR Tiếng Việt (vie+eng)</button>
+              <button class="btn secondary sm" id="btnSetupPython" onclick="runAutoSetup('python')">Chỉ cài thư viện Python</button>
+              <button class="btn secondary sm" id="btnSetupTools" onclick="runAutoSetup('tools')">Chỉ cài công cụ CLI (gh, git, 7z, ffmpeg, tesseract, poppler)</button>
+              <button class="btn secondary sm" id="btnSetupOcrData" onclick="runAutoSetup('ocr_data')">Chỉ tải dữ liệu OCR Tiếng Việt (vie+eng)</button>
               <span id="setupStatusPill" class="pill" style="display:none;"></span>
             </div>
             <div class="kpi-grid" id="doctorKpis" style="margin-bottom:0;"></div>

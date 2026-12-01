@@ -567,6 +567,13 @@ def start_android_embedded_server(
         ssl_info = configure_android_ssl_certs()
 
         try:
+            from karius_academic_system.ops.setup_tools import ensure_android_site_packages_on_path
+
+            ensure_android_site_packages_on_path(create=False)
+        except Exception:
+            pass
+
+        try:
             import karius_academic_system.data  # noqa: F401
             import karius_academic_system.web.static  # noqa: F401
         except Exception:

@@ -69,6 +69,12 @@ chaquopy {
         extractPackages "karius_academic_system"
         pip {
             install "certifi"
+            install "openpyxl"
+            install "google-api-python-client"
+            install "google-auth-oauthlib"
+            install "google-auth-httplib2"
+            install "Pillow"
+            install "numpy"
         }
         pyc {
             src false

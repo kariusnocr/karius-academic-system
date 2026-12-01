@@ -2034,33 +2034,96 @@ async function loadDoctor() {
   const gh = d.github || {};
   const ocr = d.ocr || {};
   const plan = d.setup_plan || {};
-  const pyOkCnt = (d.python_packages || []).filter((p) => p.ok).length;
-  const pyTotCnt = (d.python_packages || []).length;
+  const isAndroidApk = Boolean(d.is_android_apk || d.runtime_flavor === 'chaquopy_apk' || plan.is_android_apk);
+
+  const allPy = d.python_packages || [];
+  const applicablePy = isAndroidApk ? allPy.filter((p) => !p.not_applicable) : allPy;
+  const pyOkCnt = applicablePy.filter((p) => p.ok).length;
+  const pyTotCnt = applicablePy.length;
   const cliOkCnt = (d.cli_tools || []).filter((t) => t.ok).length;
   const cliTotCnt = (d.cli_tools || []).length;
 
+  const bannerEl = document.getElementById('doctorAndroidBanner');
+  if (bannerEl) {
+    if (isAndroidApk) {
+      bannerEl.style.display = 'block';
+      bannerEl.innerHTML =
+        '<strong>Chế độ Android APK gốc (Chaquopy Python 3.11)</strong><br>' +
+        '• <strong>Thư viện Python</strong>: Các gói cốt lõi (<code>openpyxl</code>, Google Drive OAuth, <code>Pillow</code>, <code>numpy</code>) được đóng gói sẵn trong APK mới nhất hoặc nạp tự động từ wheel thuần Python (không cần <code>pip</code>).<br>' +
+        '• <strong>Công cụ CLI máy tính</strong> (<code>gh</code>, <code>git</code>, <code>7z</code>, <code>ffmpeg</code>, <code>tesseract</code>, <code>poppler</code>): Bị giới hạn bởi hộp cát bảo mật Android (SELinux/W^X) — hãy dùng <strong>GitHub PAT</strong> trong Cài đặt, ghép nối <strong>PC qua Wi-Fi LAN</strong>, AI Vision, hoặc bản <strong>Android Termux</strong>.';
+    } else {
+      bannerEl.style.display = 'none';
+      bannerEl.innerHTML = '';
+    }
+  }
+  const btnPy = document.getElementById('btnSetupPython');
+  const btnTools = document.getElementById('btnSetupTools');
+  if (btnPy) {
+    btnPy.textContent = isAndroidApk ? 'Nạp thư viện thuần Python (Android)' : 'Chỉ cài thư viện Python';
+  }
+  if (btnTools) {
+    btnTools.textContent = isAndroidApk
+      ? 'Hướng dẫn công cụ CLI trên Android'
+      : 'Chỉ cài công cụ CLI (gh, git, 7z, ffmpeg, tesseract, poppler)';
+  }
+
+  const pyMissingCnt = (plan.missing_python || []).length;
+  const pyNativeNeedApkCnt = (plan.apk_native_update_python || []).length;
+  const pySub = pyMissingCnt
+    ? `Thiếu ${pyMissingCnt} thư viện có thể tự cài`
+    : (pyNativeNeedApkCnt
+      ? `Cập nhật APK mới để có sẵn ${pyNativeNeedApkCnt} thư viện native`
+      : 'Đã đủ thư viện');
+
   const kpis = [
     ['Trình điều khiển kho', drv.selected || 'local', apiOk ? 'Google Drive OAuth: Đã đăng nhập' : (drv.cli && drv.cli.available ? 'Cloud gdrive CLI sẵn sàng' : 'Local FS sẵn sàng')],
-    ['GitHub (gh / PAT)', gh.authenticated ? 'Đã kết nối' : (gh.available ? 'Có gh CLI' : 'Chưa kết nối'), gh.pat_connected ? ('PAT: @' + (gh.pat_login || '')) : (gh.path || 'Chạy tự động cài')],
-    ['OCR Tiếng Việt', ocr.vietnamese_ready ? 'vie+eng Sẵn sàng' : (ocr.vie_traineddata_downloaded ? 'Đã tải vie.traineddata' : 'Chưa cài'), ocr.lang ? ('Đang dùng: ' + ocr.lang) : 'Cần tesseract + vie.traineddata'],
-    ['Thư viện Python', `${pyOkCnt} / ${pyTotCnt}`, (plan.missing_python || []).length ? `Thiếu ${plan.missing_python.length} thư viện khuyến nghị` : 'Đã đủ thư viện'],
-    ['Công cụ hệ thống', `${cliOkCnt} / ${cliTotCnt}`, (plan.missing_tools || []).length ? `Thiếu ${plan.missing_tools.length} nhóm công cụ` : 'Đã cài đầy đủ'],
+    [
+      'GitHub (gh / PAT)',
+      gh.authenticated ? 'Đã kết nối' : (gh.available ? 'Có gh CLI' : 'Chưa kết nối'),
+      gh.pat_connected ? ('PAT: @' + (gh.pat_login || '')) : (gh.path || (isAndroidApk ? 'Dùng GitHub PAT (Cài đặt)' : 'Chạy tự động cài')),
+    ],
+    [
+      'OCR Tiếng Việt',
+      ocr.vietnamese_ready ? 'vie+eng Sẵn sàng' : (ocr.vie_traineddata_downloaded ? 'Đã tải vie.traineddata' : 'Chưa cài'),
+      ocr.lang ? ('Đang dùng: ' + ocr.lang) : (isAndroidApk ? 'Dùng Wi-Fi LAN PC / Termux / AI Vision' : 'Cần tesseract + vie.traineddata'),
+    ],
+    ['Thư viện Python', `${pyOkCnt} / ${pyTotCnt}`, pySub],
+    [
+      'Công cụ hệ thống',
+      isAndroidApk && cliOkCnt === 0 ? 'Sandbox Android' : `${cliOkCnt} / ${cliTotCnt}`,
+      isAndroidApk && cliOkCnt === 0
+        ? 'Dùng GitHub PAT / Wi-Fi LAN PC / Termux'
+        : ((plan.missing_tools || []).length ? `Thiếu ${plan.missing_tools.length} nhóm công cụ` : 'Đã cài đầy đủ'),
+    ],
   ];
   document.getElementById('doctorKpis').innerHTML = kpis.map(([t, v, s]) =>
     `<div class="card"><div class="card-title">${esc(t)}</div><div class="card-val" style="font-size:18px;">${esc(v)}</div><div class="card-sub">${esc(s)}</div></div>`
   ).join('');
 
-  document.getElementById('docPyBody').innerHTML = (d.python_packages || []).map((p) => {
+  document.getElementById('docPyBody').innerHTML = allPy.map((p) => {
     const badge = p.ok
       ? '<span class="pill ok">✓ Đã cài</span>'
-      : (p.blocked_by_sac ? '<span class="pill warn">⚠ Bị SAC chặn</span>' : (p.required ? '<span class="pill err">✗ Thiếu</span>' : '<span class="pill warn">○ Chưa cài</span>'));
-    const info = p.ok ? esc(p.version) : (p.blocked_by_sac ? 'KAS tự dự phòng thuần Python' : (p.name === 'pywebview' ? 'Tùy chọn (Windows SAC dùng Edge App)' : (p.required ? 'Bắt buộc' : 'Tùy chọn')));
+      : (p.blocked_by_sac
+        ? '<span class="pill warn">⚠ Bị SAC chặn</span>'
+        : (p.not_applicable
+          ? '<span class="pill info">— Không cần</span>'
+          : (p.required ? '<span class="pill err">✗ Thiếu</span>' : '<span class="pill warn">○ Chưa cài</span>')));
+    const info = p.ok
+      ? esc(p.version)
+      : (p.note
+        ? esc(p.note)
+        : (p.blocked_by_sac
+          ? 'KAS tự dự phòng thuần Python'
+          : (p.name === 'pywebview' ? 'Tùy chọn (Windows SAC dùng Edge App)' : (p.required ? 'Bắt buộc' : 'Tùy chọn'))));
     return `<tr><td><code>${esc(p.name)}</code></td><td>${badge}</td><td style="font-size:12px; color:var(--muted);">${info}</td></tr>`;
   }).join('');
 
   document.getElementById('docCliBody').innerHTML = (d.cli_tools || []).map((t) => {
-    const badge = t.ok ? '<span class="pill ok">✓ Đã cài</span>' : '<span class="pill warn">○ Chưa cài</span>';
-    return `<tr><td><code>${esc(t.name)}</code></td><td style="font-size:12px;">${esc(t.purpose)}</td><td style="font-size:12px; color:var(--muted);">${badge} ${t.path ? `<code>${esc(t.path)}</code>` : ''}</td></tr>`;
+    const badge = t.ok
+      ? '<span class="pill ok">✓ Đã cài</span>'
+      : (t.not_applicable ? '<span class="pill info">Sandbox Android</span>' : '<span class="pill warn">○ Chưa cài</span>');
+    const detail = t.path ? `<code>${esc(t.path)}</code>` : (t.note ? esc(t.note) : '');
+    return `<tr><td><code>${esc(t.name)}</code></td><td style="font-size:12px;">${esc(t.purpose)}</td><td style="font-size:12px; color:var(--muted);">${badge} ${detail}</td></tr>`;
   }).join('');
 
   loadSystemLogs().catch(() => {});
