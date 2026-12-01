@@ -5,7 +5,7 @@
 ==============================================================================
 Chương trình `[15] ĐỒNG BỘ GITHUB/github_sync.py` kết nối hệ thống quản lý kho
 `[A] STORAGE` (`/home/antigravity/storage_quan_ly` ↔ Drive `[00] TỔNG QUAN/[03] QUẢN LÝ`)
-với kho lưu trữ GitHub `kariusnocr/storage-management-suite`:
+với kho lưu trữ GitHub `kariusnocr/karius-academic-system`:
 
 1. `trang-thai`       : Kiểm tra trạng thái Git cục bộ, nhánh, tệp thay đổi, độ lệch so với
                         `sync_manifest.json` của Google Drive và kết quả GitHub Actions CI gần nhất.
@@ -472,7 +472,7 @@ def sync_bidirectional(
     """
     Đồng bộ liên hoàn v4.0:
     1. Xuất bản bộ tài liệu & gói phát hành (`.whl`) lên Google Drive `[00] TỔNG QUAN/[03] QUẢN LÝ` (giữ 100% ID).
-    2. Kiểm tra bảo mật, chạy kiểm thử và đẩy mã nguồn lên GitHub `kariusnocr/storage-management-suite`.
+    2. Kiểm tra bảo mật, chạy kiểm thử và đẩy mã nguồn lên GitHub `kariusnocr/karius-academic-system`.
     """
     import tempfile as _tf
 

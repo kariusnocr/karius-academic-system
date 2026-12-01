@@ -44,21 +44,21 @@ Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS, Google D
 ### Windows 11 (Khuyến nghị — an toàn Smart App Control)
 Mở PowerShell và chạy 1 lệnh (tự cài KAS, công cụ CLI, OCR tiếng Việt và tạo lối tắt **`KAS`** trên Desktop):
 ```powershell
-irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/windows/install_windows_sac_safe.ps1 | iex
+irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/windows/install_windows_sac_safe.ps1 | iex
 ```
-- **Cài offline**: Tải [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/storage-management-suite/releases/latest) → giải nén → nhấp đúp **`Cai_Dat_KAS_Windows11.cmd`**.
+- **Cài offline**: Tải [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/karius-academic-system/releases/latest) → giải nén → nhấp đúp **`Cai_Dat_KAS_Windows11.cmd`**.
 - **Cập nhật** *(từ `v1.4.0+`)*: Bấm **Cập nhật tự động ngay** trong ứng dụng hoặc chạy `kas update`.
 - **Gỡ cài đặt**: Qua *Windows Settings → Apps → Installed Apps*, tab *Cài Đặt* hoặc:
   ```powershell
-  irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/windows/uninstall_windows_sac_safe.ps1 | iex
+  irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/windows/uninstall_windows_sac_safe.ps1 | iex
   ```
 
 ### Android (Điện thoại & Máy tính bảng)
-1. **Ứng dụng gốc (`KAS`)**: Tải [`kas-android.apk`](https://github.com/kariusnocr/storage-management-suite/releases/latest/download/kas-android.apk) và chạm để cài đặt.
+1. **Ứng dụng gốc (`KAS`)**: Tải [`kas-android.apk`](https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk) và chạm để cài đặt.
    *(Nếu nâng cấp từ bản `<= v1.8.0`, hãy gỡ bản cũ 1 lần để chuyển sang chứng chỉ ký số cố định; từ `v1.9.0+` mọi bản cập nhật đều nâng cấp tại chỗ.)*
 2. **Android Termux (1 lệnh)**:
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/android/install_android_termux.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
    ```
 
 ### Linux & Docker
@@ -69,7 +69,7 @@ pip install -e ".[all]"
 # Hoặc chạy bằng Docker Compose (truy cập http://127.0.0.1:8765)
 docker compose up --build -d
 ```
-Hoặc tải trực tiếp binary [`kas-linux-x64`](https://github.com/kariusnocr/storage-management-suite/releases/latest) đã kiểm chứng `SHA256SUMS.txt`.
+Hoặc tải trực tiếp binary [`kas-linux-x64`](https://github.com/kariusnocr/karius-academic-system/releases/latest) đã kiểm chứng `SHA256SUMS.txt`.
 
 ---
 
@@ -133,4 +133,4 @@ docs/            # Hướng dẫn cài đặt, tổng quan kiến trúc & quy ư
 - [Hướng dẫn cài đặt & sử dụng chi tiết](docs/H%C6%B0%E1%BB%9Bng%20D%E1%BA%ABn%20C%C3%A0i%20%C4%90%E1%BA%B7t%20Ph%E1%BA%A7n%20M%E1%BB%81m%20-%20Storage.md)
 - [Tổng quan kiến trúc hệ thống](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Qu%E1%BA%A3n%20L%C3%BD.md)
 - [Quy ước Danh Mục V7](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Quy%20%C6%AF%E1%BB%9Bc%20Danh%20M%E1%BB%A5c%20V7.md)
-- [Tải bản phát hành mới nhất (GitHub Releases)](https://github.com/kariusnocr/storage-management-suite/releases/latest)
+- [Tải bản phát hành mới nhất (GitHub Releases)](https://github.com/kariusnocr/karius-academic-system/releases/latest)

@@ -43,7 +43,7 @@ def _load_bundled_default() -> Dict[str, Any]:
         "tong_quan_folder": "[00] TỔNG QUAN",
         "danh_sach_folder": "[01] DANH SÁCH",
         "quarantine_folder": "[07] KIỂM TRA",
-        "github_repo": "kariusnocr/storage-management-suite",
+        "github_repo": "kariusnocr/karius-academic-system",
         "github_default_branch": "main",
         "drive_backend": "auto",
         "known_ids": {},
@@ -445,7 +445,7 @@ def content_rename_log_path() -> Path:
 
 
 def github_repo() -> str:
-    return os.environ.get("KAS_GITHUB_REPO", CONFIG.get("github_repo", "kariusnocr/storage-management-suite"))
+    return os.environ.get("KAS_GITHUB_REPO", CONFIG.get("github_repo", "kariusnocr/karius-academic-system"))
 
 
 def github_sync_log_path() -> Path:

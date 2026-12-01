@@ -20,7 +20,7 @@ Cach 1 - KHUYEN NGHI (1 NHAP DUP - KHONG BAO GIO BI LOI 404 PRIVATE REPO):
   3. Sau khi xong, nhap dup bieu tuong "KAS" tren Desktop!
 
 Cach 2 - 1 lenh PowerShell cho kho GitHub Private (neu may da cai & dang nhap `gh`):
-  gh api repos/kariusnocr/storage-management-suite/contents/packaging/windows/install_windows_sac_safe.ps1 -H "Accept: application/vnd.github.raw" | iex
+  gh api repos/kariusnocr/karius-academic-system/contents/packaging/windows/install_windows_sac_safe.ps1 -H "Accept: application/vnd.github.raw" | iex
 
 LENH CO BAN TRONG POWERSHELL:
   kas vault add "Tai Lieu" "D:\ThuMucCuaBan"

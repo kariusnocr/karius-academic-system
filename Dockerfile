@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 LABEL org.opencontainers.image.title="Karius Academic System (KAS)" \
       org.opencontainers.image.description="Multi-vault local-first academic knowledge suite with Hybrid RAG, MCP 2026-07-28, two-way sync & plugin ecosystem" \
-      org.opencontainers.image.source="https://github.com/kariusnocr/storage-management-suite"
+      org.opencontainers.image.source="https://github.com/kariusnocr/karius-academic-system"
 
 WORKDIR /app
 COPY pyproject.toml README.md ./
