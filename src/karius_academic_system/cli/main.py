@@ -830,6 +830,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         "browse",
         "so-hoa",
         "digitize",
+        "studio",
+        "xuong-so-hoa",
+        "tai-lieu",
         "ocr",
         "phien-am",
         "transcribe",
@@ -890,6 +893,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         from karius_academic_system.digitizer.cli import main as digitizer_main
 
         return digitizer_main(rest)
+    if cmd in {"studio", "xuong-so-hoa", "tai-lieu"}:
+        from karius_academic_system.studio.cli import main as studio_main
+
+        return studio_main(rest)
     if cmd == "ocr":
         from karius_academic_system.core.ocr import make_searchable_pdfa
 

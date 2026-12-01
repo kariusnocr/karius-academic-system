@@ -597,7 +597,204 @@ _TOOLS: List[Dict[str, Any]] = [
         },
         "handler": _tool_annotations_manage,
     },
+    {
+        "name": "kas_studio_engines",
+        "description": "Kiểm tra các động cơ OCR, HTR chữ viết tay, gỡ băng ghi âm (ASR), phân tích ảnh/video & xuất bản PDF/DOCX/PPTX của KAS Digitizer Studio.",
+        "annotations": _ann("Kiểm tra động cơ Digitizer Studio", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "handler": lambda args: _tool_studio_engines(args),
+    },
+    {
+        "name": "kas_studio_ocr",
+        "description": "Số hóa OCR đa động cơ (bố cục 2 cột, tiền xử lý, chuẩn hóa tiếng Việt) cho ảnh, thư mục ảnh hoặc PDF.",
+        "annotations": _ann("Số hóa OCR đa động cơ", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Đường dẫn ảnh, thư mục ảnh hoặc tệp PDF"},
+                "engine": {"type": "string", "default": "auto"},
+                "lang": {"type": "string", "default": "auto"},
+            },
+            "required": ["source_path"],
+        },
+        "handler": lambda args: _tool_studio_ocr(args),
+    },
+    {
+        "name": "kas_studio_htr",
+        "description": "Nhận dạng chữ viết tay (HTR) kèm tẩy dòng kẻ vở, tách dòng và lập hàng đợi rà soát các từ mờ.",
+        "annotations": _ann("Nhận dạng chữ viết tay HTR", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Đường dẫn ảnh hoặc thư mục trang viết tay"},
+                "engine": {"type": "string", "default": "auto"},
+            },
+            "required": ["source_path"],
+        },
+        "handler": lambda args: _tool_studio_htr(args),
+    },
+    {
+        "name": "kas_studio_transcribe",
+        "description": "Gỡ băng ghi âm/video hoặc chuẩn hóa phụ đề SRT/VTT kèm phân tách diễn giả và chia chương mục.",
+        "annotations": _ann("Gỡ băng ghi âm & phân tách người nói", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Đường dẫn tệp âm thanh, video hoặc .srt/.vtt"},
+                "engine": {"type": "string", "default": "auto"},
+                "language": {"type": "string", "default": "vi"},
+                "diarize": {"type": "boolean", "default": True},
+            },
+            "required": ["source_path"],
+        },
+        "handler": lambda args: _tool_studio_transcribe(args),
+    },
+    {
+        "name": "kas_studio_analyze_media",
+        "description": "Phân tích chuyên sâu ảnh (EXIF, độ nét, dHash/pHash, xác suất viết tay) hoặc video (slide chuyển cảnh thích ứng).",
+        "annotations": _ann("Phân tích ảnh & video nâng cao", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Đường dẫn tệp ảnh hoặc video"},
+                "kind": {"type": "string", "default": "auto"},
+            },
+            "required": ["source_path"],
+        },
+        "handler": lambda args: _tool_studio_analyze_media(args),
+    },
+    {
+        "name": "kas_studio_build_document",
+        "description": "Xây dựng tài liệu Word (.docx), PDF Unicode (.pdf), PowerPoint (.pptx), Markdown, HTML, SRT/VTT từ bất kỳ nguồn hoặc JSON IR.",
+        "annotations": _ann("Xây dựng tài liệu đa định dạng", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Tệp nguồn đầu vào"},
+                "output_path": {"type": "string", "description": "Đường dẫn tệp đầu ra (.docx/.pdf/.pptx/.md/.html/.srt/.vtt/.json)"},
+                "format": {"type": "string", "default": "auto"},
+                "title": {"type": "string", "default": ""},
+                "preset": {"type": "string", "default": "academic_vn"},
+                "theme": {"type": "string", "default": "academic_navy"},
+            },
+            "required": ["source_path", "output_path"],
+        },
+        "handler": lambda args: _tool_studio_build_document(args),
+    },
+    {
+        "name": "kas_studio_pipeline",
+        "description": "Chạy trọn quy trình KAS Digitizer Studio: Số hóa → Chuẩn hóa → Kiểm định QA → Xuất đồng thời nhiều định dạng (.docx, .pdf, .pptx, .md).",
+        "annotations": _ann("Chạy quy trình số hóa & xuất bản tổng thể", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Đường dẫn nguồn đầu vào"},
+                "output_dir": {"type": "string", "description": "Thư mục lưu kết quả"},
+                "formats": {"type": "array", "items": {"type": "string"}, "default": ["docx", "pdf", "pptx", "md"]},
+                "title": {"type": "string", "default": ""},
+                "mode": {"type": "string", "default": "auto"},
+            },
+            "required": ["source_path", "output_dir"],
+        },
+        "handler": lambda args: _tool_studio_pipeline(args),
+    },
 ]
+
+
+def _tool_studio_engines(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.engines import detect_all_engines
+
+    return {"ok": True, "engines": detect_all_engines()}
+
+
+def _tool_studio_ocr(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.vision.ocr import ocr_image_to_document, ocr_pdf_to_document
+
+    src = Path(str(args["source_path"])).expanduser().resolve()
+    eng = str(args.get("engine") or "auto")
+    lang = str(args.get("lang") or "auto")
+    if src.suffix.lower() == ".pdf":
+        doc, pages = ocr_pdf_to_document(src, engine=eng, lang=lang)
+    else:
+        doc, pages = ocr_image_to_document(src, engine=eng, lang=lang)
+    return {"ok": True, "doc_id": doc.doc_id, "pages": len(pages), "words": doc.word_count(), "preview": doc.plain_text()[:1500]}
+
+
+def _tool_studio_htr(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.vision.htr import recognize_handwriting
+
+    src = Path(str(args["source_path"])).expanduser().resolve()
+    doc, pages = recognize_handwriting(src, engine=str(args.get("engine") or "auto"))
+    return {"ok": True, "doc_id": doc.doc_id, "pages": [p.to_dict() for p in pages], "preview": doc.plain_text()[:1500]}
+
+
+def _tool_studio_transcribe(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
+
+    src = Path(str(args["source_path"])).expanduser().resolve()
+    doc, tr = transcribe_audio_file(
+        src,
+        engine=str(args.get("engine") or "auto"),
+        language=str(args.get("language") or "vi") or None,
+        diarize=bool(args.get("diarize", True)),
+    )
+    return {"ok": True, "doc_id": doc.doc_id, "transcription": tr.to_dict(), "preview": doc.plain_text()[:1500]}
+
+
+def _tool_studio_analyze_media(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.media.image_analyzer import analyze_image_file
+    from karius_academic_system.studio.media.video_analyzer import analyze_video_file
+
+    src = Path(str(args["source_path"])).expanduser().resolve()
+    kind = str(args.get("kind") or "auto").lower()
+    if kind == "video" or src.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".ts"}:
+        return {"ok": True, "kind": "video", "analysis": analyze_video_file(src).to_dict()}
+    return {"ok": True, "kind": "image", "analysis": analyze_image_file(src).to_dict()}
+
+
+def _tool_studio_build_document(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.builders import export_document
+    from karius_academic_system.studio.pipelines.qa import audit_canonical_document
+    from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
+
+    src = Path(str(args["source_path"])).expanduser().resolve()
+    out = Path(str(args["output_path"])).expanduser().resolve()
+    doc, _ = ingest_to_canonical(src, title=str(args.get("title") or ""))
+    built = export_document(
+        doc,
+        out,
+        fmt=str(args.get("format") or "auto"),
+        preset=str(args.get("preset") or "academic_vn"),
+        theme=str(args.get("theme") or "academic_navy"),
+    )
+    qa = audit_canonical_document(doc, artifact_paths=[built])
+    return {"ok": True, "output_path": str(built), "qa": qa.to_dict()}
+
+
+def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.pipelines.studio import run_studio_pipeline
+
+    res = run_studio_pipeline(
+        Path(str(args["source_path"])).expanduser().resolve(),
+        Path(str(args["output_dir"])).expanduser().resolve(),
+        formats=list(args.get("formats") or ["docx", "pdf", "pptx", "md"]),
+        title=str(args.get("title") or ""),
+        force_mode=str(args.get("mode") or "auto"),
+    )
+    return {"ok": True, "result": res.to_dict()}
+
 
 _TOOL_MAP: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {t["name"]: t["handler"] for t in _TOOLS}
 

@@ -31,11 +31,11 @@ Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS, Google D
 | **Đa kho dữ liệu (5 Backends)** | Quản lý song song thư mục cục bộ/NAS, Google Drive, WebDAV (Nextcloud/ownCloud), S3/Cloudflare R2/MinIO và `rclone` trên cùng chỉ mục **SQLite WAL v5**. |
 | **Vault Explorer v2 & FTS5 (`kas duyet`)** | Đọc-ghi an toàn qua `.kas_quarantine/` + Hoàn tác (**Undo Journal**), cuộn ảo 10.000+ tệp, xem trước đa định dạng, ảnh thu nhỏ & tìm kiếm toàn văn **FTS5** xuyên kho. |
 | **Không gian Học thuật & Chuẩn V6/V7** | **Reader Studio** (`[[Wikilinks]]`, xuất Obsidian), trích dẫn **DOI/ISBN/arXiv → BibTeX/RIS/APA 7/IEEE**, Bases/Kanban, **Smart Rules** và 4 preset đặt tên Chuẩn V6 + 5 mã kiểm toán V7. |
-| **Số hóa, OCR & Phiên âm (`kas so-hoa`)** | Chuyển PDF/EPUB/DJVU sang Word (`.docx`) chuẩn A4, tạo PDF/A tìm kiếm được bằng **OCRmyPDF**, trích xuất tài liệu bằng Docling/MarkItDown và phiên âm bằng **faster-whisper**. |
+| **Số hóa & Digitizer Studio (`kas so-hoa` / `kas studio`)** | **OCR 2 cột / OCRmyPDF**, **HTR chữ viết tay** (tẩy dòng kẻ, tách dòng), **Gỡ băng ASR + diễn giả**, **Video Slide+Audio**, xuất **Word (`.docx`), PDF Unicode & Searchable PDF, PowerPoint (`.pptx`), MD/HTML/SRT**. |
 | **Hybrid RAG & Study Studio Cục bộ** | Kết hợp **BM25 (FTS5) + Vector RRF (`k=60`)** cục bộ; tự sinh tóm tắt có trích dẫn, ma trận so sánh, Mermaid Mindmap và Flashcards Anki; hỗ trợ Ollama, Gemini, OpenAI. |
-| **Chatbot AI v2 & MCP `2026-07-28`** | Máy chủ **MCP `2026-07-28`** (stdio + Streamable HTTP `/mcp`) với **19 công cụ** & 3 mẫu tài nguyên `kas://` cho Claude Desktop, Cursor và Antigravity. |
+| **Chatbot AI v2 & MCP `2026-07-28`** | Máy chủ **MCP `2026-07-28`** (stdio + Streamable HTTP `/mcp`) với **26 công cụ** & 3 mẫu tài nguyên `kas://` cho Claude Desktop, Cursor và Antigravity. |
 | **Android APK v2 & Đồng bộ 2 chiều** | Ứng dụng gốc **`KAS`** ký số **SHA-1 cố định**, SAF, Share-to-KAS, quét QR ghép đôi LAN & mã ISBN, `JobScheduler` chạy nền và đồng bộ 2 chiều **3-way hash bisync**. |
-| **Hệ sinh thái Plugin & Bảo mật** | Mở rộng qua `kas.plugins` (5 hooks cô lập lỗi); App Lock PBKDF2 200k vòng, ghép đôi LAN PIN 6 số/QR, **160 HTTP routes** đồng nhất FastAPI ↔ `stdlib-http` và xác thực `SHA256SUMS.txt`. |
+| **Hệ sinh thái Plugin & Bảo mật** | Mở rộng qua `kas.plugins` (5 hooks cô lập lỗi); App Lock PBKDF2 200k vòng, ghép đôi LAN PIN 6 số/QR, tuyến HTTP đồng nhất FastAPI ↔ `stdlib-http` và xác thực `SHA256SUMS.txt`. |
 
 ---
 
@@ -90,6 +90,10 @@ kas so-hoa plan --input sach.pdf --work-dir ./du_an_so_hoa --scan-toc
 kas so-hoa process-rolling --work-dir ./du_an_so_hoa
 kas so-hoa assemble-master --work-dir ./du_an_so_hoa --confirmed
 
+# Digitizer Studio (OCR, HTR viết tay, gỡ băng, ảnh/video → Word/PDF/PPTX)
+kas studio pipeline tai_lieu.md --out-dir ./outputs --formats docx,pdf,pptx,md
+kas studio htr trang_vo.jpg -o ./outputs/ghi_chep.docx && kas studio transcribe bai_giang.mp3 -o ./outputs/bien_ban.docx
+
 # Mở ứng dụng giao diện & ghép nối điện thoại Android qua Wi-Fi
 kas desktop --browser --stdlib
 kas android serve --port 8765
@@ -121,7 +125,8 @@ src/karius_academic_system/
 ├── ops/         # Duyệt kho, Quét chỉ mục, Kiểm toán, Chuẩn hóa, V7, Trùng lặp, Setup, Update, Uninstall
 ├── media/       # Đọc đa định dạng, phân tích nội dung, ảnh/OCR, âm thanh, video
 ├── digitizer/   # Số hóa tài liệu đa định dạng, TSV OCR, hậu kiểm QA & xuất bản Word (.docx) chuẩn học thuật
-├── ai/          # 10 công cụ Agent, MCP Server (JSON-RPC 2.0) & Chatbot AI
+├── studio/      # KAS Digitizer Studio: OCR 2 cột, HTR chữ viết tay, Gỡ băng ASR, Ảnh/Video & Xây dựng Word/PDF/PPTX
+├── ai/          # Công cụ Agent, MCP Server (JSON-RPC 2.0) & Chatbot AI
 ├── web/         # Máy chủ Web (FastAPI / stdlib), Desktop Shell, Cầu nối Android & Giao diện tĩnh
 ├── cli/         # Điểm vào CLI `kas` & Trình nhập lệnh tích hợp (Console)
 └── sync/        # Đồng bộ Google Drive & kiểm toán bảo mật GitHub
