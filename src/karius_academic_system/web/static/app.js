@@ -772,10 +772,16 @@ async function loadAccountAndIntegrations() {
   const gdBadge = document.getElementById('gdBadge');
   gdBadge.className = gd.authenticated ? 'pill ok' : 'pill warn';
   gdBadge.textContent = gd.authenticated ? 'Đã đăng nhập OAuth 2.0' : 'Chưa đăng nhập';
+  const gdKindLabel = gd.client_kind === 'desktop'
+    ? 'Desktop app (Loopback 127.0.0.1)'
+    : (gd.client_kind === 'android_native'
+      ? 'Android (Custom URI Scheme + PKCE — cần bật Enable custom URI scheme)'
+      : (gd.client_kind === 'web' ? 'Web (khuyên đổi sang Desktop app)' : 'Chưa xác định'));
   document.getElementById('gdMeta').innerHTML =
     `Thư viện API: <strong>${gd.libs_installed ? 'Sẵn sàng' : 'Chưa cài'}</strong> · ` +
     `credentials.json: <strong>${gd.credentials_exists ? 'Đã có' : 'Chưa có'}</strong> · ` +
     `token.json: <strong>${gd.token_exists ? 'Đã có' : 'Chưa có'}</strong><br>` +
+    (gd.credentials_exists ? `Loại OAuth Client: <strong>${esc(gdKindLabel)}</strong><br>` : '') +
     `<span class="mono">${esc(gd.credentials_path || '')}</span>`;
 
   const gh = ig.github || {};
@@ -879,7 +885,7 @@ async function saveGoogleCreds() {
     body: JSON.stringify({ credentials_json: raw }),
   });
   const txt = ok
-    ? `Đã lưu credentials.json (${data.client_id_masked}) tại ${data.credentials_path}. Bấm Bước 2 để đăng nhập Google!`
+    ? (`Đã lưu credentials.json (${data.client_id_masked}). ` + (data.note ? data.note : 'Bấm Bước 2 để đăng nhập Google!'))
     : (`Lỗi: ${data.detail}`);
   msg.textContent = txt;
   showToast(ok ? 'Đã lưu Google credentials.json' : txt, ok ? 'ok' : 'err');
@@ -889,7 +895,16 @@ async function saveGoogleCreds() {
 
 let _gdOAuthPollTimer = null;
 let _gdOAuthVisibilityHandler = null;
+let _gdOAuthCheckFn = null;
 let _gdCurrentAuthUrl = '';
+
+window.onKasAndroidOAuthCallback = function () {
+  if (typeof _gdOAuthCheckFn === 'function') {
+    _gdOAuthCheckFn();
+  } else {
+    loadAccountAndIntegrations().catch(() => {});
+  }
+};
 
 function openGoogleAuthUrlInBrowser(url) {
   const target = (url || _gdCurrentAuthUrl || '').trim();
@@ -950,6 +965,7 @@ function _stopGoogleOAuthPolling() {
     document.removeEventListener('visibilitychange', _gdOAuthVisibilityHandler);
     _gdOAuthVisibilityHandler = null;
   }
+  _gdOAuthCheckFn = null;
 }
 
 async function startGoogleLogin() {
@@ -1020,6 +1036,7 @@ async function startGoogleLogin() {
     await loadAccountAndIntegrations();
   };
 
+  _gdOAuthCheckFn = checkStatus;
   _gdOAuthPollTimer = setInterval(checkStatus, 1200);
   _gdOAuthVisibilityHandler = () => {
     if (document.visibilityState === 'visible') {

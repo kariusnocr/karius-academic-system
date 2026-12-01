@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.4.2</title>
+  <title>KAS — Karius Academic System v2.4.3</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.4.2" />
-  <script defer src="/static/app.js?v=2.4.2"></script>
-  <script type="module" src="/static/js/main.js?v=2.4.2"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.4.3" />
+  <script defer src="/static/app.js?v=2.4.3"></script>
+  <script type="module" src="/static/js/main.js?v=2.4.3"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.4.2</span>
+            <span class="brand-ver" id="verTag">v2.4.3</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -854,8 +854,8 @@
                 <ol style="padding-left:18px; margin-top:6px; line-height:1.7;">
                   <li>Mở Google Cloud Console → Tạo dự án mới → vào <strong>APIs &amp; Services → Library</strong> → bật <strong>Google Drive API</strong>.</li>
                   <li>Vào <strong>OAuth consent screen</strong> → chọn External → thêm Gmail của bạn vào danh sách <em>Test users</em>.</li>
-                  <li>Vào <strong>Credentials → Create Credentials → OAuth client ID</strong> → chọn <strong>Desktop app</strong> (dùng chung cho cả PC &amp; Android) → tải tệp JSON.</li>
-                  <li>Nếu bạn đăng ký thêm OAuth client loại <strong>Android</strong> trên Google Auth Platform: nhập Package <code>io.github.kariusnocr.kas</code> và SHA-1 <code>FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC</code>.</li>
+                  <li><strong>Khuyên dùng (1 tệp cho cả PC &amp; Android)</strong>: Vào <strong>Credentials → Create Credentials → OAuth client ID</strong> → chọn loại <strong>Desktop app</strong> → tải tệp JSON (Google cho phép Loopback <code>127.0.0.1</code> đầy đủ cho loại Desktop app, không cần bật thêm tùy chọn nào).</li>
+                  <li><strong>Nếu dùng OAuth client loại Android</strong> (Package <code>io.github.kariusnocr.kas</code>, SHA-1 <code>FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC</code>): Google chặn Loopback trên loại Android nên bạn <strong>bắt buộc</strong> mở mục <em>Advanced settings</em> của Client Android đó và bật <strong>Enable custom URI scheme</strong> (KAS sẽ tự dùng <code>io.github.kariusnocr.kas:/oauth2redirect</code> + PKCE).</li>
                   <li>Chọn tệp JSON ở ô trên → bấm <strong>Lưu credentials.json</strong> → bấm <strong>Đăng nhập Google Drive</strong>.</li>
                 </ol>
               </details>

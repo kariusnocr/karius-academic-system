@@ -85,7 +85,7 @@ import java.util.Set;
 import java.util.TimeZone;
 
 public class MainActivity extends Activity {
-    private static final String KAS_VERSION = "2.4.2";
+    private static final String KAS_VERSION = "2.4.3";
     private static final String PREFS_NAME = "kas_android_prefs";
     private static final String KEY_SERVER_MODE = "server_mode";
     private static final String KEY_REMOTE_URL = "remote_url";
@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
 
         setContentView(rootContainer);
         applySystemBarsTheme(false);
+        handleOAuthRedirectIntent(getIntent());
         handleIncomingShareIntent(getIntent());
         startEmbeddedKasEngineAsync();
     }
@@ -152,7 +153,59 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleIncomingShareIntent(intent);
+        if (!handleOAuthRedirectIntent(intent)) {
+            handleIncomingShareIntent(intent);
+        }
+    }
+
+    private boolean handleOAuthRedirectIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return false;
+        }
+        Uri data = intent.getData();
+        if (data == null || !"io.github.kariusnocr.kas".equalsIgnoreCase(data.getScheme())) {
+            return false;
+        }
+        final String callbackUrl = data.toString();
+        intent.setData(null);
+        appendNativeLog("INFO", "oauth", "Nhan phan hoi Google OAuth 2.0 Custom URI Scheme");
+        new Thread(() -> {
+            try {
+                for (int i = 0; i < 40 && !Python.isStarted(); i++) {
+                    Thread.sleep(150);
+                }
+                if (!Python.isStarted()) {
+                    appendNativeLog("ERROR", "oauth", "Python runtime chua san sang khi nhan OAuth callback");
+                    return;
+                }
+                Python py = Python.getInstance();
+                PyObject bootMod = py.getModule("kas_android_boot");
+                String resJson = bootMod.callAttr("submit_google_oauth_callback", callbackUrl).toString();
+                boolean ok = false;
+                String msg = "Đã hoàn tất xác thực Google Drive.";
+                try {
+                    JSONObject obj = new JSONObject(resJson);
+                    ok = obj.optBoolean("ok", false);
+                    msg = obj.optString("message", msg);
+                } catch (Exception ignored) {
+                }
+                final boolean finalOk = ok;
+                final String finalMsg = msg;
+                appendNativeLog(finalOk ? "INFO" : "WARNING", "oauth", "Ket qua OAuth callback: " + finalMsg);
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, finalMsg, Toast.LENGTH_LONG).show();
+                    if (webView != null) {
+                        webView.evaluateJavascript(
+                                "if(window.onKasAndroidOAuthCallback){window.onKasAndroidOAuthCallback();}",
+                                null
+                        );
+                    }
+                });
+            } catch (Exception e) {
+                appendNativeLog("ERROR", "oauth", "Loi xu ly OAuth callback: " + e.getMessage());
+            }
+        }, "kas-oauth-callback").start();
+        return true;
     }
 
     @Override

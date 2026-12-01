@@ -1,9 +1,9 @@
 @echo off
 setlocal
-title Cai dat Karius Academic System (KAS) v2.4.2 - Windows 11 Smart App Control Safe
+title Cai dat Karius Academic System (KAS) v2.4.3 - Windows 11 Smart App Control Safe
 
 echo ========================================================================
-echo   KARIUS ACADEMIC SYSTEM (KAS) v2.4.2 - TRINH CAI DAT 1 NHAP DUP
+echo   KARIUS ACADEMIC SYSTEM (KAS) v2.4.3 - TRINH CAI DAT 1 NHAP DUP
 echo   Thu muc cai dat: "%~dp0"
 echo ========================================================================
 echo.

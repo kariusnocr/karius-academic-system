@@ -50,6 +50,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Google OAuth 2.0 Custom URI Scheme Callback (RFC 8252 cho Android OAuth Client) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.github.kariusnocr.kas" />
+            </intent-filter>
             <!-- Share-to-KAS: nhan PDF, anh, EPUB, URL hoac tep tu moi ung dung Android -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -8,16 +8,21 @@ Cài đặt thư viện phụ thuộc (optional extra `[drive-api]`):
 
 from __future__ import annotations
 
+import base64
 import concurrent.futures as cf
+import hashlib
 import html
 import http.server
 import io
 import json
 import mimetypes
 import os
+import secrets
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -32,6 +37,9 @@ from karius_academic_system.core.drive_base import RETRYABLE_ERRORS, DriveError,
 from karius_academic_system.core.utils import nfc
 
 DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive"]
+ANDROID_OAUTH_REDIRECT_URI = "io.github.kariusnocr.kas:/oauth2redirect"
+GOOGLE_AUTH_URI_DEFAULT = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URI_DEFAULT = "https://oauth2.googleapis.com/token"
 
 _EXPORT_MIMES: Dict[str, str] = {
     "pdf": "application/pdf",
@@ -87,15 +95,178 @@ def _require_google_api() -> Tuple[Any, Any, Any, Any, Any]:
     return Credentials, Request, InstalledAppFlow, build, (MediaFileUpload, MediaIoBaseDownload)
 
 
+def inspect_oauth_credentials(credentials_file: Optional[Path] = None) -> Dict[str, Any]:
+    """Phân loại tệp `credentials.json`: `desktop`, `android_native`, `web`, hoặc `unknown`."""
+    cpath = Path(credentials_file).expanduser() if credentials_file else oauth_credentials_path()
+    out: Dict[str, Any] = {
+        "exists": cpath.is_file(),
+        "path": str(cpath),
+        "client_kind": "unknown",
+        "client_id": "",
+        "client_secret": "",
+        "has_client_secret": False,
+        "auth_uri": GOOGLE_AUTH_URI_DEFAULT,
+        "token_uri": GOOGLE_TOKEN_URI_DEFAULT,
+        "redirect_uris": [],
+    }
+    if not cpath.is_file():
+        return out
+    try:
+        parsed = json.loads(cpath.read_text(encoding="utf-8"))
+    except Exception:
+        return out
+    if not isinstance(parsed, dict):
+        return out
+    if isinstance(parsed.get("installed"), dict):
+        blk = parsed["installed"]
+        secret = str(blk.get("client_secret") or "").strip()
+        out["client_kind"] = "desktop" if secret else "android_native"
+        out["client_id"] = str(blk.get("client_id") or "").strip()
+        out["client_secret"] = secret
+        out["has_client_secret"] = bool(secret)
+        out["auth_uri"] = str(blk.get("auth_uri") or GOOGLE_AUTH_URI_DEFAULT).strip()
+        out["token_uri"] = str(blk.get("token_uri") or GOOGLE_TOKEN_URI_DEFAULT).strip()
+        out["redirect_uris"] = [str(u) for u in (blk.get("redirect_uris") or [])]
+    elif isinstance(parsed.get("web"), dict):
+        blk = parsed["web"]
+        secret = str(blk.get("client_secret") or "").strip()
+        out["client_kind"] = "web"
+        out["client_id"] = str(blk.get("client_id") or "").strip()
+        out["client_secret"] = secret
+        out["has_client_secret"] = bool(secret)
+        out["auth_uri"] = str(blk.get("auth_uri") or GOOGLE_AUTH_URI_DEFAULT).strip()
+        out["token_uri"] = str(blk.get("token_uri") or GOOGLE_TOKEN_URI_DEFAULT).strip()
+        out["redirect_uris"] = [str(u) for u in (blk.get("redirect_uris") or [])]
+    return out
+
+
+def build_pkce_pair() -> Tuple[str, str]:
+    """Tạo cặp PKCE RFC 7636 (`code_verifier`, `code_challenge` dùng `S256`)."""
+    verifier = secrets.token_urlsafe(64)[:96]
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return verifier, challenge
+
+
+def build_android_custom_scheme_auth_session(
+    credentials_file: Optional[Path] = None,
+    *,
+    redirect_uri: str = ANDROID_OAUTH_REDIRECT_URI,
+) -> Dict[str, str]:
+    """Khởi tạo phiên Google OAuth 2.0 chuẩn RFC 8252 Custom URI Scheme + PKCE S256 cho Android OAuth Client."""
+    info = inspect_oauth_credentials(credentials_file)
+    if not info["exists"] or not info["client_id"]:
+        raise DriveError("Chưa có tệp `credentials.json` hợp lệ để khởi chạy OAuth.")
+    verifier, challenge = build_pkce_pair()
+    state = secrets.token_urlsafe(24)
+    params = urllib.parse.urlencode(
+        {
+            "client_id": info["client_id"],
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": " ".join(DRIVE_SCOPES),
+            "access_type": "offline",
+            "include_granted_scopes": "true",
+            "prompt": "consent",
+            "state": state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+    )
+    auth_base = str(info["auth_uri"] or GOOGLE_AUTH_URI_DEFAULT)
+    sep = "&" if "?" in auth_base else "?"
+    return {
+        "auth_url": f"{auth_base}{sep}{params}",
+        "state": state,
+        "code_verifier": verifier,
+        "redirect_uri": redirect_uri,
+        "client_id": info["client_id"],
+        "client_secret": info["client_secret"],
+        "token_uri": str(info["token_uri"] or GOOGLE_TOKEN_URI_DEFAULT),
+        "client_kind": str(info["client_kind"]),
+    }
+
+
+def exchange_oauth_code_for_token(
+    *,
+    code: str,
+    redirect_uri: str,
+    client_id: str,
+    token_uri: str = GOOGLE_TOKEN_URI_DEFAULT,
+    code_verifier: str = "",
+    client_secret: str = "",
+    token_file: Optional[Path] = None,
+) -> Path:
+    """Đổi `authorization_code` + PKCE `code_verifier` lấy `access_token`/`refresh_token` qua HTTPS và lưu `token.json`."""
+    Credentials, _, _, _, _ = _require_google_api()
+    tpath = Path(token_file).expanduser() if token_file else oauth_token_path()
+    tpath.parent.mkdir(parents=True, exist_ok=True)
+
+    form: Dict[str, str] = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+    }
+    if code_verifier:
+        form["code_verifier"] = code_verifier
+    if client_secret:
+        form["client_secret"] = client_secret
+
+    payload = urllib.parse.urlencode(form).encode("utf-8")
+    req = urllib.request.Request(
+        token_uri or GOOGLE_TOKEN_URI_DEFAULT,
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            tok_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            pass
+        raise DriveError(f"Google từ chối đổi mã xác thực OAuth (HTTP {exc.code}): {err_body or exc.reason}") from exc
+    except Exception as exc:
+        raise DriveError(f"Không thể kết nối máy chủ token Google OAuth: {exc}") from exc
+
+    access_token = str(tok_data.get("access_token") or "").strip()
+    if not access_token:
+        raise DriveError(f"Phản hồi OAuth từ Google không chứa `access_token`: {tok_data}")
+
+    refresh_token = str(tok_data.get("refresh_token") or "").strip() or None
+    raw_scopes = str(tok_data.get("scope") or "").split()
+    creds = Credentials(
+        token=access_token,
+        refresh_token=refresh_token,
+        token_uri=token_uri or GOOGLE_TOKEN_URI_DEFAULT,
+        client_id=client_id,
+        client_secret=(client_secret or None),
+        scopes=raw_scopes or list(DRIVE_SCOPES),
+    )
+    tpath.write_text(creds.to_json(), encoding="utf-8")
+    try:
+        tpath.chmod(0o600)
+    except OSError:
+        pass
+    return tpath
+
+
 def auth_status(token_file: Optional[Path] = None, credentials_file: Optional[Path] = None) -> Dict[str, Any]:
     """Kiểm tra trạng thái đăng nhập OAuth 2.0 cục bộ."""
     tpath = Path(token_file) if token_file else oauth_token_path()
     cpath = Path(credentials_file) if credentials_file else oauth_credentials_path()
+    cinfo = inspect_oauth_credentials(cpath)
     info: Dict[str, Any] = {
         "backend": "api",
         "libs_installed": is_google_api_installed(),
         "credentials_path": str(cpath),
         "credentials_exists": cpath.exists(),
+        "client_kind": cinfo["client_kind"],
+        "has_client_secret": cinfo["has_client_secret"],
         "token_path": str(tpath),
         "token_exists": tpath.exists(),
         "authenticated": False,

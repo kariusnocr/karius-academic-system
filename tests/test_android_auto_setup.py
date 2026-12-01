@@ -426,6 +426,111 @@ class TestAndroidAutoSetupAndDoctor(unittest.TestCase):
             )
         self.assertIn("state_mismatch", str(ctx.exception))
 
+    def test_android_native_oauth_custom_uri_scheme_pkce_flow(self) -> None:
+        import urllib.parse
+
+        from karius_academic_system.core import accounts, drive_api
+
+        # Android OAuth client JSON không có `client_secret`
+        android_creds_json = json.dumps({
+            "installed": {
+                "client_id": "1234567890-abc.apps.googleusercontent.com",
+                "project_id": "kas-demo",
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+            }
+        })
+        saved = accounts.save_google_credentials_json(android_creds_json)
+        self.assertTrue(saved["ok"])
+        self.assertEqual(saved["client_kind"], "android_native")
+        self.assertIn("Enable custom URI scheme", saved["note"])
+
+        # Trên desktop_host, phải từ chối sớm với hướng dẫn rõ ràng thay vì để Google chặn loopback
+        os.environ["KAS_ANDROID_RUNTIME"] = "desktop_host"
+        fake_st = {
+            "backend": "api",
+            "libs_installed": True,
+            "credentials_path": saved["credentials_path"],
+            "credentials_exists": True,
+            "client_kind": "android_native",
+            "has_client_secret": False,
+            "token_path": str(sc.oauth_token_path()),
+            "token_exists": False,
+            "authenticated": False,
+            "expired": False,
+            "has_refresh_token": False,
+        }
+        with mock.patch.object(accounts, "auth_status", return_value=fake_st):
+            desk_res = accounts.start_google_oauth_login_async(open_browser=False)
+        self.assertFalse(desk_res["ok"])
+        self.assertIn("Desktop app", desk_res["message"])
+
+        # Trên chaquopy_apk, phải tự chuyển sang Custom URI Scheme `io.github.kariusnocr.kas:/oauth2redirect` + PKCE S256
+        os.environ["KAS_ANDROID_RUNTIME"] = "chaquopy_apk"
+        with mock.patch.object(accounts, "auth_status", return_value=fake_st):
+            apk_res = accounts.start_google_oauth_login_async(open_browser=True)
+        self.assertTrue(apk_res["ok"])
+        self.assertEqual(apk_res["flow_mode"], "android_custom_scheme")
+        self.assertEqual(apk_res["redirect_uri"], "io.github.kariusnocr.kas:/oauth2redirect")
+        parsed_auth = urllib.parse.urlsplit(apk_res["auth_url"])
+        qs_auth = urllib.parse.parse_qs(parsed_auth.query)
+        self.assertEqual(qs_auth["redirect_uri"][0], "io.github.kariusnocr.kas:/oauth2redirect")
+        self.assertEqual(qs_auth["code_challenge_method"][0], "S256")
+        self.assertTrue(len(qs_auth["code_challenge"][0]) >= 32)
+        state = qs_auth["state"][0]
+
+        # Mô phỏng MainActivity nhận Intent `io.github.kariusnocr.kas:/oauth2redirect?code=...&state=...`
+        class _FakeCredentials:
+            def __init__(self, **kwargs) -> None:
+                self._data = kwargs
+
+            def to_json(self) -> str:
+                return json.dumps(self._data)
+
+        fake_tok_resp = _FakeHttpResp(
+            json.dumps({
+                "access_token": "ya29.fake_android_access",
+                "refresh_token": "1//fake_android_refresh",
+                "scope": "https://www.googleapis.com/auth/drive",
+                "token_type": "Bearer",
+            }).encode("utf-8")
+        )
+        captured_post: dict[str, str] = {}
+
+        def _fake_urlopen(req, timeout=25):
+            captured_post["url"] = req.full_url
+            captured_post["body"] = req.data.decode("utf-8")
+            return fake_tok_resp
+
+        with (
+            mock.patch.object(drive_api, "_require_google_api", return_value=(_FakeCredentials, object, object, object, (object, object))),
+            mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen),
+            mock.patch.object(accounts, "auth_status", return_value={**fake_st, "authenticated": True, "token_exists": True}),
+        ):
+            cb_res = accounts.submit_google_oauth_callback(
+                f"io.github.kariusnocr.kas:/oauth2redirect?code=ANDROID_PKCE_CODE&state={state}"
+            )
+
+        self.assertTrue(cb_res["ok"], cb_res)
+        self.assertEqual(cb_res["status"], "done")
+        self.assertTrue(sc.oauth_token_path().exists())
+        post_qs = urllib.parse.parse_qs(captured_post["body"])
+        self.assertEqual(post_qs["code"][0], "ANDROID_PKCE_CODE")
+        self.assertEqual(post_qs["redirect_uri"][0], "io.github.kariusnocr.kas:/oauth2redirect")
+        self.assertIn("code_verifier", post_qs)
+        self.assertNotIn("client_secret", post_qs)
+
+        # Kiểm chứng AndroidManifest.xml, MainActivity.java và kas_android_boot.py đã khai báo đầy đủ
+        manifest = (REPO_ROOT / "packaging" / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:scheme="io.github.kariusnocr.kas"', manifest)
+        main_java = (
+            REPO_ROOT / "packaging" / "android" / "app" / "src" / "main" / "java" / "io" / "github" / "kariusnocr" / "kas" / "MainActivity.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("handleOAuthRedirectIntent", main_java)
+        self.assertIn("submit_google_oauth_callback", main_java)
+        boot_py = (REPO_ROOT / "packaging" / "android" / "app" / "src" / "main" / "python" / "kas_android_boot.py").read_text(encoding="utf-8")
+        self.assertIn("def submit_google_oauth_callback", boot_py)
+
 
 if __name__ == "__main__":
     unittest.main()

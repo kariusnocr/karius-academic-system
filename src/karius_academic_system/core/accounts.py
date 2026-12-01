@@ -20,7 +20,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from karius_academic_system import APP_SHORT, __version__
 from karius_academic_system.core import config as _cfg
-from karius_academic_system.core.drive_api import auth_login, auth_logout, auth_status
+from karius_academic_system.core.drive_api import (
+    ANDROID_OAUTH_REDIRECT_URI,
+    auth_login,
+    auth_logout,
+    auth_status,
+    build_android_custom_scheme_auth_session,
+    exchange_oauth_code_for_token,
+    inspect_oauth_credentials,
+)
 from karius_academic_system.core.utils import now_utc_iso
 
 _PBKDF2_ITERATIONS = 200_000
@@ -43,10 +51,14 @@ _LAN_PIN_STATE: Dict[str, Any] = {
 
 _GOOGLE_OAUTH_LOCK = threading.Lock()
 _GOOGLE_OAUTH_CANCEL_EVENT: Optional[threading.Event] = None
+_PENDING_ANDROID_OAUTH: Optional[Dict[str, str]] = None
 _GOOGLE_OAUTH_STATE: Dict[str, Any] = {
     "status": "idle",
     "message": "",
     "auth_url": "",
+    "flow_mode": "",
+    "client_kind": "",
+    "redirect_uri": "",
     "browser_opened": False,
     "started_utc": "",
     "finished_utc": "",
@@ -658,11 +670,27 @@ def save_google_credentials_json(raw_json_or_path: str) -> Dict[str, Any]:
         raise ValueError("Thiếu trường `client_id` trong `credentials.json`.")
     dest = _cfg.oauth_credentials_path()
     _write_secret_json(dest, parsed)
+    cinfo = inspect_oauth_credentials(dest)
+    client_kind = str(cinfo.get("client_kind") or "unknown")
+    note = ""
+    if client_kind == "android_native":
+        note = (
+            "Phát hiện OAuth Client loại Android (không có client_secret). "
+            "Trên Android APK, KAS sẽ tự dùng Custom URI Scheme `io.github.kariusnocr.kas:/oauth2redirect` + PKCE — "
+            "hãy đảm bảo bạn đã bật `Enable custom URI scheme` trong Advanced settings trên Google Cloud Console "
+            "(hoặc dùng loại Desktop app để không cần bật thêm)."
+        )
+    elif client_kind == "desktop":
+        note = "Phát hiện OAuth Client loại Desktop app (Loopback 127.0.0.1 — dùng chung ổn định cho cả PC và Android)."
+    elif client_kind == "web":
+        note = "Phát hiện OAuth Client loại Web — khuyên dùng loại Desktop app (hoặc Android trên APK) để tránh lỗi redirect_uri."
     return {
         "ok": True,
         "credentials_path": str(dest),
         "client_id_masked": _mask_secret(str(client_block.get("client_id", ""))),
         "project_id": str(client_block.get("project_id", "")),
+        "client_kind": client_kind,
+        "note": note,
     }
 
 
@@ -676,8 +704,8 @@ def _is_android_apk_runtime() -> bool:
 
 
 def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
-    """Khởi chạy luồng đăng nhập Google Drive OAuth 2.0 trong luồng nền (trả về `auth_url` ngay cho Android/Web UI)."""
-    global _GOOGLE_OAUTH_CANCEL_EVENT
+    """Khởi chạy đăng nhập Google Drive OAuth 2.0 (tự chọn Custom URI Scheme + PKCE cho Android Client hoặc Loopback cho Desktop Client)."""
+    global _GOOGLE_OAUTH_CANCEL_EVENT, _PENDING_ANDROID_OAUTH
     st = auth_status()
     if not st["libs_installed"]:
         return {
@@ -693,8 +721,51 @@ def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
         }
 
     is_android_apk = _is_android_apk_runtime()
-    server_open_browser = bool(open_browser) and not is_android_apk
+    cinfo = inspect_oauth_credentials()
+    client_kind = str(cinfo.get("client_kind") or "unknown")
 
+    # 1. Android OAuth Client (`installed` không có `client_secret`) -> Google CHẶN loopback!
+    if client_kind == "android_native":
+        if not is_android_apk:
+            return {
+                "ok": False,
+                "status": "error",
+                "client_kind": client_kind,
+                "message": (
+                    "Tệp credentials.json hiện tại là loại Android OAuth Client (không có client_secret) — "
+                    "Google chặn luồng loopback trên PC/Termux. Hãy tạo OAuth Client loại 'Desktop app' trên Google Cloud Console rồi nạp lại."
+                ),
+            }
+        try:
+            sess = build_android_custom_scheme_auth_session(redirect_uri=ANDROID_OAUTH_REDIRECT_URI)
+        except Exception as exc:
+            return {"ok": False, "status": "error", "client_kind": client_kind, "message": f"Lỗi khởi tạo OAuth Android: {exc}"}
+
+        with _GOOGLE_OAUTH_LOCK:
+            if _GOOGLE_OAUTH_CANCEL_EVENT is not None:
+                _GOOGLE_OAUTH_CANCEL_EVENT.set()
+                _GOOGLE_OAUTH_CANCEL_EVENT = None
+            _PENDING_ANDROID_OAUTH = sess
+            _GOOGLE_OAUTH_STATE.update(
+                {
+                    "status": "running",
+                    "message": (
+                        "Đang mở Chrome đăng nhập bằng Android Custom URI Scheme (`io.github.kariusnocr.kas:/oauth2redirect` + PKCE). "
+                        "Lưu ý: Cần bật 'Enable custom URI scheme' trong Google Cloud Console (hoặc dùng Desktop app client)."
+                    ),
+                    "auth_url": sess["auth_url"],
+                    "flow_mode": "android_custom_scheme",
+                    "client_kind": client_kind,
+                    "redirect_uri": sess["redirect_uri"],
+                    "browser_opened": False,
+                    "started_utc": now_utc_iso(),
+                    "finished_utc": "",
+                }
+            )
+            return {"ok": True, **dict(_GOOGLE_OAUTH_STATE)}
+
+    # 2. Desktop / Web OAuth Client -> Luồng Loopback 127.0.0.1 an toàn trên cả PC và Android Chrome
+    server_open_browser = bool(open_browser) and not is_android_apk
     cancel_ev = threading.Event()
     ready_ev = threading.Event()
 
@@ -702,6 +773,7 @@ def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
         if _GOOGLE_OAUTH_CANCEL_EVENT is not None:
             _GOOGLE_OAUTH_CANCEL_EVENT.set()
         _GOOGLE_OAUTH_CANCEL_EVENT = cancel_ev
+        _PENDING_ANDROID_OAUTH = None
         _GOOGLE_OAUTH_STATE.update(
             {
                 "status": "running",
@@ -711,6 +783,9 @@ def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
                     else "Đang khởi tạo phiên đăng nhập Google OAuth 2.0..."
                 ),
                 "auth_url": "",
+                "flow_mode": "loopback",
+                "client_kind": client_kind,
+                "redirect_uri": "",
                 "browser_opened": False,
                 "started_utc": now_utc_iso(),
                 "finished_utc": "",
@@ -771,6 +846,73 @@ def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
         return {"ok": True, **dict(_GOOGLE_OAUTH_STATE)}
 
 
+def submit_google_oauth_callback(callback_url: str) -> Dict[str, Any]:
+    """Hoàn tất phiên Google OAuth 2.0 Android Custom URI Scheme khi `MainActivity` nhận `io.github.kariusnocr.kas:/oauth2redirect?...`."""
+    global _PENDING_ANDROID_OAUTH
+    import urllib.parse
+
+    raw_url = (callback_url or "").strip()
+    if not raw_url:
+        return {"ok": False, "status": "error", "message": "Thiếu URL phản hồi OAuth."}
+
+    parsed = urllib.parse.urlsplit(raw_url)
+    qs = urllib.parse.parse_qs(parsed.query)
+    err = (qs.get("error") or [""])[0].strip()
+    code = (qs.get("code") or [""])[0].strip()
+    state = (qs.get("state") or [""])[0].strip()
+
+    with _GOOGLE_OAUTH_LOCK:
+        sess = dict(_PENDING_ANDROID_OAUTH) if _PENDING_ANDROID_OAUTH else None
+
+    if not sess:
+        msg = "Không có phiên đăng nhập Google OAuth Android nào đang chờ xử lý."
+        with _GOOGLE_OAUTH_LOCK:
+            _GOOGLE_OAUTH_STATE.update({"status": "error", "message": msg, "finished_utc": now_utc_iso()})
+        return {"ok": False, "status": "error", "message": msg}
+
+    if err:
+        msg = f"Đăng nhập Google Drive bị hủy hoặc từ chối ({err})."
+        with _GOOGLE_OAUTH_LOCK:
+            _PENDING_ANDROID_OAUTH = None
+            _GOOGLE_OAUTH_STATE.update({"status": "error", "message": msg, "auth_url": "", "finished_utc": now_utc_iso()})
+        return {"ok": False, "status": "error", "message": msg}
+
+    if not code:
+        msg = "URL phản hồi từ Google không chứa mã xác thực `code`."
+        with _GOOGLE_OAUTH_LOCK:
+            _GOOGLE_OAUTH_STATE.update({"status": "error", "message": msg, "finished_utc": now_utc_iso()})
+        return {"ok": False, "status": "error", "message": msg}
+
+    expected_state = str(sess.get("state") or "")
+    if expected_state and state != expected_state:
+        msg = "Sai mã phiên xác thực OAuth (CSRF state_mismatch). Vui lòng bấm Đăng nhập lại."
+        with _GOOGLE_OAUTH_LOCK:
+            _PENDING_ANDROID_OAUTH = None
+            _GOOGLE_OAUTH_STATE.update({"status": "error", "message": msg, "auth_url": "", "finished_utc": now_utc_iso()})
+        return {"ok": False, "status": "error", "message": msg}
+
+    try:
+        tpath = exchange_oauth_code_for_token(
+            code=code,
+            redirect_uri=str(sess.get("redirect_uri") or ANDROID_OAUTH_REDIRECT_URI),
+            client_id=str(sess.get("client_id") or ""),
+            token_uri=str(sess.get("token_uri") or ""),
+            code_verifier=str(sess.get("code_verifier") or ""),
+            client_secret=str(sess.get("client_secret") or ""),
+        )
+        msg = f"Đăng nhập Google Drive OAuth 2.0 thành công! Đã lưu token tại {tpath}."
+        with _GOOGLE_OAUTH_LOCK:
+            _PENDING_ANDROID_OAUTH = None
+            _GOOGLE_OAUTH_STATE.update({"status": "done", "message": msg, "auth_url": "", "finished_utc": now_utc_iso()})
+        return {"ok": True, "status": "done", "message": msg, "token_path": str(tpath), "auth": auth_status()}
+    except Exception as exc:
+        msg = f"Lỗi đổi mã xác thực Google Drive: {exc}"
+        with _GOOGLE_OAUTH_LOCK:
+            _PENDING_ANDROID_OAUTH = None
+            _GOOGLE_OAUTH_STATE.update({"status": "error", "message": msg, "auth_url": "", "finished_utc": now_utc_iso()})
+        return {"ok": False, "status": "error", "message": msg}
+
+
 def get_google_oauth_login_state() -> Dict[str, Any]:
     with _GOOGLE_OAUTH_LOCK:
         state = dict(_GOOGLE_OAUTH_STATE)
@@ -779,17 +921,21 @@ def get_google_oauth_login_state() -> Dict[str, Any]:
 
 
 def disconnect_google_drive() -> Dict[str, Any]:
-    global _GOOGLE_OAUTH_CANCEL_EVENT
+    global _GOOGLE_OAUTH_CANCEL_EVENT, _PENDING_ANDROID_OAUTH
     removed = auth_logout()
     with _GOOGLE_OAUTH_LOCK:
         if _GOOGLE_OAUTH_CANCEL_EVENT is not None:
             _GOOGLE_OAUTH_CANCEL_EVENT.set()
             _GOOGLE_OAUTH_CANCEL_EVENT = None
+        _PENDING_ANDROID_OAUTH = None
         _GOOGLE_OAUTH_STATE.update(
             {
                 "status": "idle",
                 "message": "Đã đăng xuất Google Drive.",
                 "auth_url": "",
+                "flow_mode": "",
+                "client_kind": "",
+                "redirect_uri": "",
                 "browser_opened": False,
                 "finished_utc": now_utc_iso(),
             }

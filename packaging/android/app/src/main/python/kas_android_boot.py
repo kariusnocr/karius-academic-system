@@ -1,4 +1,4 @@
-"""Điểm vào Python nhúng trong APK Android (`kas_android_boot.py`) — KAS v2.4.2."""
+"""Điểm vào Python nhúng trong APK Android (`kas_android_boot.py`) — KAS v2.4.3."""
 
 from __future__ import annotations
 
@@ -48,3 +48,11 @@ def ensure_vault(preferred_dir: str = "", vault_name: str = "Kho Tài Liệu And
 def stop_server() -> str:
     """Dừng máy chủ KAS nội bộ trên Android."""
     return json.dumps(stop_android_embedded_server(), ensure_ascii=False)
+
+
+def submit_google_oauth_callback(callback_url: str) -> str:
+    """Tiếp nhận URI phản hồi OAuth 2.0 (`io.github.kariusnocr.kas:/oauth2redirect?...`) từ `MainActivity`."""
+    from karius_academic_system.core.accounts import submit_google_oauth_callback as _submit
+
+    res = _submit(str(callback_url or ""))
+    return json.dumps(res, ensure_ascii=False)

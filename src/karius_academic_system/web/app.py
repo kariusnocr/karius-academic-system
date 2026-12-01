@@ -1291,6 +1291,11 @@ def _api_integrations_google_login_data(body: Dict[str, Any]) -> Tuple[int, Dict
     return (200 if res.get("ok") else 400), res
 
 
+def _api_integrations_google_callback_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
+    res = sc.submit_google_oauth_callback(str(body.get("callback_url") or body.get("url") or ""))
+    return (200 if res.get("ok") else 400), res
+
+
 def _api_integrations_github_connect_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     try:
         gh = sc.connect_github_token(str(body.get("token") or ""), verify=bool(body.get("verify", True)))
@@ -1840,6 +1845,10 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     code, data = _api_integrations_google_login_data(body)
                     self._send_json(code, data)
                     return
+                if path == "/api/integrations/google/oauth-callback":
+                    code, data = _api_integrations_google_callback_data(body)
+                    self._send_json(code, data)
+                    return
                 if path == "/api/integrations/google/logout":
                     self._send_json(200, sc.disconnect_google_drive())
                     return
@@ -2318,6 +2327,13 @@ def create_app():
         code, data = _api_integrations_google_login_data(body)
         if code != 200:
             raise HTTPException(status_code=code, detail=data.get("message", "Lỗi khởi chạy OAuth"))
+        return JSONResponse(data)
+
+    @app.post("/api/integrations/google/oauth-callback")
+    def api_integrations_google_callback(body: Dict[str, Any] = Body(default={})):
+        code, data = _api_integrations_google_callback_data(body)
+        if code != 200:
+            raise HTTPException(status_code=code, detail=data.get("message", "Lỗi xử lý OAuth callback"))
         return JSONResponse(data)
 
     @app.get("/api/integrations/google/login-status")
