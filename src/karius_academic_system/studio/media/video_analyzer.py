@@ -283,7 +283,7 @@ def build_contact_sheet(
     font = ImageFont.load_default()
     draw.text((pad, 14), header_title[:95], fill=(240, 244, 250), font=font)
 
-    resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
+    resample: Any = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
     for idx, sf in enumerate(chosen):
         r, c = divmod(idx, cols)
         x0 = pad + c * (tile_w + pad)

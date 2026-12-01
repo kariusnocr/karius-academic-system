@@ -79,7 +79,9 @@ def estimate_handwriting_probability(image_path: Path) -> float:
         # Thu nhỏ để phân tích nhanh O(1)
         im.thumbnail((400, 400))
         w, h = im.size
-        px = im.load()
+        px: Any = im.load()
+        if px is None:
+            return 0.5
 
         blue_ink_px = 0
         dark_px = 0
