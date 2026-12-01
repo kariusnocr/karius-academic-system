@@ -21,7 +21,7 @@ if command -v pkg >/dev/null 2>&1; then
   pkg update -y
   pkg install -y python git tesseract ffmpeg p7zip poppler curl
 else
-  echo "[1/5] Moi truong Linux/POSIX tieu chuan (khong phai Termux pkg) — kiem tra Python 3..."
+  echo "[1/5] Moi truong Android POSIX (ngoai Termux pkg) — kiem tra Python 3..."
 fi
 
 if command -v termux-setup-storage >/dev/null 2>&1 && [ ! -d "$HOME/storage/shared" ]; then

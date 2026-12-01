@@ -3,7 +3,6 @@
   "name": "v2.4.0",
   "published_at": "2026-11-29T14:22:57Z",
   "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.4.0",
-  "docker_image": "ghcr.io/kariusnocr/karius-academic-system:2.4.0",
   "android_cert": {
     "package": "io.github.kariusnocr.kas",
     "min_sdk": 26,
@@ -25,12 +24,6 @@
       "size": 58225859,
       "sha256": "5c409aad650379af976f048a314b52c371e00f0bb2731a6fc8ee24e6bd4bc79f",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/kas-windows-x64.exe"
-    },
-    {
-      "name": "kas-linux-x64",
-      "size": 77716688,
-      "sha256": "ce388e57c63179a3ee5b452b73d23dd63c47219424513b5d828690dc3c7050ec",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.4.0/kas-linux-x64"
     },
     {
       "name": "kas-android.apk",

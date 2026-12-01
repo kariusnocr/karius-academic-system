@@ -1,7 +1,7 @@
 """Bộ xây dựng Word `.docx` Chuyên nghiệp Thuần OOXML (`docx_builder.py`).
 
 Kiến trúc 100% thư viện chuẩn Python (`zipfile` + OOXML XML, 0 phụ thuộc C-extension):
-- Chạy an toàn tuyệt đối trên Windows 11 Smart App Control, Linux và Android APK.
+- Chạy an toàn tuyệt đối trên Windows 11 Smart App Control và Android APK.
 - 4 Preset chuẩn hóa:
   + `academic_vn`: Times New Roman 13pt, khổ A4 chuẩn Nghị định 30 / học thuật VN (lề Trái 3cm, Phải 2cm, Trên/Dưới 2.5cm).
   + `report`: Calibri/Arial hiện đại, bảng biểu shading + header repeat, hộp callout có thanh màu nổi bật.

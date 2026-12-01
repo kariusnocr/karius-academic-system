@@ -114,7 +114,7 @@ def _make_rich_doc(img_path: Path) -> CanonicalDocument:
                     InlineRun(text="."),
                 ],
             ),
-            DocBlock(block_type=BlockType.CALLOUT, callout_kind="tip", text="Tương thích 100% Windows 11 SAC, Linux & Android."),
+            DocBlock(block_type=BlockType.CALLOUT, callout_kind="tip", text="Tương thích 100% Windows 11 SAC & Android."),
             DocBlock(block_type=BlockType.HEADING_2, text="1.1. Bảng chuẩn hóa", slide_hint=SlideHint(speaker_notes="Ghi chú thuyết trình KAS.")),
             DocBlock(
                 block_type=BlockType.TABLE,

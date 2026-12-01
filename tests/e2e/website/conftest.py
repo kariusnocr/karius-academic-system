@@ -61,7 +61,6 @@ UA_MACOS = (
 # ---------------------------------------------------------------------------
 
 EXPECTED_V240_TAG = "v2.4.0"
-EXPECTED_DOCKER_IMAGE = "ghcr.io/kariusnocr/karius-academic-system:2.4.0"
 
 ANDROID_PACKAGE_ID = "io.github.kariusnocr.kas"
 ANDROID_CERT_SHA1 = "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC"
@@ -72,7 +71,6 @@ ANDROID_CERT_SHA256 = (
 VERIFIED_V240_SHA256: dict[str, str] = {
     "kas-windows-sac-safe.zip": "e23a42be21e7006f1b5e4f7d43b56907c0b2152d1725d501c25a59fba3d2b928",
     "kas-windows-x64.exe": "5c409aad650379af976f048a314b52c371e00f0bb2731a6fc8ee24e6bd4bc79f",
-    "kas-linux-x64": "ce388e57c63179a3ee5b452b73d23dd63c47219424513b5d828690dc3c7050ec",
     "kas-android.apk": "eefd648106db84107ca843adfd86a1bae8169b82ffd3c7f95e3cffb56defe6c5",
     "karius_academic_system-2.4.0-py3-none-any.whl": (
         "ff79534b6cdca2aee236d3792a239c0b5b4e094ff5a16eeaa25e57559e31615c"
@@ -136,7 +134,6 @@ VERIFIED_PLUGIN_HOOKS: tuple[str, ...] = (
 MOCK_V250_SHA256: dict[str, str] = {
     "kas-windows-sac-safe.zip": "1111111111111111111111111111111111111111111111111111111111111111",
     "kas-windows-x64.exe": "2222222222222222222222222222222222222222222222222222222222222222",
-    "kas-linux-x64": "3333333333333333333333333333333333333333333333333333333333333333",
     "kas-android.apk": "4444444444444444444444444444444444444444444444444444444444444444",
     "karius_academic_system-2.5.0-py3-none-any.whl": (
         "5555555555555555555555555555555555555555555555555555555555555555"
@@ -163,7 +160,6 @@ def build_mock_v250_release() -> dict[str, Any]:
     sizes = {
         "kas-windows-sac-safe.zip": 712_000,
         "kas-windows-x64.exe": 58_400_000,
-        "kas-linux-x64": 77_900_000,
         "kas-android.apk": 34_500_000,
         "karius_academic_system-2.5.0-py3-none-any.whl": 705_000,
         "karius_academic_system-2.5.0.tar.gz": 740_000,

@@ -195,7 +195,7 @@ def test_github_api_failures_fallback_gracefully_on_download_and_changelog(
 
 
 # ---------------------------------------------------------------------------
-# 5. OS Detection Matrix Across Windows, Linux, Android, and macOS (Unsupported)
+# 5. OS Detection Matrix Across Windows, Android (Supported) and Linux / macOS (Unsupported)
 # ---------------------------------------------------------------------------
 
 
@@ -203,7 +203,6 @@ def test_github_api_failures_fallback_gracefully_on_download_and_changelog(
     ("ua", "expected_tokens"),
     [
         (UA_WINDOWS, ("windows",)),
-        (UA_LINUX, ("linux",)),
         (UA_ANDROID, ("android",)),
     ],
 )
@@ -212,7 +211,7 @@ def test_download_os_detection_supported_platforms(
     ua: str,
     expected_tokens: tuple[str, ...],
 ) -> None:
-    """`#osDetectBanner` detects Windows, Linux, and Android User-Agents accurately."""
+    """`#osDetectBanner` detects Windows and Android User-Agents accurately."""
     guard = website_page(user_agent=ua, github_mode="fallback_403")
     page = guard.goto("download.html")
     banner_text = page.locator("#osDetectBanner").inner_text().lower()
@@ -221,28 +220,37 @@ def test_download_os_detection_supported_platforms(
     )
 
 
-def test_download_os_detection_macos_shows_polite_unsupported_notice_and_no_dmg(
+@pytest.mark.parametrize(
+    ("ua", "os_token"),
+    [
+        (UA_MACOS, "mac"),
+        (UA_LINUX, "linux"),
+    ],
+)
+def test_download_os_detection_unsupported_platforms_show_polite_notice(
     website_page: Callable[..., PageGuard],
+    ua: str,
+    os_token: str,
 ) -> None:
-    """macOS UA displays a polite unsupported/guidance notice in `#osDetectBanner` and offers NO `.dmg`/`.pkg` link."""
-    guard = website_page(user_agent=UA_MACOS, github_mode="fallback_403")
+    """macOS and Linux UAs display a polite unsupported notice in `#osDetectBanner` and offer NO `.dmg`/Linux binary links."""
+    guard = website_page(user_agent=ua, github_mode="fallback_403")
     page = guard.goto("download.html")
 
     banner_text = page.locator("#osDetectBanner").inner_text().lower()
-    assert "macos" in banner_text or "mac" in banner_text, (
-        f"macOS UA should mention macOS in #osDetectBanner, got: {banner_text!r}"
+    assert os_token in banner_text, (
+        f"Unsupported UA should mention {os_token!r} in #osDetectBanner, got: {banner_text!r}"
     )
     assert any(
         hint in banner_text
-        for hint in ("chưa hỗ trợ", "không hỗ trợ", "not supported", "unsupported", "docker", "linux", "windows")
-    ), f"macOS banner should politely explain unsupported status or alternatives: {banner_text!r}"
+        for hint in ("chưa hỗ trợ", "không hỗ trợ", "ngừng hỗ trợ", "not supported", "unsupported", "windows")
+    ), f"Unsupported OS banner should politely explain unsupported status: {banner_text!r}"
 
-    mac_download_links = page.evaluate(
+    bad_links = page.evaluate(
         """() => Array.from(document.querySelectorAll('a[href]'))
             .map(a => a.getAttribute('href') || '')
-            .filter(href => /\\.(dmg|pkg)(\\?|$)/i.test(href) || /kas-macos|kas-darwin/i.test(href))"""
+            .filter(href => /\\.(dmg|pkg)(\\?|$)/i.test(href) || /kas-macos|kas-darwin|kas-linux/i.test(href))"""
     )
-    assert mac_download_links == [], f"download.html must NOT offer macOS installer links: {mac_download_links}"
+    assert bad_links == [], f"download.html must NOT offer macOS/Linux installer links: {bad_links}"
 
 
 # ---------------------------------------------------------------------------

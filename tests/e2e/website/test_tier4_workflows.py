@@ -12,7 +12,6 @@ from .conftest import (
     ANDROID_CERT_SHA1,
     ANDROID_CERT_SHA256,
     ANDROID_PACKAGE_ID,
-    EXPECTED_DOCKER_IMAGE,
     PAGES,
     UA_ANDROID,
     UA_LINUX,
@@ -220,14 +219,14 @@ def test_journey_ai_developer_mcp_2026_setup_and_plugin_sdk(
 
 
 # ---------------------------------------------------------------------------
-# Journey 4: International English-Speaking Researcher (Dark Mode + Linux/Docker)
+# Journey 4: International English-Speaking Researcher (Dark Mode + Unsupported Linux Notice)
 # ---------------------------------------------------------------------------
 
 
-def test_journey_english_researcher_dark_mode_architecture_and_linux_docker(
+def test_journey_english_researcher_dark_mode_architecture_and_windows_android(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """English researcher switches to EN + Dark, inspects 5 backends & RAG, views Architecture SVG, then Linux/Docker."""
+    """English researcher switches to EN + Dark, inspects 5 backends & RAG, views Architecture SVG, then Download Hub."""
     guard = website_page(viewport=VIEWPORT_DESKTOP, user_agent=UA_LINUX, github_mode="fallback_403")
     page = guard.goto("index.html")
     wait_for_i18n_ready(page)
@@ -266,7 +265,7 @@ def test_journey_english_researcher_dark_mode_architecture_and_linux_docker(
     timeline_text = page.locator("#releaseTimeline").inner_text()
     assert "v1.9.0" in timeline_text and "v2.4.0" in timeline_text
 
-    # Navigate to download.html and verify Linux detection, Linux binary & Docker GHCR image
+    # Navigate to download.html and verify Linux unsupported warning + Windows & Android packages
     click_nav_link_and_wait(
         page,
         page.locator('#primaryNav a[href*="download.html"]').first,
@@ -274,21 +273,20 @@ def test_journey_english_researcher_dark_mode_architecture_and_linux_docker(
     )
     assert page.evaluate("() => document.documentElement.lang") == "en"
     assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
-    assert "linux" in page.locator("#osDetectBanner").inner_text().lower()
+    banner_lower = page.locator("#osDetectBanner").inner_text().lower()
+    assert "linux" in banner_lower and "not" in banner_lower
 
     platform_tabs = get_tab_items(page.locator("#downloadPlatformTabs"))
     dl_snapshots: list[str] = [page.locator("body").inner_text()]
     for idx in range(platform_tabs.count()):
-        tab = platform_tabs.nth(idx)
-        tab_label = tab.inner_text().lower()
-        if "linux" in tab_label or "docker" in tab_label:
-            tab.click()
-            page.wait_for_timeout(80)
-            dl_snapshots.append(page.locator("body").inner_text())
+        platform_tabs.nth(idx).click()
+        page.wait_for_timeout(80)
+        dl_snapshots.append(page.locator("body").inner_text())
 
     dl_text = "\n".join(dl_snapshots)
-    assert "kas-linux-x64" in dl_text
-    assert EXPECTED_DOCKER_IMAGE in dl_text
+    assert "kas-windows-sac-safe.zip" in dl_text
+    assert "kas-android.apk" in dl_text
+    assert "kas-linux-x64" not in dl_text
 
 
 # ---------------------------------------------------------------------------

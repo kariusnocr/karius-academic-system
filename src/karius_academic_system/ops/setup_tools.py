@@ -43,7 +43,7 @@ class SystemToolSpec:
     binaries: Tuple[str, ...]
     purpose: str
     winget_id: str
-    apt_pkg: str
+    termux_pkg: str
 
 
 PYTHON_PACKAGE_SPECS: Tuple[PythonPkgSpec, ...] = (
@@ -61,10 +61,10 @@ PYTHON_PACKAGE_SPECS: Tuple[PythonPkgSpec, ...] = (
 SYSTEM_TOOL_SPECS: Tuple[SystemToolSpec, ...] = (
     SystemToolSpec("gh", ("gh",), "GitHub CLI (quản lý repo, PR, Releases)", "GitHub.cli", "gh"),
     SystemToolSpec("git", ("git",), "Quản lý phiên bản Git", "Git.Git", "git"),
-    SystemToolSpec("7z", ("7z",), "Kiểm tra tệp nén ZIP/RAR/7Z", "7zip.7zip", "p7zip-full"),
+    SystemToolSpec("7z", ("7z",), "Kiểm tra tệp nén ZIP/RAR/7Z", "7zip.7zip", "p7zip"),
     SystemToolSpec("ffmpeg", ("ffmpeg", "ffprobe"), "Xử lý & đọc metadata âm thanh/video", "Gyan.FFmpeg", "ffmpeg"),
-    SystemToolSpec("tesseract", ("tesseract",), "Nhận dạng chữ OCR (tiếng Việt & tiếng Anh)", "UB-Mannheim.TesseractOCR", "tesseract-ocr"),
-    SystemToolSpec("poppler", ("pdftotext", "pdfinfo", "pdftoppm"), "Đọc văn bản & kết xuất ảnh trang PDF", "oschwartz10612.Poppler", "poppler-utils"),
+    SystemToolSpec("tesseract", ("tesseract",), "Nhận dạng chữ OCR (tiếng Việt & tiếng Anh)", "UB-Mannheim.TesseractOCR", "tesseract"),
+    SystemToolSpec("poppler", ("pdftotext", "pdfinfo", "pdftoppm"), "Đọc văn bản & kết xuất ảnh trang PDF", "oschwartz10612.Poppler", "poppler"),
 )
 
 _SETUP_LOCK = threading.Lock()
@@ -147,7 +147,7 @@ def _build_pip_install_cmd(pip_name: str) -> List[str]:
     if not _in_virtualenv():
         cmd.append("--user")
     if os.name != "nt" and not _in_virtualenv():
-        # Tránh PEP 668 externally-managed-environment trên Debian/Ubuntu
+        # Tránh PEP 668 externally-managed-environment trên môi trường Python POSIX/Android
         cmd.append("--break-system-packages")
     cmd.append(pip_name)
     return cmd
@@ -224,8 +224,8 @@ def install_python_packages(
 def _detect_pkg_manager() -> str:
     if os.name == "nt":
         return "winget" if find_cli_tool("winget") else ""
-    if shutil.which("apt-get"):
-        return "apt"
+    if os.environ.get("TERMUX_VERSION") and shutil.which("pkg"):
+        return "pkg"
     return ""
 
 
@@ -242,9 +242,8 @@ def _tool_install_command(pkg_mgr: str, spec: SystemToolSpec) -> Optional[List[s
             "--disable-interactivity",
             "--silent",
         ]
-    if pkg_mgr == "apt" and spec.apt_pkg:
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            return ["apt-get", "install", "-y", spec.apt_pkg]
+    if pkg_mgr == "pkg" and spec.termux_pkg:
+        return ["pkg", "install", "-y", spec.termux_pkg]
     return None
 
 
@@ -283,23 +282,23 @@ def install_system_tools(
         }
 
     if not pkg_mgr:
-        msg = "Không tìm thấy trình quản lý gói tự động (winget/apt). Vui lòng cài thủ công các công cụ còn thiếu."
+        msg = "Không tìm thấy trình quản lý gói tự động (winget trên Windows hoặc pkg trên Android Termux). Vui lòng cài thủ công các công cụ còn thiếu."
         emit(f"  ⚠ {msg}")
         return {
-            "ok": False,
+            "ok": bool(dry_run),
             "package_manager": "",
             "installed": [],
             "already_ok": already_ok,
             "skipped_manual": [s.id for s in missing_specs],
             "persisted_path_dirs": [],
-            "errors": [msg],
+            "errors": [] if dry_run else [msg],
         }
 
     for spec in missing_specs:
         cmd = _tool_install_command(pkg_mgr, spec)
         if not cmd:
             skipped_manual.append(spec.id)
-            emit(f"  ○ Bỏ qua `{spec.id}` (cần quyền quản trị / cài thủ công trên {platform.system()}: {spec.apt_pkg})")
+            emit(f"  ○ Bỏ qua `{spec.id}` (cần cài thủ công trên {platform.system()}: {spec.winget_id or spec.termux_pkg})")
             continue
         if dry_run:
             emit(f"  [CHẠY THỬ] {' '.join(cmd)}")
@@ -376,7 +375,7 @@ def build_setup_plan() -> Dict[str, Any]:
                 "missing_binaries": missing_bins,
                 "purpose": spec.purpose,
                 "winget_id": spec.winget_id,
-                "apt_pkg": spec.apt_pkg,
+                "termux_pkg": spec.termux_pkg,
             })
 
     td = shared_tessdata_dir()

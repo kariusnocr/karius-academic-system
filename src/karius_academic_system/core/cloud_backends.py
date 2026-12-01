@@ -2,7 +2,7 @@
 
 Tất cả đều tuân thủ đầy đủ giao thức `DriveProtocol` (`core/drive_base.py`),
 dùng thuần Python stdlib cho WebDAV (RFC 4918) và S3 (AWS Signature Version 4 HMAC-SHA256)
-để chạy mượt trên Windows 11 SAC-safe, Linux và Android APK (Chaquopy) mà không cần cài phụ thuộc C nặng.
+để chạy mượt trên Windows 11 SAC-safe và Android APK (Chaquopy) mà không cần cài phụ thuộc C nặng.
 """
 
 from __future__ import annotations

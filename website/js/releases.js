@@ -95,10 +95,6 @@ function mergeReleaseWithFallback(live, fb) {
     name: live.name || live.tag_name || fb.name,
     published_at: live.published_at || fb.published_at,
     html_url: live.html_url || fb.html_url,
-    docker_image:
-      live.tag_name && live.tag_name.startsWith("v")
-        ? `ghcr.io/kariusnocr/karius-academic-system:${live.tag_name.slice(1)}`
-        : fb.docker_image,
     android_cert: fb.android_cert,
     assets: mergedAssets,
     isLive: true,
@@ -136,7 +132,8 @@ function renderOsBanner(os, release) {
   const lang = getLang();
   const tag = release?.tag_name || "v2.4.0";
 
-  banner.classList.toggle("is-warn", os === "macos");
+  const isUnsupported = os === "macos" || os === "linux";
+  banner.classList.toggle("is-warn", isUnsupported);
 
   const assetByName = new Map((release?.assets || []).map((a) => [a.name, a]));
   const map = {
@@ -152,18 +149,6 @@ function renderOsBanner(os, release) {
       ctaText: lang === "en" ? "Download SAC-Safe ZIP" : "Tải SAC-Safe ZIP",
       href: assetByName.get("kas-windows-sac-safe.zip")?.browser_download_url || "#panel-windows",
     },
-    linux: {
-      title:
-        lang === "en"
-          ? `Detected Linux (x86_64) — Recommended: kas-linux-x64 or pip (${tag})`
-          : `Phát hiện Linux (x86_64) — Khuyên dùng: kas-linux-x64 hoặc pip (${tag})`,
-      sub:
-        lang === "en"
-          ? "Standalone x86_64 binary, Python wheel, or official GHCR Docker container."
-          : "Nhị phân độc lập x86_64, gói wheel Python hoặc ảnh Docker GHCR chính thức.",
-      ctaText: lang === "en" ? "Download kas-linux-x64" : "Tải kas-linux-x64",
-      href: assetByName.get("kas-linux-x64")?.browser_download_url || "#panel-linux",
-    },
     android: {
       title:
         lang === "en"
@@ -176,6 +161,18 @@ function renderOsBanner(os, release) {
       ctaText: lang === "en" ? "Download kas-android.apk" : "Tải kas-android.apk",
       href: assetByName.get("kas-android.apk")?.browser_download_url || "#panel-android",
     },
+    linux: {
+      title:
+        lang === "en"
+          ? "Linux detected — Linux is no longer officially supported"
+          : "Phát hiện Linux — KAS hiện ngừng hỗ trợ chính thức cho Linux",
+      sub:
+        lang === "en"
+          ? "KAS officially targets Windows 10/11 and Android 8.0+ only."
+          : "KAS hiện tập trung hỗ trợ chính thức cho Windows 10/11 và Android 8.0+.",
+      ctaText: lang === "en" ? "View Windows / Android Packages" : "Xem gói Windows / Android",
+      href: "#panel-windows",
+    },
     macos: {
       title:
         lang === "en"
@@ -183,10 +180,10 @@ function renderOsBanner(os, release) {
           : "Phát hiện macOS — KAS hiện không phát hành bản cài gốc cho macOS",
       sub:
         lang === "en"
-          ? "KAS officially targets Windows 10/11, Linux, and Android 8.0+. On macOS, you can run the official GHCR Docker image or install from Python source."
-          : "KAS hỗ trợ chính thức Windows 10/11, Linux và Android 8.0+. Trên macOS, bạn có thể chạy ảnh Docker GHCR hoặc cài từ mã nguồn Python.",
-      ctaText: lang === "en" ? "View Docker / Source Guide" : "Xem hướng dẫn Docker / Mã nguồn",
-      href: "#panel-linux",
+          ? "KAS officially targets Windows 10/11 and Android 8.0+ only."
+          : "KAS hiện tập trung hỗ trợ chính thức cho Windows 10/11 và Android 8.0+.",
+      ctaText: lang === "en" ? "View Windows / Android Packages" : "Xem gói Windows / Android",
+      href: "#panel-windows",
     },
   };
 
@@ -203,7 +200,7 @@ function renderOsBanner(os, release) {
   textCol.append(titleEl, subEl);
 
   const ctaEl = document.createElement("a");
-  ctaEl.className = os === "macos" ? "btn btn-secondary" : "btn btn-primary";
+  ctaEl.className = isUnsupported ? "btn btn-secondary" : "btn btn-primary";
   ctaEl.href = info.href;
   ctaEl.textContent = info.ctaText;
   if (info.href.startsWith("http")) {
@@ -214,7 +211,7 @@ function renderOsBanner(os, release) {
 }
 
 function selectPlatformTab(os) {
-  const targetPlatform = os === "android" ? "android" : os === "linux" || os === "macos" ? "linux" : "windows";
+  const targetPlatform = os === "android" ? "android" : "windows";
   const tab = document.querySelector(`#downloadPlatformTabs [data-platform="${targetPlatform}"]`);
   if (tab && typeof tab.click === "function") {
     tab.click();
@@ -254,11 +251,6 @@ function renderReleaseBindings(release) {
       el.textContent = formatBytes(asset.size);
     }
   });
-
-  const dockerCode = document.getElementById("dockerPullCode");
-  if (dockerCode && release.docker_image) {
-    dockerCode.textContent = `docker pull ${release.docker_image}\ndocker run -p 8765:8765 -v "$HOME/kas-data:/data" ${release.docker_image}`;
-  }
 
   // Android cert box
   const certBox = document.getElementById("androidCertBox");
@@ -337,7 +329,7 @@ function renderShaVerifier(release) {
         : "Xem tệp SHA256SUMS.txt trong GitHub Release cho phiên bản mới này.");
 
     const psCmd = `# Windows PowerShell\n(Get-FileHash .\\${matched.name} -Algorithm SHA256).Hash.ToLower() -eq "${sha}"`;
-    const shCmd = `# Linux / Termux\necho "${sha}  ${matched.name}" | sha256sum -c -`;
+    const shCmd = `# Android Termux\necho "${sha}  ${matched.name}" | sha256sum -c -`;
     cmdEl.textContent = `${psCmd}\n\n${shCmd}`;
   }
 }
@@ -347,7 +339,6 @@ async function boot() {
   activeRelease = await loadReleaseData();
 
   if (os === "android") selectedAssetName = "kas-android.apk";
-  else if (os === "linux") selectedAssetName = "kas-linux-x64";
   else selectedAssetName = "kas-windows-sac-safe.zip";
 
   renderOsBanner(os, activeRelease);

@@ -286,15 +286,15 @@ function updateHeroCta() {
   const lang = getLang();
   const labels = {
     windows: lang === "en" ? "Download for Windows (v2.4.0)" : "Tải cho Windows (v2.4.0)",
-    linux: lang === "en" ? "Download for Linux (v2.4.0)" : "Tải cho Linux (v2.4.0)",
     android: lang === "en" ? "Download Android APK (v2.4.0)" : "Tải APK Android (v2.4.0)",
+    linux: lang === "en" ? "View Downloads (v2.4.0)" : "Xem tùy chọn tải (v2.4.0)",
     macos: lang === "en" ? "View Downloads (v2.4.0)" : "Xem tùy chọn tải (v2.4.0)",
     unknown: lang === "en" ? "Download KAS v2.4.0" : "Tải KAS v2.4.0",
   };
   cta.textContent = labels[os] || labels.unknown;
   cta.setAttribute(
     "href",
-    os === "windows" || os === "linux" || os === "android"
+    os === "windows" || os === "android"
       ? `download.html?os=${os}`
       : "download.html"
   );

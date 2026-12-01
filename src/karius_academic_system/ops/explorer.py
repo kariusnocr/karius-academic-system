@@ -843,7 +843,7 @@ def preview_item(*, item_id: str = "", path: str = "", fetch_drive: bool = False
 
 
 def open_in_os(*, item_id: str = "", path: str = "", reveal: bool = False) -> Dict[str, Any]:
-    """Mở tệp bằng ứng dụng mặc định của hệ điều hành hoặc mở thư mục chứa trong trình quản lý tệp (Windows/Linux)."""
+    """Mở tệp bằng ứng dụng mặc định hoặc mở thư mục chứa trong File Explorer (Windows)."""
     _, target = resolve_local_target(item_id=item_id, path=path)
     if not target.exists():
         raise FileNotFoundError(f"Không tìm thấy mục cục bộ: `{item_id or path}`")
@@ -854,8 +854,7 @@ def open_in_os(*, item_id: str = "", path: str = "", reveal: bool = False) -> Di
         else:
             os.startfile(str(target))  # type: ignore[attr-defined]
     else:
-        dest = target.parent if (reveal and target.is_file()) else target
-        subprocess.Popen(["xdg-open", str(dest)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        raise ValueError("Mở tệp trực tiếp bằng trình quản lý tệp chỉ hỗ trợ trên Windows; trên Android hãy xem trước hoặc tải xuống ngay trong giao diện KAS.")
 
     return {"ok": True, "opened": str(target), "reveal": bool(reveal)}
 

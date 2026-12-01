@@ -22,7 +22,7 @@ export const PAGE_DICT = {
 
     "docs.qsTitle": "1. Bắt đầu nhanh trong 5 phút",
     "docs.qsDesc":
-      "Khởi tạo kho học thuật đầu tiên, quét chỉ mục SQLite FTS5 và mở giao diện Desktop Workspace trên Windows, Linux hoặc Android.",
+      "Khởi tạo kho học thuật đầu tiên, quét chỉ mục SQLite FTS5 và mở giao diện Desktop Workspace trên Windows hoặc Android.",
 
     "docs.cliTitle": "2. Trình khám phá lệnh CLI (47 lệnh + 9 bí danh)",
     "docs.cliDesc":
@@ -31,7 +31,7 @@ export const PAGE_DICT = {
 
     "docs.v6Title": "3. Quy ước Chuẩn V6 & Danh mục V7",
     "docs.v6Desc":
-      "Chuẩn V6 chuẩn hóa tên tệp/thư mục học thuật nhất quán trên Windows/Linux/Android; Danh mục V7 cung cấp bộ quy tắc tỉa nhánh thông minh và 5 mã lỗi kiểm toán.",
+      "Chuẩn V6 chuẩn hóa tên tệp/thư mục học thuật nhất quán trên Windows và Android; Danh mục V7 cung cấp bộ quy tắc tỉa nhánh thông minh và 5 mã lỗi kiểm toán.",
     "docs.v7AuditTitle": "5 Mã lỗi kiểm toán Danh mục V7",
     "docs.v7ColCode": "Mã kiểm toán",
     "docs.v7ColMeaning": "Ý nghĩa & cách xử lý an toàn",
@@ -78,7 +78,7 @@ export const PAGE_DICT = {
 
     "docs.qsTitle": "1. 5-Minute Quickstart",
     "docs.qsDesc":
-      "Connect your first academic vault, build the SQLite FTS5 index, and launch the Desktop Workspace on Windows, Linux, or Android.",
+      "Connect your first academic vault, build the SQLite FTS5 index, and launch the Desktop Workspace on Windows or Android.",
 
     "docs.cliTitle": "2. CLI Command Explorer (47 Commands + 9 Aliases)",
     "docs.cliDesc":
@@ -87,7 +87,7 @@ export const PAGE_DICT = {
 
     "docs.v6Title": "3. Chuẩn V6 Naming & Danh mục V7 Catalog",
     "docs.v6Desc":
-      "Chuẩn V6 normalizes academic filenames across Windows/Linux/Android; Danh mục V7 defines Smart Pruning rules and 5 structured audit codes.",
+      "Chuẩn V6 normalizes academic filenames across Windows and Android; Danh mục V7 defines Smart Pruning rules and 5 structured audit codes.",
     "docs.v7AuditTitle": "5 Danh mục V7 Audit Codes",
     "docs.v7ColCode": "Audit code",
     "docs.v7ColMeaning": "Meaning & safe remediation",

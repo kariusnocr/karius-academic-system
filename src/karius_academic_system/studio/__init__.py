@@ -6,7 +6,7 @@ Gói độc lập (kiêm Plugin chuẩn `kas.plugins`) thiết kế cho Karius A
 - Xây dựng tài liệu đa định dạng từ JSON IR thống nhất (`CanonicalDocument`):
   Word (`.docx`), PDF (`.pdf` Unicode TTF & Searchable PDF), PowerPoint (`.pptx`),
   Markdown (`.md`), HTML5 (`.html`), Phụ đề (`.srt`, `.vtt`).
-- Tương thích Windows 11 Smart App Control, Linux và Android (lõi thuần Python/OOXML không cần C-extension).
+- Tương thích Windows 11 Smart App Control và Android (lõi thuần Python/OOXML không cần C-extension).
 """
 
 from __future__ import annotations

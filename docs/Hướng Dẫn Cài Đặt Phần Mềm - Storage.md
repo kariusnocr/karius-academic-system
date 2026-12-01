@@ -21,16 +21,13 @@
    curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
    ```
 
-### Linux & Docker
+### Cài từ mã nguồn Python hoặc tệp thực thi Windows độc lập
 
-```bash
-# Cài từ mã nguồn (Python 3.11+)
-pip install -e ".[all]"
-
-# Hoặc chạy bằng Docker Compose (truy cập http://127.0.0.1:8765)
-docker compose up --build -d
-```
-Hoặc tải trực tiếp binary độc lập `kas-linux-x64` / `kas-windows-x64.exe` và đối chiếu mã băm trong `SHA256SUMS.txt`.
+- Tải tệp `kas-windows-x64.exe` từ [GitHub Releases](https://github.com/kariusnocr/karius-academic-system/releases/latest) và đối chiếu mã băm trong `SHA256SUMS.txt`.
+- Hoặc cài đặt trực tiếp bằng Python 3.11+:
+  ```powershell
+  pip install -e ".[all]"
+  ```
 
 ---
 

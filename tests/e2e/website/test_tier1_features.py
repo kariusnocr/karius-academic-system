@@ -17,10 +17,8 @@ from .conftest import (
     ANDROID_CERT_SHA1,
     ANDROID_CERT_SHA256,
     ANDROID_PACKAGE_ID,
-    EXPECTED_DOCKER_IMAGE,
     EXPECTED_V240_TAG,
     PAGES,
-    UA_LINUX,
     UA_WINDOWS,
     V6_PRESET_IDS,
     VERIFIED_MCP_TEMPLATES,
@@ -149,7 +147,7 @@ def test_brand_assets_seo_files_and_static_json_schemas(
     assert status == 200, "data/release-fallback.json must return HTTP 200"
     rel_data = json.loads(body.decode("utf-8"))
     assert rel_data["tag_name"] == EXPECTED_V240_TAG
-    assert rel_data["docker_image"] == EXPECTED_DOCKER_IMAGE
+    assert "docker_image" not in rel_data
     assert rel_data["android_cert"]["package"] == ANDROID_PACKAGE_ID
     assert rel_data["android_cert"]["sha1"] == ANDROID_CERT_SHA1
     assert rel_data["android_cert"]["sha256"] == ANDROID_CERT_SHA256
@@ -439,13 +437,13 @@ def test_homepage_v6_simulator_all_four_presets_and_file_folder_toggle(
 def test_homepage_platform_and_security_trust_matrix(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """Homepage lists Windows, Linux, Android (no macOS installer) and KAS security guarantees."""
+    """Homepage lists Windows and Android (no macOS/Linux installer) and KAS security guarantees."""
     guard = website_page()
     page = guard.goto("index.html")
     body_text = page.locator("body").inner_text()
     body_lower = body_text.lower()
 
-    for platform_name in ("windows", "linux", "android"):
+    for platform_name in ("windows", "android"):
         assert platform_name in body_lower, f"Homepage missing supported platform {platform_name!r}"
 
     # Security trust guarantees from PROJECT.md Feature #7
@@ -458,13 +456,13 @@ def test_homepage_platform_and_security_trust_matrix(
         "Homepage should state Safe Quarantine protection"
     )
 
-    # Strict no-macOS binary installer link policy
-    bad_mac_links = page.evaluate(
+    # Strict no-macOS / no-Linux binary installer link policy
+    bad_links = page.evaluate(
         """() => Array.from(document.querySelectorAll('a[href]'))
             .map(a => a.getAttribute('href') || '')
-            .filter(href => /\\.(dmg|pkg)(\\?|$)/i.test(href) || /macos|darwin/i.test(href))"""
+            .filter(href => /\\.(dmg|pkg)(\\?|$)/i.test(href) || /macos|darwin|kas-linux|os=linux/i.test(href))"""
     )
-    assert bad_mac_links == [], f"Homepage must NOT offer macOS installer links, found: {bad_mac_links}"
+    assert bad_links == [], f"Homepage must NOT offer macOS/Linux installer links, found: {bad_links}"
 
 
 # ---------------------------------------------------------------------------
@@ -475,7 +473,7 @@ def test_homepage_platform_and_security_trust_matrix(
 def test_download_hub_v240_fallback_platform_tabs_and_android_cert(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """`download.html` renders v2.4.0 fallback assets, platform tabs, Docker GHCR, and exact Android cert fingerprints."""
+    """`download.html` renders v2.4.0 fallback assets, Windows/Android platform tabs, and exact Android cert fingerprints."""
     guard = website_page(user_agent=UA_WINDOWS, github_mode="fallback_403")
     page = guard.goto("download.html")
 
@@ -487,7 +485,7 @@ def test_download_hub_v240_fallback_platform_tabs_and_android_cert(
     tabs_container = page.locator("#downloadPlatformTabs")
     assert tabs_container.is_visible()
     tabs = get_tab_items(tabs_container)
-    assert tabs.count() >= 3, f"Expected >= 3 platform tabs (Windows/Linux/Android), found {tabs.count()}"
+    assert tabs.count() == 2, f"Expected 2 platform tabs (Windows/Android), found {tabs.count()}"
 
     section = get_enclosing_section(tabs_container, page)
     all_tab_content: list[str] = []
@@ -500,11 +498,10 @@ def test_download_hub_v240_fallback_platform_tabs_and_android_cert(
     for asset_or_ref in (
         "kas-windows-sac-safe.zip",
         "kas-windows-x64.exe",
-        "kas-linux-x64",
         "kas-android.apk",
-        EXPECTED_DOCKER_IMAGE,
     ):
         assert asset_or_ref in full_download_text, f"download.html missing verified release artifact {asset_or_ref!r}"
+    assert "kas-linux-x64" not in full_download_text
 
     cert_text = page.locator("#androidCertBox").inner_text()
     assert ANDROID_PACKAGE_ID in cert_text, f"#androidCertBox missing package {ANDROID_PACKAGE_ID}"
@@ -515,7 +512,7 @@ def test_download_hub_v240_fallback_platform_tabs_and_android_cert(
 def test_download_hub_sha256_integrity_verifier_all_assets_and_copy(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """`#shaAssetSelect` exposes >= 6 verified v2.4.0 binaries with exact 64-hex hashes, commands, and copy button."""
+    """`#shaAssetSelect` exposes >= 5 verified v2.4.0 assets with exact 64-hex hashes, commands, and copy button."""
     guard = website_page(user_agent=UA_WINDOWS, github_mode="fallback_403")
     page = guard.goto("download.html")
 
@@ -526,11 +523,11 @@ def test_download_hub_sha256_integrity_verifier_all_assets_and_copy(
 
     assert asset_select.is_visible()
     page.wait_for_function(
-        "() => document.querySelectorAll('#shaAssetSelect option').length >= 6",
+        "() => document.querySelectorAll('#shaAssetSelect option').length >= 5",
         timeout=5000,
     )
     options = asset_select.locator("option")
-    assert options.count() >= 6, f"Expected >= 6 selectable assets in #shaAssetSelect, found {options.count()}"
+    assert options.count() >= 5, f"Expected >= 5 selectable assets in #shaAssetSelect, found {options.count()}"
 
     observed_commands: list[str] = []
     for asset_name, expected_sha in VERIFIED_V240_SHA256.items():
@@ -549,30 +546,10 @@ def test_download_hub_sha256_integrity_verifier_all_assets_and_copy(
         )
         observed_commands.append(cmd_text)
 
-    # Confirm BOTH Get-FileHash (PowerShell) and sha256sum (Linux) are covered:
-    # directly in #shaCommandBox, via shell/OS controls in the verifier container, or across Windows vs Linux UAs.
+    # Confirm BOTH Get-FileHash (PowerShell) and sha256sum (Android Termux) are covered
     all_cmds = "\n".join(observed_commands)
-    if not ("Get-FileHash" in all_cmds and "sha256sum" in all_cmds):
-        verifier_section = get_enclosing_section(asset_select, page)
-        shell_controls = verifier_section.locator('button:not(#copyShaCmdBtn), [role="tab"]')
-        for idx in range(shell_controls.count()):
-            ctrl = shell_controls.nth(idx)
-            label = (ctrl.inner_text() or "").lower()
-            if any(tok in label for tok in ("powershell", "windows", "linux", "bash", "sh", "sha256sum")):
-                ctrl.click()
-                page.wait_for_timeout(80)
-                observed_commands.append(read_text_or_value(cmd_box))
-        all_cmds = "\n".join(observed_commands)
-
-    if not ("Get-FileHash" in all_cmds and "sha256sum" in all_cmds):
-        linux_guard = website_page(user_agent=UA_LINUX, github_mode="fallback_403")
-        linux_page = linux_guard.goto("download.html")
-        select_sha_asset(linux_page, "kas-linux-x64")
-        observed_commands.append(read_text_or_value(linux_page.locator("#shaCommandBox")))
-        all_cmds = "\n".join(observed_commands)
-
     assert "Get-FileHash" in all_cmds, f"Verifier must cover PowerShell Get-FileHash: {all_cmds!r}"
-    assert "sha256sum" in all_cmds, f"Verifier must cover Linux sha256sum: {all_cmds!r}"
+    assert "sha256sum" in all_cmds, f"Verifier must cover Termux sha256sum: {all_cmds!r}"
 
     # Verify clicking #copyShaCmdBtn copies command to clipboard
     select_sha_asset(page, "kas-windows-sac-safe.zip")
