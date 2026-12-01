@@ -1005,7 +1005,7 @@ async function loadAppSettings() {
   document.getElementById('sBackend').value = s.drive_backend || 'auto';
   document.getElementById('sWorkers').value = s.scan_workers || 32;
   document.getElementById('sCatMode').value = s.catalog_default_mode || 'smart';
-  document.getElementById('sGhRepo').value = s.github_repo || 'kariusnocr/storage-management-suite';
+  document.getElementById('sGhRepo').value = s.github_repo || 'kariusnocr/karius-academic-system';
   document.getElementById('sDataDir').value = s.data_dir_override || '';
   document.getElementById('sIncScan').checked = !!s.scan_incremental_default;
   document.getElementById('settingsPathsBox').textContent = JSON.stringify(data.paths || {}, null, 2);
@@ -3400,7 +3400,7 @@ async function togglePcLanSharing() {
 
 function downloadAndroidApk() {
   const url = (_androidInfoCache && _androidInfoCache.downloads && _androidInfoCache.downloads.apk_latest_url)
-    || 'https://github.com/kariusnocr/storage-management-suite/releases/latest/download/kas-android.apk';
+    || 'https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk';
   if (window.KASAndroid && typeof window.KASAndroid.openExternalUrl === 'function') {
     window.KASAndroid.openExternalUrl(url);
     return;

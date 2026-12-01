@@ -36,7 +36,7 @@ class AppSettings:
     ui_port: int = 8765
     open_browser_on_start: bool = True
     data_dir_override: str = ""
-    github_repo: str = "kariusnocr/storage-management-suite"
+    github_repo: str = "kariusnocr/karius-academic-system"
     auto_check_updates: bool = True
     auto_install_updates: bool = False
     update_channel: str = "stable"
@@ -81,7 +81,7 @@ class AppSettings:
         base["auto_install_updates"] = bool(base["auto_install_updates"])
         base["ui_host"] = str(base.get("ui_host") or "127.0.0.1").strip() or "127.0.0.1"
         base["data_dir_override"] = str(base.get("data_dir_override") or "").strip()
-        base["github_repo"] = str(base.get("github_repo") or "kariusnocr/storage-management-suite").strip()
+        base["github_repo"] = str(base.get("github_repo") or "kariusnocr/karius-academic-system").strip()
         return cls(**base)
 
 
@@ -137,7 +137,7 @@ def _parse_semver(ver: str) -> Tuple[int, ...]:
 def check_latest_release(repo: str = "", github_token: str = "", timeout: int = 8) -> Dict[str, Any]:
     """Kiểm tra phiên bản KAS mới nhất trực tiếp từ GitHub Releases API (thuần Python stdlib)."""
     settings = load_app_settings()
-    target_repo = (repo or settings.github_repo or "kariusnocr/storage-management-suite").strip()
+    target_repo = (repo or settings.github_repo or "kariusnocr/karius-academic-system").strip()
     url = f"https://api.github.com/repos/{target_repo}/releases/latest"
     headers = {"User-Agent": f"{APP_SHORT}/{__version__}", "Accept": "application/vnd.github+json"}
     if github_token:

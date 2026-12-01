@@ -8,7 +8,7 @@
   "tong_quan_folder": "[00] TỔNG QUAN",
   "danh_sach_folder": "[01] DANH SÁCH",
   "quarantine_folder": "[07] KIỂM TRA",
-  "github_repo": "kariusnocr/storage-management-suite",
+  "github_repo": "kariusnocr/karius-academic-system",
   "github_default_branch": "main",
   "drive_backend": "auto",
   "known_ids": {},

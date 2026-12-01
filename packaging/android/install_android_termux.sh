@@ -2,11 +2,11 @@
 # ==============================================================================
 # Karius Academic System (KAS) v2.4.0 — Trình Cài Đặt 1 Lệnh Trên Android Termux
 # Cú pháp:
-#   curl -fsSL https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/android/install_android_termux.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
 # ==============================================================================
 set -euo pipefail
 
-REPO="${KAS_REPO:-kariusnocr/storage-management-suite}"
+REPO="${KAS_REPO:-kariusnocr/karius-academic-system}"
 PORT="${KAS_PORT:-8765}"
 NO_LAUNCH="${KAS_NO_LAUNCH:-0}"
 

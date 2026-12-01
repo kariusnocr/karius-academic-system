@@ -18,7 +18,7 @@ from karius_academic_system.store.academic_store import AcademicStore
 _DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
 _ARXIV_RE = re.compile(r"(?:arXiv\s*[:/]\s*|arxiv\.org/(?:abs|pdf)/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?/\d{7})", re.I)
 _ISBN_CAND_RE = re.compile(r"(?:ISBN(?:-1[03])?\s*[:#]?\s*)?((?:97[89][-\s]?)?(?:\d[-\s]?){9}[\dXx])\b")
-_UA = f"KariusAcademicSystem/{__version__} (+https://github.com/kariusnocr/storage-management-suite)"
+_UA = f"KariusAcademicSystem/{__version__} (+https://github.com/kariusnocr/karius-academic-system)"
 
 
 def is_valid_isbn10(digits: str) -> bool:

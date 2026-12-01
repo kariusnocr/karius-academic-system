@@ -12,7 +12,7 @@ param(
     [string]$Version = "2.4.0",
     [string]$WheelPath = "",
     [string]$GitHubToken = "",
-    [string]$Repo = "kariusnocr/storage-management-suite",
+    [string]$Repo = "kariusnocr/karius-academic-system",
     [switch]$SkipExtras,
     [switch]$SkipTools,
     [switch]$NoLaunch

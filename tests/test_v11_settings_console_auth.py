@@ -163,7 +163,7 @@ class TestKASv11SettingsConsoleAndAuth(unittest.TestCase):
         fake_release = {
             "tag_name": "v9.9.9",
             "name": "KAS v9.9.9",
-            "html_url": "https://github.com/kariusnocr/storage-management-suite/releases/tag/v9.9.9",
+            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v9.9.9",
             "published_at": "2026-11-22T00:00:00Z",
         }
         with mock.patch("urllib.request.urlopen", return_value=_FakeHTTPResponse(fake_release)):
