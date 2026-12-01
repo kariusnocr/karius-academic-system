@@ -154,8 +154,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: python-dist
           path: release_assets
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release_assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-linux-x64
+          path: release_assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-windows-x64
+          path: release_assets
       - name: Verify core artifacts & Generate SHA256SUMS.txt
         run: |
           cd release_assets
