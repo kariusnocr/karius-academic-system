@@ -135,10 +135,39 @@ def _job_transcribe_media(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, 
     return res
 
 
+def _job_studio_pipeline(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Chạy quy trình KAS Digitizer Studio (OCR/HTR/ASR/Video → Chuẩn hóa → Word/PDF/PPTX) nền."""
+    from karius_academic_system.studio.pipelines.studio import run_studio_pipeline
+
+    src = str(params.get("source_path") or params.get("path") or "").strip()
+    out_dir = str(params.get("output_dir") or "").strip()
+    raw_fmts = params.get("formats")
+    if isinstance(raw_fmts, list) and raw_fmts:
+        fmts = [str(f).strip().lower() for f in raw_fmts if str(f).strip()]
+    elif isinstance(raw_fmts, str) and raw_fmts.strip():
+        fmts = [f.strip().lower() for f in raw_fmts.split(",") if f.strip()]
+    else:
+        fmts = ["docx", "pdf", "pptx", "md"]
+    ctx.progress(10.0, f"Đang số hóa & xuất bản {Path(src).name}...")
+    res = run_studio_pipeline(
+        Path(src).expanduser().resolve(),
+        Path(out_dir).expanduser().resolve(),
+        formats=fmts,
+        title=str(params.get("title") or ""),
+        force_mode=str(params.get("mode") or "auto"),
+        engine=str(params.get("engine") or "auto"),
+        docx_preset=str(params.get("preset") or "academic_vn"),
+        pptx_theme=str(params.get("theme") or "academic_navy"),
+    )
+    ctx.progress(100.0, f"Hoàn tất xuất {len(res.outputs)} định dạng")
+    return res.to_dict()
+
+
 register_job_kind("index-content", "Nạp văn bản vào chỉ mục toàn văn", _job_index_content)
 register_job_kind("rag-embed", "Tạo chỉ mục vector Hybrid RAG", _job_rag_embed)
 register_job_kind("ocr-pdfa", "Chuyển PDF scan sang PDF/A tìm kiếm được", _job_ocr_pdfa)
 register_job_kind("transcribe-media", "Phiên âm bài giảng audio/video vào FTS5/RAG", _job_transcribe_media)
+register_job_kind("studio-pipeline", "Số hóa đa phương thức & xây dựng tài liệu (Studio)", _job_studio_pipeline)
 
 
 # -- Handlers Core v2 --------------------------------------------------------------
@@ -496,6 +525,7 @@ def _h_plugins_toggle(params: Dict[str, str], query: Dict[str, str], body: Dict[
 
 
 from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
+from karius_academic_system.web.routes_studio import build_studio_routes as _build_studio_routes
 from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
 
 ROUTES: List[Route] = [
@@ -533,6 +563,8 @@ ROUTES: List[Route] = [
     Route("GET", "/api/plugins", _h_plugins_list, summary="Danh sách plugin KAS đã khám phá"),
     Route("POST", "/api/plugins/reload", _h_plugins_reload, summary="Quét lại entry points & thư mục plugin"),
     Route("POST", "/api/plugins/{name}/toggle", _h_plugins_toggle, summary="Bật hoặc tắt một plugin KAS"),
+    # KAS Digitizer Studio (OCR, HTR, Gỡ băng ghi âm, Phân tích Ảnh/Video & Xây dựng Word/PDF/PPTX)
+    *_build_studio_routes(Route),
 ]
 
 

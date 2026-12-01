@@ -42,6 +42,17 @@ digitizer = [
   "pymupdf>=1.24.0",
   "opencv-python-headless>=4.8.0",
 ]
+studio = [
+  "Pillow>=9.4.0",
+  "numpy>=1.24.0",
+  "pymupdf>=1.24.0",
+  "opencv-python-headless>=4.8.0",
+]
+htr = [
+  "Pillow>=9.4.0",
+  "transformers>=4.40.0",
+  "torch>=2.1.0",
+]
 rag = [
   "sqlite-vec>=0.1.6",
 ]
@@ -82,6 +93,7 @@ all = [
 kas = "karius_academic_system.cli.main:main"
 kas-desktop = "karius_academic_system.web.desktop:main"
 kas-digitizer = "karius_academic_system.digitizer.cli:main"
+kas-studio = "karius_academic_system.studio.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/kariusnocr/karius-academic-system"

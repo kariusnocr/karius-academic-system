@@ -1,0 +1,359 @@
+"""Giao diện dòng lệnh thống nhất `kas-studio` (hỗ trợ cả tiếng Anh & bí danh tiếng Việt)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from karius_academic_system.studio import __version__
+from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
+from karius_academic_system.studio.builders import DOCX_THEMES, PPTX_THEMES, SUPPORTED_EXPORT_FORMATS, build_searchable_pdf, export_document
+from karius_academic_system.studio.core.engines import detect_all_engines
+from karius_academic_system.studio.core.ir import CanonicalDocument
+from karius_academic_system.studio.core.normalizer import normalize_document
+from karius_academic_system.studio.media.image_analyzer import (
+    IMAGE_EXTENSIONS,
+    analyze_image_file,
+    find_visual_duplicates,
+    images_report_to_document,
+)
+from karius_academic_system.studio.media.video_analyzer import analyze_video_file, video_to_lecture_document
+from karius_academic_system.studio.pipelines.qa import audit_canonical_document
+from karius_academic_system.studio.pipelines.studio import detect_input_kind, ingest_to_canonical, run_studio_pipeline
+from karius_academic_system.studio.vision.htr import recognize_handwriting
+from karius_academic_system.studio.vision.ocr import ocr_image_to_document, ocr_pdf_to_document
+
+
+def _print_json(data: object) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _cmd_engines(_: argparse.Namespace) -> int:
+    _print_json({"version": __version__, **detect_all_engines()})
+    return 0
+
+
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    p = Path(args.input).expanduser().resolve()
+    kind = detect_input_kind(p)
+    info = {
+        "path": str(p),
+        "exists": p.exists(),
+        "detected_kind": kind,
+        "size_bytes": p.stat().st_size if p.is_file() else 0,
+    }
+    _print_json(info)
+    return 0
+
+
+def _cmd_ocr(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    if src.suffix.lower() == ".pdf":
+        doc, pages = ocr_pdf_to_document(src, title=args.title, engine=args.engine, lang=args.lang)
+    else:
+        doc, pages = ocr_image_to_document(src, title=args.title, engine=args.engine, lang=args.lang, preprocess_mode=args.preprocess)
+    out = Path(args.output).expanduser().resolve()
+    built = export_document(doc, out, fmt=args.format)
+    qa = audit_canonical_document(doc, artifact_paths=[built])
+    _print_json({"ok": True, "output": str(built), "pages": len(pages), "qa": qa.to_dict()})
+    return 0
+
+
+def _cmd_htr(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    doc, pages = recognize_handwriting(src, title=args.title, engine=args.engine, embed_page_images=args.embed_images)
+    out = Path(args.output).expanduser().resolve()
+    built = export_document(doc, out, fmt=args.format)
+    qa = audit_canonical_document(doc, artifact_paths=[built])
+    _print_json(
+        {
+            "ok": True,
+            "output": str(built),
+            "pages": [p.to_dict() for p in pages],
+            "qa": qa.to_dict(),
+        }
+    )
+    return 0
+
+
+def _cmd_transcribe(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    doc, tr = transcribe_audio_file(
+        src,
+        title=args.title,
+        engine=args.engine,
+        language=args.language,
+        model_size=args.model,
+        diarize=not args.no_diarize,
+        num_speakers=args.speakers,
+        denoise=args.denoise,
+        remove_fillers=args.remove_fillers,
+    )
+    out = Path(args.output).expanduser().resolve()
+    built = export_document(doc, out, fmt=args.format, preset="transcript")
+    qa = audit_canonical_document(doc, artifact_paths=[built])
+    _print_json({"ok": True, "output": str(built), "transcription": tr.to_dict(), "qa": qa.to_dict()})
+    return 0
+
+
+def _cmd_analyze_image(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    files = sorted(f for f in src.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_EXTENSIONS) if src.is_dir() else [src]
+    records = [analyze_image_file(f, enable_vision_llm=args.vision_llm) for f in files]
+    payload: dict[str, object] = {
+        "count": len(records),
+        "duplicates": find_visual_duplicates(records) if len(records) > 1 else None,
+        "records": [r.to_dict() for r in records],
+    }
+    if args.report:
+        doc = images_report_to_document(records, title=args.title or f"Báo cáo Ảnh — {src.name}")
+        built = export_document(doc, Path(args.report).expanduser().resolve())
+        payload["report_path"] = str(built)
+    _print_json(payload)
+    return 0
+
+
+def _cmd_analyze_video(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    work = Path(args.work_dir).expanduser().resolve() if args.work_dir else None
+    res = analyze_video_file(
+        src,
+        work_dir=work,
+        enable_ocr=args.ocr,
+        make_contact_sheet=args.contact_sheet,
+        sample_interval_sec=args.interval,
+    )
+    _print_json(res.to_dict())
+    return 0
+
+
+def _cmd_lecture_notes(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    sub = Path(args.subtitle).expanduser().resolve() if args.subtitle else None
+    out = Path(args.output).expanduser().resolve()
+    doc, vid = video_to_lecture_document(
+        src,
+        title=args.title,
+        subtitle_path=sub,
+        asr_engine=args.engine,
+        enable_slide_ocr=args.ocr,
+        sample_interval_sec=args.interval,
+    )
+    built = export_document(doc, out, fmt=args.format)
+    qa = audit_canonical_document(doc, artifact_paths=[built])
+    _print_json({"ok": True, "output": str(built), "slides": len(vid.slides), "qa": qa.to_dict()})
+    return 0
+
+
+def _cmd_normalize(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    doc, _ = ingest_to_canonical(src)
+    doc, rep = normalize_document(doc, mode=args.mode, remove_asr_fillers=args.remove_fillers)
+    out = Path(args.output).expanduser().resolve()
+    built = export_document(doc, out, fmt=args.format)
+    _print_json({"ok": True, "output": str(built), "normalization": rep.to_dict()})
+    return 0
+
+
+def _cmd_build(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    out = Path(args.output).expanduser().resolve()
+    doc, _ = ingest_to_canonical(src, title=args.title)
+    if args.authors:
+        doc.metadata.authors = [a.strip() for a in args.authors.split(",") if a.strip()]
+    if args.subtitle:
+        doc.metadata.subtitle = args.subtitle
+    built = export_document(
+        doc,
+        out,
+        fmt=args.format,
+        preset=args.preset,
+        theme=args.theme,
+        include_cover=not args.no_cover,
+        include_toc=not args.no_toc,
+        engine=args.pdf_engine,
+    )
+    qa = audit_canonical_document(doc, artifact_paths=[built])
+    _print_json({"ok": True, "output": str(built), "qa": qa.to_dict()})
+    return 0 if qa.passed else 1
+
+
+def _cmd_searchable_pdf(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    _, pages = ocr_image_to_document(src, engine=args.engine, lang=args.lang)
+    pairs = [(Path(p.image_path), p.boxes or p.lines) for p in pages]
+    out = build_searchable_pdf(pairs, Path(args.output).expanduser().resolve(), title=args.title or src.stem)
+    _print_json({"ok": True, "output": str(out), "pages": len(pairs)})
+    return 0
+
+
+def _cmd_qa(args: argparse.Namespace) -> int:
+    src = Path(args.input).expanduser().resolve()
+    doc = CanonicalDocument.load(src) if src.suffix.lower() == ".json" else ingest_to_canonical(src)[0]
+    arts = [Path(a).expanduser().resolve() for a in (args.artifact or [])]
+    qa = audit_canonical_document(doc, artifact_paths=arts)
+    _print_json(qa.to_dict())
+    return 0 if qa.passed else 1
+
+
+def _cmd_pipeline(args: argparse.Namespace) -> int:
+    fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+    res = run_studio_pipeline(
+        Path(args.input).expanduser().resolve(),
+        Path(args.out_dir).expanduser().resolve(),
+        formats=fmts,
+        title=args.title,
+        authors=[a.strip() for a in args.authors.split(",") if a.strip()] if args.authors else None,
+        force_mode=args.mode,
+        engine=args.engine,
+        docx_preset=args.preset,
+        pptx_theme=args.theme,
+        subtitle_path=Path(args.subtitle).expanduser().resolve() if args.subtitle else None,
+    )
+    _print_json(res.to_dict())
+    return 0 if (res.qa_report and res.qa_report.passed) else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="kas studio",
+        description="KAS Digitizer Studio — Số hóa đa phương thức (OCR, HTR, Gỡ băng, Ảnh/Video) & Xây dựng Tài liệu (Word, PDF, PowerPoint).",
+    )
+    p.add_argument("--version", action="version", version=f"kas-digitizer-studio {__version__}")
+    sub = p.add_subparsers(dest="cmd")
+
+    sp = sub.add_parser("engines", aliases=["dong-co"], help="Kiểm tra các động cơ OCR/HTR/ASR/Media/PDF khả dụng")
+    sp.set_defaults(func=_cmd_engines)
+
+    sp = sub.add_parser("inspect", aliases=["phan-tich"], help="Nhận diện định dạng và loại nguồn đầu vào")
+    sp.add_argument("input")
+    sp.set_defaults(func=_cmd_inspect)
+
+    sp = sub.add_parser("ocr", help="Số hóa OCR ảnh / thư mục ảnh / PDF sang Word, PDF, PPTX, Markdown hoặc JSON IR")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--lang", default="auto")
+    sp.add_argument("--preprocess", default="auto", choices=["auto", "scan", "photo", "handwriting"])
+    sp.add_argument("--title", default="")
+    sp.set_defaults(func=_cmd_ocr)
+
+    sp = sub.add_parser("htr", aliases=["viet-tay"], help="Nhận dạng chữ viết tay (HTR) kèm tẩy dòng kẻ vở & tách dòng")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--title", default="")
+    sp.add_argument("--embed-images", action="store_true")
+    sp.set_defaults(func=_cmd_htr)
+
+    sp = sub.add_parser("transcribe", aliases=["go-bang"], help="Gỡ băng ghi âm/video hoặc chuẩn hóa phụ đề SRT/VTT")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--language", default="vi")
+    sp.add_argument("--model", default="small")
+    sp.add_argument("--speakers", type=int, default=None)
+    sp.add_argument("--no-diarize", action="store_true")
+    sp.add_argument("--denoise", action="store_true")
+    sp.add_argument("--remove-fillers", action="store_true")
+    sp.add_argument("--title", default="")
+    sp.set_defaults(func=_cmd_transcribe)
+
+    sp = sub.add_parser("analyze-image", aliases=["phan-tich-anh"], help="Phân tích ảnh hoặc thư mục ảnh (EXIF, độ nét, dHash/pHash, trùng lặp)")
+    sp.add_argument("input")
+    sp.add_argument("--vision-llm", action="store_true")
+    sp.add_argument("--report", default="", help="Đường dẫn xuất báo cáo (.docx/.pdf/.pptx/.md/.html)")
+    sp.add_argument("--title", default="")
+    sp.set_defaults(func=_cmd_analyze_image)
+
+    sp = sub.add_parser("analyze-video", aliases=["phan-tich-video"], help="Phân tích video, phát hiện chuyển slide thích ứng & Contact Sheet")
+    sp.add_argument("input")
+    sp.add_argument("--work-dir", default="")
+    sp.add_argument("--interval", type=float, default=15.0)
+    sp.add_argument("--ocr", action="store_true")
+    sp.add_argument("--contact-sheet", action="store_true")
+    sp.set_defaults(func=_cmd_analyze_video)
+
+    sp = sub.add_parser("lecture-notes", aliases=["bai-giang"], help="Chuyển video bài giảng thành Tài liệu đồng bộ Slide + Lời giảng")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--subtitle", default="", help="Tệp phụ đề .srt/.vtt có sẵn (tùy chọn)")
+    sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--interval", type=float, default=15.0)
+    sp.add_argument("--ocr", action="store_true")
+    sp.add_argument("--title", default="")
+    sp.set_defaults(func=_cmd_lecture_notes)
+
+    sp = sub.add_parser("normalize", aliases=["chuan-hoa"], help="Chuẩn hóa Unicode, SymbolMT PUA & chính tả tiếng Việt học thuật")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--mode", default="auto", choices=["auto", "ocr", "htr", "asr", "generic"])
+    sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    sp.add_argument("--remove-fillers", action="store_true")
+    sp.set_defaults(func=_cmd_normalize)
+
+    sp = sub.add_parser("build", aliases=["xay-dung"], help="Xây dựng tài liệu Word (.docx), PDF (.pdf), PowerPoint (.pptx), MD/HTML/SRT")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    sp.add_argument("--preset", default="academic_vn", choices=sorted(DOCX_THEMES.keys()))
+    sp.add_argument("--theme", default="academic_navy", choices=sorted(PPTX_THEMES.keys()))
+    sp.add_argument("--pdf-engine", default="auto", choices=["auto", "pure", "weasyprint", "libreoffice"])
+    sp.add_argument("--title", default="")
+    sp.add_argument("--subtitle", default="")
+    sp.add_argument("--authors", default="")
+    sp.add_argument("--no-cover", action="store_true")
+    sp.add_argument("--no-toc", action="store_true")
+    sp.set_defaults(func=_cmd_build)
+
+    sp = sub.add_parser("searchable-pdf", aliases=["pdf-tim-kiem"], help="Tạo Searchable PDF (ảnh gốc + lớp chữ OCR ẩn có thể tìm kiếm)")
+    sp.add_argument("input")
+    sp.add_argument("-o", "--output", required=True)
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--lang", default="auto")
+    sp.add_argument("--title", default="")
+    sp.set_defaults(func=_cmd_searchable_pdf)
+
+    sp = sub.add_parser("qa", aliases=["kiem-dinh"], help="Kiểm định chất lượng & toàn vẹn tài liệu")
+    sp.add_argument("input")
+    sp.add_argument("--artifact", action="append", default=[])
+    sp.set_defaults(func=_cmd_qa)
+
+    sp = sub.add_parser("pipeline", aliases=["quy-trinh"], help="Quy trình khép kín: Số hóa → Chuẩn hóa → QA → Xuất đồng thời nhiều định dạng")
+    sp.add_argument("input")
+    sp.add_argument("--out-dir", required=True)
+    sp.add_argument("--formats", default="docx,pdf,pptx,md")
+    sp.add_argument("--mode", default="auto", choices=["auto", "ocr", "htr", "asr", "lecture"])
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--preset", default="academic_vn", choices=sorted(DOCX_THEMES.keys()))
+    sp.add_argument("--theme", default="academic_navy", choices=sorted(PPTX_THEMES.keys()))
+    sp.add_argument("--title", default="")
+    sp.add_argument("--authors", default="")
+    sp.add_argument("--subtitle", default="")
+    sp.set_defaults(func=_cmd_pipeline)
+
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    eff_argv = list(sys.argv[1:] if argv is None else argv)
+    if not eff_argv or eff_argv[0] in {"-h", "--help"}:
+        parser.print_help()
+        return 0
+    args = parser.parse_args(eff_argv)
+    if not hasattr(args, "func"):
+        parser.print_help()
+        return 1
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
