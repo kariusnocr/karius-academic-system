@@ -54,9 +54,10 @@ jobs:
           python3 -m py_compile $(find src tests packaging -name '*.py')
           ruff check src tests packaging
           mypy src
-          for f in src/karius_academic_system/web/static/app.js src/karius_academic_system/web/static/sw.js src/karius_academic_system/web/static/js/*.js; do
+          for f in src/karius_academic_system/web/static/app.js src/karius_academic_system/web/static/sw.js src/karius_academic_system/web/static/js/*.js website/js/*.js website/data/*.js; do
             node --check "$f"
           done
+          python3 -c 'import json, glob; [json.load(open(f, encoding="utf-8")) for f in glob.glob("website/data/*.json")]'
 
       - name: Quét bảo mật rò rỉ khóa/token
         run: kas github kiem-tra-bao-mat

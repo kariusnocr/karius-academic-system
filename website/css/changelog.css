@@ -1,0 +1,131 @@
+/* ==========================================================================
+   Karius Academic System (KAS v2.4.0) — Architecture SVG & Release Timeline
+   ========================================================================== */
+
+.arch-section {
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+  border-bottom: 1px solid var(--border);
+}
+
+.arch-frame {
+  margin-top: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: clamp(1rem, 2.5vw, 1.75rem);
+  overflow-x: auto;
+}
+
+.arch-svg {
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+  display: block;
+}
+
+.arch-svg text {
+  font-family: var(--font-sans);
+  fill: var(--ink);
+}
+
+.arch-svg .svg-mono {
+  font-family: var(--font-mono);
+  fill: var(--ink-secondary);
+}
+
+.arch-svg .svg-layer {
+  fill: var(--surface-elev);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.arch-svg .svg-layer-accent {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.arch-svg .svg-layer-teal {
+  fill: var(--teal-soft);
+  stroke: var(--teal);
+  stroke-width: 1.5;
+}
+
+.arch-svg .svg-arrow {
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+/* Release Timeline */
+.timeline {
+  position: relative;
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+  padding-left: 1.5rem;
+  border-left: 2px solid var(--border-strong);
+}
+
+.timeline-item {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.4rem;
+}
+
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -1.96rem;
+  top: 1.45rem;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+}
+
+.timeline-item.is-latest {
+  border-color: var(--accent);
+}
+
+.timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.timeline-ver {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.timeline-date {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.timeline-summary {
+  font-size: 0.92rem;
+  color: var(--ink-secondary);
+  margin-bottom: 0.7rem;
+  line-height: 1.6;
+}
+
+.timeline-bullets {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="kas-page" content="home" />
+  <meta name="theme-color" content="#f6f5f1" />
+  <title>Karius Academic System (KAS v2.4.0) — Quản trị Tri thức Học thuật Cục bộ</title>
+  <meta name="description" content="Hệ thống quản trị kho tài liệu học thuật đa nền tảng (Windows, Linux, Android): tìm kiếm FTS5, Chuẩn V6/V7, Hybrid RAG cục bộ, MCP 2026-07-28 và đồng bộ 2 chiều." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Karius Academic System (KAS v2.4.0)" />
+  <meta property="og:description" content="Hệ thống quản trị tri thức học thuật đa kho, ưu tiên cục bộ cho Windows, Linux và Android." />
+  <meta property="og:image" content="https://kariusnocr.github.io/storage-management-suite/assets/og-card.svg" />
+  <meta property="og:url" content="https://kariusnocr.github.io/storage-management-suite/" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/home.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Karius Academic System (KAS)",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Windows 10/11, Linux, Android 8.0+",
+    "softwareVersion": "2.4.0",
+    "url": "https://kariusnocr.github.io/storage-management-suite/",
+    "downloadUrl": "https://github.com/kariusnocr/storage-management-suite/releases/tag/v2.4.0"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent" data-i18n="a11y.skipToContent">Chuyển đến nội dung chính</a>
+
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="28" height="28" />
+        <span class="brand-name" data-i18n="brand.name">KAS</span>
+        <span class="brand-ver">v2.4.0</span>
+      </a>
+
+      <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
+        <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
+        <a class="nav-link" href="download.html" data-i18n="nav.download">Tải xuống</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Tài liệu</a>
+        <a class="nav-link" href="changelog.html" data-i18n="nav.changelog">Kiến trúc &amp; Phiên bản</a>
+        <a class="nav-link" href="https://github.com/kariusnocr/storage-management-suite" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="langToggleBtn" type="button" data-lang="vi" aria-label="Chuyển ngôn ngữ Tiếng Việt / English">
+          <span data-lang-code>VI</span>
+        </button>
+        <button id="themeToggleBtn" type="button" aria-pressed="false" aria-label="Chuyển sang giao diện tối (Obsidian Ink)">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="mobileNavToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Mở menu điều hướng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <!-- Hero -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div>
+          <p class="hero-eyebrow" data-i18n="home.eyebrow">KAS v2.4.0 · LOCAL-FIRST · WINDOWS · LINUX · ANDROID</p>
+          <h1 class="hero-title" data-i18n="home.h1">Quản trị kho tri thức học thuật chuẩn mực, hoàn toàn cục bộ.</h1>
+          <p class="hero-lead" data-i18n="home.lead">
+            Hợp nhất thư mục máy tính, Google Drive, WebDAV, S3/R2 và Android vào một chỉ mục SQLite FTS5 tốc độ cao — tích hợp Chuẩn V6/V7, Hybrid RAG, 19 công cụ MCP 2026-07-28 và đồng bộ 2 chiều không phụ thuộc đám mây.
+          </p>
+          <div class="hero-cta-row">
+            <a id="heroPrimaryCta" class="btn btn-primary btn-lg" href="download.html" data-i18n="home.ctaPrimary">Tải KAS v2.4.0</a>
+            <a class="btn btn-secondary btn-lg" href="docs.html" data-i18n="home.ctaDocs">Đọc tài liệu &amp; CLI</a>
+          </div>
+          <div class="hero-os-note">
+            <span data-i18n="home.osNote1">Miễn phí &amp; mã nguồn mở</span>
+            <span data-i18n="home.osNote2">Không telemetry</span>
+            <span data-i18n="home.osNote3">Không hỗ trợ macOS gốc</span>
+          </div>
+        </div>
+
+        <div class="workspace-frame" aria-label="KAS Workspace Preview">
+          <div class="workspace-topbar">
+            <span class="workspace-title" data-i18n="home.wsTitle">Không gian làm việc KAS v2.4.0</span>
+            <div id="workspaceSwitcher" class="workspace-tabs" role="tablist">
+              <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-mode="explorer" data-i18n="home.wsTabExplorer">Explorer v2</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-mode="rag" data-i18n="home.wsTabRag">Hybrid RAG</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-mode="android" data-i18n="home.wsTabAndroid">Android APK v2</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-mode="mcp" data-i18n="home.wsTabMcp">MCP 2026-07-28</button>
+            </div>
+          </div>
+          <div id="workspaceStage" class="workspace-stage" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Proof Strip -->
+    <section class="proof-strip" aria-label="Key metrics">
+      <div class="container proof-grid">
+        <div class="proof-item">
+          <div class="proof-value" data-i18n="home.proof1Val">5 Kho</div>
+          <div class="proof-label" data-i18n="home.proof1Lbl">Local · Drive · WebDAV · S3/R2 · rclone</div>
+        </div>
+        <div class="proof-item">
+          <div class="proof-value" data-i18n="home.proof2Val">19 MCP</div>
+          <div class="proof-label" data-i18n="home.proof2Lbl">Công cụ chuẩn MCP 2026-07-28 + 3 kas://</div>
+        </div>
+        <div class="proof-item">
+          <div class="proof-value" data-i18n="home.proof3Val">160 API</div>
+          <div class="proof-label" data-i18n="home.proof3Lbl">Đồng nhất 100% FastAPI ↔ stdlib-http</div>
+        </div>
+        <div class="proof-item">
+          <div class="proof-value" data-i18n="home.proof4Val">100% Local</div>
+          <div class="proof-label" data-i18n="home.proof4Lbl">SQLite WAL + FTS5 + Hybrid Vector cục bộ</div>
+        </div>
+        <div class="proof-item">
+          <div class="proof-value" data-i18n="home.proof5Val">166+ Test</div>
+          <div class="proof-label" data-i18n="home.proof5Lbl">CI xanh trên Ubuntu, Windows 11 &amp; Android</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 Pillars -->
+    <section class="section-block" id="pillars">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker" data-i18n="home.pillarsKicker">5 TRỤ CỘT KIẾN TRÚC v2.4.0</p>
+          <h2 class="section-title" data-i18n="home.pillarsTitle">Một lõi dữ liệu thống nhất cho toàn bộ vòng đời tài liệu học thuật</h2>
+          <p class="section-lead" data-i18n="home.pillarsLead">Từ lúc thu thập, chuẩn hóa tên Chuẩn V6, số hóa OCR/Whisper, nghiên cứu bằng Hybrid RAG đến đồng bộ 2 chiều sang điện thoại Android.</p>
+        </div>
+
+        <div id="pillarTabs" class="tab-list" role="tablist">
+          <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-pillar="pillar-1" data-i18n="home.pillarTab1">1. Đa kho &amp; Explorer v2</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-pillar="pillar-2" data-i18n="home.pillarTab2">2. Học thuật &amp; Số hóa</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-pillar="pillar-3" data-i18n="home.pillarTab3">3. Hybrid RAG &amp; Study Studio</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-pillar="pillar-4" data-i18n="home.pillarTab4">4. Chatbot AI &amp; MCP 2026-07-28</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-pillar="pillar-5" data-i18n="home.pillarTab5">5. Android APK v2 &amp; Đồng bộ</button>
+        </div>
+
+        <div id="pillarPanelContent" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Live Chuẩn V6 Naming Simulator -->
+    <section class="section-block" id="v6-simulator">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker" data-i18n="home.v6Kicker">TRÌNH MÔ PHỎNG TRỰC TIẾP · CORE/NAMING_RULES.PY</p>
+          <h2 class="section-title" data-i18n="home.v6Title">Trải nghiệm Chuẩn đặt tên V6 ngay trên trình duyệt</h2>
+          <p class="section-lead" data-i18n="home.v6Lead">Thử nhập tên tệp hoặc thư mục bất kỳ và chuyển đổi giữa 4 bộ quy tắc thật của KAS để xem cách hệ thống loại bỏ ký tự rác, chuẩn hóa tiếng Việt/ngoại lệ công nghệ và kiểm toán lỗi V6/V7.</p>
+        </div>
+
+        <div class="v6-shell">
+          <div class="v6-controls">
+            <div class="field">
+              <label class="field-label" for="v6Input" data-i18n="home.v6InputLabel">Tên tệp hoặc thư mục đầu vào</label>
+              <input id="v6Input" class="input" type="text" value="[01] giao_trinh_triet_hoc_vnu (final).PDF" placeholder="Ví dụ: [01] giao_trinh_triet_hoc_vnu (final).PDF" data-i18n-attr="placeholder:home.v6InputPlaceholder" />
+            </div>
+
+            <div class="v6-row">
+              <div class="field">
+                <span class="field-label" data-i18n="home.v6TypeLabel">Loại đối tượng</span>
+                <div id="v6TypeToggle" class="v6-type-group" role="group">
+                  <button class="v6-type-btn is-active" type="button" data-v6-type="file" aria-pressed="true" data-i18n="home.v6TypeFile">Tệp tin</button>
+                  <button class="v6-type-btn" type="button" data-v6-type="folder" aria-pressed="false" data-i18n="home.v6TypeFolder">Thư mục</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="v6PresetSelect" data-i18n="home.v6PresetLabel">Bộ quy tắc (Preset)</label>
+                <select id="v6PresetSelect" class="select">
+                  <option value="academic_v6">academic_v6 (Chuẩn học thuật V6)</option>
+                  <option value="general_clean">general_clean (Làm sạch tự nhiên)</option>
+                  <option value="snake_case_dev">snake_case_dev (ASCII snake_case)</option>
+                  <option value="kebab_web">kebab_web (ASCII kebab-case)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="v6-samples">
+              <span class="field-label" style="width:100%" data-i18n="home.v6SamplesLabel">Mẫu thử nhanh:</span>
+              <button class="v6-sample-btn" type="button" data-v6-sample="[01] giao_trinh_triet_hoc_vnu (final).PDF" data-v6-sample-type="file">[01] giao_trinh_triet_hoc_vnu (final).PDF</button>
+              <button class="v6-sample-btn" type="button" data-v6-sample="02_bao_cao_rag_va_mcp_2026 (copy).DOCX" data-v6-sample-type="file">02_bao_cao_rag_va_mcp_2026 (copy).DOCX</button>
+              <button class="v6-sample-btn" type="button" data-v6-sample="03_tai_lieu_ocr_va_sqlite" data-v6-sample-type="folder">03_tai_lieu_ocr_va_sqlite</button>
+            </div>
+          </div>
+
+          <div class="v6-result-card">
+            <div class="field-label" data-i18n="home.v6OutputTitle">Kết quả chuẩn hóa</div>
+            <div class="v6-output-box">
+              <code id="v6Output">01 - Giao Trinh Triet Hoc VNU.pdf</code>
+              <button class="copy-btn" type="button" data-copy-target="#v6Output" data-i18n="action.copy">Sao chép</button>
+            </div>
+            <div class="field-label" style="margin-top:1.1rem" data-i18n="home.v6RulesTitle">Quy tắc &amp; kiểm toán đã áp dụng</div>
+            <ul id="v6RulesList" class="v6-rules-list" aria-live="polite"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Platform & Security Matrix -->
+    <section class="section-block" id="platforms">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker" data-i18n="home.platKicker">NỀN TẢNG HỖ TRỢ &amp; CAM KẾT BẢO MẬT</p>
+          <h2 class="section-title" data-i18n="home.platTitle">Tối ưu cho Windows 11 SAC, Linux/Docker và Android 8.0+</h2>
+          <p class="section-lead" data-i18n="home.platLead">KAS tập trung sâu vào ba hệ sinh thái thực tế nhất cho sinh viên và nhà nghiên cứu — không phát hành bản cài gốc cho macOS.</p>
+        </div>
+
+        <div class="platform-grid">
+          <article class="platform-card">
+            <div class="platform-card-head">
+              <h3 class="card-title" data-i18n="home.platWinTitle">Windows 10/11 (SAC-Safe)</h3>
+              <span class="badge badge-accent" data-i18n="home.platWinBadge">Khuyên dùng</span>
+            </div>
+            <ul class="platform-specs">
+              <li data-i18n="home.platWin1">Gói ZIP SAC-Safe không cần biên dịch, vượt Smart App Control.</li>
+              <li data-i18n="home.platWin2">Tệp thực thi độc lập kas-windows-x64.exe hoặc cài qua PowerShell.</li>
+              <li data-i18n="home.platWin3">Toàn bộ script .ps1/.cmd chuẩn 7-bit ASCII + CRLF.</li>
+            </ul>
+            <a class="btn btn-secondary" href="download.html?os=windows" data-i18n="home.platWinCta">Tải cho Windows</a>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-card-head">
+              <h3 class="card-title" data-i18n="home.platLinTitle">Linux &amp; Docker GHCR</h3>
+              <span class="badge badge-teal" data-i18n="home.platLinBadge">x86_64 · Python</span>
+            </div>
+            <ul class="platform-specs">
+              <li data-i18n="home.platLin1">Nhị phân độc lập kas-linux-x64 hoặc cài wheel/pip Python 3.10+.</li>
+              <li data-i18n="home.platLin2">Ảnh Docker chính thức ghcr.io/kariusnocr/storage-management-suite:2.4.0.</li>
+              <li data-i18n="home.platLin3">Tích hợp đầy đủ OCRmyPDF, Tesseract (vie), FFmpeg &amp; Whisper.</li>
+            </ul>
+            <a class="btn btn-secondary" href="download.html?os=linux" data-i18n="home.platLinCta">Tải cho Linux / Docker</a>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-card-head">
+              <h3 class="card-title" data-i18n="home.platAndTitle">Android 8.0+ (APK v2)</h3>
+              <span class="badge badge-ok" data-i18n="home.platAndBadge">Chứng chỉ vĩnh viễn</span>
+            </div>
+            <ul class="platform-specs">
+              <li data-i18n="home.platAnd1">APK gốc nhúng Python 3.11 (Chaquopy), ký bằng khoá SHA-1 cố định.</li>
+              <li data-i18n="home.platAnd2">Chọn thư mục SAF, Share-to-KAS, quét QR ghép đôi &amp; mã ISBN.</li>
+              <li data-i18n="home.platAnd3">Đồng bộ nền JobScheduler và đồng bộ 2 chiều qua Wi-Fi LAN.</li>
+            </ul>
+            <a class="btn btn-secondary" href="download.html?os=android" data-i18n="home.platAndCta">Tải APK Android</a>
+          </article>
+        </div>
+
+        <div class="security-grid">
+          <div class="security-item">
+            <h3 data-i18n="home.sec1Title">Không Telemetry &amp; Không ID cứng</h3>
+            <p data-i18n="home.sec1Desc">Mọi chỉ mục SQLite, vector nhúng và ghi chú nằm trên thiết bị của bạn; cấu hình sạch hoàn toàn.</p>
+          </div>
+          <div class="security-item">
+            <h3 data-i18n="home.sec2Title">App Lock PBKDF2 200.000 vòng</h3>
+            <p data-i18n="home.sec2Desc">Khóa ứng dụng cục bộ, ghép đôi LAN bằng mã PIN 6 số/QR và kiểm tra CSRF/Origin nghiêm ngặt.</p>
+          </div>
+          <div class="security-item">
+            <h3 data-i18n="home.sec3Title">Cách ly An toàn &amp; Hoàn tác</h3>
+            <p data-i18n="home.sec3Desc">Mọi thao tác xóa/di chuyển đi qua .kas_quarantine/ và nhật ký hoàn tác SQLite cùng xác minh SHA-256.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="index.html">
+            <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="24" height="24" />
+            <span class="brand-name" data-i18n="brand.full">Karius Academic System</span>
+          </a>
+          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, ưu tiên cục bộ (Local-First).</p>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colProduct">Sản phẩm</h4>
+          <ul class="footer-links">
+            <li><a href="index.html" data-i18n="footer.linkHome">Tổng quan KAS</a></li>
+            <li><a href="download.html" data-i18n="footer.linkDownload">Trung tâm Tải xuống</a></li>
+            <li><a href="docs.html" data-i18n="footer.linkDocs">Tài liệu &amp; CLI Explorer</a></li>
+            <li><a href="changelog.html" data-i18n="footer.linkChangelog">Kiến trúc &amp; Lịch sử phiên bản</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colResources">Tài liệu &amp; Mã nguồn</h4>
+          <ul class="footer-links">
+            <li><a href="https://github.com/kariusnocr/storage-management-suite" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkRepo">Kho mã nguồn GitHub</a></li>
+            <li><a href="https://github.com/kariusnocr/storage-management-suite/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">GitHub Releases</a></li>
+            <li><a href="https://github.com/kariusnocr/storage-management-suite/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkIssues">Báo lỗi &amp; Góp ý</a></li>
+            <li><a href="docs.html#v6-v7" data-i18n="footer.linkV7Spec">Quy ước Chuẩn V6 / Danh mục V7</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colPlatforms">Nền tảng hỗ trợ</h4>
+          <ul class="footer-links">
+            <li data-i18n="footer.platformWin">Windows 10/11 (SAC-Safe · ZIP · .exe)</li>
+            <li data-i18n="footer.platformLinux">Linux x86_64 · Python pip · Docker GHCR</li>
+            <li data-i18n="footer.platformAndroid">Android 8.0+ (APK ký vĩnh viễn · Termux)</li>
+            <li data-i18n="footer.platformNote">Không hỗ trợ macOS bản cài gốc.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="js/theme.js"></script>
+  <script type="module" src="js/i18n.js"></script>
+  <script type="module" src="js/nav.js"></script>
+  <script type="module" src="js/workspace-preview.js"></script>
+</body>
+</html>

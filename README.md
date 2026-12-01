@@ -1,11 +1,14 @@
 # KAS — Karius Academic System
 
-[![Version](https://img.shields.io/badge/release-v1.9.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
+[![Version](https://img.shields.io/badge/release-v2.4.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
+[![Website](https://img.shields.io/badge/website-kariusnocr.github.io-0d9488?style=flat-square)](https://kariusnocr.github.io/karius-academic-system/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-10b981?style=flat-square)](#nền-tảng-hỗ-trợ)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](pyproject.toml)
 [![CI](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml/badge.svg)](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml)
 
-Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS** + **Google Drive**) dành riêng cho **Windows, Linux và Android** — tích hợp duyệt/xem trước tệp trực tiếp, tìm kiếm toàn văn **SQLite FTS5** (`<20 ms`), chuẩn hóa quy ước đặt tên, **OCR tiếng Việt**, **Chatbot AI / MCP Server**, tự động cập nhật xác thực **SHA-256** và nhật kí chẩn đoán lỗi.
+> **Website chính thức**: [https://kariusnocr.github.io/karius-academic-system/](https://kariusnocr.github.io/karius-academic-system/)
+
+Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành riêng cho **Windows, Linux và Android** — tích hợp **Explorer v2 đọc-ghi**, **SQLite FTS5**, **Academic Workspace**, **Hybrid RAG & Study Studio**, **MCP 2026-07-28 (19 công cụ)**, **Android APK v2** và **Plugin (`kas.plugins`)**.
 
 ---
 
@@ -14,25 +17,25 @@ Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS** + **Goo
 | Nền tảng | Hình thức cài đặt | Gói phát hành |
 | :--- | :--- | :--- |
 | **Windows 10 / 11** *(an toàn Smart App Control)* | 1 lệnh PowerShell hoặc nhấp đúp `.cmd` | [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · [`kas-windows-x64.exe`](https://github.com/kariusnocr/karius-academic-system/releases/latest) |
-| **Linux** *(x86_64 / Docker)* | Binary độc lập, `pip` hoặc Docker Compose | [`kas-linux-x64`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · `.whl` |
+| **Linux** *(x86_64 / Docker GHCR)* | Binary độc lập, `pip` hoặc Docker `ghcr.io` | [`kas-linux-x64`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · `.whl` |
 | **Android 8.0+** *(API 26–35)* | Ứng dụng gốc độc lập (Python 3.11 nhúng) hoặc Termux | [`kas-android.apk`](https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk) |
 
 > **Phạm vi hỗ trợ**: KAS tập trung phát triển và kiểm thử chính thức trên **Windows, Linux và Android**.
 
 ---
 
-## Tính năng chính
+## Tính năng chính (`v2.4.0`)
 
 | Nhóm | Khả năng cốt lõi |
 | :--- | :--- |
-| **Đa kho dữ liệu (Multi-Vault)** | Quản lý song song mọi thư mục cục bộ (PC, điện thoại Android, ổ rời, NAS, OneDrive) và mọi thư mục / Shared Drive trên Google Drive (OAuth 2.0 ngay trong UI). |
-| **Duyệt Kho & Xem Trước (`kas duyet`)** | Cây thư mục 3 khung (Desktop) / Drawer & Bottom Sheet Material 3 (Android), xem trực tiếp ảnh, PDF, audio/video (`HTTP 206`), văn bản, mã nguồn, DOCX/XLSX/PPTX/EPUB/ZIP. |
-| **Tìm kiếm & Chuẩn hóa V6/V7** | Chỉ mục SQLite WAL + FTS5 tiếng Việt có/không dấu (`<20 ms`), 4 bộ mẫu quy tắc đặt tên tùy chỉnh + Live Simulator, kiểm toán, chống trùng lặp, dọn rác hệ thống & hoàn tác 1 bước (**Undo Journal**). |
-| **Số hóa & Digitizer Studio (`kas so-hoa` / `kas studio`)** | Số hóa đa phương thức: **OCR 2 cột**, **HTR chữ viết tay** (tẩy dòng kẻ, tách dòng), **Gỡ băng ASR + diễn giả**, **Video Slide+Audio**, xuất **Word (`.docx`), PDF Unicode & Searchable PDF, PowerPoint (`.pptx`), MD/HTML/SRT** thuần Python/OOXML. |
-| **AI Chatbot & MCP Agent** | Máy chủ **MCP (JSON-RPC 2.0)** với 10 công cụ cho Claude Desktop, Cursor, Antigravity; Chatbot AI hỗ trợ chế độ cục bộ ngoại tuyến, Ollama, OpenAI, Gemini, Claude. |
-| **Android Gốc & Ghép nối PC Wi-Fi** | Ứng dụng tên gọn **`KAS`**, ký số phát hành cố định (`SHA-1`), tự cập nhật APK xác thực `SHA-256`, bật/tắt chia sẻ Wi-Fi LAN 1 chạm trên PC và tự khám phá PC cùng mạng qua UDP (`8766`). |
-| **Tự cài công cụ, Cập nhật & Gỡ sạch** | `kas setup` tự cài công cụ CLI & dữ liệu OCR tiếng Việt (`vie+eng`); `kas update` tự tải, xác thực `SHA256SUMS.txt`, tự khởi động lại & Rollback; `kas uninstall` gỡ sạch (bảo toàn 100% tài liệu). |
-| **Bảo mật & Nhật kí chẩn đoán (`kas logs`)** | Khóa ứng dụng PBKDF2-HMAC-SHA256 (200.000 vòng), kết nối GitHub/Webhook; nhật kí báo lỗi xoay vòng tự ẩn bí mật, xuất tệp `.TXT` / `.JSON` (tự chia sẻ trên Android). |
+| **Đa kho dữ liệu (5 Backends)** | Quản lý song song thư mục cục bộ/NAS, Google Drive, WebDAV (Nextcloud/ownCloud), S3/Cloudflare R2/MinIO và `rclone` trên cùng chỉ mục **SQLite WAL v5**. |
+| **Vault Explorer v2 & FTS5 (`kas duyet`)** | Đọc-ghi an toàn qua `.kas_quarantine/` + Hoàn tác (**Undo Journal**), cuộn ảo 10.000+ tệp, xem trước đa định dạng, ảnh thu nhỏ & tìm kiếm toàn văn **FTS5** xuyên kho. |
+| **Không gian Học thuật & Chuẩn V6/V7** | **Reader Studio** (`[[Wikilinks]]`, xuất Obsidian), trích dẫn **DOI/ISBN/arXiv → BibTeX/RIS/APA 7/IEEE**, Bases/Kanban, **Smart Rules** và 4 preset đặt tên Chuẩn V6 + 5 mã kiểm toán V7. |
+| **Số hóa & Digitizer Studio (`kas so-hoa` / `kas studio`)** | **OCR 2 cột / OCRmyPDF**, **HTR chữ viết tay** (tẩy dòng kẻ, tách dòng), **Gỡ băng ASR + diễn giả**, **Video Slide+Audio**, xuất **Word (`.docx`), PDF Unicode & Searchable PDF, PowerPoint (`.pptx`), MD/HTML/SRT**. |
+| **Hybrid RAG & Study Studio Cục bộ** | Kết hợp **BM25 (FTS5) + Vector RRF (`k=60`)** cục bộ; tự sinh tóm tắt có trích dẫn, ma trận so sánh, Mermaid Mindmap và Flashcards Anki; hỗ trợ Ollama, Gemini, OpenAI. |
+| **Chatbot AI v2 & MCP `2026-07-28`** | Máy chủ **MCP `2026-07-28`** (stdio + Streamable HTTP `/mcp`) với **26 công cụ** & 3 mẫu tài nguyên `kas://` cho Claude Desktop, Cursor và Antigravity. |
+| **Android APK v2 & Đồng bộ 2 chiều** | Ứng dụng gốc **`KAS`** ký số **SHA-1 cố định**, SAF, Share-to-KAS, quét QR ghép đôi LAN & mã ISBN, `JobScheduler` chạy nền và đồng bộ 2 chiều **3-way hash bisync**. |
+| **Hệ sinh thái Plugin & Bảo mật** | Mở rộng qua `kas.plugins` (5 hooks cô lập lỗi); App Lock PBKDF2 200k vòng, ghép đôi LAN PIN 6 số/QR, tuyến HTTP đồng nhất FastAPI ↔ `stdlib-http` và xác thực `SHA256SUMS.txt`. |
 
 ---
 
