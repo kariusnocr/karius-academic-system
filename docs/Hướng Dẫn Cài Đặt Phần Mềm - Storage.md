@@ -10,7 +10,7 @@
 **Cách A1 — 1 lệnh PowerShell (Nhanh nhất — cài mới hoặc cập nhật lên `v1.9.0`):**
 Mở **PowerShell** và dán 1 dòng duy nhất:
 ```powershell
-irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/windows/install_windows_sac_safe.ps1 | iex
+irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/windows/install_windows_sac_safe.ps1 | iex
 ```
 *(Nếu máy đã cài KAS `v1.4.0+`, bạn chỉ cần bấm **Cập nhật tự động ngay** trong giao diện hoặc chạy `kas update`.)*
 
@@ -25,7 +25,7 @@ irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/p
 1. **Ứng dụng Android Gốc (`kas-android.apk` · Tên hiển thị `KAS` · Ký số cố định SHA-1 `v1.9.0`)**: Tải **`kas-android.apk`** từ **GitHub Releases `v1.9.0`** hoặc từ Google Drive `[A] STORAGE / [00] TỔNG QUAN / [03] QUẢN LÝ / [02] GÓI PHÁT HÀNH / kas-android.apk` và chạm để cài đặt *(nếu đang dùng bản `v1.8.0` trở xuống, hãy gỡ bản cũ 1 lần duy nhất trước khi cài `v1.9.0`; từ `v1.9.0+` trở đi mọi bản cập nhật đều tự nâng cấp tại chỗ)*.
 2. **Hoặc cài trên Android Termux (1 lệnh)**:
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/android/install_android_termux.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
    ```
 
 ### Cách C — Tải Binary Độc lập (Linux / Windows không bật SAC)
@@ -108,7 +108,7 @@ Bạn có thể gỡ cài đặt **Karius Academic System (KAS)** bằng bất k
 2. **Ngay trong giao diện phần mềm KAS**: mở tab **Cài Đặt** → cuộn xuống mục **Gỡ Cài Đặt Phần Mềm (Uninstall KAS)** → tùy chọn giữ lại hoặc xóa thêm `~/.config/kas` & `~/.local/share/kas` → bấm **Gỡ cài đặt**.
 3. **1 lệnh PowerShell** (hoạt động độc lập kể cả khi không mở được ứng dụng):
    ```powershell
-   irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/windows/uninstall_windows_sac_safe.ps1 | iex
+   irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/windows/uninstall_windows_sac_safe.ps1 | iex
    ```
 4. **Nhấp đúp `Go_Cai_Dat_KAS_Windows11.cmd`** (có sẵn trong `kas-windows-sac-safe.zip` và Start Menu → *Karius Academic System → Go cai dat...*), hoặc dùng CLI đa nền tảng:
    ```bash

@@ -24,7 +24,7 @@ from karius_academic_system import APP_NAME, APP_SHORT, __version__
 from karius_academic_system import core as sc
 
 ANDROID_PACKAGE_ID = "io.github.kariusnocr.kas"
-GITHUB_REPO = "kariusnocr/storage-management-suite"
+GITHUB_REPO = "kariusnocr/karius-academic-system"
 
 # Vân tay chứng chỉ ký số phát hành cố định của kas-android.apk (dữ liệu công khai — dùng cho Google Cloud OAuth & đối chiếu APK)
 ANDROID_CERT_SHA1 = "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC"

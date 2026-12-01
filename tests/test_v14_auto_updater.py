@@ -69,7 +69,7 @@ class TestKASv14AutoUpdater(unittest.TestCase):
         self.fake_release_json = {
             "tag_name": "v9.5.0",
             "name": "Karius Academic System (KAS) v9.5.0",
-            "html_url": "https://github.com/kariusnocr/storage-management-suite/releases/tag/v9.5.0",
+            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v9.5.0",
             "published_at": "2026-12-01T00:00:00Z",
             "prerelease": False,
             "body": "## What's New\n- Amazing new v9.5.0 features!",

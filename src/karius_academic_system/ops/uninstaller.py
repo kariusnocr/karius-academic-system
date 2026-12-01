@@ -283,7 +283,7 @@ def inspect_installation(
         "data_dir": str(data_root),
         "data_size_human": sc.human_size(data_size),
         "windows_powershell_cmd": (
-            "irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/"
+            "irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/"
             "packaging/windows/uninstall_windows_sac_safe.ps1 | iex"
         ),
         "safety_note": (

@@ -208,7 +208,7 @@ def fetch_release_metadata(
 ) -> Dict[str, Any]:
     """Tải siêu dữ liệu bản phát hành từ GitHub Releases API (ổn định, thử nghiệm hoặc tag cụ thể)."""
     st = sc.load_app_settings()
-    target_repo = (repo or st.github_repo or "kariusnocr/storage-management-suite").strip()
+    target_repo = (repo or st.github_repo or "kariusnocr/karius-academic-system").strip()
     eff_channel = (channel or st.update_channel or "stable").strip().lower()
     tok = github_token or sc.get_saved_github_token()
 
