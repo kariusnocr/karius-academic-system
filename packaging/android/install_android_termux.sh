@@ -36,7 +36,7 @@ python3 -m pip install --upgrade pip
 python3 -m pip install --upgrade "git+https://github.com/${REPO}.git"
 
 echo "[4/5] Tai du lieu OCR Tieng Viet (vie+eng) & khoi tao Kho Tai Lieu Android..."
-kas setup --only ocr_data || true
+kas setup --ocr-data || true
 kas android init-vault || true
 
 # Tao loi tat 1 cham cho Termux:Widget (~/.shortcuts/KAS.sh)

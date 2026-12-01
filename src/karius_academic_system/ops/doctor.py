@@ -13,30 +13,69 @@ from typing import Any, Dict, List
 
 from karius_academic_system import __version__
 from karius_academic_system import core as sc
-from karius_academic_system.ops.setup_tools import build_setup_plan, probe_python_package
+from karius_academic_system.ops.setup_tools import (
+    build_setup_plan,
+    detect_runtime_flavor,
+    probe_python_package,
+)
+
+_ANDROID_DESKTOP_ONLY_PY = frozenset({"fastapi", "uvicorn", "pywebview"})
+_ANDROID_NATIVE_WHEEL_PY = frozenset({"Pillow", "numpy"})
 
 
-def _check_python_pkg(mod_name: str, pip_name: str, required: bool = False) -> Dict[str, Any]:
+def _check_python_pkg(
+    mod_name: str,
+    pip_name: str,
+    required: bool = False,
+    *,
+    is_android_apk: bool = False,
+) -> Dict[str, Any]:
     ok, ver_or_reason, blocked_sac = probe_python_package(mod_name)
+    not_applicable = bool(is_android_apk and not ok and pip_name in _ANDROID_DESKTOP_ONLY_PY)
+    note = ""
+    if blocked_sac:
+        note = ver_or_reason
+    elif not_applicable:
+        note = "Không cần trên Android APK (dùng stdlib-http nhúng & WebView gốc)"
+    elif is_android_apk and not ok and pip_name in _ANDROID_NATIVE_WHEEL_PY:
+        note = "Thư viện C/native — cập nhật bản kas-android.apk mới nhất (đã đóng gói sẵn)"
     return {
         "name": pip_name,
         "ok": ok,
         "version": ver_or_reason if ok else "",
         "blocked_by_sac": blocked_sac,
-        "note": ver_or_reason if blocked_sac else "",
+        "not_applicable": not_applicable,
+        "note": note,
         "required": required,
     }
 
 
-def _check_cli_tool(bin_name: str, purpose: str) -> Dict[str, Any]:
+def _check_cli_tool(bin_name: str, purpose: str, *, is_android_apk: bool = False) -> Dict[str, Any]:
     path = sc.find_cli_tool(bin_name, refresh=False)
-    return {"name": bin_name, "ok": bool(path), "path": path, "purpose": purpose}
+    not_applicable = bool(is_android_apk and not path)
+    note = ""
+    if not_applicable:
+        if bin_name == "gh":
+            note = "Dùng GitHub PAT trực tiếp trong Cài đặt (không cần gh CLI)"
+        else:
+            note = "Sandbox Android không chạy CLI desktop (dùng Wi-Fi LAN PC hoặc Termux)"
+    return {
+        "name": bin_name,
+        "ok": bool(path),
+        "path": path,
+        "purpose": purpose,
+        "not_applicable": not_applicable,
+        "note": note,
+    }
 
 
 def _check_fonts() -> Dict[str, Any]:
     cands = [
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/system/fonts/Roboto-Regular.ttf"),
+        Path("/system/fonts/NotoSans-Regular.ttf"),
+        Path("/system/fonts/DroidSans.ttf"),
         Path("/Library/Fonts/Arial Unicode.ttf"),
         Path("C:/Windows/Fonts/arial.ttf"),
     ]
@@ -79,26 +118,29 @@ def run_doctor() -> Dict[str, Any]:
     # Tự làm mới PATH từ Registry/WinGet/Program Files trước khi kiểm tra
     sc.refresh_system_path()
 
+    flavor = detect_runtime_flavor()
+    is_android_apk = flavor == "chaquopy_apk"
+
     py_pkgs = [
-        _check_python_pkg("openpyxl", "openpyxl", required=True),
-        _check_python_pkg("PIL", "Pillow", required=False),
-        _check_python_pkg("numpy", "numpy", required=False),
-        _check_python_pkg("fastapi", "fastapi", required=False),
-        _check_python_pkg("uvicorn", "uvicorn", required=False),
-        _check_python_pkg("googleapiclient", "google-api-python-client", required=False),
-        _check_python_pkg("google_auth_oauthlib", "google-auth-oauthlib", required=False),
-        _check_python_pkg("webview", "pywebview", required=False),
+        _check_python_pkg("openpyxl", "openpyxl", required=True, is_android_apk=is_android_apk),
+        _check_python_pkg("PIL", "Pillow", required=False, is_android_apk=is_android_apk),
+        _check_python_pkg("numpy", "numpy", required=False, is_android_apk=is_android_apk),
+        _check_python_pkg("fastapi", "fastapi", required=False, is_android_apk=is_android_apk),
+        _check_python_pkg("uvicorn", "uvicorn", required=False, is_android_apk=is_android_apk),
+        _check_python_pkg("googleapiclient", "google-api-python-client", required=False, is_android_apk=is_android_apk),
+        _check_python_pkg("google_auth_oauthlib", "google-auth-oauthlib", required=False, is_android_apk=is_android_apk),
+        _check_python_pkg("webview", "pywebview", required=False, is_android_apk=is_android_apk),
     ]
     cli_tools = [
-        _check_cli_tool("ffmpeg", "Xử lý âm thanh/video"),
-        _check_cli_tool("ffprobe", "Đọc metadata đa phương tiện"),
-        _check_cli_tool("tesseract", "Nhận dạng chữ OCR"),
-        _check_cli_tool("pdftotext", "Đọc văn bản PDF"),
-        _check_cli_tool("pdfinfo", "Đọc siêu dữ liệu PDF"),
-        _check_cli_tool("pdftoppm", "Chuyển trang PDF sang ảnh OCR"),
-        _check_cli_tool("7z", "Kiểm tra tệp nén ZIP/RAR/7Z"),
-        _check_cli_tool("git", "Quản lý phiên bản Git"),
-        _check_cli_tool("gh", "GitHub CLI (PR, Releases, Repo)"),
+        _check_cli_tool("ffmpeg", "Xử lý âm thanh/video", is_android_apk=is_android_apk),
+        _check_cli_tool("ffprobe", "Đọc metadata đa phương tiện", is_android_apk=is_android_apk),
+        _check_cli_tool("tesseract", "Nhận dạng chữ OCR", is_android_apk=is_android_apk),
+        _check_cli_tool("pdftotext", "Đọc văn bản PDF", is_android_apk=is_android_apk),
+        _check_cli_tool("pdfinfo", "Đọc siêu dữ liệu PDF", is_android_apk=is_android_apk),
+        _check_cli_tool("pdftoppm", "Chuyển trang PDF sang ảnh OCR", is_android_apk=is_android_apk),
+        _check_cli_tool("7z", "Kiểm tra tệp nén ZIP/RAR/7Z", is_android_apk=is_android_apk),
+        _check_cli_tool("git", "Quản lý phiên bản Git", is_android_apk=is_android_apk),
+        _check_cli_tool("gh", "GitHub CLI (PR, Releases, Repo)", is_android_apk=is_android_apk),
     ]
 
     ocr_lang, ocr_prefix = sc.resolve_tesseract_lang(force_refresh=True)
@@ -145,6 +187,8 @@ def run_doctor() -> Dict[str, Any]:
         "version": __version__,
         "python": sys.version.split()[0],
         "platform": platform.platform(),
+        "runtime_flavor": flavor,
+        "is_android_apk": is_android_apk,
         "data_dir": str(sc.data_dir()),
         "overall_ok": overall_ok,
         "vaults": vault_info,
@@ -166,6 +210,7 @@ def run_doctor() -> Dict[str, Any]:
 
 
 def format_doctor_report(res: Dict[str, Any]) -> str:
+    is_android_apk = bool(res.get("is_android_apk") or res.get("runtime_flavor") == "chaquopy_apk")
     vi = res.get("vaults") or {}
     act = vi.get("active")
     vault_line = (
@@ -193,6 +238,8 @@ def format_doctor_report(res: Dict[str, Any]) -> str:
         gh_line = f"Đã kết nối qua PAT (@{gh.get('pat_login')}) | gh CLI: Chưa cài"
     elif gh.get("available"):
         gh_line = f"Có CLI ({gh['path']}) nhưng chưa đăng nhập"
+    elif is_android_apk:
+        gh_line = "Chưa kết nối (dùng GitHub PAT trong Cài đặt — Android APK không dùng gh CLI)"
     else:
         gh_line = "Chưa cài (chạy `kas setup` để cài tự động)"
 
@@ -200,7 +247,10 @@ def format_doctor_report(res: Dict[str, Any]) -> str:
     if ocr["vietnamese_ready"]:
         ocr_vie_text = "Sẵn sàng"
     elif ocr.get("vie_traineddata_downloaded"):
-        ocr_vie_text = "Đã tải vie.traineddata (cần cài tesseract để kích hoạt)"
+        if is_android_apk:
+            ocr_vie_text = "Đã tải vie.traineddata (dùng Wi-Fi LAN PC, Termux hoặc AI Vision cho OCR)"
+        else:
+            ocr_vie_text = "Đã tải vie.traineddata (cần cài tesseract để kích hoạt)"
     else:
         ocr_vie_text = "Thiếu vie.traineddata (chạy `kas setup` để tải tự động)"
 
@@ -216,7 +266,7 @@ def format_doctor_report(res: Dict[str, Any]) -> str:
         f"   ├─ CLI `gdrive`      : {gdrive_cli_line}",
         f"   └─ Drive API OAuth   : libs={'OK' if drv['api']['libs_installed'] else 'Chưa cài'} | token={'Đã đăng nhập' if drv['api']['authenticated'] else 'Chưa đăng nhập'}",
         f"• GitHub (`gh` / PAT)   : {gh_line}",
-        f"• OCR Tesseract         : {ocr['lang'] or 'Chưa cài'} | Tiếng Việt: {ocr_vie_text}",
+        f"• OCR Tesseract         : {ocr['lang'] or ('Sandbox Android' if is_android_apk else 'Chưa cài')} | Tiếng Việt: {ocr_vie_text}",
         f"• Font Unicode          : {'OK' if res['fonts']['ok'] else 'Chưa tìm thấy DejaVu/Arial'}",
     ]
     st = res["storage_db"]
@@ -236,19 +286,32 @@ def format_doctor_report(res: Dict[str, Any]) -> str:
         elif p.get("blocked_by_sac"):
             mark = "⚠"
             ver_txt = "bị SAC chặn"
+        elif p.get("not_applicable"):
+            mark = "—"
+            ver_txt = "không cần (APK)"
         else:
             mark = "✗" if p["required"] else "○"
             ver_txt = "chưa cài"
         if p["name"] == "pywebview" and not p["ok"] and os.name == "nt":
             tag = "(không bắt buộc — dùng Edge App)"
+        elif p.get("not_applicable"):
+            tag = f"({p.get('note') or 'không áp dụng'})"
         else:
             tag = "(bắt buộc)" if p["required"] else "(tùy chọn)"
-        lines.append(f"  {mark} {p['name']:26s} {ver_txt:14s} {tag}")
+        lines.append(f"  {mark} {p['name']:26s} {ver_txt:16s} {tag}")
 
     lines.append("\n🛠️  Công cụ hệ thống:")
     for t in res["cli_tools"]:
-        mark = "✓" if t["ok"] else "○"
-        lines.append(f"  {mark} {t['name']:12s} {t['purpose']:34s} {t['path'] or 'chưa cài'}")
+        if t["ok"]:
+            mark = "✓"
+            status_txt = t["path"]
+        elif t.get("not_applicable"):
+            mark = "—"
+            status_txt = t.get("note") or "sandbox Android"
+        else:
+            mark = "○"
+            status_txt = "chưa cài"
+        lines.append(f"  {mark} {t['name']:12s} {t['purpose']:34s} {status_txt}")
 
     plan = res.get("setup_plan") or {}
     if plan.get("needs_setup"):
