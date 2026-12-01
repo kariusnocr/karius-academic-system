@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Karius Academic System (KAS) v2.4.0 — Trình Cài Đặt 1 Lệnh Trên Android Termux
+# Karius Academic System (KAS) v2.4.1 — Trình Cài Đặt 1 Lệnh Trên Android Termux
 # Cú pháp:
 #   curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
 # ==============================================================================
@@ -12,7 +12,7 @@ NO_LAUNCH="${KAS_NO_LAUNCH:-0}"
 
 echo ""
 echo "=================================================================="
-echo "  KARIUS ACADEMIC SYSTEM (KAS) v2.4.0 - TRINH CAI DAT ANDROID TERMUX"
+echo "  KARIUS ACADEMIC SYSTEM (KAS) v2.4.1 - TRINH CAI DAT ANDROID TERMUX"
 echo "=================================================================="
 echo ""
 
