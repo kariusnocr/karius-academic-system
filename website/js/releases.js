@@ -11,7 +11,7 @@ registerDict(PAGE_DICT);
 const CACHE_KEY = "kas_latest_release_v1";
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const GITHUB_LATEST_URL =
-  "https://api.github.com/repos/kariusnocr/storage-management-suite/releases/latest";
+  "https://api.github.com/repos/kariusnocr/karius-academic-system/releases/latest";
 
 let fallbackData = null;
 let activeRelease = null;
@@ -97,7 +97,7 @@ function mergeReleaseWithFallback(live, fb) {
     html_url: live.html_url || fb.html_url,
     docker_image:
       live.tag_name && live.tag_name.startsWith("v")
-        ? `ghcr.io/kariusnocr/storage-management-suite:${live.tag_name.slice(1)}`
+        ? `ghcr.io/kariusnocr/karius-academic-system:${live.tag_name.slice(1)}`
         : fb.docker_image,
     android_cert: fb.android_cert,
     assets: mergedAssets,

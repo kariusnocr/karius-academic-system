@@ -68,6 +68,6 @@
 
   <!-- Footer bar inside card -->
   <line x1="100" y1="510" x2="1100" y2="510" stroke="#e6e3da" stroke-width="1.2" />
-  <text x="100" y="548" fill="#525e6e" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="500">kariusnocr.github.io/storage-management-suite</text>
+  <text x="100" y="548" fill="#525e6e" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="500">kariusnocr.github.io/karius-academic-system</text>
   <text x="1100" y="548" text-anchor="end" fill="#0f766e" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600">5 Vault Backends · 47 CLI Commands · 19 MCP Tools</text>
 </svg>

@@ -9,7 +9,7 @@ registerDict(PAGE_DICT);
 
 const CACHE_KEY = "kas_latest_release_v1";
 const GITHUB_RELEASES_URL =
-  "https://api.github.com/repos/kariusnocr/storage-management-suite/releases/latest";
+  "https://api.github.com/repos/kariusnocr/karius-academic-system/releases/latest";
 
 const STATIC_RELEASES = [
   {
@@ -24,14 +24,14 @@ const STATIC_RELEASES = [
     bullets_vi: [
       "Plugin SDK (kas.plugins entry_points & ~/.config/kas/plugins/*.py) với 5 hooks cô lập lỗi.",
       "Đạt 0 lỗi mypy src trên toàn bộ 96 tệp nguồn và 100% đối chiếu 160 HTTP routes.",
-      "Tự động xuất bản 7 tệp Release + SHA256SUMS.txt + ảnh Docker ghcr.io/kariusnocr/storage-management-suite:2.4.0.",
+      "Tự động xuất bản 7 tệp Release + SHA256SUMS.txt + ảnh Docker ghcr.io/kariusnocr/karius-academic-system:2.4.0.",
     ],
     bullets_en: [
       "Plugin SDK (kas.plugins entry_points & ~/.config/kas/plugins/*.py) with 5 fault-isolated hooks.",
       "Zero mypy src issues across 96 source files and 100% parity across 160 HTTP routes.",
       "Automated 7-asset GitHub Release + SHA256SUMS.txt + GHCR Docker image publishing.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/releases/tag/v2.4.0",
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.4.0",
   },
   {
     tag: "v2.3.0",
@@ -52,7 +52,7 @@ const STATIC_RELEASES = [
       "19 unified sync routes (web/routes_sync.py) and kas sync / kas dong-bo CLI.",
       "Permanent Android release signing SHA-1, ABI splits, and safe R8 optimization.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/pull/30",
+    url: "https://github.com/kariusnocr/karius-academic-system/pull/30",
   },
   {
     tag: "v2.2.0",
@@ -71,7 +71,7 @@ const STATIC_RELEASES = [
       "SQLite Schema v4 (AcademicStore) with 29 unified academic endpoints.",
       "Thumbnails, Drive LRU cache, faceted search, and Bases/Kanban views.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/pull/29",
+    url: "https://github.com/kariusnocr/karius-academic-system/pull/29",
   },
   {
     tag: "v2.1.0",
@@ -90,7 +90,7 @@ const STATIC_RELEASES = [
       "SQLite Schema v3 storing local embeddings fused with FTS5 BM25.",
       "19 MCP 2026-07-28 tools over stdio and Streamable HTTP.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/pull/28",
+    url: "https://github.com/kariusnocr/karius-academic-system/pull/28",
   },
   {
     tag: "v2.0.0",
@@ -109,7 +109,7 @@ const STATIC_RELEASES = [
       "Isolated multi-vault VaultContext and persistent background JobQueue with SSE.",
       "Streaming multipart uploads and virtual scrolling for 10,000+ document vaults.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/pull/27",
+    url: "https://github.com/kariusnocr/karius-academic-system/pull/27",
   },
   {
     tag: "v1.9.1",
@@ -126,7 +126,7 @@ const STATIC_RELEASES = [
     bullets_en: [
       "Hardened local authentication and enforced explicit LAN device pairing.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/pull/25",
+    url: "https://github.com/kariusnocr/karius-academic-system/pull/25",
   },
   {
     tag: "v1.9.0",
@@ -143,7 +143,7 @@ const STATIC_RELEASES = [
     bullets_en: [
       "Established Windows / Linux / Android foundation, Chuẩn V6 / V7 standards, and document digitizer.",
     ],
-    url: "https://github.com/kariusnocr/storage-management-suite/releases",
+    url: "https://github.com/kariusnocr/karius-academic-system/releases",
   },
 ];
 
@@ -214,7 +214,7 @@ function renderTimeline() {
       bullets_en: [],
       url:
         liveNewerRelease.html_url ||
-        `https://github.com/kariusnocr/storage-management-suite/releases/tag/${liveNewerRelease.tag_name}`,
+        `https://github.com/kariusnocr/karius-academic-system/releases/tag/${liveNewerRelease.tag_name}`,
     });
   }
 
