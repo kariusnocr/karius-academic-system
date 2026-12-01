@@ -1,14 +1,14 @@
 # KAS — Karius Academic System
 
-[![Version](https://img.shields.io/badge/release-v2.4.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/storage-management-suite/releases/latest)
-[![Website](https://img.shields.io/badge/website-kariusnocr.github.io-0d9488?style=flat-square)](https://kariusnocr.github.io/storage-management-suite/)
+[![Version](https://img.shields.io/badge/release-v2.4.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
+[![Website](https://img.shields.io/badge/website-kariusnocr.github.io-0d9488?style=flat-square)](https://kariusnocr.github.io/karius-academic-system/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-10b981?style=flat-square)](#nền-tảng-hỗ-trợ)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](pyproject.toml)
-[![CI](https://github.com/kariusnocr/storage-management-suite/actions/workflows/ci.yml/badge.svg)](https://github.com/kariusnocr/storage-management-suite/actions/workflows/ci.yml)
+[![CI](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml/badge.svg)](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml)
 
-> **Website chính thức & Trung tâm Tải xuống**: [https://kariusnocr.github.io/storage-management-suite/](https://kariusnocr.github.io/storage-management-suite/)
+> **Website chính thức**: [https://kariusnocr.github.io/karius-academic-system/](https://kariusnocr.github.io/karius-academic-system/)
 
-Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành riêng cho **Windows, Linux và Android** — tích hợp **Vault Explorer v2 đọc-ghi**, tìm kiếm toàn văn **SQLite FTS5**, **Academic Workspace** (Reader Studio, trích dẫn DOI/ISBN/BibTeX), **Hybrid RAG & Study Studio cục bộ**, **MCP 2026-07-28 (19 công cụ)**, **Android APK v2 + Đồng bộ 2 chiều LAN/Cloud** và hệ sinh thái **Plugin (`kas.plugins`)**.
+Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành riêng cho **Windows, Linux và Android** — tích hợp **Explorer v2 đọc-ghi**, **SQLite FTS5**, **Academic Workspace**, **Hybrid RAG & Study Studio**, **MCP 2026-07-28 (19 công cụ)**, **Android APK v2** và **Plugin (`kas.plugins`)**.
 
 ---
 
@@ -16,11 +16,11 @@ Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS, Google D
 
 | Nền tảng | Hình thức cài đặt | Gói phát hành |
 | :--- | :--- | :--- |
-| **Windows 10 / 11** *(an toàn Smart App Control)* | 1 lệnh PowerShell hoặc nhấp đúp `.cmd` | [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/storage-management-suite/releases/latest) · [`kas-windows-x64.exe`](https://github.com/kariusnocr/storage-management-suite/releases/latest) |
-| **Linux** *(x86_64 / Docker GHCR)* | Binary độc lập, `pip` hoặc Docker `ghcr.io` | [`kas-linux-x64`](https://github.com/kariusnocr/storage-management-suite/releases/latest) · `.whl` · `ghcr.io/kariusnocr/storage-management-suite:2.4.0` |
-| **Android 8.0+** *(API 26–35)* | Ứng dụng gốc độc lập (Python 3.11 nhúng) hoặc Termux | [`kas-android.apk`](https://github.com/kariusnocr/storage-management-suite/releases/latest/download/kas-android.apk) |
+| **Windows 10 / 11** *(an toàn Smart App Control)* | 1 lệnh PowerShell hoặc nhấp đúp `.cmd` | [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · [`kas-windows-x64.exe`](https://github.com/kariusnocr/karius-academic-system/releases/latest) |
+| **Linux** *(x86_64 / Docker GHCR)* | Binary độc lập, `pip` hoặc Docker `ghcr.io` | [`kas-linux-x64`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · `.whl` |
+| **Android 8.0+** *(API 26–35)* | Ứng dụng gốc độc lập (Python 3.11 nhúng) hoặc Termux | [`kas-android.apk`](https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk) |
 
-> **Phạm vi hỗ trợ**: KAS tập trung phát triển và kiểm thử chính thức trên **Windows, Linux và Android** (không hỗ trợ bản cài gốc cho macOS).
+> **Phạm vi hỗ trợ**: KAS tập trung phát triển và kiểm thử chính thức trên **Windows, Linux và Android**.
 
 ---
 

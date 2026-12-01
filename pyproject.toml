@@ -84,10 +84,10 @@ kas-desktop = "karius_academic_system.web.desktop:main"
 kas-digitizer = "karius_academic_system.digitizer.cli:main"
 
 [project.urls]
-Homepage = "https://kariusnocr.github.io/storage-management-suite/"
-Documentation = "https://kariusnocr.github.io/storage-management-suite/docs.html"
-Repository = "https://github.com/kariusnocr/storage-management-suite"
-Issues = "https://github.com/kariusnocr/storage-management-suite/issues"
+Homepage = "https://kariusnocr.github.io/karius-academic-system/"
+Documentation = "https://kariusnocr.github.io/karius-academic-system/docs.html"
+Repository = "https://github.com/kariusnocr/karius-academic-system"
+Issues = "https://github.com/kariusnocr/karius-academic-system/issues"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
