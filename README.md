@@ -87,6 +87,13 @@ kas so-hoa plan --input sach.pdf --work-dir ./du_an_so_hoa --scan-toc
 kas so-hoa process-rolling --work-dir ./du_an_so_hoa
 kas so-hoa assemble-master --work-dir ./du_an_so_hoa --confirmed
 
+# PDF đã có lớp chữ (không cần OCR) — hồ sơ tài liệu đặt ngoài mã nguồn
+export KAS_TEXTLAYER_WORK_DIR=./du_an     # PDF: ./du_an/source/ ; hồ sơ: ./du_an/profiles/default/manifest.json
+kas so-hoa textlayer units
+kas so-hoa textlayer build --unit all      # từ JSON IR ./du_an/units/unit_XX.json
+kas so-hoa textlayer merge --out ./du_an/output/Ban_Hoan_Chinh.docx
+kas so-hoa textlayer audit ./du_an/output/Ban_Hoan_Chinh.docx   # đối chiếu từng trang với PDF
+
 # Mở ứng dụng giao diện & ghép nối điện thoại Android qua Wi-Fi
 kas desktop --browser --stdlib
 kas android serve --port 8765

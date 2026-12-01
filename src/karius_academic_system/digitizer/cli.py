@@ -11,6 +11,7 @@ Hỗ trợ cả tên lệnh tiếng Anh và bí danh tiếng Việt:
 - `merge-units` (`gop-don-vi`)    : Gộp hai đơn vị nội dung liền kề.
 - `assemble-master` (`tong-hop`)  : Tổng hợp tất cả đơn vị đã hoàn thành thành một bản `.docx` hoàn chỉnh duy nhất.
 - `sync-code` (`sao-luu-ma`)      : Đóng gói và sao lưu mã nguồn phân hệ `digitizer` lên Google Drive.
+- `textlayer` (`pdf-chu`)         : Pipeline PDF *có lớp chữ* → `.docx` (extract/build/merge/qa/audit/units), không cần OCR.
 """
 
 from __future__ import annotations
@@ -416,6 +417,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     eff_argv = list(sys.argv[1:] if argv is None else argv)
+    if eff_argv and eff_argv[0] in {"textlayer", "text-layer", "pdf-chu"}:
+        from karius_academic_system.digitizer.textlayer.cli import main as textlayer_main
+
+        return textlayer_main(eff_argv[1:])
     if not eff_argv or eff_argv[0] in {"-h", "--help"}:
         parser.print_help()
         return 0
