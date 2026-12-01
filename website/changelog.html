@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="kas-page" content="changelog" />
+  <meta name="theme-color" content="#f6f5f1" />
+  <title>Kiến trúc &amp; Lịch sử Phiên bản KAS (v1.9.0 → v2.4.0)</title>
+  <meta name="description" content="Sơ đồ kiến trúc 5 tầng của Karius Academic System (KAS) và dòng thời gian phát hành chi tiết từ v1.9.0 đến v2.4.0." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Kiến trúc &amp; Lịch sử Phiên bản KAS v2.4.0" />
+  <meta property="og:description" content="Sơ đồ kiến trúc 5 tầng và lộ trình phát hành v1.9.0 → v2.4.0 của Karius Academic System." />
+  <meta property="og:image" content="https://kariusnocr.github.io/storage-management-suite/assets/og-card.svg" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/changelog.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "KAS Architecture & Release Changelog",
+    "url": "https://kariusnocr.github.io/storage-management-suite/changelog.html"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent" data-i18n="a11y.skipToContent">Chuyển đến nội dung chính</a>
+
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="28" height="28" />
+        <span class="brand-name" data-i18n="brand.name">KAS</span>
+        <span class="brand-ver">v2.4.0</span>
+      </a>
+
+      <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
+        <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
+        <a class="nav-link" href="download.html" data-i18n="nav.download">Tải xuống</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Tài liệu</a>
+        <a class="nav-link" href="changelog.html" data-i18n="nav.changelog">Kiến trúc &amp; Phiên bản</a>
+        <a class="nav-link" href="https://github.com/kariusnocr/storage-management-suite" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="langToggleBtn" type="button" data-lang="vi" aria-label="Chuyển ngôn ngữ Tiếng Việt / English"><span data-lang-code>VI</span></button>
+        <button id="themeToggleBtn" type="button" aria-pressed="false" aria-label="Chuyển sang giao diện tối (Obsidian Ink)">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="mobileNavToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Mở menu điều hướng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <section class="arch-section">
+      <div class="container">
+        <p class="section-kicker" data-i18n="chg.kicker">KIẾN TRÚC HỆ THỐNG &amp; LỘ TRÌNH PHÁT HÀNH</p>
+        <h1 class="section-title" style="font-size:clamp(1.9rem,3.6vw,2.65rem)" data-i18n="chg.h1">Kiến trúc 5 tầng &amp; Lịch sử Phiên bản</h1>
+        <p class="section-lead" data-i18n="chg.lead">Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL/FTS5/Vector, 160 HTTP routes (FastAPI ↔ stdlib), MCP 2026-07-28 và ứng dụng Android APK v2.</p>
+
+        <h2 class="card-title" style="margin-top:2rem" data-i18n="chg.archTitle">Sơ đồ Kiến trúc 5 Tầng (KAS v2.4.0)</h2>
+        <p class="section-lead" style="margin-top:0.35rem" data-i18n="chg.archDesc">Thiết kế tách biệt tầng lưu trữ, chỉ mục cục bộ và giao vận giúp Windows SAC-Safe (stdlib-http), FastAPI Desktop và Android Chaquopy dùng chung 100% logic lõi.</p>
+
+        <div id="architectureDiagram" class="arch-frame">
+          <svg class="arch-svg" viewBox="0 0 880 430" role="img" aria-label="KAS v2.4.0 5-Layer Architecture Diagram">
+            <!-- Layer 5: Clients & Interfaces -->
+            <rect class="svg-layer-accent" x="20" y="16" width="840" height="62" rx="8" />
+            <text x="40" y="42" font-size="14" font-weight="700">L5 · Clients &amp; Surfaces</text>
+            <text class="svg-mono" x="40" y="63" font-size="12">Desktop Workspace · Web PWA · Android APK v2 (Chaquopy) · CLI (47 cmds) · Claude / Cursor / Antigravity</text>
+
+            <path class="svg-arrow" d="M440 78 L440 98" />
+
+            <!-- Layer 4: Unified Transport & Extensibility -->
+            <rect class="svg-layer" x="20" y="98" width="840" height="62" rx="8" />
+            <text x="40" y="124" font-size="14" font-weight="700">L4 · Unified Transport &amp; Plugin Bus</text>
+            <text class="svg-mono" x="40" y="145" font-size="12">160 HTTP Routes (100% FastAPI ↔ stdlib-http parity) · SSE JobQueue · MCP 2026-07-28 (19 tools) · kas.plugins</text>
+
+            <path class="svg-arrow" d="M440 160 L440 180" />
+
+            <!-- Layer 3: Domain Services -->
+            <rect class="svg-layer-teal" x="20" y="180" width="840" height="62" rx="8" />
+            <text x="40" y="206" font-size="14" font-weight="700">L3 · Academic, AI &amp; Sync Engines</text>
+            <text class="svg-mono" x="40" y="227" font-size="12">Explorer v2 + Quarantine/Undo · Hybrid RAG (BM25 + RRF) · Study Studio · Citations/Reader · OCR/Whisper · 3-Way Bisync</text>
+
+            <path class="svg-arrow" d="M440 242 L440 262" />
+
+            <!-- Layer 2: Local-First Index -->
+            <rect class="svg-layer" x="20" y="262" width="840" height="62" rx="8" />
+            <text x="40" y="288" font-size="14" font-weight="700">L2 · Local-First SQLite Data Plane (Schema v5)</text>
+            <text class="svg-mono" x="40" y="309" font-size="12">SQLite WAL · doc_uid · FTS5 Full-Text Chunks · Local Vector Embeddings · AcademicStore · Undo Journal · App Lock PBKDF2</text>
+
+            <path class="svg-arrow" d="M440 324 L440 344" />
+
+            <!-- Layer 1: Storage Backends -->
+            <rect class="svg-layer-accent" x="20" y="344" width="840" height="62" rx="8" />
+            <text x="40" y="370" font-size="14" font-weight="700">L1 · Multi-Vault Storage Backends (5 Adapters)</text>
+            <text class="svg-mono" x="40" y="391" font-size="12">Local FS / NAS · Google Drive API (Changes) · WebDAV (RFC 4918) · S3 / Cloudflare R2 / MinIO (SigV4) · rclone</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="arch-section">
+      <div class="container">
+        <p class="section-kicker" data-i18n="chg.timelineKicker">DÒNG THỜI GIAN PHÁT HÀNH</p>
+        <h2 class="section-title" data-i18n="chg.timelineTitle">Lịch sử nâng cấp từ v1.9.0 đến v2.4.0</h2>
+        <p class="section-lead" data-i18n="chg.timelineLead">Mỗi phiên bản đều được kiểm thử tự động trên Ubuntu, Windows 11 SAC và Android Gradle trước khi gắn thẻ phát hành.</p>
+
+        <div id="releaseTimeline" class="timeline" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="index.html">
+            <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="24" height="24" />
+            <span class="brand-name" data-i18n="brand.full">Karius Academic System</span>
+          </a>
+          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, ưu tiên cục bộ (Local-First).</p>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colProduct">Sản phẩm</h4>
+          <ul class="footer-links">
+            <li><a href="index.html" data-i18n="footer.linkHome">Tổng quan KAS</a></li>
+            <li><a href="download.html" data-i18n="footer.linkDownload">Trung tâm Tải xuống</a></li>
+            <li><a href="docs.html" data-i18n="footer.linkDocs">Tài liệu &amp; CLI Explorer</a></li>
+            <li><a href="changelog.html" data-i18n="footer.linkChangelog">Kiến trúc &amp; Lịch sử phiên bản</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colResources">Tài liệu &amp; Mã nguồn</h4>
+          <ul class="footer-links">
+            <li><a href="https://github.com/kariusnocr/storage-management-suite" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkRepo">Kho mã nguồn GitHub</a></li>
+            <li><a href="https://github.com/kariusnocr/storage-management-suite/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">GitHub Releases</a></li>
+            <li><a href="https://github.com/kariusnocr/storage-management-suite/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkIssues">Báo lỗi &amp; Góp ý</a></li>
+            <li><a href="docs.html#v6-v7" data-i18n="footer.linkV7Spec">Quy ước Chuẩn V6 / Danh mục V7</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colPlatforms">Nền tảng hỗ trợ</h4>
+          <ul class="footer-links">
+            <li data-i18n="footer.platformWin">Windows 10/11 (SAC-Safe · ZIP · .exe)</li>
+            <li data-i18n="footer.platformLinux">Linux x86_64 · Python pip · Docker GHCR</li>
+            <li data-i18n="footer.platformAndroid">Android 8.0+ (APK ký vĩnh viễn · Termux)</li>
+            <li data-i18n="footer.platformNote">Không hỗ trợ macOS bản cài gốc.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="js/theme.js"></script>
+  <script type="module" src="js/i18n.js"></script>
+  <script type="module" src="js/nav.js"></script>
+  <script type="module" src="js/changelog.js"></script>
+</body>
+</html>

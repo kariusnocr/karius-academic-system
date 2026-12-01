@@ -84,7 +84,8 @@ kas-desktop = "karius_academic_system.web.desktop:main"
 kas-digitizer = "karius_academic_system.digitizer.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/kariusnocr/karius-academic-system"
+Homepage = "https://kariusnocr.github.io/karius-academic-system/"
+Documentation = "https://kariusnocr.github.io/karius-academic-system/docs.html"
 Repository = "https://github.com/kariusnocr/karius-academic-system"
 Issues = "https://github.com/kariusnocr/karius-academic-system/issues"
 

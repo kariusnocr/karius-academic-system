@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="kas-page" content="download" />
+  <meta name="theme-color" content="#f6f5f1" />
+  <title>Tải xuống KAS v2.4.0 — Windows SAC-Safe, Linux, Docker &amp; Android APK</title>
+  <meta name="description" content="Tải Karius Academic System (KAS v2.4.0) cho Windows 10/11, Linux x86_64, Docker GHCR và Android 8.0+ kèm kiểm tra toàn vẹn SHA-256 và chứng chỉ ký vĩnh viễn." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Tải xuống Karius Academic System (KAS v2.4.0)" />
+  <meta property="og:description" content="Trung tâm tải xuống chính thức cho Windows 10/11 SAC-Safe, Linux/Docker và Android APK v2." />
+  <meta property="og:image" content="https://kariusnocr.github.io/storage-management-suite/assets/og-card.svg" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/download.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Download Karius Academic System (KAS v2.4.0)",
+    "url": "https://kariusnocr.github.io/storage-management-suite/download.html"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent" data-i18n="a11y.skipToContent">Chuyển đến nội dung chính</a>
+
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="28" height="28" />
+        <span class="brand-name" data-i18n="brand.name">KAS</span>
+        <span class="brand-ver">v2.4.0</span>
+      </a>
+
+      <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
+        <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
+        <a class="nav-link" href="download.html" data-i18n="nav.download">Tải xuống</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Tài liệu</a>
+        <a class="nav-link" href="changelog.html" data-i18n="nav.changelog">Kiến trúc &amp; Phiên bản</a>
+        <a class="nav-link" href="https://github.com/kariusnocr/storage-management-suite" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="langToggleBtn" type="button" data-lang="vi" aria-label="Chuyển ngôn ngữ Tiếng Việt / English"><span data-lang-code>VI</span></button>
+        <button id="themeToggleBtn" type="button" aria-pressed="false" aria-label="Chuyển sang giao diện tối (Obsidian Ink)">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="mobileNavToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Mở menu điều hướng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <section class="page-hero">
+      <div class="container">
+        <div class="page-hero-top">
+          <span class="section-kicker" data-i18n="dl.kicker">TRUNG TÂM TẢI XUỐNG CHÍNH THỨC</span>
+          <span id="releaseVersionBadge" class="badge badge-accent">v2.4.0 · 2026-11-29</span>
+        </div>
+        <h1 class="page-title" data-i18n="dl.h1">Tải xuống Karius Academic System</h1>
+        <p class="page-lead" data-i18n="dl.lead">Tất cả bản phát hành được xây dựng tự động qua GitHub Actions kèm tệp kiểm chứng SHA256SUMS.txt. Hỗ trợ chính thức Windows 10/11, Linux và Android 8.0+.</p>
+        <div id="osDetectBanner" class="os-banner" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="dl-section">
+      <div class="container" data-tabs>
+        <div id="downloadPlatformTabs" class="tab-list" role="tablist">
+          <button id="tab-windows" class="tab-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-windows" data-platform="windows" data-i18n="dl.tabWin">Windows 10/11</button>
+          <button id="tab-linux" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-linux" data-platform="linux" data-i18n="dl.tabLinux">Linux &amp; Docker</button>
+          <button id="tab-android" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-android" data-platform="android" data-i18n="dl.tabAndroid">Android 8.0+</button>
+        </div>
+
+        <!-- Windows Panel -->
+        <div id="panel-windows" class="tab-panel" role="tabpanel" aria-labelledby="tab-windows">
+          <div class="dl-cards">
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.winPsTitle">Cài nhanh 1 dòng PowerShell (Windows 11 SAC-Safe)</h2>
+                <span class="badge badge-ok">SAC-Safe</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.winPsDesc">Tự cài vào thư mục người dùng, giữ tương thích Smart App Control, không cần quyền Administrator.</p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-lang">PowerShell 5.1+</span>
+                  <button class="copy-btn" type="button" data-copy-target="#winPsCode" data-i18n="action.copy">Sao chép</button>
+                </div>
+                <pre><code id="winPsCode">irm https://raw.githubusercontent.com/kariusnocr/storage-management-suite/main/packaging/windows/install_windows_sac_safe.ps1 | iex</code></pre>
+              </div>
+            </article>
+
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.winZipTitle">Gói Ngoại tuyến SAC-Safe ZIP</h2>
+                <span class="dl-card-meta" data-asset-size="kas-windows-sac-safe.zip">681.2 KB</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.winZipDesc">Không chứa tệp .exe biên dịch PyInstaller — lý tưởng cho Windows 11 bật Smart App Control.</p>
+              <div class="dl-card-actions">
+                <a class="btn btn-primary" data-asset-link="kas-windows-sac-safe.zip" href="https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-windows-sac-safe.zip" target="_blank" rel="noopener noreferrer">kas-windows-sac-safe.zip</a>
+              </div>
+            </article>
+
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.winExeTitle">Tệp thực thi độc lập (.exe)</h2>
+                <span class="dl-card-meta" data-asset-size="kas-windows-x64.exe">55.5 MB</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.winExeDesc">Chạy trực tiếp không cần cài sẵn Python trên Windows 10/11 x64.</p>
+              <div class="dl-card-actions">
+                <a class="btn btn-secondary" data-asset-link="kas-windows-x64.exe" href="https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-windows-x64.exe" target="_blank" rel="noopener noreferrer">kas-windows-x64.exe</a>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Linux Panel -->
+        <div id="panel-linux" class="tab-panel" role="tabpanel" aria-labelledby="tab-linux" hidden>
+          <div class="dl-cards">
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.linBinTitle">Nhị phân Linux x86_64 độc lập</h2>
+                <span class="dl-card-meta" data-asset-size="kas-linux-x64">74.1 MB</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.linBinDesc">Tải về, cấp quyền thực thi và chạy ngay trên Ubuntu / Debian / Arch / Fedora.</p>
+              <div class="dl-card-actions">
+                <a class="btn btn-primary" data-asset-link="kas-linux-x64" href="https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-linux-x64" target="_blank" rel="noopener noreferrer">kas-linux-x64</a>
+              </div>
+            </article>
+
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.linPipTitle">Cài đặt qua Python Wheel / pip</h2>
+                <span class="dl-card-meta" data-asset-size="karius_academic_system-2.4.0-py3-none-any.whl">679.8 KB</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.linPipDesc">Khuyên dùng khi muốn cài thêm công cụ OCRmyPDF, Whisper hoặc viết Plugin kas.plugins.</p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-lang">bash</span>
+                  <button class="copy-btn" type="button" data-copy-target="#linuxPipCode" data-i18n="action.copy">Sao chép</button>
+                </div>
+                <pre><code id="linuxPipCode">pip install https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/karius_academic_system-2.4.0-py3-none-any.whl</code></pre>
+              </div>
+            </article>
+
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.linDockerTitle">Ảnh Docker chính thức (GHCR)</h2>
+                <span class="badge badge-teal">ghcr.io</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.linDockerDesc">Triển khai Web Workspace &amp; máy chủ MCP 2026-07-28 gọn nhẹ trong container.</p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-lang">Docker</span>
+                  <button class="copy-btn" type="button" data-copy-target="#dockerPullCode" data-i18n="action.copy">Sao chép</button>
+                </div>
+                <pre><code id="dockerPullCode">docker pull ghcr.io/kariusnocr/storage-management-suite:2.4.0
+docker run -p 8765:8765 -v "$HOME/kas-data:/data" ghcr.io/kariusnocr/storage-management-suite:2.4.0</code></pre>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Android Panel -->
+        <div id="panel-android" class="tab-panel" role="tabpanel" aria-labelledby="tab-android" hidden>
+          <div class="dl-cards">
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.andApkTitle">Ứng dụng Native Android APK v2</h2>
+                <span class="dl-card-meta" data-asset-size="kas-android.apk">32.7 MB</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.andApkDesc">Nhúng sẵn Python 3.11 (Chaquopy), hỗ trợ SAF, Share-to-KAS, quét QR/ISBN và đồng bộ nền JobScheduler.</p>
+              <div class="dl-card-actions">
+                <a class="btn btn-primary" data-asset-link="kas-android.apk" href="https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/kas-android.apk" target="_blank" rel="noopener noreferrer">kas-android.apk</a>
+              </div>
+            </article>
+
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <h2 class="card-title" data-i18n="dl.andTermuxTitle">Chạy trên Android qua Termux</h2>
+                <span class="badge badge-accent">CLI + PWA</span>
+              </div>
+              <p class="card-meta" data-i18n="dl.andTermuxDesc">Dành cho người dùng nâng cao muốn dùng đầy đủ CLI kas trong môi trường Termux.</p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-lang">Termux</span>
+                  <button class="copy-btn" type="button" data-copy-target="#termuxCode" data-i18n="action.copy">Sao chép</button>
+                </div>
+                <pre><code id="termuxCode">pkg install python git -y
+pip install git+https://github.com/kariusnocr/storage-management-suite.git@v2.4.0
+kas android</code></pre>
+              </div>
+            </article>
+          </div>
+
+          <div id="androidCertBox" class="cert-box">
+            <h3 class="card-title" data-i18n="dl.certTitle">Chứng chỉ ký phát hành Android cố định (Permanent Signing)</h3>
+            <p class="card-meta" style="margin-top:0.35rem" data-i18n="dl.certDesc">Mọi bản phát hành kas-android.apk đều được ký cùng một khoá phát hành để bạn có thể cập nhật đè an toàn mà không mất dữ liệu kho.</p>
+            <div class="cert-grid">
+              <div class="cert-row">
+                <span class="cert-key">Package ID</span>
+                <code class="cert-val" data-cert-package>io.github.kariusnocr.kas (Android 8.0+ · versionCode 20400)</code>
+                <button class="copy-btn copy-btn-surface" type="button" data-copy="io.github.kariusnocr.kas" data-i18n="action.copy">Sao chép</button>
+              </div>
+              <div class="cert-row">
+                <span class="cert-key">SHA-1</span>
+                <code class="cert-val" data-cert-sha1>FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC</code>
+                <button class="copy-btn copy-btn-surface" type="button" data-copy="FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC" data-i18n="action.copy">Sao chép</button>
+              </div>
+              <div class="cert-row">
+                <span class="cert-key">SHA-256</span>
+                <code class="cert-val" data-cert-sha256>EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96</code>
+                <button class="copy-btn copy-btn-surface" type="button" data-copy="EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96" data-i18n="action.copy">Sao chép</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SHA-256 Integrity Verifier -->
+    <section class="dl-section" id="sha256-verifier">
+      <div class="container">
+        <p class="section-kicker" data-i18n="dl.shaKicker">KIỂM CHỨNG TOÀN VẸN TỆP</p>
+        <h2 class="section-title" data-i18n="dl.shaTitle">Công cụ đối chiếu mã băm SHA-256</h2>
+        <p class="page-lead" data-i18n="dl.shaLead">Chọn tệp bạn vừa tải xuống để xem mã SHA-256 chính thức từ SHA256SUMS.txt và sao chép lệnh kiểm tra nhanh.</p>
+
+        <div class="sha-shell">
+          <div class="sha-card">
+            <div class="field">
+              <label class="field-label" for="shaAssetSelect" data-i18n="dl.shaSelectLabel">Chọn gói phát hành</label>
+              <select id="shaAssetSelect" class="select"></select>
+            </div>
+            <div class="field" style="margin-top:1rem">
+              <span class="field-label" data-i18n="dl.shaExpectedLabel">Mã SHA-256 chính thức (64 ký tự hex)</span>
+              <div id="shaExpectedHash" class="sha-hash-display"></div>
+            </div>
+            <div class="sha-actions">
+              <button class="btn btn-secondary btn-sm" type="button" data-copy-target="#shaExpectedHash" data-i18n="action.copy">Sao chép</button>
+              <a class="btn btn-ghost btn-sm" data-asset-link="SHA256SUMS.txt" href="https://github.com/kariusnocr/storage-management-suite/releases/download/v2.4.0/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer" data-i18n="dl.shaDownloadSums">Tải SHA256SUMS.txt</a>
+            </div>
+          </div>
+
+          <div class="sha-card">
+            <div class="field-label" data-i18n="dl.shaCmdLabel">Lệnh kiểm tra trên máy (PowerShell &amp; Linux)</div>
+            <pre id="shaCommandBox" class="sha-cmd-box"></pre>
+            <div class="sha-actions">
+              <button id="copyShaCmdBtn" class="btn btn-primary btn-sm" type="button" data-i18n="dl.shaCopyBtn">Sao chép lệnh kiểm tra</button>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="card-title" style="margin-top:2.5rem;margin-bottom:1rem" data-i18n="dl.allAssetsTitle">Danh sách đầy đủ tệp phát hành</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="dl.colFile">Tên tệp</th>
+                <th data-i18n="dl.colSize">Dung lượng</th>
+                <th data-i18n="dl.colSha">SHA-256 (rút gọn)</th>
+                <th data-i18n="dl.colAction">Tải về</th>
+              </tr>
+            </thead>
+            <tbody id="allAssetsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="index.html">
+            <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="24" height="24" />
+            <span class="brand-name" data-i18n="brand.full">Karius Academic System</span>
+          </a>
+          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, ưu tiên cục bộ (Local-First).</p>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colProduct">Sản phẩm</h4>
+          <ul class="footer-links">
+            <li><a href="index.html" data-i18n="footer.linkHome">Tổng quan KAS</a></li>
+            <li><a href="download.html" data-i18n="footer.linkDownload">Trung tâm Tải xuống</a></li>
+            <li><a href="docs.html" data-i18n="footer.linkDocs">Tài liệu &amp; CLI Explorer</a></li>
+            <li><a href="changelog.html" data-i18n="footer.linkChangelog">Kiến trúc &amp; Lịch sử phiên bản</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colResources">Tài liệu &amp; Mã nguồn</h4>
+          <ul class="footer-links">
+            <li><a href="https://github.com/kariusnocr/storage-management-suite" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkRepo">Kho mã nguồn GitHub</a></li>
+            <li><a href="https://github.com/kariusnocr/storage-management-suite/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">GitHub Releases</a></li>
+            <li><a href="https://github.com/kariusnocr/storage-management-suite/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkIssues">Báo lỗi &amp; Góp ý</a></li>
+            <li><a href="docs.html#v6-v7" data-i18n="footer.linkV7Spec">Quy ước Chuẩn V6 / Danh mục V7</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title" data-i18n="footer.colPlatforms">Nền tảng hỗ trợ</h4>
+          <ul class="footer-links">
+            <li data-i18n="footer.platformWin">Windows 10/11 (SAC-Safe · ZIP · .exe)</li>
+            <li data-i18n="footer.platformLinux">Linux x86_64 · Python pip · Docker GHCR</li>
+            <li data-i18n="footer.platformAndroid">Android 8.0+ (APK ký vĩnh viễn · Termux)</li>
+            <li data-i18n="footer.platformNote">Không hỗ trợ macOS bản cài gốc.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="js/theme.js"></script>
+  <script type="module" src="js/i18n.js"></script>
+  <script type="module" src="js/nav.js"></script>
+  <script type="module" src="js/releases.js"></script>
+</body>
+</html>
