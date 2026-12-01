@@ -84,7 +84,8 @@ kas-desktop = "karius_academic_system.web.desktop:main"
 kas-digitizer = "karius_academic_system.digitizer.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/kariusnocr/storage-management-suite"
+Homepage = "https://kariusnocr.github.io/storage-management-suite/"
+Documentation = "https://kariusnocr.github.io/storage-management-suite/docs.html"
 Repository = "https://github.com/kariusnocr/storage-management-suite"
 Issues = "https://github.com/kariusnocr/storage-management-suite/issues"
 

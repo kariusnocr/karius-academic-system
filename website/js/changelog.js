@@ -1,0 +1,299 @@
+/**
+ * Karius Academic System (KAS v2.4.0) — Release Timeline & Live Newer-Release Enhancement
+ */
+
+import { registerDict, getLang } from "./i18n.js";
+import { PAGE_DICT } from "../data/i18n-changelog.js";
+
+registerDict(PAGE_DICT);
+
+const CACHE_KEY = "kas_latest_release_v1";
+const GITHUB_RELEASES_URL =
+  "https://api.github.com/repos/kariusnocr/storage-management-suite/releases/latest";
+
+const STATIC_RELEASES = [
+  {
+    tag: "v2.4.0",
+    date: "2026-11-29",
+    badge_vi: "Giai đoạn 5 · Mới nhất",
+    badge_en: "Phase 5 · Latest",
+    summary_vi:
+      "Hệ sinh thái Plugin kas.plugins, 100% Route-Parity FastAPI ↔ stdlib-http, kiểm thử Playwright E2E, SSOT sync_version.py và CI/CD đa nền tảng + GHCR Docker.",
+    summary_en:
+      "kas.plugins ecosystem, 100% FastAPI ↔ stdlib-http route parity, Playwright E2E suite, SSOT sync_version.py, and multi-platform CI/CD + GHCR Docker.",
+    bullets_vi: [
+      "Plugin SDK (kas.plugins entry_points & ~/.config/kas/plugins/*.py) với 5 hooks cô lập lỗi.",
+      "Đạt 0 lỗi mypy src trên toàn bộ 96 tệp nguồn và 100% đối chiếu 160 HTTP routes.",
+      "Tự động xuất bản 7 tệp Release + SHA256SUMS.txt + ảnh Docker ghcr.io/kariusnocr/storage-management-suite:2.4.0.",
+    ],
+    bullets_en: [
+      "Plugin SDK (kas.plugins entry_points & ~/.config/kas/plugins/*.py) with 5 fault-isolated hooks.",
+      "Zero mypy src issues across 96 source files and 100% parity across 160 HTTP routes.",
+      "Automated 7-asset GitHub Release + SHA256SUMS.txt + GHCR Docker image publishing.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/releases/tag/v2.4.0",
+  },
+  {
+    tag: "v2.3.0",
+    date: "2026-11-29",
+    badge_vi: "Giai đoạn 4",
+    badge_en: "Phase 4",
+    summary_vi:
+      "Native Android APK v2 (SAF, Share-to-KAS, QR/ISBN, JobScheduler), đồng bộ 2 chiều LAN/Cloud (3-way hash bisync) và mở rộng WebDAV / S3 / Cloudflare R2 / rclone.",
+    summary_en:
+      "Native Android APK v2 (SAF, Share-to-KAS, QR/ISBN, JobScheduler), two-way LAN/Cloud bisync, and WebDAV / S3 / Cloudflare R2 / rclone storage backends.",
+    bullets_vi: [
+      "SQLite Schema v5 với 3-way hash bisync, Offline Pinning và hợp nhất siêu dữ liệu học thuật 2 chiều.",
+      "Bổ sung 19 route đồng bộ (web/routes_sync.py) và lệnh kas sync / kas dong-bo.",
+      "Chứng chỉ ký phát hành Android cố định SHA-1, ABI splits và R8 tối ưu.",
+    ],
+    bullets_en: [
+      "SQLite Schema v5 with 3-way hash bisync, Offline Pinning, and two-way academic metadata merge.",
+      "19 unified sync routes (web/routes_sync.py) and kas sync / kas dong-bo CLI.",
+      "Permanent Android release signing SHA-1, ABI splits, and safe R8 optimization.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/pull/30",
+  },
+  {
+    tag: "v2.2.0",
+    date: "2026-11-29",
+    badge_vi: "Giai đoạn 3",
+    badge_en: "Phase 3",
+    summary_vi:
+      "Không gian Học thuật: Vault Explorer v2 đọc-ghi + .kas_quarantine/ & Undo, Reader Studio (Obsidian [[Wikilinks]]), Trích dẫn DOI/ISBN/arXiv/BibTeX/APA7 và Smart Rules.",
+    summary_en:
+      "Academic Workspace: read-write Explorer v2 + .kas_quarantine/ Undo, Reader Studio (Obsidian [[Wikilinks]]), DOI/ISBN/arXiv/BibTeX/APA7 citations, and Smart Rules.",
+    bullets_vi: [
+      "SQLite Schema v4 (AcademicStore) cùng 29 endpoint học thuật thống nhất.",
+      "Trích xuất ảnh thu nhỏ, Drive LRU cache, tìm kiếm phân diện (faceted search) và Bases/Kanban.",
+    ],
+    bullets_en: [
+      "SQLite Schema v4 (AcademicStore) with 29 unified academic endpoints.",
+      "Thumbnails, Drive LRU cache, faceted search, and Bases/Kanban views.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/pull/29",
+  },
+  {
+    tag: "v2.1.0",
+    date: "2026-11-29",
+    badge_vi: "Giai đoạn 2",
+    badge_en: "Phase 2",
+    summary_vi:
+      "Local Hybrid RAG (BM25 + Vector RRF k=60), Study Studio (tóm tắt có nguồn, ma trận so sánh, Mermaid, Anki), Chatbot AI v2 SSE, MCP 2026-07-28 và OCRmyPDF/Whisper.",
+    summary_en:
+      "Local Hybrid RAG (BM25 + Vector RRF k=60), Study Studio (cited summaries, comparison matrix, Mermaid, Anki), AI Chatbot v2 SSE, MCP 2026-07-28, and OCRmyPDF/Whisper.",
+    bullets_vi: [
+      "SQLite Schema v3 lưu vector nhúng cục bộ kết hợp FTS5 BM25.",
+      "19 công cụ MCP chuẩn 2026-07-28 hỗ trợ stdio và Streamable HTTP.",
+    ],
+    bullets_en: [
+      "SQLite Schema v3 storing local embeddings fused with FTS5 BM25.",
+      "19 MCP 2026-07-28 tools over stdio and Streamable HTTP.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/pull/28",
+  },
+  {
+    tag: "v2.0.0",
+    date: "2026-11-29",
+    badge_vi: "Giai đoạn 1",
+    badge_en: "Phase 1",
+    summary_vi:
+      "Kiến trúc lõi v2: SQLite v2 doc_uid + FTS5 full-text chunks, VaultContext, routes_v2 đồng nhất, JobQueue + SSE + streaming multipart và cuộn ảo KASVirtual.",
+    summary_en:
+      "Core Architecture v2: SQLite v2 doc_uid + FTS5 full-text chunks, VaultContext, unified routes_v2, JobQueue + SSE + streaming multipart, and KASVirtual scrolling.",
+    bullets_vi: [
+      "Tách biệt hoàn toàn ngữ cảnh đa kho (VaultContext) và hàng đợi tác vụ nền bền vững (JobQueue).",
+      "Hỗ trợ tải lên tệp lớn theo luồng (streaming multipart) và cuộn ảo mượt mà cho kho hàng chục nghìn tệp.",
+    ],
+    bullets_en: [
+      "Isolated multi-vault VaultContext and persistent background JobQueue with SSE.",
+      "Streaming multipart uploads and virtual scrolling for 10,000+ document vaults.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/pull/27",
+  },
+  {
+    tag: "v1.9.1",
+    date: "2026-11-29",
+    badge_vi: "Giai đoạn 0 · Bảo mật P0",
+    badge_en: "Phase 0 · P0 Security",
+    summary_vi:
+      "Vá lỗi bảo mật P0: ghép đôi LAN PIN 6 số/QR, App Lock PBKDF2 200k vòng, giới hạn tốc độ, kiểm tra CSRF/Origin và phiên SQLite an toàn.",
+    summary_en:
+      "P0 Security Hardening: LAN 6-digit PIN/QR pairing, PBKDF2 200k-round App Lock, rate limiting, CSRF/Origin guards, and SQLite session fixes.",
+    bullets_vi: [
+      "Loại bỏ mọi lỗ hổng xác thực cục bộ và khóa chặt truy cập LAN qua ghép đôi chủ động.",
+    ],
+    bullets_en: [
+      "Hardened local authentication and enforced explicit LAN device pairing.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/pull/25",
+  },
+  {
+    tag: "v1.9.0",
+    date: "2026-08-15",
+    badge_vi: "Nền tảng v1.x",
+    badge_en: "v1.x Baseline",
+    summary_vi:
+      "Native Android APK đầu tiên (Chaquopy), Desktop Workspace Shell UI, Windows 11 SAC-Safe ZIP, nhật ký crash bền vững và hệ thống tự động cập nhật SHA-256.",
+    summary_en:
+      "First Native Android APK (Chaquopy), Desktop Workspace Shell UI, Windows 11 SAC-Safe ZIP, persistent crash journal, and SHA-256 auto-updater.",
+    bullets_vi: [
+      "Thiết lập nền tảng đa nền tảng Windows / Linux / Android, Chuẩn V6 / Danh mục V7 và bộ công cụ số hóa tài liệu.",
+    ],
+    bullets_en: [
+      "Established Windows / Linux / Android foundation, Chuẩn V6 / V7 standards, and document digitizer.",
+    ],
+    url: "https://github.com/kariusnocr/storage-management-suite/releases",
+  },
+];
+
+let liveNewerRelease = null;
+
+function readCachedLive() {
+  try {
+    const raw = window.sessionStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.data || null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchNewerIfAny() {
+  const cached = readCachedLive();
+  if (cached && cached.tag_name && !STATIC_RELEASES.some((r) => r.tag === cached.tag_name)) {
+    return cached;
+  }
+  try {
+    const resp = await fetch(GITHUB_RELEASES_URL, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (resp.ok) {
+      const live = await resp.json();
+      if (live && live.tag_name) {
+        try {
+          window.sessionStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({ cachedAt: Date.now(), data: live })
+          );
+        } catch {
+          // Ignore storage error.
+        }
+        if (!STATIC_RELEASES.some((r) => r.tag === live.tag_name)) {
+          return live;
+        }
+      }
+    }
+  } catch {
+    // Offline fallback is already complete.
+  }
+  return null;
+}
+
+function renderTimeline() {
+  const container = document.getElementById("releaseTimeline");
+  if (!container) return;
+
+  const lang = getLang();
+  const entries = [...STATIC_RELEASES];
+
+  if (liveNewerRelease && liveNewerRelease.tag_name) {
+    entries.unshift({
+      tag: liveNewerRelease.tag_name,
+      date: (liveNewerRelease.published_at || "").slice(0, 10) || "Latest",
+      badge_vi: "Phát hành mới từ GitHub",
+      badge_en: "New GitHub Release",
+      summary_vi:
+        liveNewerRelease.body?.split("\n")[0] ||
+        `Bản phát hành ${liveNewerRelease.tag_name} mới nhất trên GitHub Releases.`,
+      summary_en:
+        liveNewerRelease.body?.split("\n")[0] ||
+        `Latest ${liveNewerRelease.tag_name} release published on GitHub Releases.`,
+      bullets_vi: [],
+      bullets_en: [],
+      url:
+        liveNewerRelease.html_url ||
+        `https://github.com/kariusnocr/storage-management-suite/releases/tag/${liveNewerRelease.tag_name}`,
+    });
+  }
+
+  container.replaceChildren();
+  entries.forEach((rel, idx) => {
+    const art = document.createElement("article");
+    art.className = `timeline-item${idx === 0 ? " is-latest" : ""}`;
+
+    const head = document.createElement("div");
+    head.className = "timeline-head";
+
+    const left = document.createElement("div");
+    left.style.display = "flex";
+    left.style.alignItems = "center";
+    left.style.gap = "0.6rem";
+    left.style.flexWrap = "wrap";
+
+    const ver = document.createElement("span");
+    ver.className = "timeline-ver";
+    ver.textContent = rel.tag;
+
+    const badge = document.createElement("span");
+    badge.className = idx === 0 ? "badge badge-accent" : "badge badge-teal";
+    badge.textContent = lang === "en" ? rel.badge_en : rel.badge_vi;
+    left.append(ver, badge);
+
+    const right = document.createElement("div");
+    right.style.display = "flex";
+    right.style.alignItems = "center";
+    right.style.gap = "0.75rem";
+
+    const date = document.createElement("span");
+    date.className = "timeline-date";
+    date.textContent = rel.date;
+
+    const link = document.createElement("a");
+    link.className = "btn btn-ghost btn-sm";
+    link.href = rel.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = lang === "en" ? "View on GitHub" : "Xem trên GitHub";
+    right.append(date, link);
+
+    head.append(left, right);
+
+    const summary = document.createElement("p");
+    summary.className = "timeline-summary";
+    summary.textContent = lang === "en" ? rel.summary_en : rel.summary_vi;
+
+    art.append(head, summary);
+
+    const bullets = lang === "en" ? rel.bullets_en : rel.bullets_vi;
+    if (bullets && bullets.length > 0) {
+      const ul = document.createElement("ul");
+      ul.className = "timeline-bullets";
+      for (const b of bullets) {
+        const li = document.createElement("li");
+        li.textContent = b;
+        ul.appendChild(li);
+      }
+      art.appendChild(ul);
+    }
+
+    container.appendChild(art);
+  });
+}
+
+async function boot() {
+  renderTimeline();
+  liveNewerRelease = await fetchNewerIfAny();
+  if (liveNewerRelease) {
+    renderTimeline();
+  }
+  document.addEventListener("kas:langchange", renderTimeline);
+  document.addEventListener("kas:i18nready", renderTimeline);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
+} else {
+  void boot();
+}

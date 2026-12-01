@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kariusnocr.github.io/storage-management-suite/sitemap.xml

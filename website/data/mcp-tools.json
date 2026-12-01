@@ -1,0 +1,771 @@
+{
+  "protocol_version": "2026-07-28",
+  "supported_protocol_versions": [
+    "2026-07-28",
+    "2025-11-25",
+    "2024-11-05"
+  ],
+  "server_info": {
+    "name": "karius-academic-system",
+    "title": "Karius Academic System",
+    "version": "2.4.0"
+  },
+  "capabilities": {
+    "tools": { "listChanged": false },
+    "resources": { "subscribe": false, "listChanged": false },
+    "prompts": { "listChanged": false }
+  },
+  "transports": [
+    {
+      "id": "stdio",
+      "label": "stdio (NDJSON & Content-Length LSP)",
+      "command": "kas mcp serve",
+      "desc_vi": "Giao tiếp JSON-RPC 2.0 chuẩn qua stdin/stdout cho Claude Desktop, Cursor và Antigravity.",
+      "desc_en": "Standard JSON-RPC 2.0 over stdin/stdout for Claude Desktop, Cursor, and Antigravity."
+    },
+    {
+      "id": "streamable-http",
+      "label": "Stateless Streamable HTTP",
+      "endpoint": "POST http://127.0.0.1:8765/mcp",
+      "legacy_endpoint": "POST http://127.0.0.1:8765/api/mcp",
+      "desc_vi": "Điểm cuối HTTP không trạng thái hỗ trợ yêu cầu đơn và lô JSON-RPC 2.0 kèm tiêu đề MCP-Protocol-Version.",
+      "desc_en": "Stateless HTTP endpoint supporting single and batch JSON-RPC 2.0 requests with the MCP-Protocol-Version header."
+    }
+  ],
+  "client_configs": {
+    "claude": {
+      "label": "Claude Desktop",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": ["-m", "karius_academic_system", "mcp", "serve"],
+            "env": { "PYTHONUTF8": "1" }
+          }
+        }
+      }
+    },
+    "cursor": {
+      "label": "Cursor",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": ["-m", "karius_academic_system", "mcp", "serve"],
+            "env": { "PYTHONUTF8": "1" }
+          }
+        }
+      }
+    },
+    "antigravity": {
+      "label": "Antigravity",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": ["-m", "karius_academic_system", "mcp", "serve"],
+            "env": { "PYTHONUTF8": "1" }
+          }
+        }
+      }
+    },
+    "http": {
+      "label": "Streamable HTTP",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "url": "http://127.0.0.1:8765/mcp",
+            "legacyUrl": "http://127.0.0.1:8765/api/mcp",
+            "transport": "streamable-http",
+            "protocolVersion": "2026-07-28"
+          }
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "kas_list_vaults",
+      "title_vi": "Liệt kê kho dữ liệu KAS",
+      "title_en": "List KAS Vaults",
+      "desc_vi": "Liệt kê toàn bộ các kho dữ liệu (Local Folder và Google Drive) đã kết nối với Karius Academic System (KAS) cùng kho đang kích hoạt.",
+      "desc_en": "List all Local Folder and Google Drive vaults registered in KAS along with the currently active vault.",
+      "annotations": {
+        "title": "Liệt kê kho dữ liệu KAS",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "kas_switch_vault",
+      "title_vi": "Chuyển kho dữ liệu đang hoạt động",
+      "title_en": "Switch Active Vault",
+      "desc_vi": "Chuyển đổi kho dữ liệu đang hoạt động trong KAS sang mã kho `slug` được chỉ định.",
+      "desc_en": "Switch the active KAS vault to the specified vault `slug`.",
+      "annotations": {
+        "title": "Chuyển kho dữ liệu đang hoạt động",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Mã slug của kho (lấy từ kas_list_vaults)"
+          },
+          "persist": {
+            "type": "boolean",
+            "description": "Lưu làm kho mặc định trong vaults.toml",
+            "default": true
+          }
+        },
+        "required": ["slug"]
+      }
+    },
+    {
+      "name": "kas_vault_stats",
+      "title_vi": "Thống kê tổng quan kho",
+      "title_en": "Vault Overview Stats",
+      "desc_vi": "Lấy thống kê tổng quan kho đang hoạt động (tổng thư mục, tổng tệp, dung lượng, phân bố loại định dạng, thời điểm quét gần nhất).",
+      "desc_en": "Retrieve overview statistics for the active vault (total folders, files, bytes, file type breakdown, and last scan timestamp).",
+      "annotations": {
+        "title": "Thống kê tổng quan kho",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "kas_search",
+      "title_vi": "Tìm kiếm FTS5 theo tên và nội dung",
+      "title_en": "SQLite FTS5 Search",
+      "desc_vi": "Tìm kiếm toàn văn siêu tốc (SQLite FTS5) trong kho hiện tại: theo tên tệp/thư mục/đường dẫn (scope=name), theo NỘI DUNG tài liệu đã trích xuất (scope=content) hoặc cả hai (scope=all).",
+      "desc_en": "Ultra-fast SQLite FTS5 search in the active vault by filename/path (scope=name), extracted document content (scope=content), or both (scope=all).",
+      "annotations": {
+        "title": "Tìm kiếm FTS5 theo tên và nội dung",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Từ khóa cần tìm kiếm (hỗ trợ tiếng Việt có hoặc không dấu)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số kết quả tối đa (1..100)",
+            "default": 20
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["name", "content", "all"],
+            "description": "Phạm vi tìm kiếm",
+            "default": "name"
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "kas_list_folder",
+      "title_vi": "Liệt kê mục trong thư mục",
+      "title_en": "List Folder Contents",
+      "desc_vi": "Liệt kê các tệp và thư mục con bên trong một đường dẫn cụ thể của kho đang hoạt động.",
+      "desc_en": "List files and subfolders inside a specific folder path in the active vault.",
+      "annotations": {
+        "title": "Liệt kê mục trong thư mục",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn thư mục (bỏ trống để xem thư mục gốc của kho)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số mục tối đa trả về (1..200)",
+            "default": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_audit",
+      "title_vi": "Kiểm toán quy tắc đặt tên",
+      "title_en": "Naming Compliance Audit",
+      "desc_vi": "Chạy kiểm toán quy ước đặt tên (chỉ đọc, an toàn tuyệt đối) theo bộ quy tắc tùy chỉnh của kho hiện tại và trả về thống kê cùng ví dụ vi phạm.",
+      "desc_en": "Run a read-only naming & structure audit using the active vault's rules and return severity/code summaries with sample findings.",
+      "annotations": {
+        "title": "Kiểm toán quy tắc đặt tên",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string",
+            "description": "Tùy chọn: chỉ kiểm toán một nhánh thư mục con"
+          },
+          "max_issues": {
+            "type": "integer",
+            "description": "Số ví dụ vi phạm tối đa trả về (1..100)",
+            "default": 30
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_preview_rename",
+      "title_vi": "Xem trước chuẩn hóa tên",
+      "title_en": "Preview Name Normalization",
+      "desc_vi": "Kiểm tra & xem trước tên sau khi chuẩn hóa theo quy tắc đặt tên đang bật hoặc theo một preset cụ thể (chỉ đọc, không sửa tệp thật).",
+      "desc_en": "Dry-run preview of normalized filenames or folder names under the active rule set or a specific preset without modifying files.",
+      "annotations": {
+        "title": "Xem trước chuẩn hóa tên",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Danh sách tên tệp hoặc thư mục cần kiểm thử"
+          },
+          "is_folder": {
+            "type": "boolean",
+            "description": "True nếu là tên thư mục, False nếu là tên tệp",
+            "default": false
+          },
+          "preset": {
+            "type": "string",
+            "description": "Tùy chọn preset thử nghiệm: academic_v6, general_clean, snake_case_dev, kebab_web"
+          }
+        },
+        "required": ["names"]
+      }
+    },
+    {
+      "name": "kas_naming_rules_get",
+      "title_vi": "Đọc quy tắc đặt tên",
+      "title_en": "Get Active Naming Rules",
+      "desc_vi": "Đọc bộ quy tắc đặt tên đang áp dụng cho kho hiện tại cùng danh sách các preset có sẵn.",
+      "desc_en": "Return the currently active naming rules for the vault along with all built-in presets.",
+      "annotations": {
+        "title": "Đọc quy tắc đặt tên",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "kas_naming_rules_set",
+      "title_vi": "Cập nhật quy tắc đặt tên",
+      "title_en": "Update Naming Rules",
+      "desc_vi": "Áp dụng preset hoặc tùy chỉnh chi tiết quy tắc đặt tên cho kho hiện hành (`vault`) hoặc mặc định toàn cục (`global`).",
+      "desc_en": "Apply a built-in naming preset or override specific naming rule fields for the active `vault` or `global` defaults.",
+      "annotations": {
+        "title": "Cập nhật quy tắc đặt tên",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["vault", "global"],
+            "default": "vault"
+          },
+          "preset": {
+            "type": "string",
+            "description": "Tên preset: academic_v6, general_clean, snake_case_dev, kebab_web"
+          },
+          "updates": {
+            "type": "object",
+            "description": "Các trường quy tắc muốn ghi đè (vd: folder_case, file_case, lowercase_extension, max_name_length...)"
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_undo_list",
+      "title_vi": "Liệt kê sổ cái hoàn tác",
+      "title_en": "List Undo Journal Batches",
+      "desc_vi": "Xem danh sách các lô thao tác gần đây trong Sổ cái Hoàn tác Hợp nhất của kho hiện tại.",
+      "desc_en": "List recent reversible operation batches in the active vault's Unified Undo Journal.",
+      "annotations": {
+        "title": "Liệt kê sổ cái hoàn tác",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Số lô gần nhất (1..50)",
+            "default": 15
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_hybrid_search",
+      "title_vi": "Tìm kiếm lai Hybrid RAG (BM25 + Vector RRF)",
+      "title_en": "Hybrid RAG Search (BM25 + Vector RRF)",
+      "desc_vi": "Tìm kiếm lai Hybrid RAG (FTS5 BM25 + Vector KNN hợp nhất bằng Reciprocal Rank Fusion k=60) trả về phân đoạn kèm số trang, locator và trích dẫn nguồn.",
+      "desc_en": "Hybrid RAG retrieval fusing SQLite FTS5 BM25 and Vector KNN via Reciprocal Rank Fusion (k=60), returning chunks with page numbers, locators, and source citations.",
+      "annotations": {
+        "title": "Tìm kiếm lai Hybrid RAG (BM25 + Vector RRF)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Câu hỏi hoặc cụm khái niệm cần tìm ngữ nghĩa & từ khóa"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số đoạn kết quả tối đa (1..50)",
+            "default": 10
+          },
+          "branch": {
+            "type": "string",
+            "description": "Tùy chọn giới hạn trong một nhánh thư mục"
+          },
+          "item_ids": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Tùy chọn giới hạn trong danh sách item_id/doc_uid"
+          },
+          "rrf_k": {
+            "type": "integer",
+            "description": "Hằng số k của Reciprocal Rank Fusion",
+            "default": 60
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "kas_related_documents",
+      "title_vi": "Tìm tài liệu liên quan (See Also)",
+      "title_en": "Find Related Documents (See Also)",
+      "desc_vi": "Tìm 'Tài liệu liên quan' (See Also kiểu DEVONthink) tương đồng ngữ nghĩa với một tài liệu theo `doc_uid` hoặc `item_id`.",
+      "desc_en": "Find semantically related documents (DEVONthink-style See Also) for a given `doc_uid` or `item_id`.",
+      "annotations": {
+        "title": "Tìm tài liệu liên quan (See Also)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "doc_uid": {
+            "type": "string",
+            "description": "Định danh bền vững doc_uid của tài liệu"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Hoặc item_id của tài liệu"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số tài liệu liên quan tối đa (1..20)",
+            "default": 6
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_read_document_chunks",
+      "title_vi": "Đọc nội dung phân đoạn tài liệu",
+      "title_en": "Read Document Chunks",
+      "desc_vi": "Đọc các phân đoạn văn bản đã trích xuất (kèm số trang, tiêu đề, locator) của một tài liệu theo `doc_uid` hoặc `item_id`.",
+      "desc_en": "Read extracted text chunks (with page numbers, headings, and locators) for a document by `doc_uid` or `item_id`.",
+      "annotations": {
+        "title": "Đọc nội dung phân đoạn tài liệu",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "doc_uid": {
+            "type": "string",
+            "description": "Định danh bền vững doc_uid"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Hoặc item_id của tài liệu"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số phân đoạn tối đa (1..200)",
+            "default": 40
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_rag_index_embeddings",
+      "title_vi": "Tạo chỉ mục vector Hybrid RAG",
+      "title_en": "Index Hybrid RAG Embeddings",
+      "desc_vi": "Tạo hoặc cập nhật vector embeddings trong SQLite `doc_chunks` phục vụ Hybrid RAG & See Also (hỗ trợ local_tfidf ngoại tuyến, ollama, openai_compat, gemini).",
+      "desc_en": "Generate or update vector embeddings in SQLite `doc_chunks` for Hybrid RAG & See Also (supports offline local_tfidf, ollama, openai_compat, gemini, model2vec).",
+      "annotations": {
+        "title": "Tạo chỉ mục vector Hybrid RAG",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": ["local_tfidf", "ollama", "openai_compat", "gemini", "model2vec"],
+            "default": "local_tfidf"
+          },
+          "model": {
+            "type": "string",
+            "description": "Tên mô hình embedding (tùy chọn)"
+          },
+          "branch": {
+            "type": "string",
+            "description": "Chỉ lập chỉ mục trong nhánh thư mục này"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Tính lại cả những đoạn đã có vector",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_study_studio",
+      "title_vi": "Study Studio tổng hợp học thuật",
+      "title_en": "Academic Study Studio",
+      "desc_vi": "Study Studio học thuật 1 chạm: tạo Tóm tắt có trích dẫn (`summary`), Ma trận so sánh + CSV (`matrix`), Mind Map Mermaid (`mindmap`), hoặc Flashcards/Quiz + Anki TSV (`flashcards`).",
+      "desc_en": "One-click academic Study Studio generating cited summaries (`summary`), comparison matrices + CSV (`matrix`), Mermaid mind maps (`mindmap`), or flashcards/quizzes + Anki TSV (`flashcards`).",
+      "annotations": {
+        "title": "Study Studio tổng hợp học thuật",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["summary", "matrix", "mindmap", "flashcards"],
+            "default": "summary"
+          },
+          "topic": {
+            "type": "string",
+            "description": "Chủ đề trọng tâm (tùy chọn)"
+          },
+          "branch": {
+            "type": "string",
+            "description": "Giới hạn trong một nhánh thư mục"
+          },
+          "item_ids": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Danh sách tệp chọn để tổng hợp"
+          },
+          "count": {
+            "type": "integer",
+            "description": "Số thẻ Flashcards cần sinh (1..40)",
+            "default": 10
+          }
+        },
+        "required": ["kind"]
+      }
+    },
+    {
+      "name": "kas_cross_vault_search",
+      "title_vi": "Tìm kiếm xuyên nhiều kho dữ liệu",
+      "title_en": "Cross-Vault Unified Search",
+      "desc_vi": "Tìm kiếm hợp nhất xuyên toàn bộ các kho Local và Google Drive đã kết nối trong KAS (theo tên, nội dung hoặc cả hai).",
+      "desc_en": "Unified search across all connected Local and Google Drive vaults by filename, extracted content, or both.",
+      "annotations": {
+        "title": "Tìm kiếm xuyên nhiều kho dữ liệu",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Từ khóa cần tìm trên mọi kho"
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["name", "content", "all"],
+            "default": "all"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số kết quả tối đa (1..100)",
+            "default": 30
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "kas_jobs_status",
+      "title_vi": "Trạng thái hàng đợi tác vụ nền",
+      "title_en": "Background Job Queue Status",
+      "desc_vi": "Xem danh sách hoặc kiểm tra trạng thái, tiến độ của các tác vụ nền trong hàng đợi `JobQueue`.",
+      "desc_en": "List or inspect status and progress of background tasks in the KAS `JobQueue`.",
+      "annotations": {
+        "title": "Trạng thái hàng đợi tác vụ nền",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Mã tác vụ cụ thể (bỏ trống để liệt kê gần nhất)"
+          },
+          "status": {
+            "type": "string",
+            "description": "Lọc theo trạng thái (queued, running, done, failed, cancelled)"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_doctor_report",
+      "title_vi": "Báo cáo chẩn đoán hệ thống & động cơ v2.1",
+      "title_en": "System & Engine Diagnostic Report",
+      "desc_vi": "Chẩn đoán nhanh hệ thống KAS: thống kê kho, trạng thái chỉ mục RAG/FTS5/`sqlite-vec` và động cơ tùy chọn (`ocrmypdf`, `docling`, `markitdown`, `faster_whisper`).",
+      "desc_en": "Rapid system diagnostic returning KAS version, DB schema v3, vault stats, RAG/FTS5/`sqlite-vec` status, and optional engine availability (`ocrmypdf`, `docling`, `markitdown`, `faster_whisper`).",
+      "annotations": {
+        "title": "Báo cáo chẩn đoán hệ thống & động cơ v2.1",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "kas_annotations_manage",
+      "title_vi": "Quản lý highlight & ghi chú tài liệu",
+      "title_en": "Manage Highlights & Annotations",
+      "desc_vi": "Quản lý ghi chú & highlight (`list` / `add` / `delete`) gắn với tài liệu theo `doc_uid` hoặc `item_id`.",
+      "desc_en": "List, add/update, or delete academic highlights and Markdown annotations linked to a document by `doc_uid` or `item_id`.",
+      "annotations": {
+        "title": "Quản lý highlight & ghi chú tài liệu",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["list", "add", "delete"],
+            "default": "list"
+          },
+          "doc_uid": {
+            "type": "string",
+            "description": "Định danh doc_uid"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Hoặc item_id"
+          },
+          "ann_id": {
+            "type": "string",
+            "description": "Mã ghi chú (khi cập nhật hoặc xóa)"
+          },
+          "locator": {
+            "type": "string",
+            "description": "Vị trí trích dẫn (vd: page:3 hoặc epubcfi(...))"
+          },
+          "quote_text": {
+            "type": "string",
+            "description": "Đoạn văn bản được highlight"
+          },
+          "note_md": {
+            "type": "string",
+            "description": "Nội dung ghi chú Markdown"
+          },
+          "color": {
+            "type": "string",
+            "default": "yellow"
+          }
+        },
+        "required": ["action"]
+      }
+    }
+  ],
+  "resources": [
+    {
+      "uri": "kas://vaults",
+      "mimeType": "application/json",
+      "name_vi": "Danh sách kho dữ liệu KAS",
+      "name_en": "KAS Vault Registry",
+      "desc_vi": "Sổ đăng ký các kho cục bộ và Google Drive đang kết nối trong KAS.",
+      "desc_en": "Registry of all connected local and Google Drive vaults in KAS."
+    },
+    {
+      "uri": "kas://active/stats",
+      "mimeType": "application/json",
+      "name_vi": "Thống kê kho đang hoạt động",
+      "name_en": "Active Vault Statistics",
+      "desc_vi": "Tổng thư mục, tệp tin, dung lượng và phân bố định dạng của kho hiện tại.",
+      "desc_en": "Total folders, files, byte size, and format breakdown of the active vault."
+    },
+    {
+      "uri": "kas://active/naming-rules",
+      "mimeType": "application/json",
+      "name_vi": "Quy tắc đặt tên đang áp dụng",
+      "name_en": "Active Naming Rules",
+      "desc_vi": "Bộ quy tắc đặt tên tùy chỉnh hoặc preset đang áp dụng cho kho hiện hành.",
+      "desc_en": "Active custom naming rule set or preset applied to the current vault."
+    },
+    {
+      "uri": "kas://active/rag-status",
+      "mimeType": "application/json",
+      "name_vi": "Trạng thái Hybrid RAG & Động cơ v2.1",
+      "name_en": "Hybrid RAG & v2.1 Engine Status",
+      "desc_vi": "Thống kê số tài liệu/phân đoạn/vector trong SQLite và trạng thái FTS5/sqlite-vec/OCRmyPDF/Whisper.",
+      "desc_en": "SQLite document/chunk/vector counts and FTS5/sqlite-vec/OCRmyPDF/Whisper engine status."
+    }
+  ],
+  "resource_templates": [
+    {
+      "uriTemplate": "kas://vault/{slug}/file/{doc_uid}",
+      "mimeType": "application/json",
+      "name_vi": "Siêu dữ liệu tài liệu theo doc_uid",
+      "name_en": "Document Metadata by doc_uid",
+      "desc_vi": "Đọc thông tin tài liệu (tên, đường dẫn, dung lượng, sha256, chunk_count) theo mã kho và `doc_uid` (hoặc `item_id`).",
+      "desc_en": "Read document metadata (name, path, size, SHA-256, chunk count) by vault slug and `doc_uid` (or `item_id`)."
+    },
+    {
+      "uriTemplate": "kas://vault/{slug}/content/{doc_uid}",
+      "mimeType": "text/markdown",
+      "name_vi": "Nội dung văn bản trích xuất của tài liệu",
+      "name_en": "Extracted Document Content",
+      "desc_vi": "Đọc toàn văn các phân đoạn (kèm số trang, tiêu đề, locator) của tài liệu theo `doc_uid`.",
+      "desc_en": "Read full extracted document chunks formatted as Markdown with page numbers, headings, and locators."
+    },
+    {
+      "uriTemplate": "kas://vault/{slug}/annotations/{doc_uid}",
+      "mimeType": "application/json",
+      "name_vi": "Highlight và ghi chú của tài liệu",
+      "name_en": "Document Highlights & Annotations",
+      "desc_vi": "Đọc danh sách highlight/ghi chú học thuật gắn với tài liệu theo `doc_uid`.",
+      "desc_en": "Read academic highlights and Markdown annotations attached to a document by `doc_uid`."
+    }
+  ],
+  "prompts": [
+    {
+      "name": "kas_audit_advisor",
+      "arguments": [
+        { "name": "branch", "required": false }
+      ],
+      "desc_vi": "Kiểm toán toàn kho đang hoạt động và đề xuất kế hoạch chuẩn hóa tên an toàn theo quy tắc hiện hành.",
+      "desc_en": "Audit the active vault and propose a safe normalization plan under current naming rules."
+    },
+    {
+      "name": "kas_organize_vault",
+      "arguments": [],
+      "desc_vi": "Phân tích cấu trúc, dung lượng và gợi ý sắp xếp/chọn preset quy tắc đặt tên tối ưu cho kho hiện hành.",
+      "desc_en": "Analyze vault structure and size, recommending organization and optimal naming rule presets."
+    },
+    {
+      "name": "kas_study_guide",
+      "arguments": [
+        { "name": "topic", "required": true }
+      ],
+      "desc_vi": "Tổng hợp hướng dẫn ôn tập (tóm tắt có trích dẫn + mind map + flashcards) cho một chủ đề trong kho.",
+      "desc_en": "Build an academic study guide (cited summary, mind map, flashcards) for a vault topic."
+    },
+    {
+      "name": "kas_research_synthesis",
+      "arguments": [
+        { "name": "question", "required": true }
+      ],
+      "desc_vi": "Tìm kiếm lai Hybrid RAG và lập bảng ma trận so sánh các tài liệu liên quan đến một câu hỏi nghiên cứu.",
+      "desc_en": "Run Hybrid RAG search and synthesize a cited comparison matrix for a research question."
+    }
+  ]
+}
