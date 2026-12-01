@@ -263,8 +263,168 @@ class TestAndroidAutoSetupAndDoctor(unittest.TestCase):
         html = (REPO_ROOT / "src" / "karius_academic_system" / "web" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="doctorAndroidBanner"', html)
         self.assertIn('id="btnSetupTools"', html)
+        self.assertIn('id="gdAuthLinkWrap"', html)
         css = (REPO_ROOT / "src" / "karius_academic_system" / "web" / "static" / "styles.css").read_text(encoding="utf-8")
         self.assertIn("white-space: normal;", css)
+        js = (REPO_ROOT / "src" / "karius_academic_system" / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("openGoogleAuthUrlInBrowser", js)
+        self.assertIn("window.KASAndroid.openExternalUrl", js)
+
+    def test_google_drive_oauth_loopback_survives_missing_browser_and_completes_on_android(self) -> None:
+        import threading
+        import time
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+        import webbrowser
+
+        from karius_academic_system.core import accounts, drive_api
+
+        os.environ["KAS_ANDROID_RUNTIME"] = "chaquopy_apk"
+
+        class _FakeCreds:
+            valid = True
+            expired = False
+            refresh_token = "fake_refresh_tok"
+
+            def to_json(self) -> str:
+                return json.dumps({
+                    "token": "fake_access_tok",
+                    "refresh_token": "fake_refresh_tok",
+                    "client_id": "demo-client-id",
+                    "client_secret": "demo-secret",
+                })
+
+        class _FakeFlow:
+            def __init__(self) -> None:
+                self.redirect_uri = ""
+                self.credentials = _FakeCreds()
+                self.fetched_code = ""
+
+            def authorization_url(self, **kwargs):
+                params = urllib.parse.urlencode({
+                    "redirect_uri": self.redirect_uri,
+                    "state": "kas_state_123",
+                    "access_type": kwargs.get("access_type", "offline"),
+                })
+                return f"https://accounts.google.com/o/oauth2/auth?{params}", "kas_state_123"
+
+            def fetch_token(self, code: str = "") -> None:
+                self.fetched_code = code
+
+        # 1. Kiểm thử _run_loopback_oauth_flow khi webbrowser.open ném `could not locate runnable browser`
+        flow = _FakeFlow()
+        captured_urls: list[tuple[str, bool]] = []
+
+        def _simulate_android_chrome_callback(auth_url: str, opened: bool) -> None:
+            captured_urls.append((auth_url, opened))
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(auth_url).query)
+            redir = qs["redirect_uri"][0]
+
+            def _hit() -> None:
+                # Chrome luôn gọi /favicon.ico trước — máy chủ phải bỏ qua (204) thay vì kết thúc sớm
+                with urllib.request.urlopen(redir.rstrip("/") + "/favicon.ico", timeout=5) as fav:
+                    self.assertEqual(fav.status, 204)
+                cb = f"{redir}?code=ANDROID_AUTH_CODE_99&state=kas_state_123"
+                with urllib.request.urlopen(cb, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    body = resp.read().decode("utf-8")
+                    self.assertIn("Đăng nhập Google Drive thành công", body)
+
+            threading.Thread(target=_hit, daemon=True).start()
+
+        with mock.patch.object(webbrowser, "open", side_effect=webbrowser.Error("could not locate runnable browser")):
+            creds = drive_api._run_loopback_oauth_flow(
+                flow,
+                redirect_host="127.0.0.1",
+                port=0,
+                open_browser=True,
+                on_auth_url=_simulate_android_chrome_callback,
+                timeout_seconds=15.0,
+            )
+
+        self.assertEqual(flow.fetched_code, "ANDROID_AUTH_CODE_99")
+        self.assertTrue(creds.valid)
+        self.assertEqual(len(captured_urls), 1)
+        self.assertFalse(captured_urls[0][1])
+        self.assertIn("127.0.0.1", captured_urls[0][0])
+
+        # 2. Kiểm thử start_google_oauth_login_async trên chaquopy_apk trả auth_url ngay & hoàn tất sau callback
+        cpath = sc.oauth_credentials_path()
+        cpath.parent.mkdir(parents=True, exist_ok=True)
+        cpath.write_text(json.dumps({"installed": {"client_id": "demo-client", "client_secret": "s"}}), encoding="utf-8")
+
+        flow2 = _FakeFlow()
+
+        class _FakeFlowCls:
+            @staticmethod
+            def from_client_secrets_file(_path: str, _scopes):
+                return flow2
+
+        fake_auth_st = {
+            "backend": "api",
+            "libs_installed": True,
+            "credentials_path": str(cpath),
+            "credentials_exists": True,
+            "token_path": str(sc.oauth_token_path()),
+            "token_exists": False,
+            "authenticated": False,
+            "expired": False,
+            "has_refresh_token": False,
+        }
+
+        with (
+            mock.patch.object(accounts, "auth_status", return_value=fake_auth_st),
+            mock.patch.object(drive_api, "_require_google_api", return_value=(object, object, _FakeFlowCls, object, (object, object))),
+            mock.patch.object(webbrowser, "open", side_effect=AssertionError("Không được gọi webbrowser.open trên Android APK")),
+        ):
+            res = accounts.start_google_oauth_login_async(open_browser=True)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["status"], "running")
+            self.assertTrue(res["auth_url"].startswith("https://accounts.google.com/o/oauth2/auth?"))
+            self.assertFalse(res["browser_opened"])
+
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(res["auth_url"]).query)
+            redir = qs["redirect_uri"][0]
+            with urllib.request.urlopen(f"{redir}?code=APK_OK_CODE&state=kas_state_123", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+
+            final_state = res
+            for _ in range(40):
+                final_state = accounts.get_google_oauth_login_state()
+                if final_state["status"] != "running":
+                    break
+                time.sleep(0.05)
+
+            self.assertEqual(final_state["status"], "done")
+            self.assertEqual(flow2.fetched_code, "APK_OK_CODE")
+            self.assertTrue(sc.oauth_token_path().exists())
+
+        # 3. Kiểm thử phát hiện lỗi CSRF state_mismatch
+        flow3 = _FakeFlow()
+
+        def _hit_bad_state(auth_url: str, _opened: bool) -> None:
+            qs3 = urllib.parse.parse_qs(urllib.parse.urlsplit(auth_url).query)
+            redir3 = qs3["redirect_uri"][0]
+
+            def _req() -> None:
+                try:
+                    urllib.request.urlopen(f"{redir3}?code=XYZ&state=WRONG_STATE", timeout=5)
+                except urllib.error.HTTPError as exc:
+                    self.assertEqual(exc.code, 400)
+
+            threading.Thread(target=_req, daemon=True).start()
+
+        with self.assertRaises(drive_api.DriveError) as ctx:
+            drive_api._run_loopback_oauth_flow(
+                flow3,
+                redirect_host="127.0.0.1",
+                port=0,
+                open_browser=False,
+                on_auth_url=_hit_bad_state,
+                timeout_seconds=10.0,
+            )
+        self.assertIn("state_mismatch", str(ctx.exception))
 
 
 if __name__ == "__main__":

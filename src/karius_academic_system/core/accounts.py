@@ -42,9 +42,12 @@ _LAN_PIN_STATE: Dict[str, Any] = {
 }
 
 _GOOGLE_OAUTH_LOCK = threading.Lock()
+_GOOGLE_OAUTH_CANCEL_EVENT: Optional[threading.Event] = None
 _GOOGLE_OAUTH_STATE: Dict[str, Any] = {
     "status": "idle",
     "message": "",
+    "auth_url": "",
+    "browser_opened": False,
     "started_utc": "",
     "finished_utc": "",
 }
@@ -663,8 +666,18 @@ def save_google_credentials_json(raw_json_or_path: str) -> Dict[str, Any]:
     }
 
 
+def _is_android_apk_runtime() -> bool:
+    try:
+        from karius_academic_system.web.android_bridge import detect_runtime_flavor
+
+        return detect_runtime_flavor() == "chaquopy_apk"
+    except Exception:
+        return False
+
+
 def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
-    """Khởi chạy luồng đăng nhập Google Drive OAuth 2.0 trong luồng nền (mở trình duyệt xác thực Google)."""
+    """Khởi chạy luồng đăng nhập Google Drive OAuth 2.0 trong luồng nền (trả về `auth_url` ngay cho Android/Web UI)."""
+    global _GOOGLE_OAUTH_CANCEL_EVENT
     st = auth_status()
     if not st["libs_installed"]:
         return {
@@ -678,31 +691,70 @@ def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
             "status": "error",
             "message": f"Chưa có tệp credentials.json tại {st['credentials_path']}. Hãy tải lên hoặc dán credentials.json trước.",
         }
+
+    is_android_apk = _is_android_apk_runtime()
+    server_open_browser = bool(open_browser) and not is_android_apk
+
+    cancel_ev = threading.Event()
+    ready_ev = threading.Event()
+
     with _GOOGLE_OAUTH_LOCK:
-        if _GOOGLE_OAUTH_STATE["status"] == "running":
-            return {"ok": True, **dict(_GOOGLE_OAUTH_STATE)}
+        if _GOOGLE_OAUTH_CANCEL_EVENT is not None:
+            _GOOGLE_OAUTH_CANCEL_EVENT.set()
+        _GOOGLE_OAUTH_CANCEL_EVENT = cancel_ev
         _GOOGLE_OAUTH_STATE.update(
             {
                 "status": "running",
-                "message": "Đã mở trình duyệt đăng nhập Google OAuth 2.0 — vui lòng chọn tài khoản Google và cấp quyền...",
+                "message": (
+                    "Đang mở trình duyệt ngoài trên Android để đăng nhập Google OAuth 2.0..."
+                    if is_android_apk
+                    else "Đang khởi tạo phiên đăng nhập Google OAuth 2.0..."
+                ),
+                "auth_url": "",
+                "browser_opened": False,
                 "started_utc": now_utc_iso(),
                 "finished_utc": "",
             }
         )
 
+    def _on_auth_url(url: str, opened: bool) -> None:
+        with _GOOGLE_OAUTH_LOCK:
+            if _GOOGLE_OAUTH_CANCEL_EVENT is not cancel_ev:
+                return
+            _GOOGLE_OAUTH_STATE["auth_url"] = url
+            _GOOGLE_OAUTH_STATE["browser_opened"] = bool(opened)
+            if opened:
+                _GOOGLE_OAUTH_STATE["message"] = (
+                    "Đã mở trình duyệt đăng nhập Google OAuth 2.0 — vui lòng chọn tài khoản Google và cấp quyền..."
+                )
+            else:
+                _GOOGLE_OAUTH_STATE["message"] = (
+                    "Đã tạo liên kết đăng nhập Google — hãy hoàn tất trên trình duyệt vừa mở rồi quay lại KAS."
+                )
+        ready_ev.set()
+
     def _worker() -> None:
         try:
-            tpath = auth_login(open_browser=open_browser)
+            tpath = auth_login(
+                open_browser=server_open_browser,
+                on_auth_url=_on_auth_url,
+                cancel_event=cancel_ev,
+            )
             with _GOOGLE_OAUTH_LOCK:
+                if _GOOGLE_OAUTH_CANCEL_EVENT is not cancel_ev:
+                    return
                 _GOOGLE_OAUTH_STATE.update(
                     {
                         "status": "done",
                         "message": f"Đăng nhập Google Drive OAuth 2.0 thành công! Đã lưu token tại {tpath}.",
+                        "auth_url": "",
                         "finished_utc": now_utc_iso(),
                     }
                 )
         except Exception as exc:
             with _GOOGLE_OAUTH_LOCK:
+                if _GOOGLE_OAUTH_CANCEL_EVENT is not cancel_ev:
+                    return
                 _GOOGLE_OAUTH_STATE.update(
                     {
                         "status": "error",
@@ -710,9 +762,13 @@ def start_google_oauth_login_async(open_browser: bool = True) -> Dict[str, Any]:
                         "finished_utc": now_utc_iso(),
                     }
                 )
+        finally:
+            ready_ev.set()
 
     threading.Thread(target=_worker, daemon=True).start()
-    return {"ok": True, **dict(_GOOGLE_OAUTH_STATE)}
+    ready_ev.wait(timeout=3.0)
+    with _GOOGLE_OAUTH_LOCK:
+        return {"ok": True, **dict(_GOOGLE_OAUTH_STATE)}
 
 
 def get_google_oauth_login_state() -> Dict[str, Any]:
@@ -723,9 +779,21 @@ def get_google_oauth_login_state() -> Dict[str, Any]:
 
 
 def disconnect_google_drive() -> Dict[str, Any]:
+    global _GOOGLE_OAUTH_CANCEL_EVENT
     removed = auth_logout()
     with _GOOGLE_OAUTH_LOCK:
-        _GOOGLE_OAUTH_STATE.update({"status": "idle", "message": "Đã đăng xuất Google Drive.", "finished_utc": now_utc_iso()})
+        if _GOOGLE_OAUTH_CANCEL_EVENT is not None:
+            _GOOGLE_OAUTH_CANCEL_EVENT.set()
+            _GOOGLE_OAUTH_CANCEL_EVENT = None
+        _GOOGLE_OAUTH_STATE.update(
+            {
+                "status": "idle",
+                "message": "Đã đăng xuất Google Drive.",
+                "auth_url": "",
+                "browser_opened": False,
+                "finished_utc": now_utc_iso(),
+            }
+        )
     return {"ok": True, "removed": removed, "auth": auth_status()}
 
 

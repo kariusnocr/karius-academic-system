@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.4.1</title>
+  <title>KAS — Karius Academic System v2.4.2</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.4.1" />
-  <script defer src="/static/app.js?v=2.4.1"></script>
-  <script type="module" src="/static/js/main.js?v=2.4.1"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.4.2" />
+  <script defer src="/static/app.js?v=2.4.2"></script>
+  <script type="module" src="/static/js/main.js?v=2.4.2"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.4.1</span>
+            <span class="brand-ver" id="verTag">v2.4.2</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -848,6 +848,7 @@
                 <button class="btn danger sm" onclick="logoutGoogleDrive()">Đăng xuất Drive</button>
               </div>
               <div id="gdMsg" style="font-size:12px; color:var(--accent);"></div>
+              <div id="gdAuthLinkWrap" style="display:none; margin-top:8px;"></div>
               <details style="margin-top:10px; font-size:12px; color:var(--muted);">
                 <summary style="cursor:pointer; color:var(--text); font-weight:600;">Hướng dẫn lấy credentials.json miễn phí (4 bước)</summary>
                 <ol style="padding-left:18px; margin-top:6px; line-height:1.7;">

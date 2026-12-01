@@ -9,10 +9,16 @@ Cài đặt thư viện phụ thuộc (optional extra `[drive-api]`):
 from __future__ import annotations
 
 import concurrent.futures as cf
+import html
+import http.server
 import io
+import json
 import mimetypes
+import os
 import threading
 import time
+import urllib.parse
+import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -109,13 +115,194 @@ def auth_status(token_file: Optional[Path] = None, credentials_file: Optional[Pa
     return info
 
 
+def _choose_loopback_host(cpath: Path) -> str:
+    """Ưu tiên `127.0.0.1` (chuẩn RFC 8252, tránh lỗi IPv6 `::1` trên Android Chrome); giữ `localhost` nếu client `web` yêu cầu."""
+    try:
+        parsed = json.loads(cpath.read_text(encoding="utf-8"))
+        if isinstance(parsed, dict) and "installed" not in parsed and "web" in parsed:
+            uris = (parsed.get("web") or {}).get("redirect_uris") or []
+            if any("http://localhost" in str(u) for u in uris):
+                return "localhost"
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
+def _oauth_callback_html(ok: bool, title: str, detail: str) -> bytes:
+    accent = "#3fb950" if ok else "#f85149"
+    badge = "✓" if ok else "✗"
+    auto_close = "<script>setTimeout(function(){try{window.close();}catch(e){}}, 1600);</script>" if ok else ""
+    body = (
+        "<!doctype html><html lang='vi'><head><meta charset='utf-8'/>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
+        f"<title>{html.escape(title)}</title>"
+        "<style>"
+        "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
+        "background:#0c0e12;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:20px;}"
+        ".card{max-width:440px;width:100%;background:#161b22;border:1px solid #30363d;border-radius:16px;padding:24px;text-align:center;}"
+        f".ico{{width:52px;height:52px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;"
+        f"font-size:26px;font-weight:700;background:{accent}22;color:{accent};border:1px solid {accent}55;}}"
+        "h1{margin:0 0 8px;font-size:18px;}p{margin:0;font-size:14px;line-height:1.55;color:#9da7b3;}"
+        "</style></head><body><div class='card'>"
+        f"<div class='ico'>{badge}</div>"
+        f"<h1>{html.escape(title)}</h1>"
+        f"<p>{html.escape(detail)}</p>"
+        f"</div>{auto_close}</body></html>"
+    )
+    return body.encode("utf-8")
+
+
+def _try_open_browser_safely(url: str) -> bool:
+    """Cố gắng mở trình duyệt hệ thống mà không bao giờ ném `webbrowser.Error` trên Android/headless."""
+    try:
+        return bool(webbrowser.open(url, new=1, autoraise=True))
+    except Exception:
+        return False
+
+
+def _run_loopback_oauth_flow(
+    flow: Any,
+    *,
+    redirect_host: str = "127.0.0.1",
+    port: int = 0,
+    open_browser: bool = True,
+    on_auth_url: Optional[Callable[[str, bool], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
+    timeout_seconds: float = 300.0,
+) -> Any:
+    """Chạy máy chủ loopback OAuth 2.0 cục bộ an toàn trên Android APK, Termux, Windows và Linux."""
+    result: Dict[str, str] = {"code": "", "state": "", "error": ""}
+    done_ev = threading.Event()
+    expected_state_box: List[str] = [""]
+
+    class _OAuthCallbackHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlsplit(self.path)
+            if parsed.path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            err = (qs.get("error") or [""])[0].strip()
+            code = (qs.get("code") or [""])[0].strip()
+            state = (qs.get("state") or [""])[0].strip()
+
+            if err:
+                result["error"] = err
+                page = _oauth_callback_html(
+                    False,
+                    "Đăng nhập Google Drive bị hủy hoặc từ chối",
+                    f"Google trả về lỗi: {err}. Bạn có thể quay lại ứng dụng KAS và thử lại.",
+                )
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+                done_ev.set()
+                return
+
+            if not code:
+                page = _oauth_callback_html(
+                    False,
+                    "Thiếu mã xác thực OAuth",
+                    "Yêu cầu phản hồi không chứa tham số `code`. Hãy thử bắt đầu đăng nhập lại từ ứng dụng KAS.",
+                )
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+                return
+
+            exp_state = expected_state_box[0]
+            if exp_state and state != exp_state:
+                result["error"] = "state_mismatch"
+                page = _oauth_callback_html(
+                    False,
+                    "Sai mã phiên xác thực (CSRF state)",
+                    "Phiên đăng nhập không khớp hoặc đã quá hạn. Hãy quay lại KAS và bấm Đăng nhập lại.",
+                )
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+                done_ev.set()
+                return
+
+            result["code"] = code
+            result["state"] = state
+            page = _oauth_callback_html(
+                True,
+                "Đăng nhập Google Drive thành công!",
+                "KAS đã nhận mã xác thực OAuth 2.0. Bạn có thể đóng tab trình duyệt này và quay lại ứng dụng KAS.",
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+            done_ev.set()
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return None
+
+    class _ReusableHTTPServer(http.server.HTTPServer):
+        allow_reuse_address = True
+
+    server = _ReusableHTTPServer(("127.0.0.1", int(port or 0)), _OAuthCallbackHandler)
+    server.timeout = 0.5
+    try:
+        bound_port = int(server.server_address[1])
+        flow.redirect_uri = f"http://{redirect_host}:{bound_port}/"
+        auth_url, state = flow.authorization_url(
+            access_type="offline",
+            include_granted_scopes="true",
+            prompt="consent",
+        )
+        expected_state_box[0] = str(state or "")
+
+        browser_opened = _try_open_browser_safely(auth_url) if open_browser else False
+        if on_auth_url is not None:
+            on_auth_url(auth_url, browser_opened)
+        elif not browser_opened:
+            print(f"Vui lòng mở liên kết sau trên trình duyệt để đăng nhập Google Drive:\n  {auth_url}", flush=True)
+
+        deadline = time.monotonic() + max(5.0, float(timeout_seconds))
+        while not done_ev.is_set():
+            if cancel_event is not None and cancel_event.is_set():
+                raise DriveError("Phiên đăng nhập Google Drive đã bị hủy.")
+            if time.monotonic() >= deadline:
+                raise DriveError("Quá thời gian chờ đăng nhập Google Drive (5 phút). Vui lòng thử lại.")
+            server.handle_request()
+    finally:
+        try:
+            server.server_close()
+        except Exception:
+            pass
+
+    if result["error"]:
+        raise DriveError(f"Xác thực Google Drive không thành công ({result['error']}).")
+    if not result["code"]:
+        raise DriveError("Không nhận được mã xác thực OAuth từ Google.")
+
+    os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+    flow.fetch_token(code=result["code"])
+    return flow.credentials
+
+
 def auth_login(
     credentials_file: Optional[Path] = None,
     token_file: Optional[Path] = None,
     port: int = 0,
     open_browser: bool = True,
+    *,
+    on_auth_url: Optional[Callable[[str, bool], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
+    timeout_seconds: float = 300.0,
 ) -> Path:
-    """Chạy luồng đăng nhập OAuth 2.0 trên trình duyệt cục bộ và lưu `token.json`."""
+    """Chạy luồng đăng nhập OAuth 2.0 trên trình duyệt cục bộ (tương thích Android/Desktop/Headless) và lưu `token.json`."""
     Credentials, Request, InstalledAppFlow, _, _ = _require_google_api()
     cpath = Path(credentials_file).expanduser() if credentials_file else oauth_credentials_path()
     tpath = Path(token_file).expanduser() if token_file else oauth_token_path()
@@ -129,8 +316,12 @@ def auth_login(
             creds = None
 
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    elif not creds or not creds.valid:
+        try:
+            creds.refresh(Request())
+        except Exception:
+            creds = None
+
+    if not creds or not creds.valid:
         if not cpath.exists():
             raise DriveError(
                 f"Không tìm thấy tệp OAuth Client Secrets tại `{cpath}`.\n"
@@ -138,7 +329,16 @@ def auth_login(
                 "  kas auth login --credentials /đường/dẫn/credentials.json"
             )
         flow = InstalledAppFlow.from_client_secrets_file(str(cpath), DRIVE_SCOPES)
-        creds = flow.run_local_server(port=port, open_browser=open_browser)
+        redirect_host = _choose_loopback_host(cpath)
+        creds = _run_loopback_oauth_flow(
+            flow,
+            redirect_host=redirect_host,
+            port=port,
+            open_browser=open_browser,
+            on_auth_url=on_auth_url,
+            cancel_event=cancel_event,
+            timeout_seconds=timeout_seconds,
+        )
 
     tpath.write_text(creds.to_json(), encoding="utf-8")
     try:

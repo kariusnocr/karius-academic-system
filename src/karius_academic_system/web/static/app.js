@@ -887,34 +887,146 @@ async function saveGoogleCreds() {
   await loadAccountAndIntegrations();
 }
 
+let _gdOAuthPollTimer = null;
+let _gdOAuthVisibilityHandler = null;
+let _gdCurrentAuthUrl = '';
+
+function openGoogleAuthUrlInBrowser(url) {
+  const target = (url || _gdCurrentAuthUrl || '').trim();
+  if (!target) return;
+  if (window.KASAndroid && typeof window.KASAndroid.openExternalUrl === 'function') {
+    window.KASAndroid.openExternalUrl(target);
+  } else {
+    window.open(target, '_blank', 'noopener');
+  }
+}
+
+async function copyGoogleAuthUrl() {
+  if (!_gdCurrentAuthUrl) return;
+  try {
+    await navigator.clipboard.writeText(_gdCurrentAuthUrl);
+    showToast('Đã sao chép liên kết đăng nhập Google OAuth.', 'ok');
+  } catch (_) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = _gdCurrentAuthUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Đã sao chép liên kết đăng nhập Google OAuth.', 'ok');
+    } catch (_e) {
+      showToast('Hãy mở trình duyệt đăng nhập Google trực tiếp bằng nút bên cạnh.', 'info');
+    }
+  }
+}
+
+function _renderGoogleAuthLinkBox(authUrl) {
+  const wrap = document.getElementById('gdAuthLinkWrap');
+  if (!wrap) return;
+  if (!authUrl) {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+    return;
+  }
+  _gdCurrentAuthUrl = authUrl;
+  wrap.style.display = 'block';
+  wrap.innerHTML =
+    '<div class="row-actions">' +
+    '<button type="button" class="btn sm" onclick="openGoogleAuthUrlInBrowser()">Mở trình duyệt đăng nhập Google</button>' +
+    '<button type="button" class="btn secondary sm" onclick="copyGoogleAuthUrl()">Sao chép liên kết</button>' +
+    '</div>' +
+    '<div style="font-size:11.5px; color:var(--muted); margin-top:4px;">Sau khi xác thực trên trình duyệt ngoài (Chrome), hãy quay lại ứng dụng KAS — trạng thái sẽ tự cập nhật.</div>';
+}
+
+function _stopGoogleOAuthPolling() {
+  if (_gdOAuthPollTimer) {
+    clearInterval(_gdOAuthPollTimer);
+    _gdOAuthPollTimer = null;
+  }
+  if (_gdOAuthVisibilityHandler) {
+    document.removeEventListener('visibilitychange', _gdOAuthVisibilityHandler);
+    _gdOAuthVisibilityHandler = null;
+  }
+}
+
 async function startGoogleLogin() {
   const msg = document.getElementById('gdMsg');
   const btn = document.getElementById('gdLoginBtn');
+  const isAndroidWebView = Boolean(window.KASAndroid && typeof window.KASAndroid.openExternalUrl === 'function');
+
+  _stopGoogleOAuthPolling();
+  _renderGoogleAuthLinkBox('');
   btn.disabled = true;
-  msg.textContent = 'Đang mở trình duyệt đăng nhập Google OAuth 2.0...';
+  msg.textContent = isAndroidWebView
+    ? 'Đang tạo liên kết & mở trình duyệt ngoài trên Android để đăng nhập Google...'
+    : 'Đang mở trình duyệt đăng nhập Google OAuth 2.0...';
+
   const { ok, data } = await apiFetch('/api/integrations/google/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ open_browser: true }),
+    body: JSON.stringify({ open_browser: !isAndroidWebView }),
   });
-  if (!ok) {
+  if (!ok || data.ok === false) {
     const errTxt = 'Lỗi: ' + (data.detail || data.message || 'Không thể bắt đầu OAuth');
     msg.textContent = errTxt;
     showToast(errTxt, 'err');
     btn.disabled = false;
     return;
   }
-  msg.textContent = data.message || 'Vui lòng hoàn tất đăng nhập trên trình duyệt vừa mở...';
-  const poll = setInterval(async () => {
-    const { data: st } = await apiFetch('/api/integrations/google/login-status');
-    msg.textContent = st.message || st.status;
-    if (st.status !== 'running') {
-      clearInterval(poll);
-      btn.disabled = false;
-      showToast(st.message || 'Hoàn tất phiên OAuth Google Drive.', st.status === 'done' ? 'ok' : 'warn');
-      await loadAccountAndIntegrations();
+
+  let openedAuthUrl = Boolean(data.browser_opened);
+  const maybeOpenAuthUrl = (stObj) => {
+    const url = (stObj && stObj.auth_url) || '';
+    if (!url) return;
+    _renderGoogleAuthLinkBox(url);
+    if (!openedAuthUrl) {
+      openedAuthUrl = true;
+      openGoogleAuthUrlInBrowser(url);
     }
-  }, 1200);
+  };
+
+  if (data.status === 'done') {
+    msg.textContent = data.message || 'Đăng nhập Google Drive OAuth 2.0 thành công!';
+    btn.disabled = false;
+    showToast(msg.textContent, 'ok');
+    await loadAccountAndIntegrations();
+    return;
+  }
+  if (data.status === 'error') {
+    msg.textContent = data.message || 'Lỗi đăng nhập Google Drive.';
+    btn.disabled = false;
+    showToast(msg.textContent, 'err');
+    return;
+  }
+
+  msg.textContent = data.message || 'Vui lòng hoàn tất đăng nhập trên trình duyệt vừa mở...';
+  maybeOpenAuthUrl(data);
+
+  const checkStatus = async () => {
+    const { ok: sok, data: st } = await apiFetch('/api/integrations/google/login-status');
+    if (!sok || !st) return;
+    msg.textContent = st.message || st.status;
+    if (st.status === 'running') {
+      maybeOpenAuthUrl(st);
+      return;
+    }
+    _stopGoogleOAuthPolling();
+    _renderGoogleAuthLinkBox('');
+    btn.disabled = false;
+    showToast(st.message || 'Hoàn tất phiên OAuth Google Drive.', st.status === 'done' ? 'ok' : 'warn');
+    await loadAccountAndIntegrations();
+  };
+
+  _gdOAuthPollTimer = setInterval(checkStatus, 1200);
+  _gdOAuthVisibilityHandler = () => {
+    if (document.visibilityState === 'visible') {
+      checkStatus();
+    }
+  };
+  document.addEventListener('visibilitychange', _gdOAuthVisibilityHandler);
 }
 
 async function logoutGoogleDrive() {
@@ -926,6 +1038,8 @@ async function logoutGoogleDrive() {
   });
   if (!yes) return;
   await apiFetch('/api/integrations/google/logout', { method: 'POST' });
+  _stopGoogleOAuthPolling();
+  _renderGoogleAuthLinkBox('');
   document.getElementById('gdMsg').textContent = 'Đã đăng xuất Google Drive.';
   showToast('Đã đăng xuất Google Drive OAuth 2.0.', 'info');
   await loadAccountAndIntegrations();
