@@ -28,8 +28,7 @@ Phần mềm quản trị tri thức & đa kho dữ liệu (**Local FS** + **Goo
 | **Đa kho dữ liệu (Multi-Vault)** | Quản lý song song mọi thư mục cục bộ (PC, điện thoại Android, ổ rời, NAS, OneDrive) và mọi thư mục / Shared Drive trên Google Drive (OAuth 2.0 ngay trong UI). |
 | **Duyệt Kho & Xem Trước (`kas duyet`)** | Cây thư mục 3 khung (Desktop) / Drawer & Bottom Sheet Material 3 (Android), xem trực tiếp ảnh, PDF, audio/video (`HTTP 206`), văn bản, mã nguồn, DOCX/XLSX/PPTX/EPUB/ZIP. |
 | **Tìm kiếm & Chuẩn hóa V6/V7** | Chỉ mục SQLite WAL + FTS5 tiếng Việt có/không dấu (`<20 ms`), 4 bộ mẫu quy tắc đặt tên tùy chỉnh + Live Simulator, kiểm toán, chống trùng lặp, dọn rác hệ thống & hoàn tác 1 bước (**Undo Journal**). |
-| **Số hóa Tài liệu Học thuật (`kas so-hoa`)** | Chuyển đổi PDF scan, ảnh, EPUB, HTML, Office sang Word (`.docx`) chuẩn **Times New Roman** khổ A4, Mục lục tự động, `Heading 1–3`, bảo toàn 100% ký tự/chú thích/bảng biểu, xử lý theo đơn vị & đồng bộ Drive. |
-| **Digitizer Studio Đa phương thức (`kas studio`)** | Nâng cấp số hóa **OCR 2 cột**, **HTR chữ viết tay** (tẩy dòng kẻ vở + tách dòng + review queue), **Gỡ băng ghi âm + phân tách người nói**, **Bài giảng đồng bộ Video Slide + Audio**, cùng bộ xây dựng **Word (`.docx`), PDF Unicode & Searchable PDF (`.pdf`), PowerPoint (`.pptx`), Markdown/HTML/SRT** thuần Python/OOXML. |
+| **Số hóa & Digitizer Studio (`kas so-hoa` / `kas studio`)** | Số hóa đa phương thức: **OCR 2 cột**, **HTR chữ viết tay** (tẩy dòng kẻ, tách dòng), **Gỡ băng ASR + diễn giả**, **Video Slide+Audio**, xuất **Word (`.docx`), PDF Unicode & Searchable PDF, PowerPoint (`.pptx`), MD/HTML/SRT** thuần Python/OOXML. |
 | **AI Chatbot & MCP Agent** | Máy chủ **MCP (JSON-RPC 2.0)** với 10 công cụ cho Claude Desktop, Cursor, Antigravity; Chatbot AI hỗ trợ chế độ cục bộ ngoại tuyến, Ollama, OpenAI, Gemini, Claude. |
 | **Android Gốc & Ghép nối PC Wi-Fi** | Ứng dụng tên gọn **`KAS`**, ký số phát hành cố định (`SHA-1`), tự cập nhật APK xác thực `SHA-256`, bật/tắt chia sẻ Wi-Fi LAN 1 chạm trên PC và tự khám phá PC cùng mạng qua UDP (`8766`). |
 | **Tự cài công cụ, Cập nhật & Gỡ sạch** | `kas setup` tự cài công cụ CLI & dữ liệu OCR tiếng Việt (`vie+eng`); `kas update` tự tải, xác thực `SHA256SUMS.txt`, tự khởi động lại & Rollback; `kas uninstall` gỡ sạch (bảo toàn 100% tài liệu). |
@@ -88,11 +87,9 @@ kas so-hoa plan --input sach.pdf --work-dir ./du_an_so_hoa --scan-toc
 kas so-hoa process-rolling --work-dir ./du_an_so_hoa
 kas so-hoa assemble-master --work-dir ./du_an_so_hoa --confirmed
 
-# Digitizer Studio đa phương thức (OCR, HTR chữ viết tay, gỡ băng, ảnh/video & xuất Word/PDF/PowerPoint)
-kas studio engines
-kas studio htr trang_vo.jpg -o ./outputs/ghi_chep.docx --embed-images
-kas studio transcribe bai_giang.mp3 -o ./outputs/bien_ban.docx --denoise
+# Digitizer Studio (OCR, HTR viết tay, gỡ băng, ảnh/video → Word/PDF/PPTX)
 kas studio pipeline tai_lieu.md --out-dir ./outputs --formats docx,pdf,pptx,md
+kas studio htr trang_vo.jpg -o ./outputs/ghi_chep.docx && kas studio transcribe bai_giang.mp3 -o ./outputs/bien_ban.docx
 
 # Mở ứng dụng giao diện & ghép nối điện thoại Android qua Wi-Fi
 kas desktop --browser --stdlib
