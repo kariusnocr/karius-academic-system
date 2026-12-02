@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.6.0</title>
+  <title>KAS — Karius Academic System v2.7.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.6.0" />
-  <script defer src="/static/app.js?v=2.6.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.6.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.7.0" />
+  <script defer src="/static/app.js?v=2.7.0"></script>
+  <script type="module" src="/static/js/main.js?v=2.7.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.6.0</span>
+            <span class="brand-ver" id="verTag">v2.7.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -581,9 +581,12 @@
             <div class="brain-center" id="brainCenterArea" data-mode="split">
               <div class="brain-center-topbar">
                 <div class="brain-mode-switch" role="group" aria-label="Chế độ hiển thị không gian tri thức">
-                  <button type="button" class="brain-mode-btn" data-brain-mode="graph">Đồ thị Toàn màn</button>
-                  <button type="button" class="brain-mode-btn active" data-brain-mode="split">Chia đôi (Đồ thị + Ghi chú)</button>
-                  <button type="button" class="brain-mode-btn" data-brain-mode="editor">Soạn thảo + Xem trước</button>
+                  <button type="button" class="brain-mode-btn" data-brain-mode="graph">Đồ thị</button>
+                  <button type="button" class="brain-mode-btn active" data-brain-mode="split">Chia đôi</button>
+                  <button type="button" class="brain-mode-btn" data-brain-mode="editor">Soạn thảo</button>
+                  <button type="button" class="brain-mode-btn" data-brain-mode="canvas">Canvas Không Gian</button>
+                  <button type="button" class="brain-mode-btn" data-brain-mode="fsrs">Ôn Tập FSRS</button>
+                  <button type="button" class="brain-mode-btn" data-brain-mode="pro">Dataview · GraphRAG</button>
                 </div>
                 <span class="pill info" id="brainGraphStatsBadge">Toàn cục · 0 nút · 0 liên kết</span>
               </div>
@@ -663,7 +666,7 @@
                 </div>
                 <div class="brain-editor-sub">
                   <span id="brainNoteDocBadge" class="pill">Ghi chú độc lập</span>
-                  <span class="brain-muted-sm">Cú pháp: <code>[[Ghi chú]]</code> · <code>![[Nhúng]]</code> · <code>supports:: [[Luận điểm]]</code> · <code>contradicts:: [[Phản biện]]</code> · <code>#nganh/mon</code></span>
+                  <span class="brain-muted-sm">Cú pháp: <code>[[Ghi chú]]</code> · <code>![[Nhúng thật]]</code> · <code>supports:: [[Luận điểm]]</code> · <code>Q :: A</code> · <code>==cloze==</code></span>
                 </div>
                 <div class="brain-editor-grid">
                   <div class="brain-textarea-wrap">
@@ -671,7 +674,85 @@
                     <div class="brain-ac-popover" id="brainWikiAutocomplete" style="display:none;"></div>
                   </div>
                   <div class="brain-preview-wrap" id="brainNotePreview">
-                    <div class="brain-empty">Bản xem trước trực tiếp (hỗ trợ nhấn trực tiếp vào <code>[[Wikilinks]]</code>, Callouts &amp; <code>#thẻ</code>).</div>
+                    <div class="brain-empty">Bản xem trước trực tiếp (hỗ trợ nhấn trực tiếp vào <code>[[Wikilinks]]</code>, <code>![[Nhúng thật]]</code>, Callouts &amp; <code>#thẻ</code>).</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CHẾ ĐỘ 4: KNOWLEDGE CANVAS KHÔNG GIAN (OBSIDIAN JSON CANVAS 1.0) -->
+              <div class="brain-canvas-pane" id="brainCanvasPane">
+                <div class="brain-graph-toolbar">
+                  <select id="brainCanvasSelect" aria-label="Chọn bảng Canvas"></select>
+                  <input type="text" id="brainCanvasTitle" placeholder="Tên bảng tư duy..." style="flex:1;min-width:140px;font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);" />
+                  <select id="brainCanvasEdgeRel" aria-label="Nhãn mũi tên">
+                    <option value="related">related</option>
+                    <option value="supports">supports</option>
+                    <option value="contradicts">contradicts</option>
+                    <option value="extends">extends</option>
+                    <option value="part_of">part_of</option>
+                  </select>
+                  <button type="button" class="btn secondary sm" id="brainCanvasAddCardBtn">+ Thẻ</button>
+                  <button type="button" class="btn secondary sm" id="brainCanvasAddGroupBtn">+ Nhóm</button>
+                  <button type="button" class="btn secondary sm" id="brainCanvasFromGraphBtn">Tạo từ Đồ thị</button>
+                  <button type="button" class="btn sm" id="brainCanvasSaveBtn">Lưu bảng</button>
+                  <button type="button" class="btn secondary sm" id="brainCanvasExportBtn">Xuất .canvas</button>
+                  <label class="btn secondary sm" style="cursor:pointer;margin:0;">Nhập .canvas<input type="file" id="brainCanvasImportFile" accept=".canvas,.json" style="display:none;" /></label>
+                </div>
+                <div class="brain-spatial-stage" id="brainCanvasStage">
+                  <div class="brain-spatial-world" id="brainCanvasWorld">
+                    <svg class="brain-spatial-svg" id="brainCanvasEdges" width="4000" height="4000" viewBox="-2000 -2000 4000 4000"></svg>
+                    <div class="brain-spatial-cards" id="brainCanvasCards"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CHẾ ĐỘ 5: ÔN TẬP NGẮT QUÃNG FSRS v4.5 (SPACED REPETITION) -->
+              <div class="brain-fsrs-pane" id="brainFsrsPane">
+                <div class="brain-graph-toolbar">
+                  <select id="brainFsrsDeckSel" aria-label="Lọc bộ thẻ FSRS"><option value="">Tất cả bộ thẻ</option></select>
+                  <button type="button" class="btn sm" id="brainFsrsSyncBtn">Đồng bộ từ Ghi chú &amp; Highlight</button>
+                  <button type="button" class="btn secondary sm" id="brainFsrsExportBtn">Xuất Anki (.tsv)</button>
+                </div>
+                <div class="brain-fsrs-kpis" id="brainFsrsKpis"></div>
+                <div class="brain-fsrs-stage" id="brainFsrsCardStage"></div>
+                <div class="brain-fsrs-add-bar">
+                  <input type="text" id="brainFsrsFront" placeholder="Thêm nhanh Mặt trước (Câu hỏi)..." />
+                  <input type="text" id="brainFsrsBack" placeholder="Mặt sau (Đáp án)..." />
+                  <input type="text" id="brainFsrsDeckInput" placeholder="Bộ thẻ" style="max-width:130px;" />
+                  <button type="button" class="btn secondary sm" id="brainFsrsAddBtn">+ Thêm thẻ</button>
+                </div>
+              </div>
+
+              <!-- CHẾ ĐỘ 6: KAS DATAVIEW + INBOX TRIAGE + GRAPHRAG & LỖ HỔNG TRI THỨC -->
+              <div class="brain-pro-pane" id="brainProPane">
+                <div class="brain-pro-card">
+                  <div class="brain-insp-sec-head">
+                    <span>KAS Dataview (TABLE / LIST / TASK)</span>
+                    <button type="button" class="btn sm" id="brainDvRunBtn">Chạy truy vấn</button>
+                  </div>
+                  <div class="brain-type-pills" id="brainDvPresets" style="margin-bottom:8px;"></div>
+                  <textarea id="brainDvInput" rows="3" class="brain-dv-input" placeholder="TABLE note_type, tags, backlinks, word_count&#10;WHERE backlinks >= 1&#10;SORT backlinks DESC&#10;LIMIT 25">TABLE note_type, tags, backlinks, word_count
+SORT backlinks DESC
+LIMIT 25</textarea>
+                  <div id="brainDvResults" style="margin-top:8px;"></div>
+                </div>
+
+                <div class="brain-pro-grid">
+                  <div class="brain-pro-card">
+                    <div class="brain-insp-sec-head"><span>Hàng đợi xử lý Inbox (Fleeting → Vĩnh viễn)</span></div>
+                    <div id="brainInboxList" class="brain-insp-list"></div>
+                  </div>
+                  <div class="brain-pro-card">
+                    <div class="brain-insp-sec-head">
+                      <span>Trợ lý GraphRAG 2-Hop &amp; Kiểm toán Lỗ hổng</span>
+                      <button type="button" class="btn secondary sm" id="brainRefreshGapsBtn">Quét Lỗ hổng</button>
+                    </div>
+                    <div class="row-actions" style="margin-bottom:8px;">
+                      <input type="text" id="brainGraphRagInput" placeholder="Hỏi GraphRAG xuyên suốt Tài liệu + Ghi chú + 2-hop..." style="flex:1;font-size:12px;padding:6px 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);" />
+                      <button type="button" class="btn sm" id="brainGraphRagBtn">Hỏi GraphRAG</button>
+                    </div>
+                    <div id="brainGraphRagOut" style="margin-bottom:10px;"></div>
+                    <div id="brainGapsOut"></div>
                   </div>
                 </div>
               </div>

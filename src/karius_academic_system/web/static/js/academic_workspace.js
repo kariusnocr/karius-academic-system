@@ -445,6 +445,7 @@ function hookExplorerAcademicPanel() {
       <div class="row-actions">
         <button type="button" class="btn sm" id="pvOpenReaderBtn">Reader Studio &amp; Ghi chú</button>
         <button type="button" class="btn secondary sm" id="pvOpenGraphBtn">Mạng liên kết (Graph)</button>
+        <button type="button" class="btn secondary sm" id="pvSynthLitBtn">Tổng hợp Lit-Note</button>
         <button type="button" class="btn secondary sm" id="pvStarBtn">★ Yêu thích</button>
         <button type="button" class="btn secondary sm" id="pvTagBtn">+ Gắn thẻ</button>
         <button type="button" class="btn secondary sm" id="pvCiteBtn">Tra DOI/ISBN</button>
@@ -458,6 +459,17 @@ function hookExplorerAcademicPanel() {
         globalThis.KASBrain.openLocalGraphForDoc(entry);
       } else if (typeof globalThis.openTab === 'function') {
         globalThis.openTab('brain');
+      }
+    });
+    box.querySelector('#pvSynthLitBtn')?.addEventListener('click', async () => {
+      const { ok, data } = await globalThis.apiFetch('/api/brain/synthesize-doc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_id: entry.id, save: true }),
+      });
+      if (ok && data?.note) {
+        box.querySelector('#pvAcademicMeta').textContent = `Đã tổng hợp: [[${data.note.title}]] (${data.annotation_count || 0} highlight)`;
+        if (typeof globalThis.showToast === 'function') globalThis.showToast(`Đã tạo Literature Note "${data.note.title}"!`, 'ok');
       }
     });
     box.querySelector('#pvStarBtn')?.addEventListener('click', async () => {

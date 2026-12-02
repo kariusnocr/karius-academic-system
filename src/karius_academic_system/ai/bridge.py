@@ -262,6 +262,21 @@ def _run_builtin_offline_agent(
             f"- **Tùy chỉnh ngay:** mở tab **Quy Tắc Đặt Tên** hoặc chạy `kas rules presets` / `kas rules apply-preset <tên>`."
         ), trace, []
 
+    # 4b. Kiểm toán lỗ hổng tri thức Second Brain (ưu tiên trước `kiem toan` đặt tên kho)
+    if any(k in low for k in ("lo hong tri thuc", "knowledge gap", "suc khoe second brain", "kiem toan second brain", "cau noi con thieu")):
+        res = _call("kas_brain_gaps", {})
+        sm = res.get("summary") or {}
+        lines = [
+            f"### Kiểm toán Second Brain KAS (Sức khỏe: `{res.get('health_score', 0)}/100`)\n",
+            f"- **Mâu thuẫn (`contradicts`):** `{sm.get('contradictions', 0)}` · **Cầu nối ngữ nghĩa thiếu:** `{sm.get('missing_bridges', 0)}`",
+            f"- **Chủ đề mờ cần viết:** `{sm.get('ghost_topics', 0)}` · **Inbox tồn đọng:** `{sm.get('inbox_backlog', 0)}` · **Thẻ FSRS đến hạn:** `{sm.get('due_flashcards', 0)}`",
+        ]
+        for ct in (res.get("contradictions") or [])[:4]:
+            lines.append(f"- ⚠ Mâu thuẫn: **{ct['source_label']}** ↔ **{ct['target_label']}**")
+        for br in (res.get("missing_bridges") or [])[:4]:
+            lines.append(f"- 🔗 Gợi ý nối ({br['similarity_percent']}%): **{br['source_label']}** ↔ **{br['target_label']}**")
+        return "\n".join(lines), trace, []
+
     # 5. Kiểm toán / kiểm tra lỗi
     if any(k in low for k in ("kiem toan", "kiem tra loi", "audit", "loi dat ten", "vi pham")):
         res = _call("kas_audit", {"max_issues": 10})
@@ -305,23 +320,50 @@ def _run_builtin_offline_agent(
             lines.append(f"- {icon} **{r['name']}** — `{r['parent_path']}`")
         return "\n".join(lines), trace, []
 
-    # 7b. Hỏi đáp tri thức theo ngữ cảnh Hybrid RAG (khi kho có nội dung đã trích xuất & câu hỏi không phải lệnh thống kê)
+    # 7c. Hỏi đáp tri thức theo ngữ cảnh Hybrid RAG + GraphRAG 2-hop (tài liệu kho + ghi chú Second Brain)
     is_stats_q = any(k in low for k in ("thong ke", "tong quan", "bao nhieu tep", "bao nhieu thu muc", "stats", "overview"))
     if not is_stats_q:
         rag_citations = _retrieve_rag_citations(msg, scope=scope)
-        if rag_citations:
-            trace.append(
-                {
-                    "tool": "kas_hybrid_search",
-                    "arguments": {"query": msg, "scope": scope or {}},
-                    "result": {"count": len(rag_citations), "citations": rag_citations},
-                }
-            )
-            lines = [f"### Tổng hợp từ tài liệu trong kho ({len(rag_citations)} nguồn khớp)\n"]
+        graph_res: Dict[str, Any] = {}
+        try:
+            from karius_academic_system.ops.second_brain_pro import graph_rag_retrieve
+
+            sc_branch = str(scope.get("branch") or "").strip() or None if isinstance(scope, dict) else None
+            graph_res = graph_rag_retrieve(msg, limit=5, hops=2, branch=sc_branch)
+        except Exception:
+            graph_res = {}
+        if rag_citations or (graph_res.get("note_hits") or graph_res.get("reasoning_edges")):
+            if rag_citations:
+                trace.append(
+                    {
+                        "tool": "kas_hybrid_search",
+                        "arguments": {"query": msg, "scope": scope or {}},
+                        "result": {"count": len(rag_citations), "citations": rag_citations},
+                    }
+                )
+            if graph_res.get("note_hits") or graph_res.get("reasoning_edges"):
+                trace.append(
+                    {
+                        "tool": "kas_brain_graphrag",
+                        "arguments": {"query": msg, "hops": 2},
+                        "result": {
+                            "note_hits": len(graph_res.get("note_hits") or []),
+                            "reasoning_edges": len(graph_res.get("reasoning_edges") or []),
+                            "contradictions": len(graph_res.get("contradictions") or []),
+                        },
+                    }
+                )
+            lines = [f"### Tổng hợp GraphRAG & Hybrid RAG ({len(rag_citations)} tài liệu · {len(graph_res.get('note_hits') or [])} ghi chú)\n"]
             for cit in rag_citations[:5]:
                 hd = f" — *{cit['heading']}*" if cit.get("heading") else ""
                 lines.append(f"- **[{cit['index']}] {cit['label']}**{hd}: {cit['snippet']}")
-            lines.append("\n> Bấm vào thẻ trích dẫn `[1]`, `[2]` bên dưới để nhảy thẳng tới tệp và vị trí nguồn trong Duyệt Kho.")
+            for nh in (graph_res.get("note_hits") or [])[:4]:
+                lines.append(f"- 🧠 **[[{nh['title']}]]** (`{nh['note_type']}`): {nh['snippet'][:180]}")
+            if graph_res.get("reasoning_edges"):
+                lines.append("\n**Liên kết mở rộng trên Mạng Tri Thức (2-hop):**")
+                for edge in (graph_res.get("reasoning_edges") or [])[:6]:
+                    lines.append(f"- **{edge['source_label']}** —`{edge['relation']}`→ **{edge['target_label']}**")
+            lines.append("\n> Bấm vào thẻ trích dẫn `[1]`, `[2]` bên dưới để nhảy thẳng tới tệp nguồn hoặc mở tab **Mạng Tri Thức**.")
             return "\n".join(lines), trace, rag_citations
 
     # 8. Thống kê tổng quan (hoặc câu hỏi chung)
