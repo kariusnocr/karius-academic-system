@@ -86,6 +86,7 @@ def configure_android_ssl_certs() -> Dict[str, str]:
         if ca_file and os.path.isfile(ca_file):
             os.environ.setdefault("SSL_CERT_FILE", ca_file)
             os.environ.setdefault("REQUESTS_CA_BUNDLE", ca_file)
+            os.environ.setdefault("HTTPLIB2_CA_CERTS", ca_file)
             info["ssl_cert_file"] = ca_file
     except Exception:
         pass
@@ -565,6 +566,13 @@ def start_android_embedded_server(
 
         sc.install_global_exception_hooks()
         ssl_info = configure_android_ssl_certs()
+
+        try:
+            from karius_academic_system.ops.setup_tools import ensure_android_site_packages_on_path
+
+            ensure_android_site_packages_on_path(create=False)
+        except Exception:
+            pass
 
         try:
             import karius_academic_system.data  # noqa: F401

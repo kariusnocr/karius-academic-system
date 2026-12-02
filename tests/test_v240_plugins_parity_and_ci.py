@@ -312,7 +312,7 @@ class TestV240FullRouteParityFastAPIAndStdlib(_IsolatedV24Base):
 # ============================================================================
 class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
     def test_ssot_sync_version_check_passes_with_zero_drift(self) -> None:
-        self.assertEqual(__version__, "2.4.0")
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (2, 4, 0))
         spec = importlib.util.spec_from_file_location("kas_sync_version", str(REPO_ROOT / "packaging" / "sync_version.py"))
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
@@ -320,7 +320,8 @@ class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
 
         ver = mod.read_pyproject_version(REPO_ROOT)
         self.assertEqual(ver, __version__)
-        self.assertEqual(mod.compute_android_version_code(ver), 20400)
+        maj, mn, pt = (int(x) for x in ver.split(".")[:3])
+        self.assertEqual(mod.compute_android_version_code(ver), maj * 10000 + mn * 100 + pt)
         ok, msgs = mod.sync_or_check(ver, check_only=True, root=REPO_ROOT)
         self.assertTrue(ok, f"Phát hiện lệch phiên bản / vi phạm guardrail: {msgs}")
 

@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.4.0</title>
+  <title>KAS — Karius Academic System v2.4.5</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.4.0" />
-  <script defer src="/static/app.js?v=2.4.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.4.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.4.5" />
+  <script defer src="/static/app.js?v=2.4.5"></script>
+  <script type="module" src="/static/js/main.js?v=2.4.5"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.4.0</span>
+            <span class="brand-ver" id="verTag">v2.4.5</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -848,13 +848,14 @@
                 <button class="btn danger sm" onclick="logoutGoogleDrive()">Đăng xuất Drive</button>
               </div>
               <div id="gdMsg" style="font-size:12px; color:var(--accent);"></div>
+              <div id="gdAuthLinkWrap" style="display:none; margin-top:8px;"></div>
               <details style="margin-top:10px; font-size:12px; color:var(--muted);">
                 <summary style="cursor:pointer; color:var(--text); font-weight:600;">Hướng dẫn lấy credentials.json miễn phí (4 bước)</summary>
                 <ol style="padding-left:18px; margin-top:6px; line-height:1.7;">
                   <li>Mở Google Cloud Console → Tạo dự án mới → vào <strong>APIs &amp; Services → Library</strong> → bật <strong>Google Drive API</strong>.</li>
                   <li>Vào <strong>OAuth consent screen</strong> → chọn External → thêm Gmail của bạn vào danh sách <em>Test users</em>.</li>
-                  <li>Vào <strong>Credentials → Create Credentials → OAuth client ID</strong> → chọn <strong>Desktop app</strong> (dùng chung cho cả PC &amp; Android) → tải tệp JSON.</li>
-                  <li>Nếu bạn đăng ký thêm OAuth client loại <strong>Android</strong> trên Google Auth Platform: nhập Package <code>io.github.kariusnocr.kas</code> và SHA-1 <code>FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC</code>.</li>
+                  <li><strong>Khuyên dùng (1 tệp cho cả PC &amp; Android)</strong>: Vào <strong>Credentials → Create Credentials → OAuth client ID</strong> → chọn loại <strong>Desktop app</strong> → tải tệp JSON (Google cho phép Loopback <code>127.0.0.1</code> đầy đủ cho loại Desktop app, không cần bật thêm tùy chọn nào).</li>
+                  <li><strong>Nếu dùng OAuth client loại Android</strong> (Package <code>io.github.kariusnocr.kas</code>, SHA-1 <code>FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC</code>): Google chặn Loopback trên loại Android nên bạn <strong>bắt buộc</strong> mở mục <em>Advanced settings</em> của Client Android đó và bật <strong>Enable custom URI scheme</strong> (KAS sẽ tự dùng <code>io.github.kariusnocr.kas:/oauth2redirect</code> + PKCE).</li>
                   <li>Chọn tệp JSON ở ô trên → bấm <strong>Lưu credentials.json</strong> → bấm <strong>Đăng nhập Google Drive</strong>.</li>
                 </ol>
               </details>
@@ -1183,10 +1184,11 @@
           </div>
 
           <div class="card" style="margin-bottom:16px;">
+            <div id="doctorAndroidBanner" style="display:none; margin-bottom:14px; padding:12px 14px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border); font-size:12.5px; line-height:1.5; color:var(--text);"></div>
             <div class="row-actions" style="margin-bottom:14px;">
-              <button class="btn secondary sm" onclick="runAutoSetup('python')">Chỉ cài thư viện Python</button>
-              <button class="btn secondary sm" onclick="runAutoSetup('tools')">Chỉ cài công cụ CLI (gh, git, 7z, ffmpeg, tesseract, poppler)</button>
-              <button class="btn secondary sm" onclick="runAutoSetup('ocr_data')">Chỉ tải dữ liệu OCR Tiếng Việt (vie+eng)</button>
+              <button class="btn secondary sm" id="btnSetupPython" onclick="runAutoSetup('python')">Chỉ cài thư viện Python</button>
+              <button class="btn secondary sm" id="btnSetupTools" onclick="runAutoSetup('tools')">Chỉ cài công cụ CLI (gh, git, 7z, ffmpeg, tesseract, poppler)</button>
+              <button class="btn secondary sm" id="btnSetupOcrData" onclick="runAutoSetup('ocr_data')">Chỉ tải dữ liệu OCR Tiếng Việt (vie+eng)</button>
               <span id="setupStatusPill" class="pill" style="display:none;"></span>
             </div>
             <div class="kpi-grid" id="doctorKpis" style="margin-bottom:0;"></div>

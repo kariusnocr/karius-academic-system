@@ -707,11 +707,48 @@ def _api_undo_run_data(batch_id: str, execute: bool = False) -> Tuple[int, Dict[
     return 200, res
 
 
+class _LiveTaskBuffer(io.StringIO):
+    """Bộ đệm đầu ra an toàn đa luồng cho phép Web UI đọc tiến độ `kas quet` theo thời gian thực."""
+
+    def __init__(self, max_chars: int = 24_000) -> None:
+        super().__init__()
+        self._lock = threading.Lock()
+        self._max_chars = max(2048, int(max_chars))
+        self._chunks: List[str] = []
+        self._total_len = 0
+
+    def write(self, s: str) -> int:
+        text = str(s or "")
+        if not text:
+            return 0
+        with self._lock:
+            self._chunks.append(text)
+            self._total_len += len(text)
+            if self._total_len > self._max_chars * 2:
+                joined = "".join(self._chunks)[-self._max_chars :]
+                self._chunks = [joined]
+                self._total_len = len(joined)
+        return len(text)
+
+    def flush(self) -> None:
+        return None
+
+    def snapshot(self) -> str:
+        with self._lock:
+            if not self._chunks:
+                return ""
+            return "".join(self._chunks)[-self._max_chars :]
+
+
+_TASKS_LIVE_BUFFERS: Dict[str, _LiveTaskBuffer] = {}
+
+
 def _api_task_run_data(command: str, args: Optional[List[str]] = None) -> Tuple[int, Dict[str, Any]]:
     if command not in _ALLOWED_UI_COMMANDS:
         return 400, {"detail": f"Lệnh `{command}` không được hỗ trợ chạy trực tiếp từ Web UI."}
     arg_list = [str(a) for a in (args or [])]
     tid = uuid.uuid4().hex[:10]
+    live_buf = _LiveTaskBuffer(max_chars=24_000)
     rec: Dict[str, Any] = {
         "id": tid,
         "command": command,
@@ -724,34 +761,40 @@ def _api_task_run_data(command: str, args: Optional[List[str]] = None) -> Tuple[
     }
     with _TASKS_LOCK:
         _TASKS[tid] = rec
+        _TASKS_LIVE_BUFFERS[tid] = live_buf
 
     def _worker():
         from karius_academic_system.cli.pipelines import invoke_module_in_process
 
-        buf = io.StringIO()
         rc = 0
         try:
-            with sc.capture_thread_output(buf):
+            with sc.capture_thread_output(live_buf):
                 rc = invoke_module_in_process(command, arg_list)
-        except Exception as exc:
-            buf.write(f"\n[LỖI] {exc}\n")
+        except BaseException as exc:
+            live_buf.write(f"\n[LỖI] {exc}\n")
             rc = 1
+        final_out = live_buf.snapshot()[-20_000:]
         with _TASKS_LOCK:
             _TASKS[tid]["status"] = "done" if rc == 0 else "failed"
             _TASKS[tid]["returncode"] = rc
             _TASKS[tid]["finished_utc"] = sc.now_utc_iso()
-            _TASKS[tid]["output"] = buf.getvalue()[-20_000:]
+            _TASKS[tid]["output"] = final_out
+            _TASKS_LIVE_BUFFERS.pop(tid, None)
 
     threading.Thread(target=_worker, daemon=True).start()
-    return 200, rec
+    return 200, dict(rec)
 
 
 def _api_task_status_data(task_id: str) -> Tuple[int, Dict[str, Any]]:
     with _TASKS_LOCK:
         rec = _TASKS.get(task_id)
-    if not rec:
-        return 404, {"detail": "Không tìm thấy tác vụ."}
-    return 200, rec
+        if not rec:
+            return 404, {"detail": "Không tìm thấy tác vụ."}
+        out = dict(rec)
+        live_buf = _TASKS_LIVE_BUFFERS.get(task_id)
+    if live_buf is not None:
+        out["output"] = live_buf.snapshot()[-20_000:]
+    return 200, out
 
 
 def _api_rules_get_data() -> Dict[str, Any]:
@@ -1288,6 +1331,11 @@ def _api_integrations_google_creds_data(body: Dict[str, Any]) -> Tuple[int, Dict
 
 def _api_integrations_google_login_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     res = sc.start_google_oauth_login_async(open_browser=bool(body.get("open_browser", True)))
+    return (200 if res.get("ok") else 400), res
+
+
+def _api_integrations_google_callback_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
+    res = sc.submit_google_oauth_callback(str(body.get("callback_url") or body.get("url") or ""))
     return (200 if res.get("ok") else 400), res
 
 
@@ -1840,6 +1888,10 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                     code, data = _api_integrations_google_login_data(body)
                     self._send_json(code, data)
                     return
+                if path == "/api/integrations/google/oauth-callback":
+                    code, data = _api_integrations_google_callback_data(body)
+                    self._send_json(code, data)
+                    return
                 if path == "/api/integrations/google/logout":
                     self._send_json(200, sc.disconnect_google_drive())
                     return
@@ -2318,6 +2370,13 @@ def create_app():
         code, data = _api_integrations_google_login_data(body)
         if code != 200:
             raise HTTPException(status_code=code, detail=data.get("message", "Lỗi khởi chạy OAuth"))
+        return JSONResponse(data)
+
+    @app.post("/api/integrations/google/oauth-callback")
+    def api_integrations_google_callback(body: Dict[str, Any] = Body(default={})):
+        code, data = _api_integrations_google_callback_data(body)
+        if code != 200:
+            raise HTTPException(status_code=code, detail=data.get("message", "Lỗi xử lý OAuth callback"))
         return JSONResponse(data)
 
     @app.get("/api/integrations/google/login-status")

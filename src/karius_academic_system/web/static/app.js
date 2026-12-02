@@ -772,10 +772,17 @@ async function loadAccountAndIntegrations() {
   const gdBadge = document.getElementById('gdBadge');
   gdBadge.className = gd.authenticated ? 'pill ok' : 'pill warn';
   gdBadge.textContent = gd.authenticated ? 'Đã đăng nhập OAuth 2.0' : 'Chưa đăng nhập';
+  const gdKindLabel = gd.client_kind === 'desktop'
+    ? 'Desktop app (Loopback 127.0.0.1)'
+    : (gd.client_kind === 'android_native'
+      ? 'Android (Custom URI Scheme + PKCE — cần bật Enable custom URI scheme)'
+      : (gd.client_kind === 'web' ? 'Web (khuyên đổi sang Desktop app)' : 'Chưa xác định'));
   document.getElementById('gdMeta').innerHTML =
     `Thư viện API: <strong>${gd.libs_installed ? 'Sẵn sàng' : 'Chưa cài'}</strong> · ` +
     `credentials.json: <strong>${gd.credentials_exists ? 'Đã có' : 'Chưa có'}</strong> · ` +
     `token.json: <strong>${gd.token_exists ? 'Đã có' : 'Chưa có'}</strong><br>` +
+    (gd.credentials_exists ? `Loại OAuth Client: <strong>${esc(gdKindLabel)}</strong><br>` : '') +
+    (gd.error ? `<span style="color:var(--danger, #f85149);">Lỗi nạp token: ${esc(gd.error)}</span><br>` : '') +
     `<span class="mono">${esc(gd.credentials_path || '')}</span>`;
 
   const gh = ig.github || {};
@@ -879,7 +886,7 @@ async function saveGoogleCreds() {
     body: JSON.stringify({ credentials_json: raw }),
   });
   const txt = ok
-    ? `Đã lưu credentials.json (${data.client_id_masked}) tại ${data.credentials_path}. Bấm Bước 2 để đăng nhập Google!`
+    ? (`Đã lưu credentials.json (${data.client_id_masked}). ` + (data.note ? data.note : 'Bấm Bước 2 để đăng nhập Google!'))
     : (`Lỗi: ${data.detail}`);
   msg.textContent = txt;
   showToast(ok ? 'Đã lưu Google credentials.json' : txt, ok ? 'ok' : 'err');
@@ -887,34 +894,160 @@ async function saveGoogleCreds() {
   await loadAccountAndIntegrations();
 }
 
+let _gdOAuthPollTimer = null;
+let _gdOAuthVisibilityHandler = null;
+let _gdOAuthCheckFn = null;
+let _gdCurrentAuthUrl = '';
+
+window.onKasAndroidOAuthCallback = function () {
+  if (typeof _gdOAuthCheckFn === 'function') {
+    _gdOAuthCheckFn();
+  } else {
+    loadAccountAndIntegrations().catch(() => {});
+  }
+};
+
+function openGoogleAuthUrlInBrowser(url) {
+  const target = (url || _gdCurrentAuthUrl || '').trim();
+  if (!target) return;
+  if (window.KASAndroid && typeof window.KASAndroid.openExternalUrl === 'function') {
+    window.KASAndroid.openExternalUrl(target);
+  } else {
+    window.open(target, '_blank', 'noopener');
+  }
+}
+
+async function copyGoogleAuthUrl() {
+  if (!_gdCurrentAuthUrl) return;
+  try {
+    await navigator.clipboard.writeText(_gdCurrentAuthUrl);
+    showToast('Đã sao chép liên kết đăng nhập Google OAuth.', 'ok');
+  } catch (_) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = _gdCurrentAuthUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Đã sao chép liên kết đăng nhập Google OAuth.', 'ok');
+    } catch (_e) {
+      showToast('Hãy mở trình duyệt đăng nhập Google trực tiếp bằng nút bên cạnh.', 'info');
+    }
+  }
+}
+
+function _renderGoogleAuthLinkBox(authUrl) {
+  const wrap = document.getElementById('gdAuthLinkWrap');
+  if (!wrap) return;
+  if (!authUrl) {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+    return;
+  }
+  _gdCurrentAuthUrl = authUrl;
+  wrap.style.display = 'block';
+  wrap.innerHTML =
+    '<div class="row-actions">' +
+    '<button type="button" class="btn sm" onclick="openGoogleAuthUrlInBrowser()">Mở trình duyệt đăng nhập Google</button>' +
+    '<button type="button" class="btn secondary sm" onclick="copyGoogleAuthUrl()">Sao chép liên kết</button>' +
+    '</div>' +
+    '<div style="font-size:11.5px; color:var(--muted); margin-top:4px;">Sau khi xác thực trên trình duyệt ngoài (Chrome), hãy quay lại ứng dụng KAS — trạng thái sẽ tự cập nhật.</div>';
+}
+
+function _stopGoogleOAuthPolling() {
+  if (_gdOAuthPollTimer) {
+    clearInterval(_gdOAuthPollTimer);
+    _gdOAuthPollTimer = null;
+  }
+  if (_gdOAuthVisibilityHandler) {
+    document.removeEventListener('visibilitychange', _gdOAuthVisibilityHandler);
+    _gdOAuthVisibilityHandler = null;
+  }
+  _gdOAuthCheckFn = null;
+}
+
 async function startGoogleLogin() {
   const msg = document.getElementById('gdMsg');
   const btn = document.getElementById('gdLoginBtn');
+  const isAndroidWebView = Boolean(window.KASAndroid && typeof window.KASAndroid.openExternalUrl === 'function');
+
+  _stopGoogleOAuthPolling();
+  _renderGoogleAuthLinkBox('');
   btn.disabled = true;
-  msg.textContent = 'Đang mở trình duyệt đăng nhập Google OAuth 2.0...';
+  msg.textContent = isAndroidWebView
+    ? 'Đang tạo liên kết & mở trình duyệt ngoài trên Android để đăng nhập Google...'
+    : 'Đang mở trình duyệt đăng nhập Google OAuth 2.0...';
+
   const { ok, data } = await apiFetch('/api/integrations/google/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ open_browser: true }),
+    body: JSON.stringify({ open_browser: !isAndroidWebView }),
   });
-  if (!ok) {
+  if (!ok || data.ok === false) {
     const errTxt = 'Lỗi: ' + (data.detail || data.message || 'Không thể bắt đầu OAuth');
     msg.textContent = errTxt;
     showToast(errTxt, 'err');
     btn.disabled = false;
     return;
   }
-  msg.textContent = data.message || 'Vui lòng hoàn tất đăng nhập trên trình duyệt vừa mở...';
-  const poll = setInterval(async () => {
-    const { data: st } = await apiFetch('/api/integrations/google/login-status');
-    msg.textContent = st.message || st.status;
-    if (st.status !== 'running') {
-      clearInterval(poll);
-      btn.disabled = false;
-      showToast(st.message || 'Hoàn tất phiên OAuth Google Drive.', st.status === 'done' ? 'ok' : 'warn');
-      await loadAccountAndIntegrations();
+
+  let openedAuthUrl = Boolean(data.browser_opened);
+  const maybeOpenAuthUrl = (stObj) => {
+    const url = (stObj && stObj.auth_url) || '';
+    if (!url) return;
+    _renderGoogleAuthLinkBox(url);
+    if (!openedAuthUrl) {
+      openedAuthUrl = true;
+      openGoogleAuthUrlInBrowser(url);
     }
-  }, 1200);
+  };
+
+  if (data.status === 'done') {
+    msg.textContent = data.message || 'Đăng nhập Google Drive OAuth 2.0 thành công!';
+    btn.disabled = false;
+    showToast(msg.textContent, 'ok');
+    await loadAccountAndIntegrations();
+    return;
+  }
+  if (data.status === 'error') {
+    msg.textContent = data.message || 'Lỗi đăng nhập Google Drive.';
+    btn.disabled = false;
+    showToast(msg.textContent, 'err');
+    return;
+  }
+
+  msg.textContent = data.message || 'Vui lòng hoàn tất đăng nhập trên trình duyệt vừa mở...';
+  maybeOpenAuthUrl(data);
+
+  const checkStatus = async () => {
+    const { ok: sok, data: st } = await apiFetch('/api/integrations/google/login-status');
+    if (!sok || !st) return;
+    msg.textContent = st.message || st.status;
+    if (st.status === 'running') {
+      maybeOpenAuthUrl(st);
+      return;
+    }
+    _stopGoogleOAuthPolling();
+    _renderGoogleAuthLinkBox('');
+    btn.disabled = false;
+    showToast(st.message || 'Hoàn tất phiên OAuth Google Drive.', st.status === 'done' ? 'ok' : 'warn');
+    await loadAccountAndIntegrations();
+    if (st.status === 'done' && typeof loadOverview === 'function') {
+      loadOverview().catch(() => {});
+    }
+  };
+
+  _gdOAuthCheckFn = checkStatus;
+  _gdOAuthPollTimer = setInterval(checkStatus, 1200);
+  _gdOAuthVisibilityHandler = () => {
+    if (document.visibilityState === 'visible') {
+      checkStatus();
+    }
+  };
+  document.addEventListener('visibilitychange', _gdOAuthVisibilityHandler);
 }
 
 async function logoutGoogleDrive() {
@@ -926,6 +1059,8 @@ async function logoutGoogleDrive() {
   });
   if (!yes) return;
   await apiFetch('/api/integrations/google/logout', { method: 'POST' });
+  _stopGoogleOAuthPolling();
+  _renderGoogleAuthLinkBox('');
   document.getElementById('gdMsg').textContent = 'Đã đăng xuất Google Drive.';
   showToast('Đã đăng xuất Google Drive OAuth 2.0.', 'info');
   await loadAccountAndIntegrations();
@@ -1543,31 +1678,58 @@ async function scanVault(slug) {
   await runBackgroundTask('quet', [], 'vaultTaskOut');
 }
 
+const _activeTaskPolls = {};
+
 async function runBackgroundTask(command, args, outId) {
   const outEl = document.getElementById(outId);
+  if (_activeTaskPolls[outId]) {
+    clearInterval(_activeTaskPolls[outId]);
+    delete _activeTaskPolls[outId];
+  }
   outEl.style.display = 'block';
-  outEl.textContent = `Đang chạy lệnh: kas ${command} ${args.join(' ')} ...`;
+  outEl.textContent = `Đang khởi chạy lệnh: kas ${command} ${args.join(' ')} ...`;
   const { ok, data: task } = await apiFetch('/api/tasks/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ command, args }),
   });
-  if (!ok) {
-    outEl.textContent = 'Lỗi: ' + (task.detail || 'Không chạy được tác vụ');
-    showToast(task.detail || 'Không chạy được tác vụ', 'err');
+  if (!ok || !task || !task.id) {
+    outEl.textContent = 'Lỗi: ' + ((task && task.detail) || 'Không chạy được tác vụ');
+    showToast((task && task.detail) || 'Không chạy được tác vụ', 'err');
     return;
   }
   showToast(`Đang thực thi tác vụ "kas ${command}"...`, 'info', 2400);
+  const startedAt = Date.now();
+  let inFlight = false;
   const poll = setInterval(async () => {
-    const { data: st } = await apiFetch('/api/tasks/' + encodeURIComponent(task.id));
-    outEl.textContent = st.output || `Trạng thái: ${st.status}...`;
-    if (st.status !== 'running') {
-      clearInterval(poll);
-      showToast(st.status === 'done' ? `Hoàn tất "kas ${command}".` : `Tác vụ "kas ${command}" kết thúc với cảnh báo.`, st.status === 'done' ? 'ok' : 'warn');
-      await loadVaults();
-      await loadOverview();
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const { ok: sok, data: st } = await apiFetch('/api/tasks/' + encodeURIComponent(task.id));
+      if (!sok || !st) return;
+      const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      if (st.output) {
+        outEl.textContent = st.status === 'running'
+          ? `${st.output}\n[Đang chạy... ${elapsedSec}s]`
+          : st.output;
+      } else {
+        outEl.textContent = st.status === 'running'
+          ? `Đang chạy kas ${command}... (${elapsedSec}s)`
+          : `Trạng thái: ${st.status}`;
+      }
+      outEl.scrollTop = outEl.scrollHeight;
+      if (st.status !== 'running') {
+        clearInterval(poll);
+        if (_activeTaskPolls[outId] === poll) delete _activeTaskPolls[outId];
+        showToast(st.status === 'done' ? `Hoàn tất "kas ${command}".` : `Tác vụ "kas ${command}" kết thúc với cảnh báo.`, st.status === 'done' ? 'ok' : 'warn');
+        await loadVaults();
+        await loadOverview();
+      }
+    } finally {
+      inFlight = false;
     }
-  }, 900);
+  }, 800);
+  _activeTaskPolls[outId] = poll;
 }
 
 async function initVaultStructure() {
@@ -2034,33 +2196,96 @@ async function loadDoctor() {
   const gh = d.github || {};
   const ocr = d.ocr || {};
   const plan = d.setup_plan || {};
-  const pyOkCnt = (d.python_packages || []).filter((p) => p.ok).length;
-  const pyTotCnt = (d.python_packages || []).length;
+  const isAndroidApk = Boolean(d.is_android_apk || d.runtime_flavor === 'chaquopy_apk' || plan.is_android_apk);
+
+  const allPy = d.python_packages || [];
+  const applicablePy = isAndroidApk ? allPy.filter((p) => !p.not_applicable) : allPy;
+  const pyOkCnt = applicablePy.filter((p) => p.ok).length;
+  const pyTotCnt = applicablePy.length;
   const cliOkCnt = (d.cli_tools || []).filter((t) => t.ok).length;
   const cliTotCnt = (d.cli_tools || []).length;
 
+  const bannerEl = document.getElementById('doctorAndroidBanner');
+  if (bannerEl) {
+    if (isAndroidApk) {
+      bannerEl.style.display = 'block';
+      bannerEl.innerHTML =
+        '<strong>Chế độ Android APK gốc (Chaquopy Python 3.11)</strong><br>' +
+        '• <strong>Thư viện Python</strong>: Các gói cốt lõi (<code>openpyxl</code>, Google Drive OAuth, <code>Pillow</code>, <code>numpy</code>) được đóng gói sẵn trong APK mới nhất hoặc nạp tự động từ wheel thuần Python (không cần <code>pip</code>).<br>' +
+        '• <strong>Công cụ CLI máy tính</strong> (<code>gh</code>, <code>git</code>, <code>7z</code>, <code>ffmpeg</code>, <code>tesseract</code>, <code>poppler</code>): Bị giới hạn bởi hộp cát bảo mật Android (SELinux/W^X) — hãy dùng <strong>GitHub PAT</strong> trong Cài đặt, ghép nối <strong>PC qua Wi-Fi LAN</strong>, AI Vision, hoặc bản <strong>Android Termux</strong>.';
+    } else {
+      bannerEl.style.display = 'none';
+      bannerEl.innerHTML = '';
+    }
+  }
+  const btnPy = document.getElementById('btnSetupPython');
+  const btnTools = document.getElementById('btnSetupTools');
+  if (btnPy) {
+    btnPy.textContent = isAndroidApk ? 'Nạp thư viện thuần Python (Android)' : 'Chỉ cài thư viện Python';
+  }
+  if (btnTools) {
+    btnTools.textContent = isAndroidApk
+      ? 'Hướng dẫn công cụ CLI trên Android'
+      : 'Chỉ cài công cụ CLI (gh, git, 7z, ffmpeg, tesseract, poppler)';
+  }
+
+  const pyMissingCnt = (plan.missing_python || []).length;
+  const pyNativeNeedApkCnt = (plan.apk_native_update_python || []).length;
+  const pySub = pyMissingCnt
+    ? `Thiếu ${pyMissingCnt} thư viện có thể tự cài`
+    : (pyNativeNeedApkCnt
+      ? `Cập nhật APK mới để có sẵn ${pyNativeNeedApkCnt} thư viện native`
+      : 'Đã đủ thư viện');
+
   const kpis = [
     ['Trình điều khiển kho', drv.selected || 'local', apiOk ? 'Google Drive OAuth: Đã đăng nhập' : (drv.cli && drv.cli.available ? 'Cloud gdrive CLI sẵn sàng' : 'Local FS sẵn sàng')],
-    ['GitHub (gh / PAT)', gh.authenticated ? 'Đã kết nối' : (gh.available ? 'Có gh CLI' : 'Chưa kết nối'), gh.pat_connected ? ('PAT: @' + (gh.pat_login || '')) : (gh.path || 'Chạy tự động cài')],
-    ['OCR Tiếng Việt', ocr.vietnamese_ready ? 'vie+eng Sẵn sàng' : (ocr.vie_traineddata_downloaded ? 'Đã tải vie.traineddata' : 'Chưa cài'), ocr.lang ? ('Đang dùng: ' + ocr.lang) : 'Cần tesseract + vie.traineddata'],
-    ['Thư viện Python', `${pyOkCnt} / ${pyTotCnt}`, (plan.missing_python || []).length ? `Thiếu ${plan.missing_python.length} thư viện khuyến nghị` : 'Đã đủ thư viện'],
-    ['Công cụ hệ thống', `${cliOkCnt} / ${cliTotCnt}`, (plan.missing_tools || []).length ? `Thiếu ${plan.missing_tools.length} nhóm công cụ` : 'Đã cài đầy đủ'],
+    [
+      'GitHub (gh / PAT)',
+      gh.authenticated ? 'Đã kết nối' : (gh.available ? 'Có gh CLI' : 'Chưa kết nối'),
+      gh.pat_connected ? ('PAT: @' + (gh.pat_login || '')) : (gh.path || (isAndroidApk ? 'Dùng GitHub PAT (Cài đặt)' : 'Chạy tự động cài')),
+    ],
+    [
+      'OCR Tiếng Việt',
+      ocr.vietnamese_ready ? 'vie+eng Sẵn sàng' : (ocr.vie_traineddata_downloaded ? 'Đã tải vie.traineddata' : 'Chưa cài'),
+      ocr.lang ? ('Đang dùng: ' + ocr.lang) : (isAndroidApk ? 'Dùng Wi-Fi LAN PC / Termux / AI Vision' : 'Cần tesseract + vie.traineddata'),
+    ],
+    ['Thư viện Python', `${pyOkCnt} / ${pyTotCnt}`, pySub],
+    [
+      'Công cụ hệ thống',
+      isAndroidApk && cliOkCnt === 0 ? 'Sandbox Android' : `${cliOkCnt} / ${cliTotCnt}`,
+      isAndroidApk && cliOkCnt === 0
+        ? 'Dùng GitHub PAT / Wi-Fi LAN PC / Termux'
+        : ((plan.missing_tools || []).length ? `Thiếu ${plan.missing_tools.length} nhóm công cụ` : 'Đã cài đầy đủ'),
+    ],
   ];
   document.getElementById('doctorKpis').innerHTML = kpis.map(([t, v, s]) =>
     `<div class="card"><div class="card-title">${esc(t)}</div><div class="card-val" style="font-size:18px;">${esc(v)}</div><div class="card-sub">${esc(s)}</div></div>`
   ).join('');
 
-  document.getElementById('docPyBody').innerHTML = (d.python_packages || []).map((p) => {
+  document.getElementById('docPyBody').innerHTML = allPy.map((p) => {
     const badge = p.ok
       ? '<span class="pill ok">✓ Đã cài</span>'
-      : (p.blocked_by_sac ? '<span class="pill warn">⚠ Bị SAC chặn</span>' : (p.required ? '<span class="pill err">✗ Thiếu</span>' : '<span class="pill warn">○ Chưa cài</span>'));
-    const info = p.ok ? esc(p.version) : (p.blocked_by_sac ? 'KAS tự dự phòng thuần Python' : (p.name === 'pywebview' ? 'Tùy chọn (Windows SAC dùng Edge App)' : (p.required ? 'Bắt buộc' : 'Tùy chọn')));
+      : (p.blocked_by_sac
+        ? '<span class="pill warn">⚠ Bị SAC chặn</span>'
+        : (p.not_applicable
+          ? '<span class="pill info">— Không cần</span>'
+          : (p.required ? '<span class="pill err">✗ Thiếu</span>' : '<span class="pill warn">○ Chưa cài</span>')));
+    const info = p.ok
+      ? esc(p.version)
+      : (p.note
+        ? esc(p.note)
+        : (p.blocked_by_sac
+          ? 'KAS tự dự phòng thuần Python'
+          : (p.name === 'pywebview' ? 'Tùy chọn (Windows SAC dùng Edge App)' : (p.required ? 'Bắt buộc' : 'Tùy chọn'))));
     return `<tr><td><code>${esc(p.name)}</code></td><td>${badge}</td><td style="font-size:12px; color:var(--muted);">${info}</td></tr>`;
   }).join('');
 
   document.getElementById('docCliBody').innerHTML = (d.cli_tools || []).map((t) => {
-    const badge = t.ok ? '<span class="pill ok">✓ Đã cài</span>' : '<span class="pill warn">○ Chưa cài</span>';
-    return `<tr><td><code>${esc(t.name)}</code></td><td style="font-size:12px;">${esc(t.purpose)}</td><td style="font-size:12px; color:var(--muted);">${badge} ${t.path ? `<code>${esc(t.path)}</code>` : ''}</td></tr>`;
+    const badge = t.ok
+      ? '<span class="pill ok">✓ Đã cài</span>'
+      : (t.not_applicable ? '<span class="pill info">Sandbox Android</span>' : '<span class="pill warn">○ Chưa cài</span>');
+    const detail = t.path ? `<code>${esc(t.path)}</code>` : (t.note ? esc(t.note) : '');
+    return `<tr><td><code>${esc(t.name)}</code></td><td style="font-size:12px;">${esc(t.purpose)}</td><td style="font-size:12px; color:var(--muted);">${badge} ${detail}</td></tr>`;
   }).join('');
 
   loadSystemLogs().catch(() => {});

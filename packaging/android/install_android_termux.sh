@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Karius Academic System (KAS) v2.4.0 — Trình Cài Đặt 1 Lệnh Trên Android Termux
+# Karius Academic System (KAS) v2.4.5 — Trình Cài Đặt 1 Lệnh Trên Android Termux
 # Cú pháp:
 #   curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
 # ==============================================================================
@@ -12,7 +12,7 @@ NO_LAUNCH="${KAS_NO_LAUNCH:-0}"
 
 echo ""
 echo "=================================================================="
-echo "  KARIUS ACADEMIC SYSTEM (KAS) v2.4.0 - TRINH CAI DAT ANDROID TERMUX"
+echo "  KARIUS ACADEMIC SYSTEM (KAS) v2.4.5 - TRINH CAI DAT ANDROID TERMUX"
 echo "=================================================================="
 echo ""
 
@@ -36,7 +36,7 @@ python3 -m pip install --upgrade pip
 python3 -m pip install --upgrade "git+https://github.com/${REPO}.git"
 
 echo "[4/5] Tai du lieu OCR Tieng Viet (vie+eng) & khoi tao Kho Tai Lieu Android..."
-kas setup --only ocr_data || true
+kas setup --ocr-data || true
 kas android init-vault || true
 
 # Tao loi tat 1 cham cho Termux:Widget (~/.shortcuts/KAS.sh)
