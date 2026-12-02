@@ -13,6 +13,11 @@ from karius_academic_system.ai.mcp_server import (
     handle_mcp_jsonrpc,
     serve_mcp_stdio,
 )
+from karius_academic_system.ai.naming_ai import (
+    AINamingResult,
+    NamingContext,
+    suggest_name_with_ai,
+)
 from karius_academic_system.ai.tools import (
     execute_agent_tool,
     get_agent_tool_schemas,
@@ -22,10 +27,13 @@ from karius_academic_system.ai.tools import (
 __all__ = [
     "AIConfig",
     "AI_PROVIDERS",
+    "AINamingResult",
+    "NamingContext",
     "ai_config_path",
     "load_ai_config",
     "save_ai_config",
     "chat_with_agent",
+    "suggest_name_with_ai",
     "generate_mcp_client_config",
     "handle_mcp_jsonrpc",
     "serve_mcp_stdio",

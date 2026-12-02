@@ -1757,6 +1757,10 @@ function fillRulesForm(r) {
   document.getElementById('rFileSep').value = r.file_separator ?? ' - ';
   document.getElementById('rMaxLen').value = r.max_name_length ?? 180;
   document.getElementById('rForbiddenChars').value = r.forbidden_chars || '';
+  if (document.getElementById('rDateFormat')) document.getElementById('rDateFormat').value = r.date_format || 'none';
+  if (document.getElementById('rVersionStyle')) document.getElementById('rVersionStyle').value = r.version_style || 'none';
+  if (document.getElementById('rCatalogProfile')) document.getElementById('rCatalogProfile').value = r.catalog_profile || 'academic_v7';
+  if (document.getElementById('rFileTemplate')) document.getElementById('rFileTemplate').value = r.file_template || '';
   document.getElementById('rFolderReqIdx').checked = !!r.folder_require_index_prefix;
   document.getElementById('rFolderNoUnder').checked = !!r.folder_forbid_underscore;
   document.getElementById('rFileNoIdx').checked = !!r.file_forbid_index_prefix;
@@ -1766,6 +1770,9 @@ function fillRulesForm(r) {
   document.getElementById('rLowerExt').checked = !!r.lowercase_extension;
   document.getElementById('rUnicodeNfc').checked = !!r.unicode_nfc;
   document.getElementById('rStripAccents').checked = !!r.strip_accents;
+  if (document.getElementById('rNormDates')) document.getElementById('rNormDates').checked = !!r.normalize_dates_to_iso;
+  if (document.getElementById('rNormVer')) document.getElementById('rNormVer').checked = !!r.normalize_version_tags;
+  if (document.getElementById('rPosixOnly')) document.getElementById('rPosixOnly').checked = !!r.posix_portable_only;
   document.getElementById('rAcronyms').value = Object.values(r.acronyms_upper || {}).join(', ');
   document.getElementById('rIgnored').value = (r.ignored_folders || []).join(', ');
   document.getElementById('rReplacements').value = Object.entries(r.custom_replacements || {})
@@ -1791,6 +1798,10 @@ function collectRulesForm(presetOverride) {
     file_separator: document.getElementById('rFileSep').value,
     max_name_length: Number(document.getElementById('rMaxLen').value || 0),
     forbidden_chars: document.getElementById('rForbiddenChars').value,
+    date_format: document.getElementById('rDateFormat')?.value || 'none',
+    version_style: document.getElementById('rVersionStyle')?.value || 'none',
+    catalog_profile: document.getElementById('rCatalogProfile')?.value || 'academic_v7',
+    file_template: document.getElementById('rFileTemplate')?.value || '',
     folder_require_index_prefix: document.getElementById('rFolderReqIdx').checked,
     folder_forbid_underscore: document.getElementById('rFolderNoUnder').checked,
     file_forbid_index_prefix: document.getElementById('rFileNoIdx').checked,
@@ -1800,6 +1811,9 @@ function collectRulesForm(presetOverride) {
     lowercase_extension: document.getElementById('rLowerExt').checked,
     unicode_nfc: document.getElementById('rUnicodeNfc').checked,
     strip_accents: document.getElementById('rStripAccents').checked,
+    normalize_dates_to_iso: !!document.getElementById('rNormDates')?.checked,
+    normalize_version_tags: !!document.getElementById('rNormVer')?.checked,
+    posix_portable_only: !!document.getElementById('rPosixOnly')?.checked,
     acronyms_upper: acMap,
     ignored_folders: document.getElementById('rIgnored').value.split(',').map((x) => x.trim()).filter(Boolean),
     custom_replacements: repMap,
@@ -1811,7 +1825,7 @@ async function loadNamingRules() {
   const { ok, data: d } = await apiFetch('/api/rules');
   if (!ok) return;
   _rulesPayload = d;
-  document.getElementById('rulesSourceMeta').textContent = `Preset hiện hành: ${d.rules.preset} · Nguồn: ${d.source}`;
+  document.getElementById('rulesSourceMeta').textContent = `Preset hiện hành: ${d.rules.preset} · Hồ sơ Danh mục: ${d.rules.catalog_profile || 'academic_v7'} · Nguồn: ${d.source}`;
   document.getElementById('presetCards').innerHTML = Object.entries(d.presets || {}).map(([key, meta]) => `
     <div class="card interactive ${d.rules.preset === key ? 'preset-active' : ''}" style="cursor:pointer;" onclick="selectPreset('${esc(key)}')">
       <div class="card-head" style="margin-bottom:6px;">
@@ -1880,8 +1894,49 @@ async function livePreviewRule(presetOverride) {
     return `<div style="margin-top:6px;"><span class="pill ${cls}">${esc(i.severity)}</span> <code>${esc(i.code)}</code> — ${esc(i.description)}</div>`;
   }).join('');
   box.innerHTML = `
-    <div class="row-actions" style="margin-bottom:8px;">${badge} <span>Gốc: <code>${esc(item.original)}</code></span> → <span>Đề xuất: <strong style="color:var(--ok);">${esc(item.suggested)}</strong></span></div>
+    <div class="row-actions" style="margin-bottom:8px;">${badge} <span>Gốc: <code>${esc(item.original)}</code></span> → <span>Đề xuất: <strong style="color:var(--ok);">${esc(item.suggested)}</strong></span> <span class="pill info">${esc(String(item.utf8_bytes || 0))}B UTF-8</span></div>
     ${issuesHtml}
+  `;
+}
+
+async function runAiNamingSimulator() {
+  const sample = document.getElementById('ruleTestInput').value;
+  const isFolder = document.getElementById('ruleTestIsFolder').checked;
+  const box = document.getElementById('aiNamingSimBox');
+  if (!sample || !box) return;
+  box.innerHTML = '<div style="color:var(--muted);">Đang chạy Pipeline 6 tầng + AI đặt tên chuẩn quốc tế...</div>';
+  const rules = collectRulesForm();
+  const { ok, data } = await apiFetch('/api/v2/naming/ai-suggest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: sample,
+      is_folder: isFolder,
+      rules,
+      catalog_profile: rules.catalog_profile,
+      use_ai: true,
+    }),
+  });
+  if (!ok || !data?.result) {
+    box.innerHTML = `<div class="pill err">Lỗi Pipeline AI: ${esc(data?.detail || 'Không xác định')}</div>`;
+    return;
+  }
+  const r = data.result;
+  const pct = Math.round((r.confidence || 0) * 100);
+  const stages = (r.stages_applied || []).map((s) => `<code>${esc(s)}</code>`).join(' → ');
+  box.innerHTML = `
+    <div class="card" style="padding:12px; background:var(--panel-2, rgba(255,255,255,0.03));">
+      <div class="row-actions" style="margin-bottom:8px;">
+        <span class="pill ${r.needs_review ? 'warn' : 'ok'}">AI Tin cậy ${pct}%</span>
+        <span class="pill info">${esc(r.provider)} · ${esc(r.model)}</span>
+        <span class="pill info">DDC ${esc(r.ddc)} · ${esc(r.category_code)} · JD ${esc(r.johnny_decimal)}</span>
+      </div>
+      <div><strong>Tên đề xuất (AI + Guardrail):</strong> <code style="color:var(--ok); font-weight:700;">${esc(r.suggested_name)}</code></div>
+      <div style="margin-top:4px;"><strong>Danh mục V8 (${esc(r.catalog_profile)}):</strong> <code>${esc(r.catalog_title || '—')}</code></div>
+      <div style="margin-top:4px;"><strong>Phân loại &amp; Siêu dữ liệu:</strong> ${esc(r.category_name)} · Ngày: <code>${esc(r.date_iso || r.year || '—')}</code> · Phiên bản: <code>${esc(r.version || '—')}</code></div>
+      <div style="margin-top:4px;"><strong>Các tầng xử lý:</strong> ${stages}</div>
+      <div style="margin-top:4px; color:var(--muted);">${esc(r.reasoning || '')}</div>
+    </div>
   `;
 }
 

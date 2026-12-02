@@ -800,3 +800,531 @@ def apply_catalog_migration_plan(
         "batch_id": batch_id,
         "index_updated": index_updated,
     }
+
+
+# ============================================================================
+# HỆ THỐNG ĐẶT TÊN DANH MỤC & PHÂN LOẠI QUỐC TẾ THẾ HỆ MỚI (CATALOG V8)
+# ============================================================================
+
+CATALOG_NAMING_PROFILES: Dict[str, Dict[str, Any]] = {
+    "academic_v7": {
+        "name": "Chuẩn Danh Mục Học Thuật KAS V7",
+        "standard": "KAS V7 (Zero-Collision)",
+        "example": "Danh Mục Hệ Thống - Triết Học Phương Tây, Sách",
+        "description": "Đặt tên bảng danh mục tiếng Việt chuẩn hóa duy nhất 1 dấu ` - `, tự động chống trùng bằng ngữ cảnh cha.",
+    },
+    "iso_archival_v8": {
+        "name": "Chuẩn Danh Mục Lưu Trữ Quốc Tế ISO 15489 / Dublin Core (V8)",
+        "standard": "ISO 15489 / Dublin Core / DDC",
+        "example": "CAT-COL.PHI-01 - Triết Học Phương Tây, Sách",
+        "description": "Gắn mã định danh phân cấp quốc tế `CAT-<AREA>.<DOMAIN>-<STT>` kết hợp tên chuẩn hóa NFC & chống trùng 100%.",
+    },
+    "johnny_decimal_v8": {
+        "name": "Chuẩn Danh Mục Phân Tầng Johnny.Decimal (V8)",
+        "standard": "Johnny.Decimal (XX.YY)",
+        "example": "51.01 Triết Học Phương Tây, Sách",
+        "description": "Hệ đánh số thập phân 2 tầng `Area.Category` quốc tế giúp định vị nhanh mọi danh mục chỉ bằng mã số.",
+    },
+    "bilingual_academic_v8": {
+        "name": "Chuẩn Danh Mục Song Ngữ Học Thuật Quốc Tế (V8)",
+        "standard": "Bilingual Academic / DDC",
+        "example": "Catalog [COL-PHI · DDC 100] - Triết Học Phương Tây",
+        "description": "Hiển thị đồng thời mã phân loại học thuật + mã thập phân Dewey (DDC) và tên danh mục chuẩn hóa.",
+    },
+    "posix_flat_v8": {
+        "name": "Chuẩn Danh Mục Máy Đọc POSIX / FAIR / S3 (V8)",
+        "standard": "IEEE POSIX / FAIR / S3",
+        "example": "cat_col_phi_01_triet_hoc_phuong_tay",
+        "description": "Tên danh mục thuần ASCII không dấu, không khoảng trắng, tối ưu cho đồng bộ S3/R2, CI/CD và xuất bản dữ liệu mở.",
+    },
+}
+
+# Ánh xạ nhánh gốc KAS → Mã vùng (Area Code) & Khối Johnny.Decimal (00..79)
+KAS_ROOT_AREA_MAP: List[Tuple[Tuple[str, ...], str, int, str, str]] = [
+    (("tong quan", "quan tri", "danh sach", "nhat ki", "quan ly"), "SYS", 0, "Quản Trị Hệ Thống", "System Administration"),
+    (("hoc thuat", "dai hoc", "cao hoc", "pho thong", "chung chi"), "ACA", 10, "Học Thuật", "Academic"),
+    (("nghien cuu", "linh vuc", "lien nganh", "du an"), "RES", 20, "Nghiên Cứu", "Research"),
+    (("sang tac", "tho", "van", "trich dan"), "CRE", 30, "Sáng Tác", "Creative Writing"),
+    (("bien tap", "ghi chep", "ocr sach"), "EDT", 40, "Biên Tập & Số Hóa", "Editorial & Digitization"),
+    (("suu tam", "sach", "tai lieu", "khoa hoc", "am nhac"), "COL", 50, "Sưu Tầm & Thư Viện", "Collection & Library"),
+    (("dong bo", "obsidian", "sync"), "SYN", 60, "Đồng Bộ Đa Thiết Bị", "Cross-Device Sync"),
+    (("kiem tra", "nhap du lieu", "trung lap", "rac he thong"), "QAR", 70, "Kiểm Tra & Cách Ly", "Audit & Quarantine"),
+]
+
+# Bảng phân loại lĩnh vực tri thức quốc tế (Dewey Decimal Classification + ISO Domain Code)
+INTERNATIONAL_DOMAIN_TAXONOMY: List[Dict[str, Any]] = [
+    {
+        "code": "PHI",
+        "ddc": "100",
+        "vi": "Triết Học",
+        "en": "Philosophy",
+        "keywords": (
+            "triet hoc", "sieu hinh", "nhan thuc luan", "logic", "dao duc hoc", "my hoc",
+            "hien sinh", "hien tuong", "bien chung", "kant", "hegel", "spinoza", "plato",
+            "aristotle", "descartes", "nietzsche", "heidegger", "philosophy", "metaphysics", "epistemology",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[01] TRIẾT HỌC",
+    },
+    {
+        "code": "OCC",
+        "ddc": "130",
+        "vi": "Huyền Học & Cổ Học",
+        "en": "Esoteric & Divination",
+        "keywords": (
+            "huyen hoc", "kinh dich", "tu vi", "phong thuy", "phi tinh", "bat tu",
+            "chiem tinh", "tarot", "tuong phap", "dich ly", "co hoc",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[06] HUYỀN HỌC",
+    },
+    {
+        "code": "PSY",
+        "ddc": "150",
+        "vi": "Tâm Lý Học",
+        "en": "Psychology",
+        "keywords": (
+            "tam ly", "phan tam", "freud", "jung", "adler", "lacan", "hanh vi",
+            "nhan cach", "tam than", "psychology", "cognitive", "psychotherapy",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[05] TÂM LÝ HỌC",
+    },
+    {
+        "code": "REL",
+        "ddc": "200",
+        "vi": "Tôn Giáo – Tín Ngưỡng",
+        "en": "Religion & Theology",
+        "keywords": (
+            "ton giao", "tin nguong", "phat giao", "cong giao", "kito", "hoi giao",
+            "kinh thanh", "kinh phat", "thien tong", "dao giao", "nho giao", "theology", "buddhism",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[07] TÔN GIÁO",
+    },
+    {
+        "code": "SOC",
+        "ddc": "300",
+        "vi": "Khoa Học Xã Hội & Nhân Học",
+        "en": "Social Sciences",
+        "keywords": (
+            "xa hoi hoc", "nhan hoc", "chinh tri", "van hoa", "sociology", "anthropology", "politics",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH",
+    },
+    {
+        "code": "ECO",
+        "ddc": "330",
+        "vi": "Kinh Tế & Quản Trị",
+        "en": "Economics & Management",
+        "keywords": (
+            "kinh te", "tai chinh", "quan tri", "marketing", "chung khoan", "dau tu",
+            "economics", "finance", "business", "management",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[04] KINH TẾ",
+    },
+    {
+        "code": "LAW",
+        "ddc": "340",
+        "vi": "Luật Học & Pháp Lý",
+        "en": "Law & Jurisprudence",
+        "keywords": ("luat", "phap ly", "hien phap", "dan su", "hinh su", "law", "legal"),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH",
+    },
+    {
+        "code": "EDU",
+        "ddc": "370",
+        "vi": "Giáo Dục & Học Thuật",
+        "en": "Education",
+        "keywords": ("giao duc", "su pham", "de thi", "luyen thi", "thpt", "dai hoc", "cao hoc", "hoc phan", "education"),
+        "default_route": "[01] HỌC THUẬT",
+    },
+    {
+        "code": "LNG",
+        "ddc": "400",
+        "vi": "Ngôn Ngữ & Ngoại Ngữ",
+        "en": "Languages & Linguistics",
+        "keywords": (
+            "ngon ngu", "tieng anh", "tieng trung", "tieng phap", "tieng duc", "tieng nhat",
+            "ielts", "toefl", "toeic", "hsk", "vstep", "linguistics", "grammar", "vocabulary",
+        ),
+        "default_route": "[01] HỌC THUẬT/[04] CHỨNG CHỈ",
+    },
+    {
+        "code": "MAT",
+        "ddc": "510",
+        "vi": "Toán Học",
+        "en": "Mathematics",
+        "keywords": (
+            "toan", "giai tich", "dai so", "hinh hoc", "xac suat", "thong ke", "tich phan",
+            "ham so", "mathematics", "calculus", "algebra", "statistics",
+        ),
+        "default_route": "[01] HỌC THUẬT",
+    },
+    {
+        "code": "SCI",
+        "ddc": "500",
+        "vi": "Khoa Học Tự Nhiên",
+        "en": "Natural Sciences",
+        "keywords": (
+            "vat ly", "vat li", "hoa hoc", "sinh hoc", "thien van", "luong tu",
+            "physics", "chemistry", "biology", "science",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH",
+    },
+    {
+        "code": "MED",
+        "ddc": "610",
+        "vi": "Y Học & Sức Khỏe",
+        "en": "Medicine & Health",
+        "keywords": (
+            "y hoc", "suc khoe", "giai phau", "benh hoc", "duoc hoc", "dong y",
+            "dinh duong", "anatomy", "medical", "medicine", "clinical", "physiology", "pathology",
+        ),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[14] SỨC KHOẺ - Y HỌC",
+    },
+    {
+        "code": "TEC",
+        "ddc": "004",
+        "vi": "Công Nghệ & Khoa Học Máy Tính",
+        "en": "Technology & Computing",
+        "keywords": (
+            "cong nghe", "may tinh", "lap trinh", "tri tue nhan tao", "python", "du lieu",
+            "machine learning", "deep learning", "software", "computer", "algorithm", "ai", "mcp", "rag",
+        ),
+        "default_route": "[02] NGHIÊN CỨU",
+    },
+    {
+        "code": "ART",
+        "ddc": "700",
+        "vi": "Nghệ Thuật & Âm Nhạc",
+        "en": "Arts & Music",
+        "keywords": ("am nhac", "nghe thuat", "hoi hoa", "kien truc", "dien anh", "music", "art", "cinema"),
+        "default_route": "[05] SƯU TẦM/[04] ÂM NHẠC",
+    },
+    {
+        "code": "LIT",
+        "ddc": "800",
+        "vi": "Văn Học & Sáng Tác",
+        "en": "Literature",
+        "keywords": ("van hoc", "tieu thuyet", "truyen", "tho", "thi tap", "ngu van", "literature", "novel", "poetry"),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[03] VĂN HỌC",
+    },
+    {
+        "code": "HIS",
+        "ddc": "900",
+        "vi": "Lịch Sử & Địa Lý",
+        "en": "History & Geography",
+        "keywords": ("lich su", "su hoc", "dia li", "dia ly", "co dai", "trung dai", "history", "geography"),
+        "default_route": "[05] SƯU TẦM/[01] SÁCH/[02] LỊCH SỬ",
+    },
+]
+
+
+def _extract_path_indices(folder_path: str) -> List[int]:
+    """Trích xuất chuỗi STT số học từ đường dẫn thư mục (ví dụ `[01] HỌC THUẬT/[02] CAO HỌC` → `[1, 2]`)."""
+    rname = _cfg.ROOT_NAME
+    parts = [p for p in nfc(folder_path or "").strip("/").split("/") if p]
+    if parts and (parts[0] == rname or re.match(r"^\[[A-Za-z]\]\s+", parts[0])):
+        parts = parts[1:]
+    nums: List[int] = []
+    for seg in parts:
+        m = re.match(r"^(?:\[(\d{1,3})\]|(\d{1,3})(?:\.|\s*-\s*|\s+))", seg.strip())
+        if m:
+            nums.append(int(m.group(1) or m.group(2)))
+    return nums
+
+
+def infer_category_taxonomy(folder_path: str, text_hint: str = "") -> Dict[str, Any]:
+    """
+    Suy luận hệ thống phân loại quốc tế cho một thư mục/danh mục hoặc tài liệu:
+    - Mã vùng KAS (`area_code`: `SYS`, `ACA`, `RES`, `CRE`, `EDT`, `COL`, `SYN`, `QAR`, `GEN`)
+    - Mã lĩnh vực học thuật (`domain_code`: `PHI`, `MAT`, `MED`, `TEC`, ...) + Mã Dewey (`ddc`)
+    - Mã Johnny.Decimal (`johnny_decimal`: `10`, `11`, `11.02`, ...)
+    - Mã danh mục ISO (`iso_code`: `ACA-PHI-01`, `COL.PHI-01`, ...)
+    """
+    clean_path = nfc(folder_path or "").strip().rstrip("/")
+    haystack = strip_accents(f"{clean_path} {text_hint}").lower()
+    indices = _extract_path_indices(clean_path)
+
+    # 1. Xác định vùng gốc (Area)
+    area_code, area_base, area_vi, area_en = "GEN", 80, "Tổng Hợp", "General"
+    parts = [p for p in clean_path.split("/") if p]
+    top_seg = ""
+    if parts:
+        rname = _cfg.ROOT_NAME
+        rel_parts = parts[1:] if (parts[0] == rname or re.match(r"^\[[A-Za-z]\]\s+", parts[0])) else parts
+        top_seg = strip_accents(rel_parts[0]).lower() if rel_parts else ""
+    for kws, code, base_num, vi_lbl, en_lbl in KAS_ROOT_AREA_MAP:
+        if any(kw in top_seg for kw in kws):
+            area_code, area_base, area_vi, area_en = code, base_num, vi_lbl, en_lbl
+            break
+    else:
+        for kws, code, base_num, vi_lbl, en_lbl in KAS_ROOT_AREA_MAP:
+            if any(kw in haystack for kw in kws):
+                area_code, area_base, area_vi, area_en = code, base_num, vi_lbl, en_lbl
+                break
+
+    # 2. Xác định lĩnh vực tri thức (DDC / Domain) bằng điểm khớp từ khóa
+    best_domain: Optional[Dict[str, Any]] = None
+    best_score = 0
+    for dom in INTERNATIONAL_DOMAIN_TAXONOMY:
+        score = sum(2 if " " in kw else 1 for kw in dom["keywords"] if kw in haystack)
+        if score > best_score:
+            best_score = score
+            best_domain = dom
+
+    domain_code = best_domain["code"] if best_domain else "GEN"
+    ddc_code = best_domain["ddc"] if best_domain else "000"
+    domain_vi = best_domain["vi"] if best_domain else area_vi
+    domain_en = best_domain["en"] if best_domain else area_en
+    default_route = best_domain["default_route"] if best_domain else ""
+
+    # 3. Sinh mã Johnny.Decimal (`10-19` / `11` / `11.02`) & mã ISO phân cấp (`COL-PHI-01`)
+    if not indices:
+        jd_code = f"{area_base:02d}"
+        seq_suffix = "00"
+    elif len(indices) == 1:
+        jd_code = f"{area_base:02d}-{area_base + 9:02d}"
+        seq_suffix = f"{indices[0]:02d}"
+    elif len(indices) == 2:
+        cat_num = area_base + min(9, max(0, indices[1]))
+        jd_code = f"{cat_num:02d}"
+        seq_suffix = f"{indices[1]:02d}"
+    else:
+        cat_num = area_base + min(9, max(0, indices[1]))
+        item_num = min(99, max(1, indices[2]))
+        jd_code = f"{cat_num:02d}.{item_num:02d}"
+        seq_suffix = f"{indices[1]:02d}.{indices[2]:02d}"
+
+    if domain_code != "GEN" and domain_code != area_code:
+        iso_code = f"{area_code}.{domain_code}-{seq_suffix}"
+    else:
+        iso_code = f"{area_code}-{seq_suffix}"
+
+    return {
+        "area_code": area_code,
+        "area_vi": area_vi,
+        "area_en": area_en,
+        "domain_code": domain_code,
+        "domain_vi": domain_vi,
+        "domain_en": domain_en,
+        "ddc": ddc_code,
+        "johnny_decimal": jd_code,
+        "iso_code": iso_code,
+        "default_route": default_route,
+        "confidence": round(min(0.95, 0.55 + best_score * 0.12), 2) if best_domain else 0.50,
+    }
+
+
+def _slugify_ascii(text: str, sep: str = "_") -> str:
+    s = strip_accents(nfc(text or "")).lower()
+    s = re.sub(r"[^a-z0-9]+", sep, s).strip(sep)
+    return s or "item"
+
+
+def render_catalog_title_v8(
+    folder_path: str,
+    *,
+    profile: str = "iso_archival_v8",
+    context_segments: Optional[Sequence[str]] = None,
+    is_list_copy: bool = False,
+) -> str:
+    """
+    Sinh tên bảng Danh Mục theo hồ sơ chuẩn quốc tế V8:
+    - `academic_v7`          : `Danh Mục Hệ Thống - <Tên>[, <Ngữ Cảnh>]`
+    - `iso_archival_v8`      : `CAT-<ISO_CODE> - <Tên>[, <Ngữ Cảnh>]`
+    - `johnny_decimal_v8`    : `<JD_CODE> <Tên>[, <Ngữ Cảnh>]`
+    - `bilingual_academic_v8`: `Catalog [<AREA>-<DOMAIN> · DDC <DDC>] - <Tên>[, <Ngữ Cảnh>]`
+    - `posix_flat_v8`        : `cat_<iso_code_slug>_<ten_slug>[__<ngu_canh_slug>]`
+    """
+    prof = (profile or "academic_v7").strip()
+    if prof not in CATALOG_NAMING_PROFILES:
+        prof = "academic_v7"
+    if prof == "academic_v7":
+        return normalize_catalog_title(folder_path, context_segments=context_segments, is_list_copy=is_list_copy)
+
+    clean = nfc(folder_path or "").strip().rstrip("/")
+    rname = _cfg.ROOT_NAME
+    is_root = not clean or clean == rname or ("/" not in clean and bool(re.match(r"^\[[A-Za-z]\]\s+", clean)))
+    seg = _root_display_label(clean or rname) if is_root else normalize_catalog_segment(clean.split("/")[-1])
+    ctx_list = [s for s in (context_segments or []) if s]
+    if is_root and is_list_copy:
+        ctx_list = ["Bản Danh Sách"]
+    ctx_str = ", ".join(ctx_list)
+    tax = infer_category_taxonomy(clean)
+
+    if prof == "iso_archival_v8":
+        code = "ROOT" if is_root else tax["iso_code"]
+        base = f"CAT-{code} - {seg}"
+        return f"{base}, {ctx_str}" if ctx_str else base
+
+    if prof == "johnny_decimal_v8":
+        jd = "00.00" if is_root else tax["johnny_decimal"]
+        base = f"{jd} {seg}"
+        return f"{base}, {ctx_str}" if ctx_str else base
+
+    if prof == "bilingual_academic_v8":
+        tag = "ROOT · DDC 000" if is_root else f"{tax['area_code']}-{tax['domain_code']} · DDC {tax['ddc']}"
+        base = f"Catalog [{tag}] - {seg}"
+        return f"{base}, {ctx_str}" if ctx_str else base
+
+    # posix_flat_v8
+    code_slug = "root" if is_root else _slugify_ascii(tax["iso_code"], "_")
+    seg_slug = _slugify_ascii(seg, "_")
+    if ctx_list:
+        ctx_slug = "__".join(_slugify_ascii(c, "_") for c in ctx_list)
+        return f"cat_{code_slug}_{seg_slug}__{ctx_slug}"
+    return f"cat_{code_slug}_{seg_slug}"
+
+
+def compute_catalog_titles_v8(
+    folder_paths: Iterable[str],
+    *,
+    profile: str = "iso_archival_v8",
+    policy: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Tính tên danh mục V8 ĐỘC NHẤT 100% (Zero-Collision) kèm toàn bộ siêu dữ liệu phân loại (ISO, DDC, Johnny.Decimal).
+    Trả về `{folder_path: {title, profile, taxonomy, disambiguation_level}}`.
+    """
+    prof = profile if profile in CATALOG_NAMING_PROFILES else "academic_v7"
+    pol = _effective_policy(policy)
+    generic_keys = {_norm_key(g) for g in pol.get("generic_names") or []}
+    max_levels = max(1, int(pol.get("max_disambiguate_levels", 2)))
+    rname = _cfg.ROOT_NAME
+
+    clean_paths = sorted(dict.fromkeys(nfc(p).strip().rstrip("/") for p in folder_paths if p))
+    base_seg: Dict[str, str] = {}
+    ancestors: Dict[str, List[str]] = {}
+    taxonomies: Dict[str, Dict[str, Any]] = {}
+
+    for p in clean_paths:
+        taxonomies[p] = infer_category_taxonomy(p)
+        if p == rname or ("/" not in p):
+            base_seg[p] = _root_display_label(p)
+            ancestors[p] = []
+            continue
+        parts = p.split("/")
+        rel_parts = parts[1:] if (rname and parts[0] == rname) else parts[1:]
+        base_seg[p] = normalize_catalog_segment(rel_parts[-1])
+        anc_segs = [normalize_catalog_segment(seg) for seg in reversed(rel_parts[:-1])]
+        ancestors[p] = [s for s in anc_segs if s]
+
+    levels: Dict[str, int] = {
+        p: (1 if (p != rname and "/" in p and _norm_key(base_seg[p]) in generic_keys and ancestors[p]) else 0)
+        for p in clean_paths
+    }
+
+    def _render_path(p: str, lv: int) -> str:
+        ctx: List[str] = []
+        if lv > 0 and ancestors[p]:
+            seen_k = {_norm_key(base_seg[p])}
+            for cand in ancestors[p]:
+                ck = _norm_key(cand)
+                if ck in seen_k:
+                    continue
+                seen_k.add(ck)
+                ctx.append(cand)
+                if len(ctx) >= lv:
+                    break
+        return render_catalog_title_v8(p, profile=prof, context_segments=ctx)
+
+    titles: Dict[str, str] = {}
+    for _ in range(12):
+        titles = {p: _render_path(p, levels[p]) for p in clean_paths}
+        counts = collections.Counter(_norm_key(t) for t in titles.values())
+        colliding = [p for p, t in titles.items() if counts[_norm_key(t)] > 1]
+        if not colliding:
+            break
+        progressed = False
+        for p in colliding:
+            cap = max(max_levels, len(ancestors[p]))
+            if levels[p] < cap:
+                levels[p] += 1
+                progressed = True
+        if not progressed:
+            by_key: Dict[str, List[str]] = collections.defaultdict(list)
+            for p in colliding:
+                by_key[_norm_key(titles[p])].append(p)
+            for group in by_key.values():
+                if len(group) <= 1:
+                    continue
+                for idx_i, p in enumerate(sorted(group), start=1):
+                    sep = "_" if prof == "posix_flat_v8" else " "
+                    suffix = f"{idx_i:02d}" if prof == "posix_flat_v8" else f"({idx_i})"
+                    titles[p] = f"{titles[p]}{sep}{suffix}"
+            break
+
+    return {
+        p: {
+            "title": titles[p],
+            "profile": prof,
+            "taxonomy": taxonomies[p],
+            "disambiguation_level": levels[p],
+        }
+        for p in clean_paths
+    }
+
+
+def build_catalog_taxonomy_plan(
+    index: Dict[str, Dict[str, Any]],
+    *,
+    profile: str = "iso_archival_v8",
+    branch: Optional[str] = None,
+    policy: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Lập bản đồ danh mục & phân loại quốc tế V8 cho toàn kho (chỉ đọc, 0 va chạm):
+    - Đánh giá phạm vi tinh gọn thông minh (`should_have_catalog`)
+    - Sinh mã phân loại ISO/DDC/Johnny.Decimal & tên danh mục V8 theo hồ sơ `profile`
+    - Thống kê phân bố theo lĩnh vực tri thức (DDC) & kiểm chứng 0 trùng tên.
+    """
+    prof = profile if profile in CATALOG_NAMING_PROFILES else "iso_archival_v8"
+    decisions = evaluate_catalog_scope(index, branch=branch, policy=policy)
+    included_paths = [p for p, d in decisions.items() if d.include]
+    v8_map = compute_catalog_titles_v8(included_paths, profile=prof, policy=policy)
+
+    entries: List[Dict[str, Any]] = []
+    domain_counts: collections.Counter[str] = collections.Counter()
+    area_counts: collections.Counter[str] = collections.Counter()
+    title_counter: collections.Counter[str] = collections.Counter()
+
+    for p in sorted(included_paths):
+        dec = decisions[p]
+        rec = v8_map[p]
+        tax = rec["taxonomy"]
+        domain_counts[f"{tax['domain_code']} ({tax['domain_vi']})"] += 1
+        area_counts[f"{tax['area_code']} ({tax['area_vi']})"] += 1
+        title_counter[_norm_key(rec["title"])] += 1
+        entries.append(
+            {
+                "folder_path": p,
+                "depth": dec.depth,
+                "direct_items": dec.direct_items,
+                "reason": dec.reason,
+                "v7_title": dec.final_title,
+                "v8_title": rec["title"],
+                "iso_code": tax["iso_code"],
+                "johnny_decimal": tax["johnny_decimal"],
+                "ddc": tax["ddc"],
+                "area_code": tax["area_code"],
+                "domain_code": tax["domain_code"],
+                "domain_vi": tax["domain_vi"],
+                "domain_en": tax["domain_en"],
+                "disambiguation_level": rec["disambiguation_level"],
+            }
+        )
+
+    collisions = sum(1 for c in title_counter.values() if c > 1)
+    return {
+        "ok": True,
+        "profile": prof,
+        "profile_meta": CATALOG_NAMING_PROFILES[prof],
+        "summary": {
+            "total_evaluated_folders": len(decisions),
+            "eligible_catalogs": len(entries),
+            "pruned_folders": len(decisions) - len(entries),
+            "collisions": collisions,
+            "by_area": dict(area_counts.most_common()),
+            "by_domain": dict(domain_counts.most_common()),
+        },
+        "entries": entries,
+    }
+

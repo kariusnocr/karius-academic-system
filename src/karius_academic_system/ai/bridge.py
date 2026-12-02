@@ -170,6 +170,42 @@ def _run_builtin_offline_agent(
         trace.append({"tool": name, "arguments": args, "result": out})
         return out
 
+    # 0. Đặt tên thông minh bằng Pipeline + AI ("đặt tên ai ...", "gợi ý tên ai ...", "ai rename ...")
+    m_ai_name = re.search(r"(?:dat ten ai|goi y ten ai|ai naming|ai rename|goi y ten thong minh)\s*(?:cho)?\s*[:\"'“”]*\s*(.+)", low)
+    if m_ai_name:
+        idx = low.find(m_ai_name.group(1))
+        sample = msg[idx:].strip(" \"'“”`")
+        is_folder = any(k in low for k in ("thu muc", "folder"))
+        res = _call("kas_ai_suggest_name", {"name": sample, "is_folder": is_folder})
+        item = res.get("result") or {}
+        stages_txt = " → ".join(item.get("stages_applied") or [])
+        return (
+            f"### Đặt tên thông minh Pipeline + AI (`preset: {item.get('preset')}` · `tin cậy: {int(float(item.get('confidence', 0)) * 100)}%`)\n"
+            f"- **Tên gốc:** `{item.get('original_name')}`\n"
+            f"- **Đề xuất:** `{item.get('suggested_name')}`\n"
+            f"- **Phân loại quốc tế:** `{item.get('category_code')}` · DDC `{item.get('ddc')}` · JD `{item.get('johnny_decimal')}` ({item.get('category_name')})\n"
+            f"- **Danh mục V8:** `{item.get('catalog_title') or '—'}`\n"
+            f"- **Quy trình đã chạy:** `{stages_txt}`\n"
+            f"- **Lý do:** {item.get('reasoning', '')}"
+        ), trace, []
+
+    # 0b. Bản đồ danh mục V8 chuẩn quốc tế ("danh mục v8", "taxonomy")
+    if any(k in low for k in ("danh muc v8", "ban do danh muc", "taxonomy", "johnny decimal")):
+        prof = "johnny_decimal_v8" if "johnny" in low else "iso_archival_v8"
+        res = _call("kas_catalog_taxonomy_plan", {"profile": prof, "limit": 12})
+        if not res.get("ok"):
+            return f"Chưa thể lập bản đồ danh mục V8: {res.get('error')}", trace, []
+        sm = res.get("summary") or {}
+        sample_lines = "\n".join(
+            f"- `{e['iso_code']}` | JD `{e['johnny_decimal']}` | **{e['v8_title']}**"
+            for e in (res.get("entries") or [])[:8]
+        )
+        return (
+            f"### Bản đồ Danh mục Chuẩn Quốc tế V8 (`{res.get('profile')}`)\n"
+            f"- **Danh mục hợp lệ:** `{sm.get('eligible_catalogs', 0)}` · **Va chạm tên:** `{sm.get('collisions', 0)}`\n\n"
+            f"{sample_lines}"
+        ), trace, []
+
     # 1. Thử nghiệm quy tắc đặt tên ("thử tên ...", "kiểm tra tên ...")
     m_test = re.search(r"(?:thu ten|kiem tra ten|chuan hoa ten|test name)\s*[:\"'“”]*\s*(.+)", low)
     if m_test:

@@ -583,10 +583,12 @@
               <div class="form-field">
                 <label for="rFolderIndexStyle">Kiểu tiền tố số thư mục</label>
                 <select id="rFolderIndexStyle" onchange="livePreviewRule()">
-                  <option value="bracket_2">[01] Ngoặc vuông 2 chữ số</option>
+                  <option value="bracket_2">[01] Ngoặc vuông 2 chữ số (KAS V6/V8)</option>
                   <option value="bracket_3">[001] Ngoặc vuông 3 chữ số</option>
                   <option value="dot_2">01. Số + dấu chấm</option>
                   <option value="dash_2">01 - Số + gạch ngang</option>
+                  <option value="johnny_decimal">11.01 Hệ phân loại Johnny.Decimal</option>
+                  <option value="iso_code">ACA-01 Mã danh mục ISO/Archival</option>
                   <option value="none">Không dùng tiền tố số</option>
                 </select>
               </div>
@@ -625,6 +627,37 @@
                 <label for="rForbiddenChars">Ký tự bị cấm</label>
                 <input type="text" id="rForbiddenChars" oninput="livePreviewRule()" />
               </div>
+              <div class="form-field">
+                <label for="rDateFormat">Chuẩn định dạng ngày (ISO 8601)</label>
+                <select id="rDateFormat" onchange="livePreviewRule()">
+                  <option value="none">Không ép định dạng ngày</option>
+                  <option value="iso_8601">ISO 8601 (YYYY-MM-DD)</option>
+                  <option value="iso_compact">ISO gọn (YYYYMMDD)</option>
+                  <option value="vn_dmy">Việt Nam (DD-MM-YYYY)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="rVersionStyle">Chuẩn phiên bản (SemVer / Rev)</label>
+                <select id="rVersionStyle" onchange="livePreviewRule()">
+                  <option value="none">Không ép nhãn phiên bản</option>
+                  <option value="semver">SemVer quốc tế (v1.0, v2.1)</option>
+                  <option value="rev">Revision lưu trữ (r01, r02)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="rCatalogProfile">Hồ sơ Đặt tên Danh mục V8</label>
+                <select id="rCatalogProfile" onchange="livePreviewRule()">
+                  <option value="academic_v7">KAS V7 (Danh Mục Hệ Thống - ...)</option>
+                  <option value="iso_archival_v8">ISO 15489 / Archival V8 (CAT-AREA.DOM-01 - ...)</option>
+                  <option value="johnny_decimal_v8">Johnny.Decimal V8 (51.01 ...)</option>
+                  <option value="bilingual_academic_v8">Song ngữ Học thuật V8 (Catalog [CODE · DDC] - ...)</option>
+                  <option value="posix_flat_v8">POSIX / FAIR / S3 (cat_code_slug)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="rFileTemplate">Mẫu kết xuất cấu trúc (Template)</label>
+                <input type="text" id="rFileTemplate" placeholder="{title} - {author}, {date_or_year}, {version}" oninput="livePreviewRule()" />
+              </div>
             </div>
 
             <div class="form-grid" style="margin-top:14px;">
@@ -637,6 +670,9 @@
               <label class="toggle-row"><input type="checkbox" id="rLowerExt" onchange="livePreviewRule()" /> Ép đuôi tệp chữ thường (`.pdf`)</label>
               <label class="toggle-row"><input type="checkbox" id="rUnicodeNfc" onchange="livePreviewRule()" /> Chuẩn hóa tiếng Việt Unicode NFC</label>
               <label class="toggle-row"><input type="checkbox" id="rStripAccents" onchange="livePreviewRule()" /> Bỏ dấu tiếng Việt (ASCII hóa)</label>
+              <label class="toggle-row"><input type="checkbox" id="rNormDates" onchange="livePreviewRule()" /> Tự chuẩn hóa ngày sang ISO 8601</label>
+              <label class="toggle-row"><input type="checkbox" id="rNormVer" onchange="livePreviewRule()" /> Tự chuẩn hóa nhãn phiên bản (`v1.0`)</label>
+              <label class="toggle-row"><input type="checkbox" id="rPosixOnly" onchange="livePreviewRule()" /> Chế độ POSIX IEEE 1003.1 (`A-Za-z0-9._-`)</label>
             </div>
 
             <div class="form-grid" style="margin-top:14px;">
@@ -661,13 +697,15 @@
           </div>
 
           <div class="card">
-            <div class="card-title">Bộ Thử Nghiệm Thời Gian Thực (Live Rule Simulator)</div>
+            <div class="card-title">Bộ Thử Nghiệm Thời Gian Thực &amp; Pipeline Đặt Tên AI (6 Tầng)</div>
             <div class="search-bar" style="margin-top:10px;">
-              <input type="text" id="ruleTestInput" value="01_bai_tap_triet_hoc_AI.PDF" placeholder="Gõ bất kỳ tên tệp hoặc thư mục nào để kiểm thử ngay..." oninput="livePreviewRule()" />
+              <input type="text" id="ruleTestInput" value="Copy of 01_giao_trinh_triet_hoc_16-11-2026_ver2.PDF" placeholder="Gõ bất kỳ tên tệp hoặc thư mục nào để kiểm thử ngay..." oninput="livePreviewRule()" />
               <label class="toggle-row" style="padding:6px 10px;"><input type="checkbox" id="ruleTestIsFolder" onchange="livePreviewRule()" /> Là thư mục</label>
-              <button class="btn secondary" onclick="livePreviewRule()">Kiểm thử</button>
+              <button class="btn secondary" onclick="livePreviewRule()">Kiểm thử Quy tắc</button>
+              <button class="btn" onclick="runAiNamingSimulator()">Đặt tên bằng AI &amp; Pipeline</button>
             </div>
             <div id="rulePreviewBox" style="font-size:13px;"></div>
+            <div id="aiNamingSimBox" style="font-size:13px; margin-top:12px;"></div>
           </div>
         </section>
 
