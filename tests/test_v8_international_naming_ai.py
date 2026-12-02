@@ -20,7 +20,6 @@ from karius_academic_system.cli.main import main as kas_cli
 from karius_academic_system.ops import smart_rules
 from karius_academic_system.ops.naming_pipeline import (
     execute_batch_naming,
-    pipeline_capabilities,
     plan_batch_naming,
     run_naming_pipeline,
 )

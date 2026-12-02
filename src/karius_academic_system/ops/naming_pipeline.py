@@ -452,7 +452,7 @@ class MediaAndOCRProcessor:
             try:
                 from karius_academic_system.core.ocr import ocr_pdf_pages
 
-                ocr_txt = ocr_pdf_pages(opts.local_path, max_pages=1) or ""
+                ocr_txt, _ = ocr_pdf_pages(opts.local_path, max_ocr_pages=1)
                 if ocr_txt.strip():
                     ctx.text_snippet = ocr_txt[:2500]
                     first_line = next((ln.strip() for ln in ocr_txt.splitlines() if len(ln.strip()) >= 5), "")
