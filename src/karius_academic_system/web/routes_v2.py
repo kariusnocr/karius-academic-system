@@ -525,6 +525,7 @@ def _h_plugins_toggle(params: Dict[str, str], query: Dict[str, str], body: Dict[
 
 
 from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
+from karius_academic_system.web.routes_naming import build_naming_routes as _build_naming_routes
 from karius_academic_system.web.routes_studio import build_studio_routes as _build_studio_routes
 from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
 
@@ -565,6 +566,8 @@ ROUTES: List[Route] = [
     Route("POST", "/api/plugins/{name}/toggle", _h_plugins_toggle, summary="Bật hoặc tắt một plugin KAS"),
     # KAS Digitizer Studio (OCR, HTR, Gỡ băng ghi âm, Phân tích Ảnh/Video & Xây dựng Word/PDF/PPTX)
     *_build_studio_routes(Route),
+    # Hệ thống Đặt tên Danh mục V8, Chuẩn Quốc tế & Pipeline AI
+    *_build_naming_routes(Route),
 ]
 
 

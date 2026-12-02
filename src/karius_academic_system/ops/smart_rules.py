@@ -196,7 +196,9 @@ def evaluate_file(
     want_ocr = False
     want_citation = False
     want_normalize = False
+    want_ai_naming = False
     want_star = False
+    naming_preset = ""
     citation_template = "{title} - {author}, {year}"
 
     for rule in sorted(active_rules, key=lambda r: int(r.get("priority", 100))):
@@ -217,6 +219,11 @@ def evaluate_file(
                 want_citation = True
             if act.get("normalize_name"):
                 want_normalize = True
+            if act.get("ai_naming"):
+                want_ai_naming = True
+                want_normalize = True
+            if act.get("naming_preset") and not naming_preset:
+                naming_preset = str(act["naming_preset"]).strip()
             if act.get("star"):
                 want_star = True
             if act.get("citation_template"):
@@ -228,13 +235,35 @@ def evaluate_file(
                     merged_tags.append(str(tg).strip())
 
     naming_rules, _ = get_active_naming_rules()
-    suggested_name = preview_naming(filename, is_folder=False, rules=naming_rules)["suggested"] if want_normalize else filename
+    ai_naming_detail: Optional[Dict[str, Any]] = None
+    if want_ai_naming:
+        from karius_academic_system.ops.naming_pipeline import run_naming_pipeline
+
+        ai_naming_detail = run_naming_pipeline(
+            filename,
+            is_folder=False,
+            parent_path=rel_folder,
+            text_override=text,
+            preset=naming_preset or None,
+            use_ai=True,
+            use_content=bool(text),
+        )
+        suggested_name = ai_naming_detail["suggested_name"]
+        for tg in ai_naming_detail.get("tags") or []:
+            if tg not in merged_tags:
+                merged_tags.append(tg)
+        if not route_folder and ai_naming_detail.get("recommended_folder"):
+            route_folder = str(ai_naming_detail["recommended_folder"])
+    else:
+        suggested_name = preview_naming(filename, is_folder=False, rules=naming_rules)["suggested"] if want_normalize else filename
 
     steps: List[str] = []
     if want_ocr and ext.lower() == "pdf":
         steps.append("ocr_pdfa")
     if want_citation and (ids["doi"] or ids["isbn"] or ids["arxiv_id"]):
         steps.append("lookup_citation")
+    if want_ai_naming:
+        steps.append("ai_naming_pipeline")
     if want_normalize and suggested_name != filename:
         steps.append("normalize_name")
     if merged_tags:
@@ -254,6 +283,8 @@ def evaluate_file(
             "steps": steps,
             "ocr_pdfa": want_ocr and ext.lower() == "pdf",
             "lookup_citation": want_citation,
+            "ai_naming": want_ai_naming,
+            "ai_naming_detail": ai_naming_detail,
             "citation_template": citation_template,
             "suggested_name": suggested_name,
             "tags": merged_tags,

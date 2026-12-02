@@ -232,7 +232,10 @@ def _cmd_rules(argv: List[str]) -> int:
     p_test.add_argument("name", help="Tên tệp hoặc thư mục cần kiểm thử")
     p_test.add_argument("--folder", action="store_true", help="Kiểm thử dưới dạng tên thư mục")
     p_test.add_argument("--preset", choices=list(sc.NAMING_PRESETS), help="Thử tạm bằng một preset cụ thể")
+    p_test.add_argument("--ai", action="store_true", help="Chạy đầy đủ Pipeline 6 tầng + AI đặt tên chuẩn quốc tế")
     p_test.add_argument("--json", action="store_true", dest="as_json", help="Xuất JSON")
+
+    sub.add_parser("catalog-profiles", help="Liệt kê các hồ sơ đặt tên danh mục chuẩn quốc tế V8")
 
     p_exp = sub.add_parser("export", help="Xuất bộ quy tắc hiện tại ra tệp JSON")
     p_exp.add_argument("path", help="Đường dẫn tệp JSON đích")
@@ -248,7 +251,15 @@ def _cmd_rules(argv: List[str]) -> int:
 
     if args.action == "presets":
         for key, meta in sc.NAMING_PRESETS.items():
-            sc.log(f"• {key:16s} — {meta['name']}")
+            std = meta.get("standard", "")
+            sc.log(f"• {key:22s} — {meta['name']}" + (f" [{std}]" if std else ""))
+            sc.log(f"    {meta['description']}")
+        return 0
+
+    if args.action == "catalog-profiles":
+        for key, meta in sc.CATALOG_NAMING_PROFILES.items():
+            sc.log(f"• {key:22s} — {meta['name']} [{meta['standard']}]")
+            sc.log(f"    Ví dụ: {meta['example']}")
             sc.log(f"    {meta['description']}")
         return 0
 
@@ -290,6 +301,28 @@ def _cmd_rules(argv: List[str]) -> int:
 
     if args.action == "test":
         rules = sc.preset_rules(args.preset) if args.preset else sc.get_active_naming_rules()[0]
+        if args.ai:
+            from karius_academic_system.ops.naming_pipeline import run_naming_pipeline
+
+            cand_path = Path(args.name).expanduser()
+            local_p = cand_path.resolve() if cand_path.is_file() else None
+            res = run_naming_pipeline(
+                local_p.name if local_p else args.name,
+                is_folder=args.folder,
+                local_path=local_p,
+                rules=rules,
+                use_ai=True,
+            )
+            if args.as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+                return 0
+            sc.log(f"Kiểm thử Pipeline AI ({'Thư mục' if args.folder else 'Tệp tin'} | preset={res['preset']} | tin cậy={int(res['confidence']*100)}%):")
+            sc.log(f"  Gốc      : {res['original_name']}")
+            sc.log(f"  Đề xuất  : {res['suggested_name']}")
+            sc.log(f"  Phân loại: {res['category_code']} · DDC {res['ddc']} · JD {res['johnny_decimal']} ({res['category_name']})")
+            sc.log(f"  Danh mục : {res['catalog_title'] or '—'}")
+            sc.log(f"  Quy trình: {' -> '.join(res['stages_applied'])}")
+            return 0
         res = sc.preview_naming(args.name, is_folder=args.folder, rules=rules)
         if args.as_json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -325,6 +358,162 @@ def _cmd_rules(argv: List[str]) -> int:
         scope = "global" if args.is_global else "vault"
         removed = sc.reset_naming_rules(scope=scope)
         sc.log(f"Đã khôi phục quy tắc mặc định ({scope})." if removed else f"Chưa có cấu hình tùy chỉnh ({scope}) để xóa.")
+        return 0
+
+    return 1
+
+
+def _cmd_naming(argv: List[str]) -> int:
+    from karius_academic_system.ops.naming_pipeline import (
+        execute_batch_naming,
+        pipeline_capabilities,
+        plan_batch_naming,
+        run_naming_pipeline,
+    )
+
+    ap = argparse.ArgumentParser(
+        prog="kas dat-ten",
+        description="Hệ thống Đặt tên Danh mục V8, Chuẩn Quốc tế (ISO 8601/15489, Johnny.Decimal, FAIR, APA) & Pipeline AI 6 tầng.",
+    )
+    sub = ap.add_subparsers(dest="action", required=True)
+
+    p_std = sub.add_parser("chuan", help="Xem toàn bộ chuẩn quốc tế, hồ sơ danh mục V8 & các chương trình xử lý/AI đang sẵn sàng")
+    p_std.add_argument("--json", action="store_true", dest="as_json", help="Xuất JSON")
+
+    p_one = sub.add_parser("thu", help="Chạy Pipeline 6 tầng + AI đặt tên cho một tên hoặc tệp cục bộ")
+    p_one.add_argument("target", help="Tên tệp/thư mục hoặc đường dẫn tệp cục bộ")
+    p_one.add_argument("--folder", action="store_true", help="Xử lý dưới dạng thư mục")
+    p_one.add_argument("--parent", default="", help="Đường dẫn thư mục cha để cung cấp ngữ cảnh")
+    p_one.add_argument("--preset", choices=list(sc.NAMING_PRESETS), help="Chọn chuẩn quốc tế")
+    p_one.add_argument("--profile", choices=list(sc.CATALOG_NAMING_PROFILES), help="Chọn hồ sơ danh mục V8")
+    p_one.add_argument("--no-ai", action="store_true", help="Chỉ dùng động cơ ngoại tuyến, không gọi LLM từ xa")
+    p_one.add_argument("--ocr", action="store_true", help="Bật OCR cho ảnh/PDF scan chưa có lớp chữ")
+    p_one.add_argument("--doi", action="store_true", help="Bật tra cứu thư mục học thuật trực tuyến (DOI/ISBN/arXiv)")
+    p_one.add_argument("--json", action="store_true", dest="as_json", help="Xuất JSON")
+
+    p_cat = sub.add_parser("danh-muc", help="Lập bản đồ đặt tên danh mục chuẩn quốc tế V8 (0 va chạm) cho kho hiện tại")
+    p_cat.add_argument("--profile", choices=list(sc.CATALOG_NAMING_PROFILES), default="iso_archival_v8", help="Hồ sơ danh mục V8")
+    p_cat.add_argument("--nhanh", default="", help="Giới hạn phạm vi nhánh")
+    p_cat.add_argument("--toi-da", type=int, default=40, help="Số mục hiển thị tối đa")
+    p_cat.add_argument("--json", action="store_true", dest="as_json", help="Xuất JSON")
+
+    p_batch = sub.add_parser("lo", help="Lập kế hoạch & thực thi đặt tên chuẩn quốc tế + AI theo lô (có Hoàn tác)")
+    p_batch.add_argument("--nhanh", default="", help="Giới hạn phạm vi nhánh")
+    p_batch.add_argument("--preset", choices=list(sc.NAMING_PRESETS), help="Chọn chuẩn quốc tế")
+    p_batch.add_argument("--profile", choices=list(sc.CATALOG_NAMING_PROFILES), help="Chọn hồ sơ danh mục V8")
+    p_batch.add_argument("--no-ai", action="store_true", help="Chỉ chạy ngoại tuyến")
+    p_batch.add_argument("--ocr", action="store_true", help="Bật OCR cho tệp scan cục bộ")
+    p_batch.add_argument("--doi", action="store_true", help="Bật tra cứu DOI/ISBN/arXiv")
+    p_batch.add_argument("--chi-loi", action="store_true", help="Chỉ xử lý mục chưa đạt chuẩn")
+    p_batch.add_argument("--toi-da", type=int, default=50, help="Số mục tối đa mỗi lô")
+    p_batch.add_argument("--nguong-tin-cay", type=float, default=0.70, help="Ngưỡng tin cậy tối thiểu khi thực thi (0.0-1.0)")
+    p_batch.add_argument("--thuc-thi", action="store_true", help="Thực thi đổi tên thật (mặc định chỉ xem trước dry-run)")
+    p_batch.add_argument("--dong-y", action="store_true", help="Bỏ qua bước hỏi xác nhận")
+    p_batch.add_argument("--json", action="store_true", dest="as_json", help="Xuất JSON")
+
+    args = ap.parse_args(argv)
+
+    if args.action == "chuan":
+        caps = pipeline_capabilities()
+        if args.as_json:
+            print(json.dumps(caps, ensure_ascii=False, indent=2))
+            return 0
+        sc.log(f"Chuẩn đang bật: preset={caps['active_preset']} | catalog_profile={caps['active_catalog_profile']} | AI={caps['ai_provider']}/{caps['ai_model']}")
+        sc.log("\n[1] CÁC CHƯƠNG TRÌNH XỬ LÝ TRONG PIPELINE:")
+        for pr in caps["processors"]:
+            sc.log(f"  • {pr['id']:20s}: {pr['name']}")
+        sc.log("\n[2] CÁC CHUẨN ĐẶT TÊN QUỐC TẾ:")
+        for k, v in caps["presets"].items():
+            sc.log(f"  • {k:22s}: {v['name']} [{v['standard']}]")
+        sc.log("\n[3] CÁC HỒ SƠ DANH MỤC V8:")
+        for k, v in caps["catalog_profiles"].items():
+            sc.log(f"  • {k:22s}: {v['example']}")
+        return 0
+
+    if args.action == "thu":
+        cand = Path(args.target).expanduser()
+        local_p = cand.resolve() if cand.is_file() else None
+        res = run_naming_pipeline(
+            local_p.name if local_p else args.target,
+            is_folder=args.folder,
+            parent_path=args.parent,
+            local_path=local_p,
+            preset=args.preset,
+            catalog_profile=args.profile,
+            use_ai=not args.no_ai,
+            use_ocr=args.ocr,
+            lookup_citations=args.doi,
+        )
+        if args.as_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        sc.log(f"Kết quả Pipeline Đặt Tên ({res['preset']} | tin cậy={int(res['confidence']*100)}% | provider={res['provider']}):")
+        sc.log(f"  Gốc         : {res['original_name']}")
+        sc.log(f"  Đề xuất     : {res['suggested_name']}")
+        sc.log(f"  Đạt chuẩn   : {'CÓ ✅' if res['compliant'] else 'CẦN RÀ SOÁT ⚠️'}")
+        sc.log(f"  Phân loại   : {res['category_code']} | DDC {res['ddc']} | JD {res['johnny_decimal']} | {res['category_name']}")
+        sc.log(f"  Danh mục V8 : {res['catalog_title'] or '—'}")
+        sc.log(f"  Quy trình   : {' -> '.join(res['stages_applied'])}")
+        sc.log(f"  Lý do       : {res['reasoning']}")
+        return 0
+
+    if args.action == "danh-muc":
+        index = sc.load_index(required=False)
+        if not index:
+            sc.log("Chưa có chỉ mục kho. Hãy chạy `kas quet` trước.")
+            return 1
+        plan = sc.build_catalog_taxonomy_plan(index, profile=args.profile, branch=sc.normalize_branch(args.nhanh or None))
+        if args.as_json:
+            print(json.dumps(plan, ensure_ascii=False, indent=2))
+            return 0
+        sm = plan["summary"]
+        sc.log(f"Bản đồ Danh mục V8 ({plan['profile']}): {sm['eligible_catalogs']} danh mục hợp lệ | {sm['pruned_folders']} tinh gọn | {sm['collisions']} va chạm")
+        for ent in plan["entries"][: max(1, args.toi_da)]:
+            sc.log(f"  • [{ent['iso_code']} | JD {ent['johnny_decimal']}] {ent['v8_title']}  <--  {ent['folder_path']}")
+        return 0
+
+    if args.action == "lo":
+        index = sc.load_index(required=False)
+        if not index:
+            sc.log("Chưa có chỉ mục kho. Hãy chạy `kas quet` trước.")
+            return 1
+        plan = plan_batch_naming(
+            index,
+            branch=args.nhanh or None,
+            preset=args.preset,
+            catalog_profile=args.profile,
+            use_ai=not args.no_ai,
+            use_ocr=args.ocr,
+            lookup_citations=args.doi,
+            only_noncompliant=args.chi_loi,
+            max_items=args.toi_da,
+        )
+        if args.thuc_thi:
+            if not args.dong_y and not sc.confirm(f"Thực thi đổi tên {plan['summary']['changed_count']} mục theo chuẩn `{plan['preset']}`?"):
+                sc.log("Đã hủy thực thi.")
+                return 0
+            ex = execute_batch_naming(
+                plan,
+                index=index,
+                execute=True,
+                min_confidence=args.nguong_tin_cay,
+            )
+            if ex.get("renamed"):
+                sc.save_index(index)
+            plan["execution"] = ex
+        if args.as_json:
+            print(json.dumps(plan, ensure_ascii=False, indent=2))
+            return 0
+        sm = plan["summary"]
+        sc.log(
+            f"Kế hoạch đặt tên lô ({plan['preset']}): quét {sm['scanned']} | dự kiến đổi {sm['changed_count']} | "
+            f"cần rà soát {sm['needs_review_count']}"
+        )
+        for it in [x for x in plan["items"] if x["changed"]][:25]:
+            sc.log(f"  • [{int(it['confidence']*100):3d}%] {it['original_name']}  -->  {it['suggested_name']}")
+        if "execution" in plan:
+            ex = plan["execution"]
+            sc.log(f"Thực thi xong: đổi tên {ex['renamed']} mục | lỗi {len(ex['errors'])} | mã hoàn tác: {ex['batch_id'] or '—'}")
         return 0
 
     return 1
@@ -846,6 +1035,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "logs",
         "nhat-ki",
         "rules",
+        "dat-ten",
+        "naming",
         "ai",
         "mcp",
         "settings",
@@ -973,6 +1164,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _cmd_logs(rest)
     if cmd == "rules":
         return _cmd_rules(rest)
+    if cmd in {"dat-ten", "naming"}:
+        return _cmd_naming(rest)
     if cmd == "settings":
         return _cmd_settings(rest)
     if cmd == "account":
