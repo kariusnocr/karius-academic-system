@@ -1,9 +1,9 @@
 @echo off
 setlocal
-title Go cai dat Karius Academic System (KAS) v2.4.6 - Windows 11
+title Go cai dat Karius Academic System (KAS) v2.5.0 - Windows 11
 
 echo ========================================================================
-echo   KARIUS ACADEMIC SYSTEM (KAS) v2.4.6 - TRINH GO CAI DAT 1 NHAP DUP
+echo   KARIUS ACADEMIC SYSTEM (KAS) v2.5.0 - TRINH GO CAI DAT 1 NHAP DUP
 echo   Thu muc: "%~dp0"
 echo ========================================================================
 echo.

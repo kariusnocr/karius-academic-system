@@ -1048,6 +1048,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "undo",
         "ui",
         "desktop",
+        "shell",
+        "sh",
         "kiem-thu",
         "quy-trinh-nhanh",
         "bao-tri-dinh-ki",
@@ -1076,6 +1078,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "version":
         sc.log(sc.describe())
         return 0
+    if cmd in {"shell", "sh"}:
+        from karius_academic_system.cli.terminal import run_interactive_shell
+
+        return run_interactive_shell(rest)
     if cmd == "vault":
         return _cmd_vault(rest)
     if cmd in {"duyet", "browse"}:

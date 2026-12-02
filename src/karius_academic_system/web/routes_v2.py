@@ -528,6 +528,7 @@ from karius_academic_system.web.routes_academic import build_academic_routes as 
 from karius_academic_system.web.routes_naming import build_naming_routes as _build_naming_routes
 from karius_academic_system.web.routes_studio import build_studio_routes as _build_studio_routes
 from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
+from karius_academic_system.web.routes_terminal import build_terminal_routes as _build_terminal_routes
 
 ROUTES: List[Route] = [
     Route("GET", "/api/routes", _h_routes, summary="Danh sách tuyến v2 (khai báo một lần, dùng cho cả hai engine)"),
@@ -568,6 +569,8 @@ ROUTES: List[Route] = [
     *_build_studio_routes(Route),
     # Hệ thống Đặt tên Danh mục V8, Chuẩn Quốc tế & Pipeline AI
     *_build_naming_routes(Route),
+    # Terminal Emulator & Interactive Shell tích hợp (v2.5.0)
+    *_build_terminal_routes(Route),
 ]
 
 

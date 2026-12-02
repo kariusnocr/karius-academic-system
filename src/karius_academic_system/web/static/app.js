@@ -650,99 +650,531 @@ async function submitLockLogin() {
   await refreshAll();
 }
 
-/* ==================== DÒNG LỆNH TÍCH HỢP (CONSOLE) ==================== */
+/* ==================== KAS TERMINAL EMULATOR & INTERACTIVE SHELL (v2.5.0) ==================== */
+
+const _ANSI_BASE_COLORS = [
+  '#1e293b', '#ef4444', '#22c55e', '#eab308', '#3b82f6', '#c084fc', '#06b6d4', '#e2e8f0',
+  '#64748b', '#f87171', '#4ade80', '#facc15', '#60a5fa', '#e879f9', '#22d3ee', '#f8fafc',
+];
+
+function _ansi256ToHex(n) {
+  const idx = Math.max(0, Math.min(255, Number(n) || 0));
+  if (idx < 16) return _ANSI_BASE_COLORS[idx];
+  if (idx >= 232) {
+    const v = 8 + (idx - 232) * 10;
+    return `rgb(${v},${v},${v})`;
+  }
+  const c = idx - 16;
+  const r = Math.floor(c / 36);
+  const g = Math.floor((c % 36) / 6);
+  const b = c % 6;
+  const steps = [0, 95, 135, 175, 215, 255];
+  return `rgb(${steps[r]},${steps[g]},${steps[b]})`;
+}
+
+function renderAnsiToHtml(rawText) {
+  const src = String(rawText || '');
+  const re = /\x1b\[([0-9;?]*)([A-Za-z])/g;
+  let out = '';
+  let lastIdx = 0;
+  let state = { bold: false, dim: false, italic: false, underline: false, fg: '', bg: '' };
+
+  const styleCss = () => {
+    const parts = [];
+    if (state.fg) parts.push(`color:${state.fg}`);
+    if (state.bg) parts.push(`background:${state.bg}`);
+    if (state.bold) parts.push('font-weight:700');
+    if (state.dim) parts.push('opacity:0.68');
+    if (state.italic) parts.push('font-style:italic');
+    if (state.underline) parts.push('text-decoration:underline');
+    return parts.join(';');
+  };
+
+  const pushText = (chunk) => {
+    if (!chunk) return;
+    const safe = esc(chunk);
+    const css = styleCss();
+    out += css ? `<span style="${css}">${safe}</span>` : safe;
+  };
+
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    pushText(src.slice(lastIdx, m.index));
+    lastIdx = re.lastIndex;
+    const codeStr = m[1];
+    const cmd = m[2];
+    if (cmd !== 'm') continue;
+    const codes = codeStr === '' ? [0] : codeStr.split(';').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < codes.length; i += 1) {
+      const c = codes[i];
+      if (c === 0) {
+        state = { bold: false, dim: false, italic: false, underline: false, fg: '', bg: '' };
+      } else if (c === 1) {
+        state.bold = true;
+      } else if (c === 2) {
+        state.dim = true;
+      } else if (c === 3) {
+        state.italic = true;
+      } else if (c === 4) {
+        state.underline = true;
+      } else if (c === 22) {
+        state.bold = false;
+        state.dim = false;
+      } else if (c === 23) {
+        state.italic = false;
+      } else if (c === 24) {
+        state.underline = false;
+      } else if (c >= 30 && c <= 37) {
+        state.fg = _ANSI_BASE_COLORS[c - 30];
+      } else if (c === 39) {
+        state.fg = '';
+      } else if (c >= 90 && c <= 97) {
+        state.fg = _ANSI_BASE_COLORS[8 + (c - 90)];
+      } else if (c >= 40 && c <= 47) {
+        state.bg = _ANSI_BASE_COLORS[c - 40];
+      } else if (c === 49) {
+        state.bg = '';
+      } else if (c >= 100 && c <= 107) {
+        state.bg = _ANSI_BASE_COLORS[8 + (c - 100)];
+      } else if (c === 38 && codes[i + 1] === 5 && i + 2 < codes.length) {
+        state.fg = _ansi256ToHex(codes[i + 2]);
+        i += 2;
+      } else if (c === 48 && codes[i + 1] === 5 && i + 2 < codes.length) {
+        state.bg = _ansi256ToHex(codes[i + 2]);
+        i += 2;
+      } else if (c === 38 && codes[i + 1] === 2 && i + 4 < codes.length) {
+        state.fg = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+        i += 4;
+      } else if (c === 48 && codes[i + 1] === 2 && i + 4 < codes.length) {
+        state.bg = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+        i += 4;
+      }
+    }
+  }
+  pushText(src.slice(lastIdx));
+  return out;
+}
+
+const _termState = {
+  sessions: [],
+  activeId: '',
+  buffers: {},
+  seqs: {},
+  pollTimer: null,
+  pollInFlight: false,
+  hostShellInfo: { available: false, label: 'Host Shell' },
+  fontSize: 13,
+};
+
+function _renderTerminalBuffer() {
+  const outEl = document.getElementById('consoleOutput');
+  if (!outEl) return;
+  const raw = _termState.buffers[_termState.activeId] || '';
+  outEl.innerHTML = renderAnsiToHtml(raw);
+  outEl.scrollTop = outEl.scrollHeight;
+}
+
+function _appendTerminalChunk(sid, chunk) {
+  if (!chunk) return;
+  const clearToken = '\x1b[2J\x1b[H';
+  const lastClear = chunk.lastIndexOf(clearToken);
+  if (lastClear !== -1) {
+    _termState.buffers[sid] = chunk.slice(lastClear + clearToken.length);
+  } else {
+    const combined = (_termState.buffers[sid] || '') + chunk;
+    _termState.buffers[sid] = combined.length > 80000 ? combined.slice(-60000) : combined;
+  }
+  if (sid === _termState.activeId) {
+    _renderTerminalBuffer();
+  }
+}
+
+function _renderTerminalChrome(sess) {
+  const tabsEl = document.getElementById('termTabsBar');
+  if (tabsEl) {
+    tabsEl.innerHTML = (_termState.sessions || []).map((s) => {
+      const isAct = s.id === _termState.activeId;
+      const closeHtml = _termState.sessions.length > 1
+        ? `<span class="term-tab-close" onclick="event.stopPropagation(); closeTerminalTab('${esc(s.id)}')" title="Đóng tab">×</span>`
+        : '';
+      return `<button type="button" class="term-tab${isAct ? ' active' : ''}" onclick="selectTerminalTab('${esc(s.id)}')">` +
+        `<span class="term-tab-dot${s.running ? ' running' : ''}"></span>` +
+        `<span>${esc(s.title || s.id)}</span>${closeHtml}</button>`;
+    }).join('');
+  }
+  if (!sess) return;
+  const prefEl = document.getElementById('termPromptPrefix');
+  if (prefEl) prefEl.textContent = sess.prompt || 'kas[/] ❯';
+
+  const modeKas = document.getElementById('termModeKas');
+  const modeHost = document.getElementById('termModeHost');
+  if (modeKas) modeKas.classList.toggle('active', sess.mode !== 'host');
+  if (modeHost) {
+    modeHost.classList.toggle('active', sess.mode === 'host');
+    const hostInfo = sess.host_shell || _termState.hostShellInfo || {};
+    modeHost.disabled = !hostInfo.available;
+    modeHost.title = hostInfo.available ? hostInfo.label : (hostInfo.label || 'Không khả dụng trên Android APK');
+    modeHost.textContent = hostInfo.available && hostInfo.kind === 'powershell' ? 'PowerShell' : 'Host Shell';
+  }
+
+  const badge = document.getElementById('consoleStatusBadge');
+  const runBtn = document.getElementById('consoleRunBtn');
+  const intBtn = document.getElementById('termInterruptBtn');
+  if (badge) {
+    if (sess.running) {
+      badge.className = 'pill warn';
+      badge.textContent = `Đang chạy: ${sess.current_command || '...'}`;
+    } else if (sess.last_returncode === 0) {
+      badge.className = 'pill ok';
+      badge.textContent = sess.last_elapsed_ms ? `Sẵn sàng (${sess.last_elapsed_ms} ms)` : 'Sẵn sàng';
+    } else {
+      badge.className = 'pill err';
+      badge.textContent = `Mã thoát ${sess.last_returncode}`;
+    }
+  }
+  if (runBtn) runBtn.disabled = Boolean(sess.running);
+  if (intBtn) intBtn.disabled = !sess.running;
+}
+
+function _hideTerminalSuggestions() {
+  const box = document.getElementById('termSuggestBar');
+  if (box) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+  }
+}
+
+function _startTerminalPoll() {
+  if (_termState.pollTimer) return;
+  _termState.pollTimer = setInterval(async () => {
+    if (_termState.pollInFlight || !_termState.activeId) return;
+    const activeTab = document.getElementById('tab-console');
+    if (activeTab && !activeTab.classList.contains('active')) return;
+    _termState.pollInFlight = true;
+    try {
+      const sid = _termState.activeId;
+      const since = _termState.seqs[sid] || 0;
+      const { ok, data } = await apiFetch(`/api/terminal/sessions/${encodeURIComponent(sid)}?since=${since}`);
+      if (!ok || !data || !data.session) return;
+      const sess = data.session;
+      const prevSess = _termState.sessions.find((s) => s.id === sid);
+      const wasRunning = Boolean(prevSess && prevSess.running);
+      _termState.seqs[sid] = sess.seq || since;
+      if (sess.output) _appendTerminalChunk(sid, sess.output);
+      _termState.sessions = _termState.sessions.map((s) => (s.id === sid ? { ...s, ...sess, output: '' } : s));
+      _renderTerminalChrome(sess);
+      if (wasRunning && !sess.running) {
+        _stopTerminalPoll();
+        await _loadConsoleHistoryOnly();
+        if (typeof loadVaults === 'function') loadVaults().catch(() => {});
+        if (typeof loadOverview === 'function') loadOverview().catch(() => {});
+      }
+    } finally {
+      _termState.pollInFlight = false;
+    }
+  }, 350);
+}
+
+function _stopTerminalPoll() {
+  if (_termState.pollTimer) {
+    clearInterval(_termState.pollTimer);
+    _termState.pollTimer = null;
+  }
+}
+
+async function _loadConsoleHistoryOnly() {
+  const { ok, data } = await apiFetch('/api/console/history');
+  if (!ok || !data) return;
+  _cmdHistory = (data.history || []).map((h) => h.command);
+  const chipsEl = document.getElementById('consoleQuickChips');
+  if (chipsEl) {
+    chipsEl.innerHTML = (data.quick_commands || []).map((q) =>
+      `<button type="button" class="chip" onclick="runQuickConsoleCmd('${esc(q.cmd)}')"><strong>${esc(q.label)}</strong> · <code>${esc(q.cmd)}</code></button>`
+    ).join('');
+  }
+  const bodyEl = document.getElementById('consoleHistoryBody');
+  if (bodyEl) {
+    bodyEl.innerHTML = (data.history || []).slice(0, 25).map((h) => {
+      const cls = h.returncode === 0 ? 'ok' : 'err';
+      const cleanCmd = String(h.command || '').replace(/^kas\s+/, '');
+      return `<tr>
+        <td class="mono">${esc(h.command)}</td>
+        <td><span class="pill ${cls}">${esc(h.returncode)}</span></td>
+        <td>${fmt(h.elapsed_ms)} ms</td>
+        <td style="color:var(--muted)">${esc(h.finished_utc)}</td>
+        <td><button type="button" class="btn secondary sm" onclick="runQuickConsoleCmd('${esc(cleanCmd)}')">Chạy lại</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="5" style="color:var(--muted);">Chưa có lệnh nào được thực thi.</td></tr>';
+  }
+}
 
 async function loadConsole() {
-  const { ok, data } = await apiFetch('/api/console/history');
+  await _loadConsoleHistoryOnly();
+  const { ok, data } = await apiFetch('/api/terminal/sessions?ensure=1');
+  if (!ok || !data) return;
+  _termState.hostShellInfo = (data.capabilities && data.capabilities.host_shell) || _termState.hostShellInfo;
+  _termState.sessions = data.sessions || [];
+  if (!_termState.activeId || !_termState.sessions.some((s) => s.id === _termState.activeId)) {
+    _termState.activeId = _termState.sessions.length ? _termState.sessions[0].id : '';
+  }
+  if (_termState.activeId) {
+    await selectTerminalTab(_termState.activeId);
+  }
+}
+
+async function createTerminalTab(mode) {
+  const { ok, data } = await apiFetch('/api/terminal/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: mode || 'kas' }),
+  });
+  if (!ok || !data || !data.session) {
+    showToast((data && data.detail) || 'Không tạo được phiên Terminal mới.', 'err');
+    return;
+  }
+  _termState.sessions = data.sessions || _termState.sessions;
+  const sess = data.session;
+  _termState.activeId = sess.id;
+  _termState.buffers[sess.id] = sess.output || '';
+  _termState.seqs[sess.id] = sess.seq || 0;
+  _renderTerminalChrome(sess);
+  _renderTerminalBuffer();
+  focusTerminalInput();
+}
+
+async function selectTerminalTab(sid) {
+  _termState.activeId = sid;
+  _hideTerminalSuggestions();
+  const since = _termState.seqs[sid] || 0;
+  const { ok, data } = await apiFetch(`/api/terminal/sessions/${encodeURIComponent(sid)}?since=${since}`);
+  if (!ok || !data || !data.session) return;
+  const sess = data.session;
+  _termState.seqs[sid] = sess.seq || since;
+  if (sess.output) _appendTerminalChunk(sid, sess.output);
+  else _renderTerminalBuffer();
+  _termState.sessions = _termState.sessions.map((s) => (s.id === sid ? { ...s, ...sess, output: '' } : s));
+  _renderTerminalChrome(sess);
+  if (sess.running) _startTerminalPoll();
+  else _stopTerminalPoll();
+  focusTerminalInput();
+}
+
+async function closeTerminalTab(sid) {
+  const { ok, data } = await apiFetch(`/api/terminal/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
   if (!ok) return;
-  _cmdHistory = (data.history || []).map((h) => h.command);
-  document.getElementById('consoleQuickChips').innerHTML = (data.quick_commands || []).map((q) =>
-    `<button type="button" class="chip" onclick="runQuickConsoleCmd('${esc(q.cmd)}')"><strong>${esc(q.label)}</strong> · <code>${esc(q.cmd)}</code></button>`
+  delete _termState.buffers[sid];
+  delete _termState.seqs[sid];
+  _termState.sessions = (data && data.sessions) || [];
+  if (!_termState.sessions.length) {
+    await createTerminalTab('kas');
+  } else if (_termState.activeId === sid) {
+    await selectTerminalTab(_termState.sessions[0].id);
+  } else {
+    const cur = _termState.sessions.find((s) => s.id === _termState.activeId);
+    _renderTerminalChrome(cur);
+  }
+}
+
+async function switchTerminalMode(mode) {
+  if (!_termState.activeId) return;
+  const sid = _termState.activeId;
+  const { ok, data } = await apiFetch(`/api/terminal/sessions/${encodeURIComponent(sid)}/mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+  if (!ok) {
+    showToast((data && data.detail) || 'Không chuyển được chế độ shell.', 'warn');
+  }
+  await selectTerminalTab(sid);
+}
+
+async function clearTerminalScreen() {
+  if (!_termState.activeId) return;
+  const sid = _termState.activeId;
+  await apiFetch(`/api/terminal/sessions/${encodeURIComponent(sid)}/mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clear: true }),
+  });
+  _termState.buffers[sid] = '';
+  _renderTerminalBuffer();
+  focusTerminalInput();
+}
+
+async function interruptTerminal() {
+  const inp = document.getElementById('consoleInput');
+  const cur = _termState.sessions.find((s) => s.id === _termState.activeId);
+  if (!cur || !cur.running) {
+    if (inp && inp.value) {
+      inp.value = '';
+      _hideTerminalSuggestions();
+    }
+    return;
+  }
+  await apiFetch(`/api/terminal/sessions/${encodeURIComponent(_termState.activeId)}/interrupt`, { method: 'POST' });
+  _startTerminalPoll();
+}
+
+async function triggerTerminalAutocomplete() {
+  const inp = document.getElementById('consoleInput');
+  if (!inp || !_termState.activeId) return;
+  const { ok, data } = await apiFetch(`/api/terminal/sessions/${encodeURIComponent(_termState.activeId)}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ line: inp.value }),
+  });
+  if (!ok || !data) return;
+  if (data.replaced_line && data.replaced_line !== inp.value) {
+    inp.value = data.replaced_line;
+  }
+  const matches = data.matches || [];
+  const box = document.getElementById('termSuggestBar');
+  if (!box) return;
+  if (matches.length <= 1) {
+    _hideTerminalSuggestions();
+    return;
+  }
+  box.style.display = 'flex';
+  box.innerHTML = matches.slice(0, 14).map((m) =>
+    `<button type="button" class="term-suggest-chip" onclick="applyTerminalSuggestion('${esc(m)}')">${esc(m)}</button>`
   ).join('');
-  document.getElementById('consoleHistoryBody').innerHTML = (data.history || []).slice(0, 25).map((h) => {
-    const cls = h.returncode === 0 ? 'ok' : 'err';
-    const cleanCmd = h.command.replace(/^kas\s+/, '');
-    return `<tr>
-      <td class="mono">${esc(h.command)}</td>
-      <td><span class="pill ${cls}">${esc(h.returncode)}</span></td>
-      <td>${fmt(h.elapsed_ms)} ms</td>
-      <td style="color:var(--muted)">${esc(h.finished_utc)}</td>
-      <td><button class="btn secondary sm" onclick="runQuickConsoleCmd('${esc(cleanCmd)}')">Chạy lại</button></td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="5" style="color:var(--muted);">Chưa có lệnh nào được thực thi.</td></tr>';
+}
+
+function applyTerminalSuggestion(token) {
+  const inp = document.getElementById('consoleInput');
+  if (!inp) return;
+  const val = inp.value;
+  if (!val || val.endsWith(' ')) {
+    inp.value = val + token + ' ';
+  } else {
+    const idx = val.lastIndexOf(' ');
+    inp.value = (idx >= 0 ? val.slice(0, idx + 1) : '') + token + ' ';
+  }
+  _hideTerminalSuggestions();
+  inp.focus();
+}
+
+function stepTerminalHistory(dir) {
+  const inp = document.getElementById('consoleInput');
+  if (!inp || !_cmdHistory.length) return;
+  if (dir > 0) {
+    _cmdHistIdx = Math.min(_cmdHistory.length - 1, _cmdHistIdx + 1);
+    inp.value = _cmdHistory[_cmdHistIdx];
+  } else if (_cmdHistIdx > 0) {
+    _cmdHistIdx -= 1;
+    inp.value = _cmdHistory[_cmdHistIdx];
+  } else {
+    _cmdHistIdx = -1;
+    inp.value = '';
+  }
+  inp.focus();
+}
+
+function insertTerminalSnippet(text) {
+  const inp = document.getElementById('consoleInput');
+  if (!inp) return;
+  inp.value += text;
+  inp.focus();
+}
+
+function focusTerminalInput(ev) {
+  if (ev && window.getSelection && String(window.getSelection()).length > 0) return;
+  const inp = document.getElementById('consoleInput');
+  if (inp) inp.focus();
+}
+
+function copyTerminalOutput() {
+  const outEl = document.getElementById('consoleOutput');
+  const txt = outEl ? (outEl.innerText || outEl.textContent || '') : '';
+  if (!txt) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => showToast('Đã sao chép nội dung Terminal.', 'ok')).catch(() => {});
+  }
+}
+
+function adjustTerminalFont(delta) {
+  _termState.fontSize = Math.max(10, Math.min(20, _termState.fontSize + delta));
+  const win = document.getElementById('termWindow');
+  if (win) win.style.setProperty('--term-font-size', `${_termState.fontSize}px`);
+}
+
+function toggleTerminalFullscreen() {
+  const win = document.getElementById('termWindow');
+  if (!win) return;
+  win.classList.toggle('fullscreen');
+  focusTerminalInput();
 }
 
 function onConsoleKey(e) {
-  const inp = document.getElementById('consoleInput');
   if (e.key === 'Enter') {
     e.preventDefault();
+    _hideTerminalSuggestions();
     runConsoleCmd();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    triggerTerminalAutocomplete();
   } else if (e.key === 'ArrowUp') {
-    if (_cmdHistory.length) {
-      _cmdHistIdx = Math.min(_cmdHistory.length - 1, _cmdHistIdx + 1);
-      inp.value = _cmdHistory[_cmdHistIdx].replace(/^kas\s+/, '');
-    }
+    e.preventDefault();
+    stepTerminalHistory(1);
   } else if (e.key === 'ArrowDown') {
-    if (_cmdHistIdx > 0) {
-      _cmdHistIdx -= 1;
-      inp.value = _cmdHistory[_cmdHistIdx].replace(/^kas\s+/, '');
-    } else {
-      _cmdHistIdx = -1;
-      inp.value = '';
-    }
+    e.preventDefault();
+    stepTerminalHistory(-1);
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+    e.preventDefault();
+    clearTerminalScreen();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+    e.preventDefault();
+    interruptTerminal();
+  } else if (e.key === 'Escape') {
+    _hideTerminalSuggestions();
   }
 }
 
 function runQuickConsoleCmd(cmd) {
-  document.getElementById('consoleInput').value = cmd;
+  const inp = document.getElementById('consoleInput');
+  if (inp) inp.value = cmd;
   runConsoleCmd();
 }
 
 async function runConsoleCmd() {
   const inp = document.getElementById('consoleInput');
-  const outEl = document.getElementById('consoleOutput');
-  const badge = document.getElementById('consoleStatusBadge');
-  const btn = document.getElementById('consoleRunBtn');
-  const cmd = inp.value.trim();
+  const cmd = (inp ? inp.value : '').trim();
   if (!cmd) return;
+  if (!_termState.activeId) {
+    await loadConsole();
+  }
+  const sid = _termState.activeId;
+  if (!sid) return;
   _cmdHistIdx = -1;
-  btn.disabled = true;
-  badge.className = 'pill warn';
-  badge.textContent = 'Đang chạy...';
-  outEl.textContent = `$ kas ${cmd.replace(/^kas\s+/i, '')}\nĐang thực thi...`;
+  _hideTerminalSuggestions();
+  if (inp) inp.value = '';
 
-  const { ok, data: job } = await apiFetch('/api/console/run', {
+  const { ok, data } = await apiFetch(`/api/terminal/sessions/${encodeURIComponent(sid)}/exec`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ command: cmd }),
   });
   if (!ok) {
-    badge.className = 'pill err';
-    badge.textContent = 'Lỗi cú pháp';
-    outEl.textContent = `[LỖI] ${job.detail || 'Không thể chạy lệnh'}`;
-    btn.disabled = false;
-    showToast(job.detail || 'Lỗi cú pháp lệnh', 'err');
+    showToast((data && data.detail) || 'Không thể chạy lệnh', 'err');
     return;
   }
-  const poll = setInterval(async () => {
-    const { data: st } = await apiFetch('/api/console/jobs/' + encodeURIComponent(job.id));
-    if (st.status !== 'running') {
-      clearInterval(poll);
-      btn.disabled = false;
-      badge.className = st.returncode === 0 ? 'pill ok' : 'pill err';
-      badge.textContent = st.returncode === 0 ? `Thành công (${st.elapsed_ms} ms)` : `Mã lỗi ${st.returncode}`;
-      outEl.textContent = `$ ${st.command}\n\n${st.output || '(Hoàn tất)'}`;
-      await loadConsole();
-      await loadVaults();
-      await loadOverview();
+  if (data && data.session) {
+    const sess = data.session;
+    if (sess.seq > (_termState.seqs[sid] || 0)) {
+      _termState.seqs[sid] = sess.seq;
+      if (sess.output) _appendTerminalChunk(sid, sess.output);
     }
-  }, 450);
+    _termState.sessions = _termState.sessions.map((s) => (s.id === sid ? { ...s, ...sess, output: '' } : s));
+    _renderTerminalChrome(sess);
+  }
+  _startTerminalPoll();
 }
 
 async function clearConsoleHistory() {
   await apiFetch('/api/console/history/clear', { method: 'POST' });
   showToast('Đã xóa lịch sử dòng lệnh.', 'info');
-  await loadConsole();
+  await _loadConsoleHistoryOnly();
 }
 
 /* ==================== TÀI KHOẢN & KẾT NỐI BÊN THỨ 3 ==================== */

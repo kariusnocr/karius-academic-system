@@ -19,6 +19,8 @@ _CONSOLE_JOBS: Dict[str, Dict[str, Any]] = {}
 _BLOCKED_INTERACTIVE_COMMANDS = {
     "ui": "Giao diện Web đang chạy sẵn trong cửa sổ này.",
     "desktop": "Ứng dụng Desktop đang mở sẵn.",
+    "shell": "Bạn đang ở ngay trong KAS Terminal Emulator — hãy gõ lệnh trực tiếp (vd: `help`, `ls`, `cd`, `tree`, `status`).",
+    "sh": "Bạn đang ở ngay trong KAS Terminal Emulator — hãy gõ lệnh trực tiếp (vd: `help`, `ls`, `cd`, `tree`, `status`).",
 }
 
 

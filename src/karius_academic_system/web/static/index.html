@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.4.6</title>
+  <title>KAS — Karius Academic System v2.5.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.4.6" />
-  <script defer src="/static/app.js?v=2.4.6"></script>
-  <script type="module" src="/static/js/main.js?v=2.4.6"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.5.0" />
+  <script defer src="/static/app.js?v=2.5.0"></script>
+  <script type="module" src="/static/js/main.js?v=2.5.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.4.6</span>
+            <span class="brand-ver" id="verTag">v2.5.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -524,38 +524,89 @@
           </div>
         </section>
 
-        <!-- TAB 4: DÒNG LỆNH TÍCH HỢP (CONSOLE) -->
+        <!-- TAB 4: TERMINAL EMULATOR & INTERACTIVE SHELL (CONSOLE) -->
         <section id="tab-console" class="section">
           <div class="page-header">
             <div>
-              <h2 class="page-title">Trình Nhập Lệnh KAS (Command Console)</h2>
-              <p class="page-sub">Thực thi mọi lệnh <code>kas</code> ngay trong ứng dụng — hỗ trợ phím <strong>↑ / ↓</strong> duyệt lịch sử lệnh.</p>
+              <h2 class="page-title">KAS Terminal Emulator &amp; Shell</h2>
+              <p class="page-sub">Môi trường lệnh tương tác đa tab tích hợp trực tiếp trên Windows &amp; Android — hỗ trợ màu ANSI, <strong>Tab</strong> gợi ý, <strong>↑/↓</strong> lịch sử, <strong>Ctrl+C</strong> dừng, <strong>Ctrl+L</strong> xóa, và lọc <code>| grep</code>.</p>
             </div>
             <span id="consoleStatusBadge" class="pill info">Sẵn sàng</span>
           </div>
 
-          <div class="card" style="margin-bottom:18px;">
-            <div class="cmd-prompt-bar">
-              <span class="cmd-prefix">kas &gt;</span>
-              <input type="text" id="consoleInput" placeholder="VD: quet --tang-cuong | auth status | vault list | rules test &quot;01_bai_tap.PDF&quot; | db search &quot;triet&quot;" onkeydown="onConsoleKey(event)" />
-              <button class="btn sm" id="consoleRunBtn" onclick="runConsoleCmd()">Chạy lệnh</button>
+          <div class="term-window" id="termWindow">
+            <div class="term-titlebar">
+              <div class="term-tabs" id="termTabsBar"></div>
+              <button type="button" class="term-icon-btn" id="termNewTabBtn" onclick="createTerminalTab('kas')" title="Mở tab Terminal mới">+ Tab</button>
+              <div class="term-toolbar">
+                <div class="term-mode-switch" role="group" aria-label="Chế độ Shell">
+                  <button type="button" class="term-mode-btn active" id="termModeKas" onclick="switchTerminalMode('kas')" title="KAS Virtual Vault Shell (Windows &amp; Android)">KAS Shell</button>
+                  <button type="button" class="term-mode-btn" id="termModeHost" onclick="switchTerminalMode('host')" title="Shell hệ điều hành (PowerShell trên Windows / sh trên Termux)">Host Shell</button>
+                </div>
+                <button type="button" class="term-icon-btn danger" id="termInterruptBtn" onclick="interruptTerminal()" title="Dừng lệnh đang chạy (Ctrl+C)" disabled>■ Ctrl+C</button>
+                <button type="button" class="term-icon-btn" onclick="clearTerminalScreen()" title="Xóa màn hình (Ctrl+L)">Xóa</button>
+                <button type="button" class="term-icon-btn" onclick="copyTerminalOutput()" title="Sao chép nội dung Terminal">Chép</button>
+                <button type="button" class="term-icon-btn" onclick="adjustTerminalFont(-1)" title="Giảm cỡ chữ">A-</button>
+                <button type="button" class="term-icon-btn" onclick="adjustTerminalFont(1)" title="Tăng cỡ chữ">A+</button>
+                <button type="button" class="term-icon-btn" id="termFullscreenBtn" onclick="toggleTerminalFullscreen()" title="Phóng to / Thu gọn Terminal">⛶</button>
+              </div>
             </div>
-            <div class="row-actions" id="consoleQuickChips" style="margin-top:12px;"></div>
-            <pre class="console" id="consoleOutput" style="min-height:230px;">Chào mừng đến với KAS Command Console! Hãy bấm một lệnh mẫu phía trên hoặc gõ lệnh bất kỳ (vd: `doctor`, `vault list`, `quet`, `auth status`).</pre>
+
+            <div class="term-viewport" id="termViewport" onclick="focusTerminalInput(event)">
+              <pre class="console term-screen" id="consoleOutput">Đang khởi tạo phiên KAS Terminal Emulator...</pre>
+              <div class="term-suggest-bar" id="termSuggestBar" style="display:none;"></div>
+              <div class="term-prompt-line">
+                <span class="term-prompt-prefix" id="termPromptPrefix">kas[/] ❯</span>
+                <input
+                  type="text"
+                  id="consoleInput"
+                  class="term-input"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="Gõ help, ls -l, cd, tree, status, quet, doctor, hoặc ai ask &quot;...&quot; (Tab để gợi ý)"
+                  onkeydown="onConsoleKey(event)"
+                />
+                <button type="button" class="btn sm term-run-btn" id="consoleRunBtn" onclick="runConsoleCmd()">Chạy ↵</button>
+              </div>
+            </div>
+
+            <div class="term-touch-keys" id="termTouchKeys" aria-label="Phím tắt nhanh cho màn hình cảm ứng">
+              <button type="button" class="term-key-btn accent" onclick="triggerTerminalAutocomplete()">Tab ⇥</button>
+              <button type="button" class="term-key-btn danger" onclick="interruptTerminal()">Ctrl+C</button>
+              <button type="button" class="term-key-btn" onclick="stepTerminalHistory(1)">↑</button>
+              <button type="button" class="term-key-btn" onclick="stepTerminalHistory(-1)">↓</button>
+              <button type="button" class="term-key-btn" onclick="runQuickConsoleCmd('ls -l')">ls -l</button>
+              <button type="button" class="term-key-btn" onclick="runQuickConsoleCmd('cd ..')">cd ..</button>
+              <button type="button" class="term-key-btn" onclick="runQuickConsoleCmd('tree -L 2')">tree</button>
+              <button type="button" class="term-key-btn" onclick="runQuickConsoleCmd('status')">status</button>
+              <button type="button" class="term-key-btn" onclick="insertTerminalSnippet(' | grep ')">| grep</button>
+              <button type="button" class="term-key-btn" onclick="clearTerminalScreen()">clear</button>
+              <button type="button" class="term-key-btn" onclick="runQuickConsoleCmd('help')">help</button>
+            </div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
+          <details class="card" style="margin-bottom:14px;">
+            <summary class="card-head" style="cursor:pointer; list-style:none;">
+              <div class="card-title">Lệnh mẫu nhanh (1 chạm)</div>
+              <span class="pill info">Nhấn để mở / ẩn</span>
+            </summary>
+            <div class="row-actions" id="consoleQuickChips" style="margin-top:12px;"></div>
+          </details>
+
+          <details class="card" open>
+            <summary class="card-head" style="cursor:pointer; list-style:none;">
               <div class="card-title">Lịch sử lệnh gần đây</div>
-              <button class="btn secondary sm" onclick="clearConsoleHistory()">Xóa lịch sử</button>
-            </div>
-            <div class="table-wrap">
+              <button type="button" class="btn secondary sm" onclick="event.stopPropagation(); clearConsoleHistory()">Xóa lịch sử</button>
+            </summary>
+            <div class="table-wrap" style="margin-top:10px;">
               <table>
                 <thead><tr><th>Lệnh đã chạy</th><th>Mã thoát</th><th>Thời gian</th><th>Thời điểm</th><th>Thao tác</th></tr></thead>
                 <tbody id="consoleHistoryBody"></tbody>
               </table>
             </div>
-          </div>
+          </details>
         </section>
 
         <!-- TAB 5: TÙY CHỈNH QUY TẮC ĐẶT TÊN -->
