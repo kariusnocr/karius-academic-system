@@ -782,6 +782,7 @@ async function loadAccountAndIntegrations() {
     `credentials.json: <strong>${gd.credentials_exists ? 'Đã có' : 'Chưa có'}</strong> · ` +
     `token.json: <strong>${gd.token_exists ? 'Đã có' : 'Chưa có'}</strong><br>` +
     (gd.credentials_exists ? `Loại OAuth Client: <strong>${esc(gdKindLabel)}</strong><br>` : '') +
+    (gd.error ? `<span style="color:var(--danger, #f85149);">Lỗi nạp token: ${esc(gd.error)}</span><br>` : '') +
     `<span class="mono">${esc(gd.credentials_path || '')}</span>`;
 
   const gh = ig.github || {};
@@ -1034,6 +1035,9 @@ async function startGoogleLogin() {
     btn.disabled = false;
     showToast(st.message || 'Hoàn tất phiên OAuth Google Drive.', st.status === 'done' ? 'ok' : 'warn');
     await loadAccountAndIntegrations();
+    if (st.status === 'done' && typeof loadOverview === 'function') {
+      loadOverview().catch(() => {});
+    }
   };
 
   _gdOAuthCheckFn = checkStatus;

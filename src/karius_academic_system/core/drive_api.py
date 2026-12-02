@@ -18,12 +18,14 @@ import json
 import mimetypes
 import os
 import secrets
+import ssl
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -186,6 +188,260 @@ def build_android_custom_scheme_auth_session(
         "client_kind": str(info["client_kind"]),
     }
 
+def _resolve_ca_bundle() -> Optional[str]:
+    """Tìm tệp chứng chỉ CA hợp lệ (`SSL_CERT_FILE`, `HTTPLIB2_CA_CERTS`, hoặc `certifi`) cho HTTPS trên Android 8–16."""
+    for env_key in ("SSL_CERT_FILE", "HTTPLIB2_CA_CERTS", "REQUESTS_CA_BUNDLE"):
+        val = (os.environ.get(env_key) or "").strip()
+        if val and os.path.isfile(val):
+            return val
+    try:
+        import certifi  # type: ignore
+
+        ca_file = certifi.where()
+        if ca_file and os.path.isfile(ca_file):
+            return ca_file
+    except Exception:
+        pass
+    return None
+
+
+def _build_ssl_context() -> ssl.SSLContext:
+    ca_file = _resolve_ca_bundle()
+    if ca_file:
+        try:
+            return ssl.create_default_context(cafile=ca_file)
+        except Exception:
+            pass
+    return ssl.create_default_context()
+
+
+def _parse_expiry(raw: Any) -> Optional[datetime]:
+    """Chuyển trường `expiry` (ISO-8601 hoặc `datetime`) sang `datetime` naive UTC chuẩn `google-auth`."""
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        if raw.tzinfo is not None:
+            return raw.astimezone(timezone.utc).replace(tzinfo=None)
+        return raw
+    txt = str(raw).strip()
+    if not txt:
+        return None
+    try:
+        dt = datetime.fromisoformat(txt.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+    except ValueError:
+        return None
+
+
+def _save_credentials_to_file(creds: Any, token_file: Path) -> Path:
+    """Lưu `token.json` tương thích cả Desktop OAuth Client và Android Public PKCE Client (không có `client_secret`)."""
+    tpath = Path(token_file).expanduser()
+    tpath.parent.mkdir(parents=True, exist_ok=True)
+
+    expiry_iso: Optional[str] = None
+    exp = getattr(creds, "expiry", None)
+    if isinstance(exp, datetime):
+        exp_utc = exp.astimezone(timezone.utc) if exp.tzinfo is not None else exp.replace(tzinfo=timezone.utc)
+        expiry_iso = exp_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    elif isinstance(exp, str) and exp.strip():
+        expiry_iso = exp.strip()
+
+    scopes_val = getattr(creds, "scopes", None)
+    scopes_list = [str(s) for s in scopes_val] if scopes_val else list(DRIVE_SCOPES)
+    secret_val = getattr(creds, "client_secret", None)
+    refresh_val = getattr(creds, "refresh_token", None)
+
+    payload: Dict[str, Any] = {
+        "token": str(getattr(creds, "token", None) or ""),
+        "refresh_token": str(refresh_val).strip() if refresh_val else None,
+        "token_uri": str(getattr(creds, "token_uri", None) or GOOGLE_TOKEN_URI_DEFAULT),
+        "client_id": str(getattr(creds, "client_id", None) or ""),
+        "client_secret": str(secret_val).strip() if secret_val else "",
+        "scopes": scopes_list,
+        "universe_domain": str(getattr(creds, "universe_domain", None) or "googleapis.com"),
+        "account": str(getattr(creds, "account", None) or ""),
+    }
+    if expiry_iso:
+        payload["expiry"] = expiry_iso
+
+    tpath.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        tpath.chmod(0o600)
+    except OSError:
+        pass
+    return tpath
+
+
+def _refresh_public_oauth_token(creds: Any, token_file: Optional[Path] = None) -> None:
+    """Làm mới `access_token` bằng `refresh_token` cho Public OAuth Client (Android, không gửi `client_secret`)."""
+    refresh_token = str(getattr(creds, "refresh_token", None) or "").strip()
+    client_id = str(getattr(creds, "client_id", None) or "").strip()
+    token_uri = str(getattr(creds, "token_uri", None) or GOOGLE_TOKEN_URI_DEFAULT).strip()
+    if not refresh_token or not client_id:
+        raise DriveError(
+            "Token Google Drive không có `refresh_token` hoặc `client_id` để làm mới. Vui lòng đăng nhập lại."
+        )
+    form = {
+        "grant_type": "refresh_token",
+        "client_id": client_id,
+        "refresh_token": refresh_token,
+    }
+    payload = urllib.parse.urlencode(form).encode("utf-8")
+    req = urllib.request.Request(
+        token_uri,
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25, context=_build_ssl_context()) as resp:
+            tok_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            pass
+        raise DriveError(
+            f"Google từ chối làm mới token OAuth (HTTP {exc.code}): {err_body or exc.reason}"
+        ) from exc
+    except Exception as exc:
+        raise DriveError(f"Không thể kết nối máy chủ Google OAuth để làm mới token: {exc}") from exc
+
+    new_token = str(tok_data.get("access_token") or "").strip()
+    if not new_token:
+        raise DriveError(f"Phản hồi làm mới token Google OAuth thiếu `access_token`: {tok_data}")
+
+    creds.token = new_token
+    new_refresh = str(tok_data.get("refresh_token") or "").strip()
+    if new_refresh:
+        try:
+            creds._refresh_token = new_refresh
+        except Exception:
+            pass
+    expires_in_raw = tok_data.get("expires_in")
+    if expires_in_raw is not None:
+        try:
+            sec = max(60, int(float(expires_in_raw)) - 30)
+            creds.expiry = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=sec)
+        except (TypeError, ValueError):
+            pass
+    if token_file is not None:
+        try:
+            _save_credentials_to_file(creds, token_file)
+        except OSError:
+            pass
+
+
+def _build_managed_credentials(
+    CredentialsCls: Any,
+    *,
+    token: Optional[str],
+    refresh_token: Optional[str],
+    token_uri: str,
+    client_id: Optional[str],
+    client_secret: Optional[str],
+    scopes: Sequence[str],
+    expiry: Optional[datetime] = None,
+    token_file: Optional[Path] = None,
+) -> Any:
+    """Tạo đối tượng `Credentials` hỗ trợ tự làm mới an toàn cho cả Android Public Client (không `client_secret`) và Desktop Client."""
+    clean_secret = (client_secret or "").strip() or None
+    if isinstance(CredentialsCls, type):
+        class _KASManagedCredentials(CredentialsCls):  # type: ignore[valid-type, misc]
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                self._kas_token_file: Optional[Path] = token_file
+                self._kas_refresh_lock = threading.Lock()
+
+            def refresh(self, request: Any) -> None:
+                old_token = getattr(self, "token", None)
+                with self._kas_refresh_lock:
+                    # Nếu một luồng song song khác vừa làm mới thành công thì tái sử dụng ngay
+                    if self.token and self.token != old_token and not getattr(self, "expired", False):
+                        return
+                    if not (getattr(self, "client_secret", None) or "").strip():
+                        _refresh_public_oauth_token(self, token_file=self._kas_token_file)
+                    else:
+                        super().refresh(request)
+                        if self._kas_token_file is not None:
+                            try:
+                                _save_credentials_to_file(self, self._kas_token_file)
+                            except OSError:
+                                pass
+
+        creds = _KASManagedCredentials(
+            token=token,
+            refresh_token=refresh_token,
+            token_uri=token_uri or GOOGLE_TOKEN_URI_DEFAULT,
+            client_id=client_id,
+            client_secret=clean_secret,
+            scopes=list(scopes) if scopes else list(DRIVE_SCOPES),
+        )
+    else:
+        creds = CredentialsCls(
+            token=token,
+            refresh_token=refresh_token,
+            token_uri=token_uri or GOOGLE_TOKEN_URI_DEFAULT,
+            client_id=client_id,
+            client_secret=clean_secret,
+            scopes=list(scopes) if scopes else list(DRIVE_SCOPES),
+        )
+    if expiry is not None:
+        creds.expiry = expiry
+    return creds
+
+
+def _load_credentials_from_file(token_file: Path, scopes: Sequence[str] = DRIVE_SCOPES) -> Any:
+    """Nạp `token.json` trực tiếp — tương thích cả Desktop (`client_secret`) và Android Public PKCE (`client_secret` trống/vắng mặt)."""
+    Credentials, _, _, _, _ = _require_google_api()
+    tpath = Path(token_file).expanduser()
+    raw_text = tpath.read_text(encoding="utf-8")
+    data = json.loads(raw_text)
+    if not isinstance(data, dict):
+        raise ValueError("Tệp token.json không phải JSON object hợp lệ.")
+
+    token = str(data.get("token") or data.get("access_token") or "").strip() or None
+    refresh_token = str(data.get("refresh_token") or "").strip() or None
+    if not token and not refresh_token:
+        raise ValueError("Tệp token.json không chứa `token` hoặc `refresh_token`.")
+
+    token_uri = str(data.get("token_uri") or GOOGLE_TOKEN_URI_DEFAULT).strip()
+    client_id = str(data.get("client_id") or "").strip() or None
+    client_secret = str(data.get("client_secret") or "").strip() or None
+    raw_scopes = data.get("scopes")
+    if isinstance(raw_scopes, list) and raw_scopes:
+        resolved_scopes = [str(s) for s in raw_scopes if str(s).strip()]
+    else:
+        resolved_scopes = list(scopes)
+    expiry = _parse_expiry(data.get("expiry"))
+
+    return _build_managed_credentials(
+        Credentials,
+        token=token,
+        refresh_token=refresh_token,
+        token_uri=token_uri,
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=resolved_scopes,
+        expiry=expiry,
+        token_file=tpath,
+    )
+
+
+def _refresh_credentials(creds: Any, token_file: Path, request: Any = None) -> None:
+    """Làm mới `creds` (tự nhận diện Public Android Client vs Desktop Client) và lưu lại `token.json`."""
+    if not (getattr(creds, "client_secret", None) or "").strip():
+        _refresh_public_oauth_token(creds, token_file=token_file)
+        return
+    if request is None:
+        _, RequestCls, _, _, _ = _require_google_api()
+        request = RequestCls()
+    creds.refresh(request)
+    _save_credentials_to_file(creds, token_file)
+
 
 def exchange_oauth_code_for_token(
     *,
@@ -221,7 +477,7 @@ def exchange_oauth_code_for_token(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
+        with urllib.request.urlopen(req, timeout=25, context=_build_ssl_context()) as resp:
             tok_data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         err_body = ""
@@ -239,20 +495,27 @@ def exchange_oauth_code_for_token(
 
     refresh_token = str(tok_data.get("refresh_token") or "").strip() or None
     raw_scopes = str(tok_data.get("scope") or "").split()
-    creds = Credentials(
+    expiry_dt: Optional[datetime] = None
+    expires_in_raw = tok_data.get("expires_in")
+    if expires_in_raw is not None:
+        try:
+            sec = max(60, int(float(expires_in_raw)) - 30)
+            expiry_dt = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=sec)
+        except (TypeError, ValueError):
+            expiry_dt = None
+
+    creds = _build_managed_credentials(
+        Credentials,
         token=access_token,
         refresh_token=refresh_token,
         token_uri=token_uri or GOOGLE_TOKEN_URI_DEFAULT,
         client_id=client_id,
         client_secret=(client_secret or None),
         scopes=raw_scopes or list(DRIVE_SCOPES),
+        expiry=expiry_dt,
+        token_file=tpath,
     )
-    tpath.write_text(creds.to_json(), encoding="utf-8")
-    try:
-        tpath.chmod(0o600)
-    except OSError:
-        pass
-    return tpath
+    return _save_credentials_to_file(creds, tpath)
 
 
 def auth_status(token_file: Optional[Path] = None, credentials_file: Optional[Path] = None) -> Dict[str, Any]:
@@ -276,8 +539,7 @@ def auth_status(token_file: Optional[Path] = None, credentials_file: Optional[Pa
     if not info["libs_installed"] or not tpath.exists():
         return info
     try:
-        Credentials, _, _, _, _ = _require_google_api()
-        creds = Credentials.from_authorized_user_file(str(tpath), DRIVE_SCOPES)
+        creds = _load_credentials_from_file(tpath, DRIVE_SCOPES)
         info["expired"] = bool(creds.expired)
         info["has_refresh_token"] = bool(creds.refresh_token)
         info["authenticated"] = bool(creds.valid or (creds.expired and creds.refresh_token))
@@ -474,7 +736,7 @@ def auth_login(
     timeout_seconds: float = 300.0,
 ) -> Path:
     """Chạy luồng đăng nhập OAuth 2.0 trên trình duyệt cục bộ (tương thích Android/Desktop/Headless) và lưu `token.json`."""
-    Credentials, Request, InstalledAppFlow, _, _ = _require_google_api()
+    _, Request, InstalledAppFlow, _, _ = _require_google_api()
     cpath = Path(credentials_file).expanduser() if credentials_file else oauth_credentials_path()
     tpath = Path(token_file).expanduser() if token_file else oauth_token_path()
     tpath.parent.mkdir(parents=True, exist_ok=True)
@@ -482,13 +744,13 @@ def auth_login(
     creds = None
     if tpath.exists():
         try:
-            creds = Credentials.from_authorized_user_file(str(tpath), DRIVE_SCOPES)
+            creds = _load_credentials_from_file(tpath, DRIVE_SCOPES)
         except Exception:
             creds = None
 
     if creds and creds.expired and creds.refresh_token:
         try:
-            creds.refresh(Request())
+            _refresh_credentials(creds, tpath, request=Request())
         except Exception:
             creds = None
 
@@ -511,12 +773,7 @@ def auth_login(
             timeout_seconds=timeout_seconds,
         )
 
-    tpath.write_text(creds.to_json(), encoding="utf-8")
-    try:
-        tpath.chmod(0o600)
-    except OSError:
-        pass
-    return tpath
+    return _save_credentials_to_file(creds, tpath)
 
 
 def auth_logout(token_file: Optional[Path] = None) -> bool:
@@ -548,25 +805,44 @@ class GoogleDriveAPIClient:
         self._service_factory = service_factory
         self._local = threading.local()
         self._creds: Any = None
+        self._token_mtime: float = -1.0
         self._cred_lock = threading.Lock()
 
-    def _load_credentials(self) -> Any:
+    def _load_credentials(self, *, force_refresh: bool = False) -> Any:
         with self._cred_lock:
-            if self._creds is not None and getattr(self._creds, "valid", False):
-                return self._creds
-            Credentials, Request, _, _, _ = _require_google_api()
             if not self.token_file.exists():
                 raise DriveError(
                     f"Chưa đăng nhập Google Drive API (`{self.token_file}` không tồn tại). "
                     "Hãy chạy `kas auth login` trước."
                 )
-            creds = Credentials.from_authorized_user_file(str(self.token_file), DRIVE_SCOPES)
-            if creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-                self.token_file.write_text(creds.to_json(), encoding="utf-8")
+            try:
+                cur_mtime = self.token_file.stat().st_mtime
+            except OSError:
+                cur_mtime = -1.0
+
+            if (
+                not force_refresh
+                and self._creds is not None
+                and getattr(self._creds, "valid", False)
+                and cur_mtime == self._token_mtime
+            ):
+                return self._creds
+
+            _, Request, _, _, _ = _require_google_api()
+            try:
+                creds = _load_credentials_from_file(self.token_file, DRIVE_SCOPES)
+            except Exception as exc:
+                raise DriveError(f"Không thể đọc token Google Drive OAuth (`{self.token_file}`): {exc}") from exc
+
+            if (force_refresh or creds.expired or not creds.valid) and creds.refresh_token:
+                _refresh_credentials(creds, self.token_file, request=Request())
             if not creds.valid:
-                raise DriveError("Token OAuth 2.0 đã hết hạn và không thể làm mới. Hãy chạy lại `kas auth login`.")
+                raise DriveError("Token OAuth 2.0 đã hết hạn và không thể làm mới. Hãy đăng nhập Google Drive lại.")
             self._creds = creds
+            try:
+                self._token_mtime = self.token_file.stat().st_mtime
+            except OSError:
+                self._token_mtime = cur_mtime
             return creds
 
     def _service(self) -> Any:
@@ -578,19 +854,47 @@ class GoogleDriveAPIClient:
         else:
             _, _, _, build, _ = _require_google_api()
             creds = self._load_credentials()
-            svc = build("drive", "v3", credentials=creds, cache_discovery=False)
+            ca_bundle = _resolve_ca_bundle()
+            authed_http = None
+            if ca_bundle:
+                try:
+                    import google_auth_httplib2  # type: ignore
+                    import httplib2  # type: ignore
+
+                    base_http = httplib2.Http(ca_certs=ca_bundle, timeout=60)
+                    authed_http = google_auth_httplib2.AuthorizedHttp(creds, http=base_http)
+                except Exception:
+                    authed_http = None
+            if authed_http is not None:
+                svc = build("drive", "v3", http=authed_http, cache_discovery=False)
+            else:
+                svc = build("drive", "v3", credentials=creds, cache_discovery=False)
         self._local.service = svc
         return svc
 
     def _exec(self, fn: Callable[[], Any], op_name: str = "api") -> Any:
         last_err = ""
+        refreshed_once = False
         for attempt in range(self.retries):
             self.bucket.acquire()
             try:
                 return fn()
             except Exception as exc:
                 last_err = str(exc)
-                if any(k.lower() in last_err.lower() for k in RETRYABLE_ERRORS):
+                low = last_err.lower()
+                if (
+                    not refreshed_once
+                    and self._service_factory is None
+                    and any(tok in low for tok in ("401", "invalid credentials", "unauthorized"))
+                ):
+                    refreshed_once = True
+                    try:
+                        self._load_credentials(force_refresh=True)
+                        self._local.service = None
+                        continue
+                    except Exception:
+                        pass
+                if any(k.lower() in low for k in RETRYABLE_ERRORS):
                     time.sleep(min(30, 1.5 * (2 ** attempt)))
                     continue
                 raise DriveError(f"Lỗi Google Drive API ({op_name}): {last_err[:800]}") from exc

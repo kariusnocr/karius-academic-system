@@ -497,7 +497,7 @@ class TestAndroidAutoSetupAndDoctor(unittest.TestCase):
         )
         captured_post: dict[str, str] = {}
 
-        def _fake_urlopen(req, timeout=25):
+        def _fake_urlopen(req, timeout=25, context=None):
             captured_post["url"] = req.full_url
             captured_post["body"] = req.data.decode("utf-8")
             return fake_tok_resp
@@ -530,6 +530,195 @@ class TestAndroidAutoSetupAndDoctor(unittest.TestCase):
         self.assertIn("submit_google_oauth_callback", main_java)
         boot_py = (REPO_ROOT / "packaging" / "android" / "app" / "src" / "main" / "python" / "kas_android_boot.py").read_text(encoding="utf-8")
         self.assertIn("def submit_google_oauth_callback", boot_py)
+
+    def test_android_public_token_auth_status_and_refresh_without_client_secret(self) -> None:
+        import urllib.parse
+        from datetime import datetime, timedelta, timezone
+
+        from karius_academic_system.core import drive_api
+
+        # Stub Credentials giống hành vi thật của `google.oauth2.credentials.Credentials`:
+        # `from_authorized_user_file` từ chối nếu thiếu `client_secret`, còn constructor nhận `client_secret=None`.
+        class _StrictGoogleCredentials:
+            def __init__(
+                self,
+                token=None,
+                refresh_token=None,
+                token_uri=None,
+                client_id=None,
+                client_secret=None,
+                scopes=None,
+            ) -> None:
+                self.token = token
+                self.refresh_token = refresh_token
+                self.token_uri = token_uri
+                self.client_id = client_id
+                self.client_secret = client_secret
+                self.scopes = list(scopes or [])
+                self.expiry = None
+
+            @property
+            def expired(self) -> bool:
+                if self.expiry is None:
+                    return False
+                return datetime.now(timezone.utc).replace(tzinfo=None) >= self.expiry
+
+            @property
+            def valid(self) -> bool:
+                return bool(self.token) and not self.expired
+
+            @classmethod
+            def from_authorized_user_file(cls, filename: str, scopes=None):
+                data = json.loads(Path(filename).read_text(encoding="utf-8"))
+                missing = {"refresh_token", "client_id", "client_secret"}.difference(data.keys())
+                if missing:
+                    raise ValueError(f"Authorized user info missing fields {', '.join(sorted(missing))}")
+                return cls(
+                    token=data.get("token"),
+                    refresh_token=data.get("refresh_token"),
+                    token_uri=data.get("token_uri"),
+                    client_id=data.get("client_id"),
+                    client_secret=data.get("client_secret"),
+                    scopes=scopes,
+                )
+
+            def refresh(self, _request) -> None:
+                raise AssertionError("Không được gọi super().refresh() cho Android Public OAuth Client không có client_secret")
+
+        tpath = sc.oauth_token_path()
+        tpath.parent.mkdir(parents=True, exist_ok=True)
+        # 1. Mô phỏng chính xác tệp `token.json` do v2.4.3 tạo ra trên điện thoại (bị lược bỏ hoàn toàn `client_secret` và `expiry`)
+        tpath.write_text(
+            json.dumps({
+                "token": "ya29.legacy_v243_android_token",
+                "refresh_token": "1//legacy_v243_refresh_token",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "client_id": "1234567890-android.apps.googleusercontent.com",
+                "scopes": ["https://www.googleapis.com/auth/drive"],
+            }),
+            encoding="utf-8",
+        )
+
+        with (
+            mock.patch.object(drive_api, "is_google_api_installed", return_value=True),
+            mock.patch.object(
+                drive_api,
+                "_require_google_api",
+                return_value=(_StrictGoogleCredentials, object, object, object, (object, object)),
+            ),
+        ):
+            st = drive_api.auth_status(token_file=tpath)
+            self.assertTrue(st["authenticated"], st)
+            self.assertTrue(st["has_refresh_token"])
+            self.assertFalse(st["expired"])
+            self.assertNotIn("error", st)
+
+            # GoogleDriveAPIClient._load_credentials() cũng phải nạp thành công ngay không cần đăng nhập lại
+            client = drive_api.GoogleDriveAPIClient(token_file=tpath)
+            loaded = client._load_credentials()
+            self.assertEqual(loaded.token, "ya29.legacy_v243_android_token")
+            self.assertIsNone(loaded.client_secret)
+
+        # 2. Kiểm thử exchange_oauth_code_for_token lưu `expiry` từ `expires_in` + `auth_status()` chuyển xanh ngay
+        fake_exchange_resp = _FakeHttpResp(
+            json.dumps({
+                "access_token": "ya29.fresh_v244_token",
+                "refresh_token": "1//fresh_v244_refresh",
+                "expires_in": 3599,
+                "scope": "https://www.googleapis.com/auth/drive",
+                "token_type": "Bearer",
+            }).encode("utf-8")
+        )
+        with (
+            mock.patch.object(drive_api, "is_google_api_installed", return_value=True),
+            mock.patch.object(
+                drive_api,
+                "_require_google_api",
+                return_value=(_StrictGoogleCredentials, object, object, object, (object, object)),
+            ),
+            mock.patch("urllib.request.urlopen", return_value=fake_exchange_resp),
+        ):
+            saved_path = drive_api.exchange_oauth_code_for_token(
+                code="CODE_V244",
+                redirect_uri="io.github.kariusnocr.kas:/oauth2redirect",
+                client_id="1234567890-android.apps.googleusercontent.com",
+                code_verifier="verifier_xyz",
+                client_secret="",
+                token_file=tpath,
+            )
+            saved_json = json.loads(saved_path.read_text(encoding="utf-8"))
+            self.assertIn("expiry", saved_json)
+            self.assertEqual(saved_json["client_secret"], "")
+            st2 = drive_api.auth_status(token_file=tpath)
+            self.assertTrue(st2["authenticated"], st2)
+            self.assertFalse(st2["expired"])
+
+        # 3. Kiểm thử tự làm mới token đã hết hạn cho Android Public Client (không gửi `client_secret`)
+        past_iso = (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        tpath.write_text(
+            json.dumps({
+                "token": "ya29.expired_android_token",
+                "refresh_token": "1//valid_android_refresh",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "client_id": "1234567890-android.apps.googleusercontent.com",
+                "client_secret": "",
+                "scopes": ["https://www.googleapis.com/auth/drive"],
+                "expiry": past_iso,
+            }),
+            encoding="utf-8",
+        )
+        refresh_posts: list[str] = []
+
+        def _fake_refresh_urlopen(req, timeout=25, context=None):
+            refresh_posts.append(req.data.decode("utf-8"))
+            return _FakeHttpResp(
+                json.dumps({
+                    "access_token": "ya29.refreshed_android_token",
+                    "expires_in": 3600,
+                    "token_type": "Bearer",
+                }).encode("utf-8")
+            )
+
+        with (
+            mock.patch.object(drive_api, "is_google_api_installed", return_value=True),
+            mock.patch.object(
+                drive_api,
+                "_require_google_api",
+                return_value=(_StrictGoogleCredentials, object, object, object, (object, object)),
+            ),
+            mock.patch("urllib.request.urlopen", side_effect=_fake_refresh_urlopen),
+        ):
+            st_exp = drive_api.auth_status(token_file=tpath)
+            self.assertTrue(st_exp["authenticated"])
+            self.assertTrue(st_exp["expired"])
+
+            client2 = drive_api.GoogleDriveAPIClient(token_file=tpath)
+            refreshed = client2._load_credentials()
+            self.assertEqual(refreshed.token, "ya29.refreshed_android_token")
+            self.assertFalse(refreshed.expired)
+            self.assertEqual(len(refresh_posts), 1)
+            rqs = urllib.parse.parse_qs(refresh_posts[0])
+            self.assertEqual(rqs["grant_type"][0], "refresh_token")
+            self.assertEqual(rqs["refresh_token"][0], "1//valid_android_refresh")
+            self.assertNotIn("client_secret", rqs)
+
+            # Tệp token.json trên đĩa đã được cập nhật token mới + hạn mới
+            persisted = json.loads(tpath.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["token"], "ya29.refreshed_android_token")
+
+            # Kiểm thử _exec() tự phục hồi khi nhận HTTP 401 Invalid Credentials
+            calls = {"n": 0}
+
+            def _flaky_401():
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise RuntimeError("HttpError 401: Invalid Credentials")
+                return {"files": [{"id": "f1", "name": "Demo"}]}
+
+            res_401 = client2._exec(_flaky_401, "ls")
+            self.assertEqual(calls["n"], 2)
+            self.assertEqual(res_401["files"][0]["id"], "f1")
+            self.assertEqual(len(refresh_posts), 2)
 
 
 if __name__ == "__main__":
