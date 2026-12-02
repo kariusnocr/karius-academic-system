@@ -605,7 +605,7 @@ def _run_loopback_oauth_flow(
     cancel_event: Optional[threading.Event] = None,
     timeout_seconds: float = 300.0,
 ) -> Any:
-    """Chạy máy chủ loopback OAuth 2.0 cục bộ an toàn trên Android APK, Termux, Windows và Linux."""
+    """Chạy máy chủ loopback OAuth 2.0 cục bộ an toàn trên Android (APK / Termux) và Windows."""
     result: Dict[str, str] = {"code": "", "state": "", "error": ""}
     done_ev = threading.Event()
     expected_state_box: List[str] = [""]

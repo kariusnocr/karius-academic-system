@@ -178,8 +178,18 @@ class TestV19ShortNameAndSigning(unittest.TestCase):
 
         from karius_academic_system.ops import uninstaller
 
-        posix_paths = [str(p) for p in uninstaller._posix_launchers()]
-        self.assertFalse(any(p.endswith((".app", ".desktop")) for p in posix_paths))
+        self.assertFalse(hasattr(uninstaller, "_posix_launchers"))
+        for rel, forbidden in (
+            ("src/karius_academic_system/ops/uninstaller.py", ".desktop"),
+            ("src/karius_academic_system/ops/setup_tools.py", "apt-get"),
+            ("src/karius_academic_system/ops/explorer.py", "xdg-open"),
+            ("src/karius_academic_system/studio/core/engines.py", "linux_cands"),
+            ("src/karius_academic_system/studio/core/engines.py", "/usr/share/fonts"),
+            ("src/karius_academic_system/ops/doctor.py", "/usr/share/fonts"),
+            ("src/karius_academic_system/media/video_analyzer.py", "/usr/share/fonts"),
+        ):
+            src_txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn(forbidden, src_txt, f"Found forbidden Linux token {forbidden!r} in {rel}")
 
 
 class TestV19WifiLanAndUdpDiscovery(unittest.TestCase):

@@ -195,7 +195,7 @@ def _check_requires_python(spec_expr: str) -> bool:
 
 
 def _marker_applies_android(marker: str) -> bool:
-    """Đánh giá môi trường PEP 508 tối giản cho Android/Linux (bỏ qua mọi `extra ==`)."""
+    """Đánh giá môi trường PEP 508 tối giản cho Android (bỏ qua mọi `extra ==`)."""
     mk = (marker or "").strip()
     if not mk:
         return True

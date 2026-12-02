@@ -8,8 +8,11 @@ on:
 
 jobs:
   test-and-build:
-    name: Kiểm thử & Đóng gói KAS (Ubuntu · Python ${{ matrix.python-version }})
+    name: Kiểm thử Lõi & Đóng gói KAS (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    env:
+      KAS_STUDIO_TTF_REGULAR: /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf
+      KAS_STUDIO_TTF_BOLD: /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf
     strategy:
       fail-fast: false
       matrix:

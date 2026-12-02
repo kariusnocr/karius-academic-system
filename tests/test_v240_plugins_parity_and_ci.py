@@ -5,7 +5,7 @@
 2. Kiểm thử tương đương tuyến đầy đủ FastAPI ↔ `stdlib-http` (Route-Parity Suite trên 100% tuyến `routes_v2.ROUTES`
    + kiểm chứng HTTP thực trên cả hai máy chủ).
 3. Single Source of Truth đồng bộ phiên bản (`packaging/sync_version.py --check`), quy tắc Windows SAC,
-   Dockerfile & cấu hình CI/CD đa nền tảng (Ubuntu + Windows + Android + GHCR, không macOS).
+   Cấu hình CI/CD cho Windows & Android (không macOS/Linux/Docker).
 """
 
 from __future__ import annotations
