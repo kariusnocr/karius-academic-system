@@ -1,6 +1,6 @@
 """Bộ tạo mã QR chuẩn ISO/IEC 18004 (Byte mode, ECC Level M) thuần Python stdlib, xuất SVG trực tiếp.
 
-Không phụ thuộc thư viện C/ngoài — hoạt động 100% ngoại tuyến trên Windows SAC, Linux và Android APK.
+Không phụ thuộc thư viện C/ngoài — hoạt động 100% ngoại tuyến trên Windows SAC và Android APK.
 """
 
 from __future__ import annotations

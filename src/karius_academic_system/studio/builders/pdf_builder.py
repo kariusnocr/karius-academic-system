@@ -2,7 +2,7 @@
 
 Điểm nổi bật:
 1. **Pure-Python PDF 1.4 Writer với nhúng TrueType Unicode (`Type0 / Identity-H + ToUnicode CMap`)**:
-   - Không cần cài `reportlab`, `weasyprint` hay C-extension (chạy 100% trên Windows 11 SAC, Linux & Android).
+   - Không cần cài `reportlab`, `weasyprint` hay C-extension (chạy 100% trên Windows 11 SAC & Android).
    - Tự động tìm phông TrueType Unicode trên hệ thống (`DejaVuSerif`, `Times New Roman`, `Arial`, `NotoSerif`...)
      và nhúng đầy đủ bảng ánh xạ glyph + `ToUnicode` → hiển thị **100% tiếng Việt có dấu sắc nét**, sao chép & tìm kiếm văn bản chuẩn xác!
    - Hỗ trợ đầy đủ: Trang bìa, Phân cấp Heading 1–4 kèm **PDF Bookmarks (Outlines)**, Word-wrapping chuẩn theo độ rộng ký tự thực,

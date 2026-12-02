@@ -18,18 +18,18 @@ const STATIC_RELEASES = [
     badge_vi: "Giai đoạn 5 · Mới nhất",
     badge_en: "Phase 5 · Latest",
     summary_vi:
-      "Hệ sinh thái Plugin kas.plugins, 100% Route-Parity FastAPI ↔ stdlib-http, kiểm thử Playwright E2E, SSOT sync_version.py và CI/CD đa nền tảng + GHCR Docker.",
+      "Hệ sinh thái Plugin kas.plugins, 100% Route-Parity FastAPI ↔ stdlib-http, kiểm thử Playwright E2E, SSOT sync_version.py và CI/CD cho Windows & Android.",
     summary_en:
-      "kas.plugins ecosystem, 100% FastAPI ↔ stdlib-http route parity, Playwright E2E suite, SSOT sync_version.py, and multi-platform CI/CD + GHCR Docker.",
+      "kas.plugins ecosystem, 100% FastAPI ↔ stdlib-http route parity, Playwright E2E suite, SSOT sync_version.py, and Windows & Android CI/CD.",
     bullets_vi: [
       "Plugin SDK (kas.plugins entry_points & ~/.config/kas/plugins/*.py) với 5 hooks cô lập lỗi.",
-      "Đạt 0 lỗi mypy src trên toàn bộ 96 tệp nguồn và 100% đối chiếu 160 HTTP routes.",
-      "Tự động xuất bản 7 tệp Release + SHA256SUMS.txt + ảnh Docker ghcr.io/kariusnocr/karius-academic-system:2.4.0.",
+      "Đạt 0 lỗi mypy src trên toàn bộ mã nguồn và 100% đối chiếu 160 HTTP routes.",
+      "Tự động xuất bản gói phát hành Windows (SAC-Safe ZIP / .exe), Android APK v2, Python wheel/sdist & SHA256SUMS.txt.",
     ],
     bullets_en: [
       "Plugin SDK (kas.plugins entry_points & ~/.config/kas/plugins/*.py) with 5 fault-isolated hooks.",
-      "Zero mypy src issues across 96 source files and 100% parity across 160 HTTP routes.",
-      "Automated 7-asset GitHub Release + SHA256SUMS.txt + GHCR Docker image publishing.",
+      "Zero mypy src issues across source files and 100% parity across 160 HTTP routes.",
+      "Automated Windows (SAC-Safe ZIP / .exe), Android APK v2, Python wheel/sdist, and SHA256SUMS.txt releases.",
     ],
     url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.4.0",
   },
@@ -138,10 +138,10 @@ const STATIC_RELEASES = [
     summary_en:
       "First Native Android APK (Chaquopy), Desktop Workspace Shell UI, Windows 11 SAC-Safe ZIP, persistent crash journal, and SHA-256 auto-updater.",
     bullets_vi: [
-      "Thiết lập nền tảng đa nền tảng Windows / Linux / Android, Chuẩn V6 / Danh mục V7 và bộ công cụ số hóa tài liệu.",
+      "Thiết lập nền tảng Windows & Android, Chuẩn V6 / Danh mục V7 và bộ công cụ số hóa tài liệu.",
     ],
     bullets_en: [
-      "Established Windows / Linux / Android foundation, Chuẩn V6 / V7 standards, and document digitizer.",
+      "Established Windows & Android foundation, Chuẩn V6 / V7 standards, and document digitizer.",
     ],
     url: "https://github.com/kariusnocr/karius-academic-system/releases",
   },

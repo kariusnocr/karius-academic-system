@@ -1,6 +1,6 @@
 """Động cơ OCR đa ngôn ngữ bố cục TSV & khôi phục cấu trúc học thuật (`ocr_engine.py`).
 
-Tương thích hoàn toàn với môi trường Windows 11 Smart App Control, Linux và Android:
+Tương thích hoàn toàn với môi trường Windows 11 Smart App Control và Android:
 tự động tận dụng `PyMuPDF` khi có sẵn và dự phòng mượt sang `pdftoppm` + `Pillow` + `tesseract`.
 """
 

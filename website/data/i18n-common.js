@@ -50,7 +50,6 @@ export const COMMON_DICT = {
 
     // Platform & Status Labels
     "os.windows": "Windows 10/11",
-    "os.linux": "Linux (x86_64)",
     "os.android": "Android 8.0+",
     "os.macos": "macOS",
     "os.unknown": "Thiết bị của bạn",
@@ -72,9 +71,8 @@ export const COMMON_DICT = {
     "footer.linkIssues": "Báo lỗi & Góp ý",
     "footer.linkV7Spec": "Quy ước Chuẩn V6 / Danh mục V7",
     "footer.platformWin": "Windows 10/11 (SAC-Safe · ZIP · .exe)",
-    "footer.platformLinux": "Linux x86_64 · Python pip · Docker GHCR",
     "footer.platformAndroid": "Android 8.0+ (APK ký vĩnh viễn · Termux)",
-    "footer.platformNote": "Không hỗ trợ macOS bản cài gốc.",
+    "footer.platformNote": "Chỉ hỗ trợ chính thức Windows 10/11 và Android 8.0+.",
     "footer.copyright":
       "© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.",
   },
@@ -125,7 +123,6 @@ export const COMMON_DICT = {
 
     // Platform & Status Labels
     "os.windows": "Windows 10/11",
-    "os.linux": "Linux (x86_64)",
     "os.android": "Android 8.0+",
     "os.macos": "macOS",
     "os.unknown": "Your device",
@@ -146,9 +143,8 @@ export const COMMON_DICT = {
     "footer.linkIssues": "Issues & Feedback",
     "footer.linkV7Spec": "V6 Standard & V7 Catalog Spec",
     "footer.platformWin": "Windows 10/11 (SAC-Safe · ZIP · .exe)",
-    "footer.platformLinux": "Linux x86_64 · Python pip · Docker GHCR",
     "footer.platformAndroid": "Android 8.0+ (Permanent APK · Termux)",
-    "footer.platformNote": "Native macOS builds are not supported.",
+    "footer.platformNote": "Officially supported on Windows 10/11 and Android 8.0+ only.",
     "footer.copyright":
       "© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Local-first software with zero telemetry.",
   },

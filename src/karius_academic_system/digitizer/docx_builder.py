@@ -1,7 +1,7 @@
 """Bộ xuất bản Word `.docx` chuẩn học thuật Times New Roman & Tổng hợp tài liệu (`docx_builder.py`).
 
 Kiến trúc OOXML thuần thư viện chuẩn (`zipfile` + XML, không cần cài thư viện C-extension bên ngoài):
-- Chạy an toàn 100% trên Windows 11 Smart App Control, Linux và Android APK.
+- Chạy an toàn 100% trên Windows 11 Smart App Control và Android APK.
 - Đồng bộ phông **Times New Roman** trên toàn bộ văn bản (`w:ascii`, `w:hAnsi`, `w:eastAsia`, `w:cs`).
 - Khổ giấy A4 chuẩn (Lề trên `2.5 cm`, dưới `2.5 cm`, trái `3.0 cm`, phải `2.0 cm`).
 - Mục lục kép thông minh: Bảng mục lục phân cấp hiển thị trực tiếp (đọc ngay trên Google Docs / Drive Preview)

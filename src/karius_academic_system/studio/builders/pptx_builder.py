@@ -1,7 +1,7 @@
 """Bộ xây dựng PowerPoint `.pptx` Thuần PresentationML OOXML (`pptx_builder.py`).
 
 Kiến trúc 100% thư viện chuẩn Python (`zipfile` + OOXML PresentationML, 0 phụ thuộc ngoài):
-- Tương thích hoàn toàn Windows 11 Smart App Control, Linux và Android; mở mượt trên Microsoft PowerPoint,
+- Tương thích hoàn toàn Windows 11 Smart App Control và Android; mở mượt trên Microsoft PowerPoint,
   Google Slides và LibreOffice Impress.
 - Khổ 16:9 Widescreen chuẩn (`12192000 × 6858000` EMU).
 - 4 Theme học thuật & thuyết trình chuyên nghiệp: `academic_navy`, `minimal_slate`, `warm_editorial`, `dark_tech`.

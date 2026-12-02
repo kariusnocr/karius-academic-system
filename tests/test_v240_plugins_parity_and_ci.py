@@ -325,7 +325,7 @@ class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
         ok, msgs = mod.sync_or_check(ver, check_only=True, root=REPO_ROOT)
         self.assertTrue(ok, f"Phát hiện lệch phiên bản / vi phạm guardrail: {msgs}")
 
-    def test_ci_release_workflows_and_dockerfile_multiplatform_no_macos(self) -> None:
+    def test_ci_release_workflows_windows_and_android_only(self) -> None:
         ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         for req in (
             "sync_version.py --check",
@@ -340,13 +340,13 @@ class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
         self.assertNotIn("macos", ci_yml.lower())
 
         rel_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        for req in ("packages: write", "publish-docker", "ghcr.io", "sync_version.py --check"):
+        for req in ("windows-x64", "kas-android.apk", "kas-windows-sac-safe.zip", "sync_version.py --check"):
             self.assertIn(req, rel_yml)
-        self.assertNotIn("macos", rel_yml.lower())
+        for forbidden in ("macos", "linux-x64", "publish-docker", "ghcr.io"):
+            self.assertNotIn(forbidden, rel_yml.lower())
 
-        dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
-        self.assertNotIn("COPY docs/", dockerfile)
-        self.assertIn("org.opencontainers.image.source", dockerfile)
+        self.assertFalse((REPO_ROOT / "Dockerfile").exists())
+        self.assertFalse((REPO_ROOT / "docker-compose.yml").exists())
         self.assertTrue((REPO_ROOT / "tests" / "e2e" / "test_playwright_e2e.py").is_file())
 
 

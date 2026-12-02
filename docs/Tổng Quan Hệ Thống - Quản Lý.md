@@ -1,6 +1,6 @@
 # TỔNG QUAN HỆ THỐNG — KARIUS ACADEMIC SYSTEM (KAS `v2.4.0`)
 
-**Karius Academic System (KAS `v2.4.0`)** là nền tảng quản trị tri thức học thuật & đa kho dữ liệu cho **Windows, Linux và Android**. Hệ thống kết hợp **5 backend lưu trữ** (Local FS/NAS, Google Drive, WebDAV, S3/R2/MinIO, `rclone`), **SQLite WAL v5 + FTS5**, **Vault Explorer v2 đọc-ghi**, **Không gian Học thuật** (Reader Studio, trích dẫn DOI/ISBN/arXiv, Bases/Kanban, Smart Rules), **KAS Digitizer Studio** (OCR 2 cột, HTR chữ viết tay, gỡ băng ASR, Video Slide+Audio, xuất Word/PDF/PPTX), **Hybrid RAG & Study Studio**, **MCP `2026-07-28`**, **Ứng dụng Android APK v2** và **Plugin SDK (`kas.plugins`)**.
+**Karius Academic System (KAS `v2.4.0`)** là nền tảng quản trị tri thức học thuật & đa kho dữ liệu dành cho **Windows và Android**. Hệ thống kết hợp **5 backend lưu trữ** (Local FS/NAS, Google Drive, WebDAV, S3/R2/MinIO, `rclone`), **SQLite WAL v5 + FTS5**, **Vault Explorer v2 đọc-ghi**, **Không gian Học thuật** (Reader Studio, trích dẫn DOI/ISBN/arXiv, Bases/Kanban, Smart Rules), **KAS Digitizer Studio** (OCR 2 cột, HTR chữ viết tay, gỡ băng ASR, Video Slide+Audio, xuất Word/PDF/PPTX), **Hybrid RAG & Study Studio**, **MCP `2026-07-28`**, **Ứng dụng Android APK v2** và **Plugin SDK (`kas.plugins`)**.
 
 - **Kho mã nguồn**: `kariusnocr/karius-academic-system`
 - **Website chính thức**: `https://kariusnocr.github.io/karius-academic-system/`

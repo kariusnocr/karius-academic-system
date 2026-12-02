@@ -143,7 +143,7 @@ export function normalizeV6(rawInput, { preset = "academic_v6", itemType = "file
       text:
         lang === "en"
           ? "Sanitized illegal cross-platform path characters (Windows/Android safe)."
-          : "Loại bỏ ký tự cấm hệ tệp (an toàn trên Windows/Linux/Android).",
+          : "Loại bỏ ký tự cấm hệ tệp (an toàn trên Windows/Android).",
     });
   }
 

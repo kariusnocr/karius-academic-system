@@ -19,7 +19,7 @@ export const PAGE_DICT = {
     "chg.timelineKicker": "DÒNG THỜI GIAN PHÁT HÀNH",
     "chg.timelineTitle": "Lịch sử nâng cấp từ v1.9.0 đến v2.4.0",
     "chg.timelineLead":
-      "Mỗi phiên bản đều được kiểm thử tự động trên Ubuntu, Windows 11 SAC và Android Gradle trước khi gắn thẻ phát hành.",
+      "Mỗi phiên bản đều được kiểm thử tự động cho Windows 11 SAC và Android Gradle trước khi gắn thẻ phát hành.",
   },
   en: {
     "meta.changelog.title": "KAS Architecture & Release Changelog (v1.9.0 → v2.4.0)",
@@ -38,6 +38,6 @@ export const PAGE_DICT = {
     "chg.timelineKicker": "RELEASE TIMELINE",
     "chg.timelineTitle": "Upgrade History from v1.9.0 to v2.4.0",
     "chg.timelineLead":
-      "Every release is validated on Ubuntu, Windows 11 SAC, and Android Gradle CI before publishing signed artifacts.",
+      "Every release is validated on Windows 11 SAC and Android Gradle CI before publishing signed artifacts.",
   },
 };

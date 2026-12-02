@@ -3,7 +3,7 @@
 Tự động phát hiện các công cụ CLI (Tesseract, FFmpeg, Poppler, LibreOffice, whisper.cpp),
 thư viện Python tùy chọn (Pillow, NumPy, OpenCV, PyMuPDF, PaddleOCR, EasyOCR, TrOCR,
 faster-whisper, Docling, MarkItDown, WeasyPrint...), kết nối Vision/Audio LLM và phông chữ
-Unicode TrueType trên Windows, Linux và Android.
+Unicode TrueType trên Windows và Android.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def has_python_module(module_name: str) -> bool:
 
 
 def find_cli_tool(name: str) -> Optional[str]:
-    """Tìm tệp thực thi CLI trong PATH và các đường dẫn cài đặt phổ biến trên Windows/Linux/Android."""
+    """Tìm tệp thực thi CLI trong PATH và các đường dẫn cài đặt phổ biến trên Windows/Android."""
     found = shutil.which(name)
     if found:
         return found
@@ -65,7 +65,7 @@ def detect_tesseract_languages() -> Tuple[List[str], Optional[str]]:
 
 
 def find_unicode_ttf_font(*, bold: bool = False, serif: bool = True) -> Optional[Path]:
-    """Tìm phông TrueType hỗ trợ đầy đủ dấu tiếng Việt Unicode trên Linux, Windows và Android."""
+    """Tìm phông TrueType hỗ trợ đầy đủ dấu tiếng Việt Unicode trên Windows và Android."""
     if serif:
         linux_cands = (
             [

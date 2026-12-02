@@ -5,9 +5,9 @@ export const PAGE_DICT = {
   vi: {
     "meta.home.title": "Karius Academic System (KAS v2.4.0) — Quản trị Tri thức Học thuật Cục bộ",
     "meta.home.description":
-      "Hệ thống quản trị kho tài liệu học thuật đa nền tảng (Windows, Linux, Android): tìm kiếm FTS5, Chuẩn V6/V7, Hybrid RAG cục bộ, MCP 2026-07-28 và đồng bộ 2 chiều.",
+      "Hệ thống quản trị kho tài liệu học thuật cho Windows và Android: tìm kiếm FTS5, Chuẩn V6/V7, Hybrid RAG cục bộ, MCP 2026-07-28 và đồng bộ 2 chiều.",
 
-    "home.eyebrow": "KAS v2.4.0 · LOCAL-FIRST · WINDOWS · LINUX · ANDROID",
+    "home.eyebrow": "KAS v2.4.0 · LOCAL-FIRST · WINDOWS · ANDROID",
     "home.h1": "Quản trị kho tri thức học thuật chuẩn mực, hoàn toàn cục bộ.",
     "home.lead":
       "Hợp nhất thư mục máy tính, Google Drive, WebDAV, S3/R2 và Android vào một chỉ mục SQLite FTS5 tốc độ cao — tích hợp Chuẩn V6/V7, Hybrid RAG, 19 công cụ MCP 2026-07-28 và đồng bộ 2 chiều không phụ thuộc đám mây.",
@@ -15,7 +15,7 @@ export const PAGE_DICT = {
     "home.ctaDocs": "Đọc tài liệu & CLI",
     "home.osNote1": "Miễn phí & mã nguồn mở",
     "home.osNote2": "Không telemetry",
-    "home.osNote3": "Không hỗ trợ macOS gốc",
+    "home.osNote3": "Tối ưu cho Windows & Android",
 
     "home.wsTitle": "Không gian làm việc KAS v2.4.0",
     "home.wsTabExplorer": "Explorer v2",
@@ -32,7 +32,7 @@ export const PAGE_DICT = {
     "home.proof4Val": "100% Local",
     "home.proof4Lbl": "SQLite WAL + FTS5 + Hybrid Vector cục bộ",
     "home.proof5Val": "166+ Test",
-    "home.proof5Lbl": "CI xanh trên Ubuntu, Windows 11 & Android",
+    "home.proof5Lbl": "CI xanh cho Windows 11 & Android APK v2",
 
     "home.pillarsKicker": "5 TRỤ CỘT KIẾN TRÚC v2.4.0",
     "home.pillarsTitle": "Một lõi dữ liệu thống nhất cho toàn bộ vòng đời tài liệu học thuật",
@@ -59,22 +59,15 @@ export const PAGE_DICT = {
     "home.v6RulesTitle": "Quy tắc & kiểm toán đã áp dụng",
 
     "home.platKicker": "NỀN TẢNG HỖ TRỢ & CAM KẾT BẢO MẬT",
-    "home.platTitle": "Tối ưu cho Windows 11 SAC, Linux/Docker và Android 8.0+",
+    "home.platTitle": "Tối ưu cho Windows 11 SAC và Android 8.0+",
     "home.platLead":
-      "KAS tập trung sâu vào ba hệ sinh thái thực tế nhất cho sinh viên và nhà nghiên cứu — không phát hành bản cài gốc cho macOS.",
+      "KAS tập trung chuyên sâu vào hai nền tảng Windows 10/11 và Android 8.0+ cho sinh viên và nhà nghiên cứu.",
     "home.platWinTitle": "Windows 10/11 (SAC-Safe)",
     "home.platWinBadge": "Khuyên dùng",
     "home.platWin1": "Gói ZIP SAC-Safe không cần biên dịch, vượt Smart App Control.",
     "home.platWin2": "Tệp thực thi độc lập kas-windows-x64.exe hoặc cài qua PowerShell.",
     "home.platWin3": "Toàn bộ script .ps1/.cmd chuẩn 7-bit ASCII + CRLF.",
     "home.platWinCta": "Tải cho Windows",
-
-    "home.platLinTitle": "Linux & Docker GHCR",
-    "home.platLinBadge": "x86_64 · Python",
-    "home.platLin1": "Nhị phân độc lập kas-linux-x64 hoặc cài wheel/pip Python 3.10+.",
-    "home.platLin2": "Ảnh Docker chính thức ghcr.io/kariusnocr/karius-academic-system:2.4.0.",
-    "home.platLin3": "Tích hợp đầy đủ OCRmyPDF, Tesseract (vie), FFmpeg & Whisper.",
-    "home.platLinCta": "Tải cho Linux / Docker",
 
     "home.platAndTitle": "Android 8.0+ (APK v2)",
     "home.platAndBadge": "Chứng chỉ vĩnh viễn",
@@ -93,9 +86,9 @@ export const PAGE_DICT = {
   en: {
     "meta.home.title": "Karius Academic System (KAS v2.4.0) — Local-First Academic Knowledge Suite",
     "meta.home.description":
-      "Local-first multi-vault academic knowledge management for Windows, Linux, and Android: SQLite FTS5, V6/V7 standards, Local Hybrid RAG, MCP 2026-07-28, and two-way sync.",
+      "Local-first multi-vault academic knowledge management for Windows and Android: SQLite FTS5, V6/V7 standards, Local Hybrid RAG, MCP 2026-07-28, and two-way sync.",
 
-    "home.eyebrow": "KAS v2.4.0 · LOCAL-FIRST · WINDOWS · LINUX · ANDROID",
+    "home.eyebrow": "KAS v2.4.0 · LOCAL-FIRST · WINDOWS · ANDROID",
     "home.h1": "Scholarly knowledge management, engineered to run locally.",
     "home.lead":
       "Unify local folders, Google Drive, WebDAV, S3/R2, and Android under one SQLite FTS5 index — with V6/V7 naming standards, Local Hybrid RAG, 19 MCP 2026-07-28 tools, and two-way sync without cloud lock-in.",
@@ -103,7 +96,7 @@ export const PAGE_DICT = {
     "home.ctaDocs": "Read Docs & CLI",
     "home.osNote1": "Free & open source",
     "home.osNote2": "Zero telemetry",
-    "home.osNote3": "No native macOS build",
+    "home.osNote3": "Built for Windows & Android",
 
     "home.wsTitle": "KAS v2.4.0 Workspace",
     "home.wsTabExplorer": "Explorer v2",
@@ -120,7 +113,7 @@ export const PAGE_DICT = {
     "home.proof4Val": "100% Local",
     "home.proof4Lbl": "SQLite WAL + FTS5 + local Hybrid Vector",
     "home.proof5Val": "166+ Tests",
-    "home.proof5Lbl": "Green CI on Ubuntu, Windows 11 & Android",
+    "home.proof5Lbl": "Green CI for Windows 11 & Android APK v2",
 
     "home.pillarsKicker": "5 ARCHITECTURAL PILLARS · v2.4.0",
     "home.pillarsTitle": "One unified core for the entire academic document lifecycle",
@@ -147,22 +140,15 @@ export const PAGE_DICT = {
     "home.v6RulesTitle": "Applied rules & audit findings",
 
     "home.platKicker": "SUPPORTED PLATFORMS & SECURITY GUARANTEES",
-    "home.platTitle": "Built for Windows 11 SAC, Linux/Docker, and Android 8.0+",
+    "home.platTitle": "Built for Windows 11 SAC and Android 8.0+",
     "home.platLead":
-      "KAS focuses deeply on the three platforms students and researchers rely on most — native macOS builds are not supported.",
+      "KAS focuses exclusively on Windows 10/11 and Android 8.0+ for students and researchers.",
     "home.platWinTitle": "Windows 10/11 (SAC-Safe)",
     "home.platWinBadge": "Recommended",
     "home.platWin1": "Zero-binary SAC-Safe ZIP designed for Windows 11 Smart App Control.",
     "home.platWin2": "Standalone kas-windows-x64.exe or 1-line PowerShell installer.",
     "home.platWin3": "All .ps1/.cmd scripts enforced pure 7-bit ASCII + CRLF.",
     "home.platWinCta": "Download for Windows",
-
-    "home.platLinTitle": "Linux & Docker GHCR",
-    "home.platLinBadge": "x86_64 · Python",
-    "home.platLin1": "Standalone kas-linux-x64 binary or Python 3.10+ wheel/pip install.",
-    "home.platLin2": "Official GHCR image ghcr.io/kariusnocr/karius-academic-system:2.4.0.",
-    "home.platLin3": "Full pipeline support for OCRmyPDF, Tesseract (vie), FFmpeg & Whisper.",
-    "home.platLinCta": "Download for Linux / Docker",
 
     "home.platAndTitle": "Android 8.0+ (APK v2)",
     "home.platAndBadge": "Permanent signing",

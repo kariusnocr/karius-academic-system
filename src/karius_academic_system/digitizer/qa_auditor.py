@@ -1,7 +1,7 @@
 """Bộ kiểm toán chất lượng, hậu kiểm lỗi OCR & kiểm định kỹ thuật gói `.docx` (`qa_auditor.py`).
 
 Kiểm định `.docx` bằng thư viện chuẩn (`zipfile` + `xml.etree.ElementTree`) để chạy an toàn
-trên mọi nền tảng (Windows 11 Smart App Control, Linux, Android).
+trên mọi nền tảng (Windows 11 Smart App Control, Android).
 """
 
 from __future__ import annotations

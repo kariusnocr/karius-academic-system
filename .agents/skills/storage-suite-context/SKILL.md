@@ -8,12 +8,12 @@ description: Reference context for Karius Academic System (KAS) v2.4.0+ (`kas`, 
 ## 1. Software Identity & Invariants
 
 - **Software Name**: **Karius Academic System (KAS)** (`v2.4.0`, short display label **`KAS`** on Windows Desktop `KAS.lnk`, Android Home Screen `strings.xml`, and PWA `manifest.webmanifest`)
-- **Supported Platforms**: **Windows, Linux, and Android ONLY** (macOS / Darwin / Homebrew / `.app` / `.dmg` are intentionally NOT supported or built in CI/Releases).
+- **Supported Platforms**: **Windows and Android ONLY** (macOS, Linux desktop/binary, and Docker/GHCR are intentionally NOT supported or built in CI/Releases).
 - **GitHub Repository & Website**:
   - Public Repo: `kariusnocr/karius-academic-system`
   - Official Website (GitHub Pages): `https://kariusnocr.github.io/karius-academic-system/` (`website/`)
 - **Python Package & Android App**:
-  - Package: `karius-academic-system` (`src/karius_academic_system/`, `tests/`, `docs/`, `packaging/`, `website/`, `Dockerfile`)
+  - Package: `karius-academic-system` (`src/karius_academic_system/`, `tests/`, `docs/`, `packaging/`, `website/`)
   - CLI Entrypoints: `kas`, `kas-desktop`, `kas-digitizer`, `kas-studio`
   - Android App: `io.github.kariusnocr.kas` (`packaging/android/` → `kas-android.apk`, `versionCode 20400`)
 - **Permanent Android Release Certificate Fingerprints** (stored in GitHub Actions Secrets `KAS_ANDROID_KEYSTORE_*`, NEVER in git):
@@ -23,7 +23,7 @@ description: Reference context for Karius Academic System (KAS) v2.4.0+ (`kas`, 
   - Single Source of Truth versioning: `python3 packaging/sync_version.py --check`
   - All `.ps1` and `.cmd` scripts in `packaging/windows/` MUST be **100% pure 7-bit ASCII + CRLF**
   - `src/karius_academic_system/data/kas_config.json` ships completely generic (`root_id = ""`, `known_ids = {}`)
-  - `README.md` MUST stay `< 9000` characters, mention Windows/Linux/Android + permanent SHA-1, and never mention `macos`
+  - `README.md` MUST stay `< 9000` characters, mention Windows/Android + permanent SHA-1, and never mention `macos`, `linux`, or `docker`
 
 ## 2. Key Subsystems
 

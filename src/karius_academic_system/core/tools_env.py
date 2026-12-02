@@ -1,4 +1,4 @@
-"""Tự động phát hiện công cụ CLI đa nền tảng & tự làm mới PATH trên Windows/Linux/Android cho Karius Academic System (KAS)."""
+"""Tự động phát hiện công cụ CLI đa nền tảng & tự làm mới PATH trên Windows/Android cho Karius Academic System (KAS)."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def _read_windows_registry_paths() -> List[str]:
 
 
 def discover_standard_tool_dirs() -> List[str]:
-    """Quét các thư mục cài đặt chuẩn trên hệ điều hành hiện tại (WinGet, Program Files, Scoop, Linux/Termux)."""
+    """Quét các thư mục cài đặt chuẩn trên hệ điều hành hiện tại (WinGet, Program Files, Scoop, Android Termux)."""
     found: List[str] = []
     if os.name == "nt":
         local_app = os.environ.get("LOCALAPPDATA", "")

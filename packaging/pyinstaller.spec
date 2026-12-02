@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec đóng gói Karius Academic System (KAS) thành ứng dụng độc lập (Windows / Linux)."""
+"""PyInstaller spec đóng gói Karius Academic System (KAS) thành ứng dụng độc lập (Windows)."""
 
 import sys
 from pathlib import Path

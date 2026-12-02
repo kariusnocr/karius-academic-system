@@ -2,11 +2,11 @@
 
 [![Release](https://img.shields.io/badge/release-v2.4.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
 [![Website](https://img.shields.io/badge/website-kariusnocr.github.io-0d9488?style=flat-square)](https://kariusnocr.github.io/karius-academic-system/)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-10b981?style=flat-square)](#cài-đặt-nhanh)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-10b981?style=flat-square)](#cài-đặt-nhanh)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](pyproject.toml)
 [![CI](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml/badge.svg)](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml)
 
-Nền tảng quản trị tri thức học thuật & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành cho **Windows, Linux và Android** — tích hợp **Vault Explorer v2**, **SQLite FTS5**, **Digitizer Studio**, **Hybrid RAG & Study Studio**, **MCP `2026-07-28`**, **Android APK v2** và **Plugin SDK (`kas.plugins`)**.
+Nền tảng quản trị tri thức học thuật & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành riêng cho **Windows và Android** — tích hợp **Vault Explorer v2**, **SQLite FTS5**, **Digitizer Studio**, **Hybrid RAG & Study Studio**, **MCP `2026-07-28`**, **Android APK v2** và **Plugin SDK (`kas.plugins`)**.
 
 > **Trang chủ & Tài liệu trực tuyến**: [kariusnocr.github.io/karius-academic-system](https://kariusnocr.github.io/karius-academic-system/)
 
@@ -18,7 +18,8 @@ Nền tảng quản trị tri thức học thuật & đa kho dữ liệu (**Loca
 | :--- | :--- | :--- |
 | **Windows 10 / 11** *(an toàn Smart App Control)* | 1 lệnh PowerShell hoặc nhấp đúp `.cmd` | [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · [`kas-windows-x64.exe`](https://github.com/kariusnocr/karius-academic-system/releases/latest) |
 | **Android 8.0+** *(API 26–35)* | Cài trực tiếp APK gốc (Python 3.11 nhúng) hoặc Termux | [`kas-android.apk`](https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk) |
-| **Linux** *(x86_64 / Docker)* | Binary độc lập, `pip` hoặc Docker `ghcr.io` | [`kas-linux-x64`](https://github.com/kariusnocr/karius-academic-system/releases/latest) · `.whl` |
+
+> **Phạm vi hỗ trợ**: KAS phát triển và kiểm thử chính thức cho **Windows 10/11** và **Android 8.0+**.
 
 ### Windows 11 (Khuyến nghị)
 ```powershell
@@ -30,15 +31,12 @@ irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/pac
 ```
 *Cài ngoại tuyến*: tải [`kas-windows-sac-safe.zip`](https://github.com/kariusnocr/karius-academic-system/releases/latest) → giải nén → nhấp đúp `Cai_Dat_KAS_Windows11.cmd`.
 
-### Android & Linux
-```bash
-# Android Termux (1 lệnh)
-curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
-
-# Linux từ mã nguồn (Python 3.11+) hoặc Docker Compose (http://127.0.0.1:8765)
-pip install -e ".[all]"
-docker compose up --build -d
-```
+### Android (APK gốc hoặc Termux)
+- **Ứng dụng gốc (`KAS`)**: Tải [`kas-android.apk`](https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk) và chạm để cài đặt.
+- **Android Termux (1 lệnh)**:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/packaging/android/install_android_termux.sh | bash
+  ```
 
 ---
 
@@ -93,7 +91,7 @@ kas update
 │   ├── web/         # Máy chủ Web (FastAPI / stdlib-http), Desktop Shell & Android Bridge
 │   ├── cli/         # CLI hợp nhất `kas` & Console tích hợp
 │   └── sync/        # Đồng bộ Google Drive & kiểm toán bảo mật GitHub
-├── packaging/       # Bộ cài Windows SAC-safe, Android Gradle/Chaquopy & PyInstaller
+├── packaging/       # Bộ cài Windows SAC-safe, Android Gradle/Chaquopy & PyInstaller (Windows)
 ├── website/         # Website chính thức KAS (GitHub Pages)
 ├── docs/            # Hướng dẫn cài đặt, tổng quan kiến trúc & quy ước Danh Mục V7
 └── tests/           # Kiểm thử đơn vị, route-parity, bảo mật & Playwright E2E
