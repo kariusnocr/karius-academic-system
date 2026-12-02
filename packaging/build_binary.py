@@ -29,9 +29,13 @@ def main() -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    ap = argparse.ArgumentParser(description="Đóng gói nhị phân độc lập Karius Academic System (KAS) v1.0.")
+    ap = argparse.ArgumentParser(description="Đóng gói nhị phân độc lập Windows (.exe) cho Karius Academic System (KAS).")
     ap.add_argument("--mode", choices=["cli", "desktop"], default="cli", help="Chế độ đóng gói: cli hoặc desktop (pywebview)")
     args = ap.parse_args()
+
+    if platform.system() != "Windows":
+        print("KAS chỉ hỗ trợ đóng gói nhị phân độc lập trên Windows (.exe). Linux và macOS đã ngừng hỗ trợ.", file=sys.stderr)
+        return 1
 
     if not shutil.which("pyinstaller"):
         print("Thiếu PyInstaller. Cài bằng: pip install pyinstaller", file=sys.stderr)
@@ -44,7 +48,6 @@ def main() -> int:
     cmd = ["pyinstaller", "--clean", "--noconfirm", str(spec)]
     if args.mode == "desktop":
         entry = ROOT / "src" / "karius_academic_system" / "web" / "desktop.py"
-        sep = ";" if platform.system() == "Windows" else ":"
         cmd = [
             "pyinstaller",
             "--clean",
@@ -53,8 +56,8 @@ def main() -> int:
             "--windowed",
             "--name", "kas-desktop",
             "--paths", str(ROOT / "src"),
-            "--add-data", f"{ROOT / 'src/karius_academic_system/data/kas_config.json'}{sep}karius_academic_system/data",
-            "--add-data", f"{ROOT / 'src/karius_academic_system/web/static'}{sep}karius_academic_system/web/static",
+            "--add-data", f"{ROOT / 'src/karius_academic_system/data/kas_config.json'};karius_academic_system/data",
+            "--add-data", f"{ROOT / 'src/karius_academic_system/web/static'};karius_academic_system/web/static",
             "--collect-submodules", "karius_academic_system",
             str(entry),
         ]

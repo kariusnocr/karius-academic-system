@@ -42,7 +42,9 @@ def find_cli_tool(name: str) -> Optional[str]:
             if c.is_file():
                 return str(c)
     else:
-        for prefix in ("/usr/bin", "/usr/local/bin", "/data/data/com.termux/files/usr/bin"):
+        termux_prefix = os.environ.get("PREFIX", "").strip()
+        prefixes = [p for p in (f"{termux_prefix}/bin" if termux_prefix else "", "/data/data/com.termux/files/usr/bin") if p]
+        for prefix in prefixes:
             c = Path(prefix) / name
             if c.is_file():
                 return str(c)
@@ -67,23 +69,6 @@ def detect_tesseract_languages() -> Tuple[List[str], Optional[str]]:
 def find_unicode_ttf_font(*, bold: bool = False, serif: bool = True) -> Optional[Path]:
     """Tìm phông TrueType hỗ trợ đầy đủ dấu tiếng Việt Unicode trên Windows và Android."""
     if serif:
-        linux_cands = (
-            [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
-                "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-            ]
-            if bold
-            else [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
-                "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            ]
-        )
         win_cands = (
             [r"C:\Windows\Fonts\timesbd.ttf", r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\seguisb.ttf"]
             if bold
@@ -95,21 +80,6 @@ def find_unicode_ttf_font(*, bold: bool = False, serif: bool = True) -> Optional
             else ["/system/fonts/NotoSerif-Regular.ttf", "/system/fonts/Roboto-Regular.ttf"]
         )
     else:
-        linux_cands = (
-            [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-                "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-            ]
-            if bold
-            else [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-                "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-            ]
-        )
         win_cands = (
             [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\calibrib.ttf", r"C:\Windows\Fonts\segoeuib.ttf"]
             if bold
@@ -125,7 +95,7 @@ def find_unicode_ttf_font(*, bold: bool = False, serif: bool = True) -> Optional
     all_cands: List[str] = []
     if env_override:
         all_cands.append(env_override)
-    all_cands.extend(win_cands if platform.system() == "Windows" else (linux_cands + android_cands))
+    all_cands.extend(win_cands if platform.system() == "Windows" else android_cands)
 
     for fp in all_cands:
         p = Path(fp)

@@ -72,10 +72,6 @@ def _windows_shortcuts() -> List[Path]:
     return candidates
 
 
-def _posix_launchers() -> List[Path]:
-    return []
-
-
 def _default_data_root() -> Path:
     env = os.environ.get("KAS_DATA_DIR")
     if env:
@@ -214,17 +210,6 @@ def inspect_installation(
             "size_bytes": 0,
             "size_human": "—",
         })
-    else:
-        for lp in _posix_launchers():
-            items.append({
-                "category": "shortcut",
-                "label": f"Lối tắt ứng dụng ({lp.name})",
-                "path": str(lp),
-                "exists": lp.exists(),
-                "selected": lp.exists(),
-                "size_bytes": _dir_size_bytes(lp),
-                "size_human": sc.human_size(_dir_size_bytes(lp)),
-            })
 
     cfg_size = _dir_size_bytes(cfg_dir)
     items.append({
@@ -352,11 +337,6 @@ def perform_uninstall(
         if win_root.exists():
             ok, msg = _safe_remove_path(win_root)
             (removed if ok else errors).append(msg)
-    else:
-        for lp in _posix_launchers():
-            if lp.exists():
-                ok, msg = _safe_remove_path(lp)
-                (removed if ok else errors).append(msg)
 
     # 2. Tùy chọn xóa cấu hình & dữ liệu chỉ mục
     if remove_config:

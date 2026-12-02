@@ -70,15 +70,18 @@ def _check_cli_tool(bin_name: str, purpose: str, *, is_android_apk: bool = False
 
 
 def _check_fonts() -> Dict[str, Any]:
-    cands = [
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    cands: List[Path] = []
+    env_font = os.environ.get("KAS_STUDIO_TTF_REGULAR", "").strip()
+    if env_font:
+        cands.append(Path(env_font))
+    cands.extend([
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/segoeui.ttf"),
+        Path("C:/Windows/Fonts/times.ttf"),
         Path("/system/fonts/Roboto-Regular.ttf"),
         Path("/system/fonts/NotoSans-Regular.ttf"),
         Path("/system/fonts/DroidSans.ttf"),
-        Path("/Library/Fonts/Arial Unicode.ttf"),
-        Path("C:/Windows/Fonts/arial.ttf"),
-    ]
+    ])
     found = [str(p) for p in cands if p.exists()]
     return {"ok": bool(found), "paths": found}
 

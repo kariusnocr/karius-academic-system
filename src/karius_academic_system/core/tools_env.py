@@ -28,10 +28,13 @@ _WINGET_PACKAGE_GLOBS: Sequence[tuple[str, str]] = (
     ("UB-Mannheim.TesseractOCR*", ""),
 )
 
-_POSIX_EXTRA_DIRS: Sequence[str] = (
-    "/usr/local/bin",
-    "/opt/antigravity/bin",
-)
+def _android_termux_bin_dirs() -> List[str]:
+    dirs: List[str] = []
+    prefix = os.environ.get("PREFIX", "").strip()
+    if prefix:
+        dirs.append(str(Path(prefix) / "bin"))
+    dirs.append("/data/data/com.termux/files/usr/bin")
+    return dirs
 
 
 def shared_tessdata_dir() -> Path:
@@ -106,7 +109,7 @@ def discover_standard_tool_dirs() -> List[str]:
             except OSError:
                 continue
     else:
-        for d in _POSIX_EXTRA_DIRS:
+        for d in _android_termux_bin_dirs():
             if Path(d).is_dir():
                 found.append(d)
     return found

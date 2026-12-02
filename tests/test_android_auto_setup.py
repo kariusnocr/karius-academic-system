@@ -3,7 +3,7 @@
 - Tự động tải, kiểm chứng SHA-256 & giải nén wheel thuần Python (`*-none-any.whl`) kể cả phụ thuộc bắc cầu vào `android_site_packages`
 - Từ chối wheel có đường dẫn không an toàn (ZipSlip) hoặc sai SHA-256
 - Bỏ qua các thư viện desktop-only (`fastapi`, `uvicorn`, `pywebview`) & thư viện C/native (`Pillow`, `numpy`) một cách sạch sẽ trên `chaquopy_apk`
-- Xử lý hộp cát Android (`SELinux/W^X`) cho công cụ CLI mà không báo lỗi thiếu `winget/apt`
+- Xử lý hộp cát Android (`SELinux/W^X`) cho công cụ CLI mà không báo lỗi thiếu `winget/pkg`
 - Hỗ trợ trình quản lý gói `pkg` trên Android Termux (`termux`)
 - Kiểm chứng cấu hình `packaging/android/app/build.gradle`, `install_android_termux.sh`, `doctor.py` & giao diện di động (`index.html`, `app.js`, `styles.css`).
 """
