@@ -1,12 +1,12 @@
 # KAS — Karius Academic System
 
-[![Release](https://img.shields.io/badge/release-v2.6.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
+[![Release](https://img.shields.io/badge/release-v2.7.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
 [![Website](https://img.shields.io/badge/website-kariusnocr.github.io-0d9488?style=flat-square)](https://kariusnocr.github.io/karius-academic-system/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-10b981?style=flat-square)](#cài-đặt-nhanh)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](pyproject.toml)
 [![CI](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml/badge.svg)](https://github.com/kariusnocr/karius-academic-system/actions/workflows/ci.yml)
 
-Nền tảng quản trị tri thức học thuật **Second Brain** & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành riêng cho **Windows và Android** — tích hợp **Mạng lưới Tri thức kiểu Obsidian (Knowledge Graph)**, **Vault Explorer v2**, **SQLite FTS5**, **Digitizer Studio**, **Hybrid RAG & Study Studio**, **MCP `2026-07-28`**, **Android APK v2** và **Plugin SDK (`kas.plugins`)**.
+Nền tảng quản trị tri thức học thuật **Second Brain** & đa kho dữ liệu (**Local FS, Google Drive, WebDAV, S3/R2, rclone**) dành riêng cho **Windows và Android** — tích hợp **Mạng lưới Tri thức kiểu Obsidian (Knowledge Graph)**, **Spatial JSON Canvas 1.0**, **Ôn tập FSRS v4.5**, **KAS Dataview & GraphRAG 2-hop**, **Vault Explorer v2**, **SQLite FTS5**, **Digitizer Studio**, **MCP `2026-07-28`**, **Android APK v2** và **Plugin SDK (`kas.plugins`)**.
 
 > **Trang chủ & Tài liệu trực tuyến**: [kariusnocr.github.io/karius-academic-system](https://kariusnocr.github.io/karius-academic-system/)
 
@@ -44,12 +44,13 @@ irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/pac
 
 | Phân hệ | Khả năng chính |
 | :--- | :--- |
-| **Second Brain & Mạng Tri Thức (`kas brain`)** | Liên kết 2 chiều kiểu **Obsidian** (`[[Wikilinks]]`, `![[Embeds]]`, `supports::`/`contradicts::`/`extends::`), **Đồ thị Lực Toàn cục & Cục bộ**, Backlinks ngữ cảnh, Unlinked Mentions, **PageRank Hubs & Cộng đồng**, **Daily Notes**, **Auto-MOC**, gợi ý liên kết AI ngoại tuyến & đồng bộ 2 chiều Obsidian Vault. |
-| **Đa kho dữ liệu (5 Backends)** | Quản lý song song thư mục cục bộ/NAS, Google Drive, WebDAV, S3/R2/MinIO và `rclone` trên chỉ mục **SQLite WAL v6**. |
+| **Second Brain & Mạng Tri Thức (`kas brain`)** | Liên kết 2 chiều kiểu **Obsidian** (`[[Wikilinks]]`, Live Transclusion `![[Note#Heading]]`/`![[Note#^block]]`, `supports::`/`contradicts::`/`extends::`), **Đồ thị Lực Toàn cục & Cục bộ**, Backlinks ngữ cảnh, Unlinked Mentions, **PageRank Hubs & Cộng đồng**, **Daily Notes**, **Auto-MOC**, **Inbox Triage**, đồng bộ 2 chiều Obsidian Vault. |
+| **Spatial Canvas, FSRS & Dataview** | **Knowledge Canvas** không gian chuẩn **Obsidian JSON Canvas 1.0** (`.canvas`), **Ôn tập ngắt quãng FSRS v4.5** tự trích thẻ (`Q :: A`, `==cloze==`, `{{c1::...}}`, Highlights + xuất Anki `.tsv`), truy vấn động **KAS Dataview** (`TABLE`/`LIST`/`TASK` tích chọn trực tiếp), **GraphRAG 2-hop**, tổng hợp Literature Note & **Kiểm toán Lỗ hổng Tri thức**. |
+| **Đa kho dữ liệu (5 Backends)** | Quản lý song song thư mục cục bộ/NAS, Google Drive, WebDAV, S3/R2/MinIO và `rclone` trên chỉ mục **SQLite WAL v7**. |
 | **Vault Explorer v2 & FTS5** | Đọc-ghi an toàn qua `.kas_quarantine/` + **Undo Journal**, cuộn ảo 10.000+ tệp, xem trước đa định dạng và tìm kiếm **FTS5** xuyên kho. |
 | **Không gian Học thuật & V6/V8** | **Reader Studio** (`[[Wikilinks]]`, xuất Obsidian), trích dẫn **DOI/ISBN/arXiv → BibTeX/APA 7/IEEE**, Bases/Kanban, **Smart Rules** và chuẩn tên V6–V8. |
 | **Digitizer Studio (`kas studio`)** | **OCR 2 cột / OCRmyPDF**, **HTR chữ viết tay**, **Gỡ băng ASR + diễn giả**, **Video Slide+Audio** → xuất **Word (`.docx`), PDF, PowerPoint (`.pptx`), MD/HTML/SRT**. |
-| **Hybrid RAG & MCP `2026-07-28`** | Tìm kiếm lai **BM25 + Vector RRF (`k=60`)**, Study Studio (tóm tắt có trích dẫn, Mermaid, Anki); máy chủ **MCP** (stdio + HTTP `/mcp`) với **33+ công cụ** (bao gồm 7 công cụ Second Brain) cho Claude, Cursor, Antigravity. |
+| **Hybrid RAG & MCP `2026-07-28`** | Tìm kiếm lai **BM25 + Vector RRF (`k=60`)** kết hợp **GraphRAG**; máy chủ **MCP** (stdio + HTTP `/mcp`) với **38+ công cụ** (12 công cụ Second Brain) cho Claude, Cursor, Antigravity. |
 | **Android APK v2, Bảo mật & Plugin** | Ứng dụng gốc **`KAS`** ký số SHA-1 cố định, SAF, Share-to-KAS, quét QR/ISBN, đồng bộ 2 chiều LAN/Cloud (**3-way bisync**), App Lock PBKDF2, PIN/QR LAN và **Plugin SDK (`kas.plugins`)**. |
 
 ---
@@ -63,11 +64,13 @@ kas vault add "Kho Drive" "https://drive.google.com/drive/folders/<FOLDER_ID>"
 kas quet && kas duyet
 kas db search "triet hoc"
 
-# 2. Second Brain & Mạng lưới Liên kết Tri thức (Obsidian-style)
+# 2. Second Brain Complete (Obsidian Graph, Canvas, FSRS, Dataview & GraphRAG)
 kas brain daily
 kas brain note add "Nhận Thức Luận" --body "extends:: [[Kant 1781]] #triet-hoc"
 kas brain moc "Triết Học" --tag triet-hoc
-kas brain stats && kas brain path "Nhận Thức Luận" "Kant 1781"
+kas brain canvas from-graph --title "Bản Đồ Triết Học" && kas brain cards sync
+kas brain query "TABLE note_type, backlinks FROM #triet-hoc SORT backlinks DESC"
+kas brain graphrag "Kant phê phán kinh nghiệm luận như thế nào?" && kas brain gaps
 
 # 3. Số hóa & dựng tài liệu (Digitizer Studio)
 kas studio pipeline tai_lieu.md --out-dir ./outputs --formats docx,pdf,pptx,md
@@ -75,7 +78,7 @@ kas studio pipeline tai_lieu.md --out-dir ./outputs --formats docx,pdf,pptx,md
 # 4. Giao diện Desktop, ghép nối Android & AI / MCP
 kas desktop --browser --stdlib
 kas android serve --port 8765
-kas ai ask "Thống kê kho và kiểm tra lỗi đặt tên"
+kas ai ask "Kiểm toán lỗ hổng tri thức và cầu nối còn thiếu"
 kas mcp config --client claude
 kas update
 ```
@@ -87,12 +90,12 @@ kas update
 ```text
 ├── src/karius_academic_system/
 │   ├── core/        # Đa kho, LocalFS/Cloud, OAuth, Cài đặt, Tài khoản, Quy tắc tên, Nhật kí
-│   ├── store/       # SQLite WAL v5 + FTS5, AcademicStore & Undo Journal
-│   ├── ops/         # Explorer v2, Indexer, Auditor, Normalizer, Citations, Bisync, Update/Uninstall
+│   ├── store/       # SQLite WAL v7 + FTS5, AcademicStore & Undo Journal
+│   ├── ops/         # Explorer v2, Knowledge Graph, Canvas, FSRS, Dataview, GraphRAG, Citations, Bisync
 │   ├── media/       # Đọc đa định dạng, OCR, phân tích ảnh/âm thanh/video
 │   ├── digitizer/   # Số hóa tài liệu đa định dạng & kiểm toán QA học thuật
 │   ├── studio/      # KAS Digitizer Studio (OCR 2 cột, HTR, ASR, Video & xuất Word/PDF/PPTX)
-│   ├── ai/          # Hybrid RAG, Study Studio, Chatbot AI v2 & MCP Server 2026-07-28
+│   ├── ai/          # Hybrid RAG, GraphRAG, Study Studio, Chatbot AI v2 & MCP Server 2026-07-28
 │   ├── web/         # Máy chủ Web (FastAPI / stdlib-http), Desktop Shell & Android Bridge
 │   ├── cli/         # CLI hợp nhất `kas` & Console tích hợp
 │   └── sync/        # Đồng bộ Google Drive & kiểm toán bảo mật GitHub

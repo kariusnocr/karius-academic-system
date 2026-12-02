@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "karius-academic-system"
-version = "2.6.0"
+version = "2.7.0"
 description = "Karius Academic System (KAS) — Hệ thống quản trị tri thức, đa kho dữ liệu (Local/Google Drive), Hybrid RAG, Study Studio & kết nối AI/MCP 2026-07-28"
 readme = "README.md"
 requires-python = ">=3.11"

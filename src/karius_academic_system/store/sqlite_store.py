@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -374,6 +374,59 @@ CREATE TABLE IF NOT EXISTS graph_views (
 );
 """
 
+# Schema v7 (KAS 2.7.0): Knowledge Canvas không gian (JSON Canvas 1.0) & Ôn tập ngắt quãng FSRS v4.5.
+_SCHEMA_V7_SQL = """
+CREATE TABLE IF NOT EXISTS canvas_boards (
+    canvas_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    nodes_json TEXT NOT NULL DEFAULT '[]',
+    edges_json TEXT NOT NULL DEFAULT '[]',
+    viewport_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_canvas_updated ON canvas_boards(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS flashcards (
+    card_id TEXT PRIMARY KEY,
+    source_kind TEXT NOT NULL DEFAULT 'manual',
+    source_id TEXT NOT NULL DEFAULT '',
+    deck TEXT NOT NULL DEFAULT 'Mặc định',
+    card_type TEXT NOT NULL DEFAULT 'qa',
+    front_md TEXT NOT NULL DEFAULT '',
+    back_md TEXT NOT NULL DEFAULT '',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    stability REAL NOT NULL DEFAULT 0.0,
+    difficulty REAL NOT NULL DEFAULT 5.0,
+    elapsed_days REAL NOT NULL DEFAULT 0.0,
+    scheduled_days REAL NOT NULL DEFAULT 0.0,
+    reps INTEGER NOT NULL DEFAULT 0,
+    lapses INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'new',
+    due_at TEXT NOT NULL DEFAULT '',
+    last_review_at TEXT NOT NULL DEFAULT '',
+    suspended INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_flashcards_due ON flashcards(suspended, due_at);
+CREATE INDEX IF NOT EXISTS idx_flashcards_source ON flashcards(source_kind, source_id);
+CREATE INDEX IF NOT EXISTS idx_flashcards_deck ON flashcards(deck);
+
+CREATE TABLE IF NOT EXISTS flashcard_reviews (
+    review_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id TEXT NOT NULL REFERENCES flashcards(card_id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL,
+    prev_state TEXT NOT NULL DEFAULT '',
+    next_state TEXT NOT NULL DEFAULT '',
+    scheduled_days REAL NOT NULL DEFAULT 0.0,
+    reviewed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_fcreviews_card ON flashcard_reviews(card_id, reviewed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_fcreviews_time ON flashcard_reviews(reviewed_at DESC);
+"""
+
 _CHUNKS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     chunk_id UNINDEXED,
@@ -550,6 +603,8 @@ class StorageDB:
                 self._conn.execute("ALTER TABLE notes ADD COLUMN daily_date TEXT NOT NULL DEFAULT ''")
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_type ON notes(note_type)")
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_daily ON notes(daily_date)")
+        if current < 7:
+            self._conn.executescript(_SCHEMA_V7_SQL)
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True

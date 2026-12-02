@@ -866,6 +866,70 @@ _TOOLS: List[Dict[str, Any]] = [
         },
         "handler": lambda args: _tool_brain_generate_moc(args),
     },
+    {
+        "name": "kas_brain_graphrag",
+        "description": "Truy vấn GraphRAG kết hợp Hybrid RAG (tài liệu kho) + Ghi chú Second Brain + mở rộng 2-hop trên Mạng Tri Thức & phát hiện mâu thuẫn.",
+        "annotations": _ann("Truy vấn GraphRAG 2-hop", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Câu hỏi nghiên cứu hoặc chủ đề cần tổng hợp"},
+                "limit": {"type": "integer", "default": 6},
+                "hops": {"type": "integer", "default": 2},
+                "branch": {"type": "string", "default": ""},
+            },
+            "required": ["query"],
+        },
+        "handler": lambda args: _tool_brain_graphrag(args),
+    },
+    {
+        "name": "kas_brain_dataview",
+        "description": "Chạy truy vấn động kiểu Obsidian Dataview (`TABLE` / `LIST` / `TASK`, `FROM`, `WHERE`, `SORT`, `LIMIT`) trên ghi chú và tài liệu kho.",
+        "annotations": _ann("Truy vấn động KAS Dataview", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Câu truy vấn Dataview, vd: TABLE note_type, backlinks WHERE backlinks >= 1 SORT backlinks DESC"},
+            },
+            "required": ["query"],
+        },
+        "handler": lambda args: _tool_brain_dataview(args),
+    },
+    {
+        "name": "kas_brain_gaps",
+        "description": "Kiểm toán lỗ hổng tri thức Second Brain: mâu thuẫn `contradicts`, cầu nối ngữ nghĩa chưa liên kết, chủ đề mờ, Inbox tồn đọng & thẻ FSRS quá hạn.",
+        "annotations": _ann("Kiểm toán lỗ hổng tri thức Second Brain", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "handler": lambda args: _tool_brain_gaps(args),
+    },
+    {
+        "name": "kas_brain_cards_sync",
+        "description": "Tự động đồng bộ Flashcards FSRS v4.5 (`Q :: A`, `Q:/A:`, `==cloze==`, `{{c1::...}}` & Highlight) từ toàn bộ Second Brain và trả thống kê ôn tập.",
+        "annotations": _ann("Đồng bộ thẻ ôn tập FSRS", read_only=False, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_annotations": {"type": "boolean", "default": True},
+            },
+        },
+        "handler": lambda args: _tool_brain_cards_sync(args),
+    },
+    {
+        "name": "kas_brain_canvas_from_graph",
+        "description": "Khởi tạo bảng Knowledge Canvas không gian chuẩn Obsidian JSON Canvas 1.0 từ một cụm Đồ thị Tri thức.",
+        "annotations": _ann("Sinh bảng Knowledge Canvas từ Đồ thị", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "default": ""},
+                "center": {"type": "string", "default": ""},
+                "depth": {"type": "integer", "default": 2},
+                "tag": {"type": "string", "default": ""},
+                "max_nodes": {"type": "integer", "default": 24},
+            },
+        },
+        "handler": lambda args: _tool_brain_canvas_from_graph(args),
+    },
 ]
 
 
@@ -1118,6 +1182,49 @@ def _tool_brain_generate_moc(args: Dict[str, Any]) -> Dict[str, Any]:
             branch=str(args.get("branch") or ""),
             topic=str(args.get("topic") or ""),
             save=bool(args.get("save", True)),
+        )
+
+
+def _tool_brain_graphrag(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.second_brain_pro import graph_rag_retrieve
+
+    return graph_rag_retrieve(
+        str(args.get("query") or ""),
+        limit=int(args.get("limit") or 6),
+        hops=int(args.get("hops") or 2),
+        branch=str(args.get("branch") or "").strip() or None,
+    )
+
+
+def _tool_brain_dataview(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.second_brain_pro import run_dataview_query
+
+    return run_dataview_query(str(args.get("query") or ""))
+
+
+def _tool_brain_gaps(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.second_brain_pro import detect_knowledge_gaps
+
+    return detect_knowledge_gaps()
+
+
+def _tool_brain_cards_sync(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.spaced_repetition import SpacedRepetitionEngine
+
+    with SpacedRepetitionEngine() as srs:
+        return srs.sync_cards_from_vault(include_annotations=bool(args.get("include_annotations", True)))
+
+
+def _tool_brain_canvas_from_graph(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_canvas import KnowledgeCanvasEngine
+
+    with KnowledgeCanvasEngine() as eng:
+        return eng.create_board_from_graph(
+            str(args.get("title") or ""),
+            center=str(args.get("center") or ""),
+            depth=int(args.get("depth") or 2),
+            tag=str(args.get("tag") or ""),
+            max_nodes=int(args.get("max_nodes") or 24),
         )
 
 

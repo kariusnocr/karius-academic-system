@@ -134,8 +134,8 @@ KAS_TOP_COMMANDS: Tuple[str, ...] = (
 
 KAS_SUBCOMMANDS: Dict[str, Tuple[str, ...]] = {
     "vault": ("list", "add", "use", "info", "remove", "init-structure"),
-    "brain": ("stats", "graph", "note", "link", "path", "daily", "capture", "moc", "suggest", "rebuild", "export-obsidian", "import-obsidian"),
-    "mang-tri-thuc": ("stats", "graph", "note", "link", "path", "daily", "capture", "moc", "suggest", "rebuild", "export-obsidian", "import-obsidian"),
+    "brain": ("stats", "graph", "note", "link", "path", "daily", "capture", "moc", "suggest", "rebuild", "export-obsidian", "import-obsidian", "canvas", "cards", "query", "graphrag", "gaps", "synthesize"),
+    "mang-tri-thuc": ("stats", "graph", "note", "link", "path", "daily", "capture", "moc", "suggest", "rebuild", "export-obsidian", "import-obsidian", "canvas", "cards", "query", "graphrag", "gaps", "synthesize"),
     "auth": ("status", "login", "logout"),
     "db": ("stats", "search", "import", "export", "vacuum"),
     "rules": ("show", "presets", "test", "apply", "reset"),

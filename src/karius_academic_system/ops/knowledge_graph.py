@@ -2700,6 +2700,41 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_imp = sub.add_parser("import-obsidian", help="Nhập thư mục Obsidian Vault (.md) vào KAS Second Brain")
     p_imp.add_argument("source_dir", help="Thư mục Obsidian nguồn")
 
+    p_cv = sub.add_parser("canvas", help="Quản lý Knowledge Canvas không gian (JSON Canvas 1.0)")
+    cv_sub = p_cv.add_subparsers(dest="canvas_act", required=True)
+    cv_sub.add_parser("list", help="Liệt kê các bảng Canvas")
+    pcv_fg = cv_sub.add_parser("from-graph", help="Tạo bảng Canvas từ Đồ thị Tri thức")
+    pcv_fg.add_argument("--title", default="")
+    pcv_fg.add_argument("--center", default="")
+    pcv_fg.add_argument("--tag", default="")
+    pcv_fg.add_argument("--depth", type=int, default=2)
+    pcv_ex = cv_sub.add_parser("export", help="Xuất bảng Canvas ra tệp .canvas (JSON Canvas 1.0)")
+    pcv_ex.add_argument("canvas_id")
+    pcv_ex.add_argument("--out", default="")
+    pcv_im = cv_sub.add_parser("import", help="Nhập tệp .canvas từ Obsidian vào KAS")
+    pcv_im.add_argument("path")
+
+    p_cd = sub.add_parser("cards", help="Ôn tập ngắt quãng FSRS v4.5 (sync / due / stats)")
+    cd_sub = p_cd.add_subparsers(dest="cards_act", required=True)
+    cd_sub.add_parser("sync", help="Tự động đồng bộ Flashcards từ ghi chú & highlight")
+    cd_sub.add_parser("due", help="Xem các thẻ đến hạn ôn tập hôm nay")
+    cd_sub.add_parser("stats", help="Thống kê Retention %, Streak & Bộ thẻ")
+
+    p_dv = sub.add_parser("query", help="Chạy truy vấn động KAS Dataview (TABLE / LIST / TASK)")
+    p_dv.add_argument("dataview_query", help="Câu truy vấn Dataview")
+    p_dv.add_argument("--json", action="store_true", dest="as_json")
+
+    p_gr = sub.add_parser("graphrag", help="Truy vấn GraphRAG kết hợp Hybrid RAG + 2-hop Knowledge Graph")
+    p_gr.add_argument("question", help="Câu hỏi nghiên cứu")
+    p_gr.add_argument("--hops", type=int, default=2)
+    p_gr.add_argument("--json", action="store_true", dest="as_json")
+
+    p_gp = sub.add_parser("gaps", help="Kiểm toán lỗ hổng tri thức (mâu thuẫn, cầu nối thiếu, ghost, inbox, FSRS)")
+    p_gp.add_argument("--json", action="store_true", dest="as_json")
+
+    p_syn = sub.add_parser("synthesize", help="Tự tổng hợp Literature Note từ Highlight & Trích dẫn của 1 tài liệu")
+    p_syn.add_argument("doc", help="doc_uid hoặc item_id tài liệu kho")
+
     args = ap.parse_args(argv)
     with KnowledgeGraphEngine() as kg:
         if args.action == "stats":
@@ -2846,6 +2881,81 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         if args.action == "import-obsidian":
             res = kg.import_obsidian_vault(Path(args.source_dir))
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0 if res.get("ok") else 1
+
+        if args.action == "canvas":
+            from karius_academic_system.ops.knowledge_canvas import KnowledgeCanvasEngine
+
+            with KnowledgeCanvasEngine(kg.db) as ceng:
+                if args.canvas_act == "list":
+                    print(json.dumps({"ok": True, "boards": ceng.list_boards()}, ensure_ascii=False, indent=2))
+                    return 0
+                if args.canvas_act == "from-graph":
+                    res = ceng.create_board_from_graph(args.title, center=args.center, depth=args.depth, tag=args.tag)
+                    print(json.dumps(res, ensure_ascii=False, indent=2))
+                    return 0
+                if args.canvas_act == "export":
+                    res = ceng.export_json_canvas(args.canvas_id)
+                    if res.get("ok") and args.out:
+                        Path(args.out).write_text(res["raw_json"], encoding="utf-8")
+                    print(json.dumps(res, ensure_ascii=False, indent=2))
+                    return 0 if res.get("ok") else 1
+                if args.canvas_act == "import":
+                    res = ceng.import_json_canvas(file_path=Path(args.path))
+                    print(json.dumps(res, ensure_ascii=False, indent=2))
+                    return 0 if res.get("ok") else 1
+
+        if args.action == "cards":
+            from karius_academic_system.ops.spaced_repetition import SpacedRepetitionEngine
+
+            with SpacedRepetitionEngine(kg.db) as srs:
+                if args.cards_act == "sync":
+                    print(json.dumps(srs.sync_cards_from_vault(), ensure_ascii=False, indent=2))
+                    return 0
+                if args.cards_act == "due":
+                    print(json.dumps({"ok": True, "cards": srs.get_due_cards()}, ensure_ascii=False, indent=2))
+                    return 0
+                if args.cards_act == "stats":
+                    print(json.dumps(srs.study_stats(), ensure_ascii=False, indent=2))
+                    return 0
+
+        if args.action == "query":
+            from karius_academic_system.ops.second_brain_pro import run_dataview_query
+
+            res = run_dataview_query(args.dataview_query, db=kg.db)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0 if res.get("ok") else 1
+
+        if args.action == "graphrag":
+            from karius_academic_system.ops.second_brain_pro import graph_rag_retrieve
+
+            res = graph_rag_retrieve(args.question, hops=args.hops, db=kg.db)
+            if args.as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                sc.log(res.get("synthesis_markdown", ""))
+            return 0 if res.get("ok") else 1
+
+        if args.action == "gaps":
+            from karius_academic_system.ops.second_brain_pro import detect_knowledge_gaps
+
+            res = detect_knowledge_gaps(db=kg.db)
+            if args.as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                sm = res["summary"]
+                sc.log(
+                    f"[KNOWLEDGE GAPS] Sức khỏe: {res['health_score']}/100 | Mâu thuẫn: {sm['contradictions']} | "
+                    f"Cầu nối thiếu: {sm['missing_bridges']} | Chủ đề mờ: {sm['ghost_topics']} | "
+                    f"Inbox: {sm['inbox_backlog']} | FSRS đến hạn: {sm['due_flashcards']}"
+                )
+            return 0
+
+        if args.action == "synthesize":
+            from karius_academic_system.ops.second_brain_pro import synthesize_literature_note
+
+            res = synthesize_literature_note(args.doc, db=kg.db)
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0 if res.get("ok") else 1
 
