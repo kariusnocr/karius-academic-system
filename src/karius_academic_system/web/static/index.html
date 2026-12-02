@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.5.0</title>
+  <title>KAS — Karius Academic System v2.6.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.5.0" />
-  <script defer src="/static/app.js?v=2.5.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.5.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.6.0" />
+  <script defer src="/static/app.js?v=2.6.0"></script>
+  <script type="module" src="/static/js/main.js?v=2.6.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.5.0</span>
+            <span class="brand-ver" id="verTag">v2.6.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -135,6 +135,10 @@
           <button type="button" class="tab-btn" data-tab="explorer" title="Duyệt Thư Mục &amp; Tệp">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
             <span class="nav-label">Duyệt Kho</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="brain" title="Mạng Tri Thức &amp; Second Brain (Obsidian)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><circle cx="18" cy="17" r="2"/><line x1="8.2" y1="7.2" x2="15.5" y2="7"/><line x1="7.3" y1="8.2" x2="10.8" y2="15.7"/><line x1="16.7" y1="9.2" x2="13.2" y2="15.8"/><line x1="14.4" y1="17.6" x2="16" y2="17.3"/></svg>
+            <span class="nav-label">Mạng Tri Thức</span>
           </button>
           <button type="button" class="tab-btn active" data-tab="vaults" title="Kho Dữ Liệu">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -496,6 +500,238 @@
                 <div style="color:var(--muted); font-size:13px; padding:18px 4px; text-align:center;">
                   Chọn một thư mục hoặc tệp tin để xem chi tiết &amp; xem trước trực tiếp.
                 </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- TAB: MẠNG TRI THỨC & SECOND BRAIN (OBSIDIAN-STYLE KNOWLEDGE GRAPH) -->
+        <section id="tab-brain" class="section">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Mạng Tri Thức &amp; Second Brain</h2>
+              <p class="page-sub">Liên kết tài liệu dạng mạng lưới 2 chiều như Obsidian — <code>[[Wikilinks]]</code>, liên kết ngữ nghĩa, Backlinks, Unlinked Mentions, MOC &amp; Đồ thị Tri thức.</p>
+            </div>
+            <div class="row-actions">
+              <div class="brain-health-pill" title="Điểm Sức khỏe Second Brain">
+                <span>Sức khỏe:</span>
+                <strong id="brainHealthScore">0/100</strong>
+                <span id="brainHealthMini" class="brain-health-mini">0 ghi chú</span>
+              </div>
+              <button type="button" class="btn sm" id="brainNewNoteBtn">+ Ghi chú mới</button>
+              <button type="button" class="btn secondary sm" id="brainDailyNoteBtn">Nhật ký Hôm nay</button>
+              <button type="button" class="btn secondary sm" id="brainRebuildBtn" title="Quét lại toàn bộ ghi chú, highlight và tệp .md trong kho">Đồng bộ Đồ thị</button>
+            </div>
+          </div>
+
+          <div class="brain-studio">
+            <!-- CỘT TRÁI: ĐIỀU HƯỚNG SECOND BRAIN, QUICK CAPTURE & PHÂN TÍCH -->
+            <aside class="brain-sidebar" aria-label="Danh sách ghi chú Second Brain">
+              <div class="brain-capture-box">
+                <input type="text" id="brainQuickCaptureInput" placeholder="Ghi nhanh ý tưởng vào Inbox (Enter)..." />
+                <button type="button" class="btn sm" id="brainQuickCaptureBtn" title="Lưu nhanh Fleeting Note">+</button>
+              </div>
+
+              <div class="brain-search-box">
+                <input type="text" id="brainSearchInput" placeholder="Tìm ghi chú FTS5, #thẻ, bí danh..." />
+              </div>
+
+              <div class="brain-type-pills" role="group" aria-label="Lọc loại ghi chú Zettelkasten">
+                <button type="button" class="brain-pill-btn active" data-brain-type="">Tất cả</button>
+                <button type="button" class="brain-pill-btn" data-brain-type="permanent">Vĩnh viễn</button>
+                <button type="button" class="brain-pill-btn" data-brain-type="literature">Tài liệu</button>
+                <button type="button" class="brain-pill-btn" data-brain-type="moc">MOC</button>
+                <button type="button" class="brain-pill-btn" data-brain-type="fleeting">Nhanh</button>
+                <button type="button" class="brain-pill-btn" data-brain-type="daily">Nhật ký</button>
+                <button type="button" class="brain-pill-btn" data-brain-type="pinned">★ Ghim</button>
+              </div>
+
+              <div class="brain-tag-cloud" id="brainTagCloud"></div>
+
+              <div class="brain-notes-list" id="brainNotesList"></div>
+
+              <details class="brain-side-details">
+                <summary>Phân tích Đồ thị (Hubs · Cô lập · Mờ)</summary>
+                <div id="brainInsightsBody" class="brain-insights-body"></div>
+              </details>
+
+              <details class="brain-side-details">
+                <summary>Công cụ Second Brain (MOC &amp; Obsidian)</summary>
+                <div class="brain-tools-body">
+                  <div class="brain-mini-form">
+                    <label for="brainMocTopicInput">Tự động sinh Bản đồ Tri thức (MOC)</label>
+                    <div class="row-actions">
+                      <input type="text" id="brainMocTopicInput" placeholder="Chủ đề hoặc bỏ trống lấy #thẻ..." style="flex:1;" />
+                      <button type="button" class="btn secondary sm" id="brainGenMocBtn">Tạo MOC</button>
+                    </div>
+                  </div>
+                  <div class="brain-mini-form" style="margin-top:8px;">
+                    <label for="brainObsDirInput">Đồng bộ 2 chiều thư mục Obsidian Vault</label>
+                    <input type="text" id="brainObsDirInput" placeholder="Đường dẫn thư mục Obsidian..." style="width:100%;margin-bottom:6px;" />
+                    <div class="row-actions">
+                      <button type="button" class="btn secondary sm" id="brainObsExportBtn" style="flex:1;">Xuất sang Obsidian</button>
+                      <button type="button" class="btn secondary sm" id="brainObsImportBtn" style="flex:1;">Nhập từ Obsidian</button>
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </aside>
+
+            <!-- CỘT GIỮA: ĐỒ THỊ TRI THỨC TƯƠNG TÁC + TRÌNH SOẠN THẢO OBSIDIAN -->
+            <div class="brain-center" id="brainCenterArea" data-mode="split">
+              <div class="brain-center-topbar">
+                <div class="brain-mode-switch" role="group" aria-label="Chế độ hiển thị không gian tri thức">
+                  <button type="button" class="brain-mode-btn" data-brain-mode="graph">Đồ thị Toàn màn</button>
+                  <button type="button" class="brain-mode-btn active" data-brain-mode="split">Chia đôi (Đồ thị + Ghi chú)</button>
+                  <button type="button" class="brain-mode-btn" data-brain-mode="editor">Soạn thảo + Xem trước</button>
+                </div>
+                <span class="pill info" id="brainGraphStatsBadge">Toàn cục · 0 nút · 0 liên kết</span>
+              </div>
+
+              <!-- KHUNG ĐỒ THỊ LỰC HTML5 CANVAS -->
+              <div class="brain-graph-pane" id="brainGraphPane">
+                <div class="brain-graph-toolbar">
+                  <label class="brain-chk"><input type="checkbox" id="brainToggleDocs" checked /> Tài liệu</label>
+                  <label class="brain-chk"><input type="checkbox" id="brainToggleTags" /> Thẻ #tag</label>
+                  <label class="brain-chk"><input type="checkbox" id="brainToggleGhosts" checked /> Nút mờ</label>
+                  <label class="brain-chk"><input type="checkbox" id="brainToggleSemantic" /> Gợi ý AI</label>
+                  <select id="brainColorModeSel" aria-label="Màu hóa nút đồ thị">
+                    <option value="type">Màu theo loại nút</option>
+                    <option value="community">Màu theo cụm cộng đồng</option>
+                  </select>
+                  <span style="flex:1;"></span>
+                  <button type="button" class="btn secondary sm" id="brainPhysicsBtn">⏸ Vật lý</button>
+                  <button type="button" class="btn secondary sm" id="brainZoomOutBtn" title="Thu nhỏ">−</button>
+                  <button type="button" class="btn secondary sm" id="brainZoomInBtn" title="Phóng to">+</button>
+                  <button type="button" class="btn secondary sm" id="brainFitBtn" title="Căn vừa khung">Căn giữa</button>
+                </div>
+
+                <div class="brain-local-banner" id="brainLocalBanner" style="display:none;">
+                  <span>Đang xem <strong>Đồ thị Cục bộ (Local Graph)</strong></span>
+                  <div class="row-actions">
+                    <select id="brainLocalDepthSel" aria-label="Độ sâu đồ thị cục bộ">
+                      <option value="1">Độ sâu 1</option>
+                      <option value="2" selected>Độ sâu 2</option>
+                      <option value="3">Độ sâu 3</option>
+                    </select>
+                    <button type="button" class="btn secondary sm" id="brainExitLocalBtn">Về Toàn cục</button>
+                  </div>
+                </div>
+
+                <div class="brain-canvas-wrap">
+                  <canvas id="brainGraphCanvas" aria-label="Đồ thị Mạng lưới Tri thức KAS"></canvas>
+                  <div class="brain-hover-tip" id="brainGraphHoverTip" style="display:none;"></div>
+                  <div class="brain-legend">
+                    <span><i class="lg-dot lg-perm"></i>Vĩnh viễn</span>
+                    <span><i class="lg-sq lg-doc"></i>Tài liệu</span>
+                    <span><i class="lg-dot lg-moc"></i>MOC</span>
+                    <span><i class="lg-ghost"></i>Chưa tạo</span>
+                  </div>
+                </div>
+
+                <div class="brain-path-bar">
+                  <input type="text" id="brainPathFrom" placeholder="Tìm đường đi từ (ghi chú/tài liệu)..." />
+                  <span>→</span>
+                  <input type="text" id="brainPathTo" placeholder="đến nút đích..." />
+                  <button type="button" class="btn secondary sm" id="brainFindPathBtn">Tìm đường</button>
+                  <button type="button" class="btn secondary sm" id="brainClearPathBtn">Xóa</button>
+                  <span id="brainPathResult" class="brain-path-res"></span>
+                </div>
+              </div>
+
+              <!-- KHUNG SOẠN THẢO MARKDOWN OBSIDIAN + XEM TRƯỚC TRỰC TIẾP -->
+              <div class="brain-editor-pane" id="brainEditorPane">
+                <div class="brain-editor-head">
+                  <input type="text" id="brainNoteTitle" class="brain-title-input" placeholder="Tiêu đề ghi chú (gõ [[ trong nội dung để liên kết tức thì)..." />
+                  <div class="row-actions">
+                    <select id="brainNoteType" aria-label="Loại ghi chú Zettelkasten">
+                      <option value="permanent">Vĩnh viễn</option>
+                      <option value="literature">Tài liệu</option>
+                      <option value="fleeting">Nhanh</option>
+                      <option value="moc">MOC</option>
+                      <option value="daily">Nhật ký</option>
+                      <option value="concept">Khái niệm</option>
+                    </select>
+                    <select id="brainTemplateSel" aria-label="Chọn mẫu ghi chú">
+                      <option value="">Áp dụng mẫu (Template)...</option>
+                    </select>
+                    <button type="button" class="btn secondary sm" id="brainNotePinBtn">☆ Ghim</button>
+                    <button type="button" class="btn sm" id="brainSaveNoteBtn" title="Lưu &amp; cập nhật mạng liên kết (Ctrl+S)">Lưu</button>
+                    <button type="button" class="btn secondary sm" id="brainRenameNoteBtn" title="Đổi tên an toàn và tự động cập nhật mọi [[Wikilinks]] ở các ghi chú khác">Đổi tên Link</button>
+                    <button type="button" class="btn danger sm" id="brainDeleteNoteBtn">Xóa</button>
+                  </div>
+                </div>
+                <div class="brain-editor-sub">
+                  <span id="brainNoteDocBadge" class="pill">Ghi chú độc lập</span>
+                  <span class="brain-muted-sm">Cú pháp: <code>[[Ghi chú]]</code> · <code>![[Nhúng]]</code> · <code>supports:: [[Luận điểm]]</code> · <code>contradicts:: [[Phản biện]]</code> · <code>#nganh/mon</code></span>
+                </div>
+                <div class="brain-editor-grid">
+                  <div class="brain-textarea-wrap">
+                    <textarea id="brainNoteBody" placeholder="Viết Markdown... Gõ [[ để mở gợi ý liên kết ghi chú &amp; tài liệu trong kho. Nhấn Ctrl+S để lưu."></textarea>
+                    <div class="brain-ac-popover" id="brainWikiAutocomplete" style="display:none;"></div>
+                  </div>
+                  <div class="brain-preview-wrap" id="brainNotePreview">
+                    <div class="brain-empty">Bản xem trước trực tiếp (hỗ trợ nhấn trực tiếp vào <code>[[Wikilinks]]</code>, Callouts &amp; <code>#thẻ</code>).</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CỘT PHẢI: INSPECTOR (MINI LOCAL GRAPH, BACKLINKS NGỮ CẢNH, UNLINKED MENTIONS & AI SUGGEST) -->
+            <aside class="brain-inspector" id="brainInspector" aria-label="Chi tiết liên kết và ngữ cảnh nút tri thức">
+              <div class="brain-insp-head">
+                <strong id="brainInspectorTitle">Chọn 1 nút tri thức</strong>
+                <div id="brainInspectorSub" class="brain-muted-sm">Nhấn nút trên đồ thị hoặc danh sách ghi chú để xem ngữ cảnh 2 chiều.</div>
+              </div>
+
+              <div class="brain-mini-graph-box">
+                <div class="brain-insp-sec-head">
+                  <span>Đồ thị Cục bộ (1-hop)</span>
+                  <button type="button" class="btn secondary sm" id="brainExpandLocalBtn">Mở rộng</button>
+                </div>
+                <div class="brain-mini-canvas-wrap">
+                  <canvas id="brainMiniGraphCanvas" aria-label="Đồ thị cục bộ 1-hop"></canvas>
+                </div>
+              </div>
+
+              <div class="brain-insp-section">
+                <div class="brain-insp-sec-head"><span>Tạo liên kết có ngữ nghĩa</span></div>
+                <div class="brain-typed-builder">
+                  <input type="text" id="brainTypedTargetInput" placeholder="Tên ghi chú / tài liệu đích..." />
+                  <div class="row-actions" style="margin-top:6px;">
+                    <select id="brainTypedRelSel" style="flex:1;">
+                      <option value="references">Tham khảo (references)</option>
+                      <option value="supports">Ủng hộ (supports)</option>
+                      <option value="contradicts">Phản biện (contradicts)</option>
+                      <option value="extends">Mở rộng (extends)</option>
+                      <option value="part_of">Thuộc MOC (part_of)</option>
+                      <option value="annotates">Chú thích (annotates)</option>
+                      <option value="cites">Trích dẫn (cites)</option>
+                      <option value="related">Liên quan (related)</option>
+                    </select>
+                    <button type="button" class="btn sm" id="brainAddTypedLinkBtn">Nối</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="brain-insp-section">
+                <div class="brain-insp-sec-head"><span>Liên kết ngược (Backlinks)</span></div>
+                <div id="brainBacklinks" class="brain-insp-list"></div>
+              </div>
+
+              <div class="brain-insp-section">
+                <div class="brain-insp-sec-head"><span>Liên kết đi (Outgoing)</span></div>
+                <div id="brainOutLinks" class="brain-insp-list"></div>
+              </div>
+
+              <div class="brain-insp-section">
+                <div class="brain-insp-sec-head"><span>Đề cập chưa liên kết (Unlinked Mentions)</span></div>
+                <div id="brainUnlinkedMentions" class="brain-insp-list"></div>
+              </div>
+
+              <div class="brain-insp-section">
+                <div class="brain-insp-sec-head"><span>Gợi ý liên kết AI (Ngoại tuyến)</span></div>
+                <div id="brainAiSuggestions" class="brain-insp-list"></div>
               </div>
             </aside>
           </div>

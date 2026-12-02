@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -331,6 +331,49 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 CREATE INDEX IF NOT EXISTS idx_sync_runs_peer ON sync_runs(peer_id, started_at DESC);
 """
 
+# Schema v6 (KAS 2.6.0): Hệ thống Second Brain & Mạng lưới Liên kết Tri thức kiểu Obsidian (Knowledge Graph).
+_SCHEMA_V6_SQL = """
+CREATE TABLE IF NOT EXISTS knowledge_links (
+    link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    target_kind TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    target_raw TEXT NOT NULL DEFAULT '',
+    target_heading TEXT NOT NULL DEFAULT '',
+    alias_text TEXT NOT NULL DEFAULT '',
+    relation TEXT NOT NULL DEFAULT 'wikilink',
+    context_snippet TEXT NOT NULL DEFAULT '',
+    weight REAL NOT NULL DEFAULT 1.0,
+    is_manual INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_klinks_source ON knowledge_links(source_kind, source_id);
+CREATE INDEX IF NOT EXISTS idx_klinks_target ON knowledge_links(target_kind, target_id);
+CREATE INDEX IF NOT EXISTS idx_klinks_relation ON knowledge_links(relation);
+CREATE INDEX IF NOT EXISTS idx_klinks_raw ON knowledge_links(target_kind, target_raw);
+
+CREATE TABLE IF NOT EXISTS note_templates (
+    template_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    note_type TEXT NOT NULL DEFAULT 'permanent',
+    description TEXT NOT NULL DEFAULT '',
+    body_md TEXT NOT NULL DEFAULT '',
+    is_builtin INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS graph_views (
+    view_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    filter_json TEXT NOT NULL DEFAULT '{}',
+    layout_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+"""
+
 _CHUNKS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     chunk_id UNINDEXED,
@@ -338,6 +381,30 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     text_ascii,
     tokenize='unicode61'
 );
+"""
+
+_NOTES_FTS5_SQL = """
+CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+    note_id UNINDEXED,
+    title,
+    title_ascii,
+    aliases,
+    tags,
+    body_ascii,
+    tokenize='unicode61'
+);
+"""
+
+_NOTES_FTS_FALLBACK_SQL = """
+CREATE TABLE IF NOT EXISTS notes_fts (
+    note_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    title_ascii TEXT NOT NULL DEFAULT '',
+    aliases TEXT NOT NULL DEFAULT '',
+    tags TEXT NOT NULL DEFAULT '',
+    body_ascii TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_notes_fts_title ON notes_fts(title_ascii);
 """
 
 CHUNK_TARGET_CHARS = 1200
@@ -399,6 +466,7 @@ class StorageDB:
         self._conn.row_factory = sqlite3.Row
         self.has_fts5 = True
         self.has_chunks_fts = False
+        self.has_notes_fts = False
         self.has_sqlite_vec = self._try_load_sqlite_vec()
         self._init_schema()
 
@@ -435,7 +503,7 @@ class StorageDB:
             return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
 
     def _migrate(self) -> None:
-        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2 → v3 → v4)."""
+        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2 → v3 → v4 → v5 → v6)."""
         current = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
         if current < 2:
             self._conn.executescript(_SCHEMA_V2_SQL)
@@ -461,11 +529,38 @@ class StorageDB:
                 self._conn.execute("ALTER TABLE documents ADD COLUMN reading_progress REAL NOT NULL DEFAULT 0.0")
         if current < 5:
             self._conn.executescript(_SCHEMA_V5_SQL)
+        if current < 6:
+            self._conn.executescript(_SCHEMA_V6_SQL)
+            ncols = {r[1] for r in self._conn.execute("PRAGMA table_info(notes)").fetchall()}
+            if "note_type" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN note_type TEXT NOT NULL DEFAULT 'permanent'")
+            if "aliases_json" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN aliases_json TEXT NOT NULL DEFAULT '[]'")
+            if "tags_json" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'")
+            if "properties_json" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN properties_json TEXT NOT NULL DEFAULT '{}'")
+            if "folder_path" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN folder_path TEXT NOT NULL DEFAULT ''")
+            if "word_count" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
+            if "is_pinned" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+            if "daily_date" not in ncols:
+                self._conn.execute("ALTER TABLE notes ADD COLUMN daily_date TEXT NOT NULL DEFAULT ''")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_type ON notes(note_type)")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_daily ON notes(daily_date)")
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True
         except sqlite3.OperationalError:
             self.has_chunks_fts = False
+        try:
+            self._conn.executescript(_NOTES_FTS5_SQL)
+            self.has_notes_fts = True
+        except sqlite3.OperationalError:
+            self.has_notes_fts = False
+            self._conn.executescript(_NOTES_FTS_FALLBACK_SQL)
         if current < SCHEMA_VERSION:
             self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 

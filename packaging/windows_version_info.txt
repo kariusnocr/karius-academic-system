@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 5, 0, 0),
-    prodvers=(2, 5, 0, 0),
+    filevers=(2, 6, 0, 0),
+    prodvers=(2, 6, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,12 +17,12 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'kariusnocr'),
             StringStruct(u'FileDescription', u'Karius Academic System (KAS) — Multi-Vault Knowledge, Explorer, Android & AI Agent Suite'),
-            StringStruct(u'FileVersion', u'2.5.0.0'),
+            StringStruct(u'FileVersion', u'2.6.0.0'),
             StringStruct(u'InternalName', u'kas'),
             StringStruct(u'LegalCopyright', u'Copyright (c) 2026 kariusnocr'),
             StringStruct(u'OriginalFilename', u'kas-windows-x64.exe'),
             StringStruct(u'ProductName', u'Karius Academic System (KAS)'),
-            StringStruct(u'ProductVersion', u'2.5.0')
+            StringStruct(u'ProductVersion', u'2.6.0')
           ]
         )
       ]
