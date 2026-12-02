@@ -814,6 +814,60 @@ class TestAndroidAutoSetupAndDoctor(unittest.TestCase):
             self.assertEqual(final["status"], "done")
             self.assertIn("=== KẾT QUẢ QUÉT ===", final["output"])
 
+    def test_auto_drive_backend_prefers_oauth_api_over_unauthenticated_gdrive_cli(self) -> None:
+        from karius_academic_system.core import drive_api, drive_cli, drive_factory
+
+        # Mô phỏng máy Windows 11 cá nhân: có binary `gdrive-*.exe` của plugin nhưng CHƯA đăng nhập
+        api_not_logged = {
+            "backend": "api",
+            "libs_installed": True,
+            "credentials_exists": False,
+            "token_exists": False,
+            "authenticated": False,
+            "expired": False,
+            "has_refresh_token": False,
+        }
+        api_logged = {**api_not_logged, "credentials_exists": True, "token_exists": True, "authenticated": True}
+
+        with (
+            mock.patch.object(drive_factory.cfg, "active_vault", return_value=None),
+            mock.patch.object(drive_factory.cfg, "drive_backend_preference", return_value="auto"),
+            mock.patch.object(drive_factory, "is_gdrive_cli_available", return_value=True),
+            mock.patch.object(drive_factory, "find_gdrive_bin", return_value="C:\\Users\\Admin\\.gemini\\antigravity\\plugin_data\\gdrive\\bin\\gdrive-123.exe"),
+            mock.patch.object(drive_factory, "is_google_api_installed", return_value=True),
+        ):
+            # 1. Binary gdrive tồn tại nhưng chưa đăng nhập -> PHẢI chọn `api`, không gọi `gdrive-*.exe` gây `no credentials found`
+            with (
+                mock.patch.object(drive_factory, "is_gdrive_cli_authenticated", return_value=False),
+                mock.patch.object(drive_factory, "auth_status", return_value=api_not_logged),
+            ):
+                det = drive_factory.detect_drive_backends()
+                self.assertEqual(det["selected"], "api")
+                self.assertFalse(det["cli"]["authenticated"])
+                drv = drive_factory.create_backend()
+                self.assertIsInstance(drv, drive_api.GoogleDriveAPIClient)
+
+            # 2. Người dùng đã đăng nhập OAuth 2.0 trong KAS -> luôn ưu tiên `api`
+            with (
+                mock.patch.object(drive_factory, "is_gdrive_cli_authenticated", return_value=True),
+                mock.patch.object(drive_factory, "auth_status", return_value=api_logged),
+            ):
+                det2 = drive_factory.detect_drive_backends()
+                self.assertEqual(det2["selected"], "api")
+                drv2 = drive_factory.create_backend()
+                self.assertIsInstance(drv2, drive_api.GoogleDriveAPIClient)
+
+            # 3. Trên Cloud VM (CLI đã xác thực, chưa có OAuth token cục bộ) -> chọn `cli`
+            with (
+                mock.patch.object(drive_factory, "is_gdrive_cli_authenticated", return_value=True),
+                mock.patch.object(drive_factory, "auth_status", return_value=api_not_logged),
+                mock.patch.object(drive_cli, "find_gdrive_bin", return_value="/opt/antigravity/bin/gdrive"),
+            ):
+                det3 = drive_factory.detect_drive_backends()
+                self.assertEqual(det3["selected"], "cli")
+                drv3 = drive_factory.create_backend()
+                self.assertIsInstance(drv3, drive_cli.GDriveCLIClient)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -223,8 +223,10 @@ def format_doctor_report(res: Dict[str, Any]) -> str:
     )
 
     drv = res["drive"]
-    if drv["cli"]["available"]:
+    if drv["cli"]["available"] and drv["cli"].get("authenticated", True):
         gdrive_cli_line = f"OK — {drv['cli']['bin']}"
+    elif drv["cli"]["available"]:
+        gdrive_cli_line = f"Có binary ({drv['cli']['bin']}) nhưng chưa đăng nhập — ưu tiên Drive API OAuth 2.0"
     elif drv["api"]["authenticated"]:
         gdrive_cli_line = "Không cần (đang dùng Drive API OAuth trực tiếp trên máy cá nhân)"
     elif drv["api"]["libs_installed"]:

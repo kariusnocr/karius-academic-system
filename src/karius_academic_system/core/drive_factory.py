@@ -15,7 +15,12 @@ from karius_academic_system.core.cloud_backends import (
 )
 from karius_academic_system.core.drive_api import GoogleDriveAPIClient, auth_status, is_google_api_installed
 from karius_academic_system.core.drive_base import DriveError, DriveProtocol
-from karius_academic_system.core.drive_cli import GDriveCLIClient, find_gdrive_bin, is_gdrive_cli_available
+from karius_academic_system.core.drive_cli import (
+    GDriveCLIClient,
+    find_gdrive_bin,
+    is_gdrive_cli_authenticated,
+    is_gdrive_cli_available,
+)
 from karius_academic_system.core.local_fs import LocalFSBackend
 
 
@@ -28,6 +33,7 @@ def detect_drive_backends() -> Dict[str, Any]:
             cli_bin = find_gdrive_bin()
         except DriveError:
             cli_ok = False
+    cli_authed = bool(cli_ok and is_gdrive_cli_authenticated())
     api_info = auth_status()
     rclone_ok = is_rclone_available()
     rclone_remotes = list_rclone_remotes() if rclone_ok else []
@@ -50,10 +56,14 @@ def detect_drive_backends() -> Dict[str, Any]:
         selected = "cli"
     elif pref == "api" and api_info["libs_installed"]:
         selected = "api"
+    elif api_info["authenticated"]:
+        selected = "api"
+    elif cli_authed:
+        selected = "cli"
+    elif api_info["libs_installed"]:
+        selected = "api"
     elif cli_ok:
         selected = "cli"
-    elif api_info["authenticated"] or api_info["libs_installed"]:
-        selected = "api"
     else:
         selected = "local"
 
@@ -61,7 +71,7 @@ def detect_drive_backends() -> Dict[str, Any]:
         "preference": pref,
         "selected": selected,
         "local": {"available": True, "root": local_root},
-        "cli": {"available": cli_ok, "bin": cli_bin},
+        "cli": {"available": cli_ok, "authenticated": cli_authed, "bin": cli_bin},
         "api": api_info,
         "webdav": {"available": True, "engine": "stdlib-http-rfc4918"},
         "s3": {"available": True, "engine": "stdlib-sigv4-s3-r2-minio"},
@@ -114,15 +124,20 @@ def create_backend(
             f"Backend lưu trữ không hợp lệ: `{choice}` (hỗ trợ `auto`, `local`, `cli`, `api`, `webdav`, `s3`, `rclone`)."
         )
 
+    api_info = auth_status()
+    if api_info.get("authenticated"):
+        return GoogleDriveAPIClient(**kwargs)
+    if is_gdrive_cli_authenticated():
+        return GDriveCLIClient(**kwargs)
+    if api_info.get("libs_installed") or is_google_api_installed():
+        return GoogleDriveAPIClient(**kwargs)
     if is_gdrive_cli_available():
         return GDriveCLIClient(**kwargs)
-    if is_google_api_installed():
-        return GoogleDriveAPIClient(**kwargs)
     raise DriveError(
         "Không tìm thấy trình điều khiển Google Drive nào sẵn sàng.\n"
         "- Với thư mục cục bộ: dùng `kas vault add <tên> --nguon <đường_dẫn_thư_mục>` (chạy 100% ngoại tuyến).\n"
         "- Với WebDAV/S3/rclone: dùng `kas vault add <tên> --nguon webdav://...|s3://...|rclone:remote:path`.\n"
-        "- Với Google Drive trên máy cá nhân: cài `google-api-python-client google-auth-oauthlib` và chạy `kas auth login`.\n"
+        "- Với Google Drive trên máy cá nhân: cài `google-api-python-client google-auth-oauthlib` và đăng nhập tại mục Tài khoản & Tích hợp (hoặc chạy `kas auth login`).\n"
         "- Trên cloud VM: bảo đảm CLI `gdrive` nằm trong PATH hoặc đặt `GDRIVE_BIN`."
     )
 

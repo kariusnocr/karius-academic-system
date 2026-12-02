@@ -505,7 +505,17 @@ def main(argv: Optional[List[str]] = None):
             if errors:
                 root_err = str((errors.get(branch) or {}).get("error") or "").lower()
                 fatal_root = not fresh and any(
-                    tok in root_err for tok in ("chưa đăng nhập", "403", "404", "not found", "invalid_grant", "hết hạn")
+                    tok in root_err
+                    for tok in (
+                        "chưa đăng nhập",
+                        "no credentials found",
+                        "gdrive auth login",
+                        "403",
+                        "404",
+                        "not found",
+                        "invalid_grant",
+                        "hết hạn",
+                    )
                 )
                 if not fatal_root:
                     sc.log(f"Có {len(errors)} thư mục lỗi, đang thử lại...")

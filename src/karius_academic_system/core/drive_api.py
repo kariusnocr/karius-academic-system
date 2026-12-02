@@ -888,8 +888,8 @@ class GoogleDriveAPIClient:
         with self._cred_lock:
             if not self.token_file.exists():
                 raise DriveError(
-                    f"Chưa đăng nhập Google Drive API (`{self.token_file}` không tồn tại). "
-                    "Hãy chạy `kas auth login` trước."
+                    f"Chưa đăng nhập Google Drive OAuth 2.0 (`{self.token_file}` chưa tồn tại). "
+                    "Hãy vào mục Tài khoản & Tích hợp → Google Drive OAuth 2.0 để đăng nhập hoặc chạy `kas auth login`."
                 )
             try:
                 cur_mtime = self.token_file.stat().st_mtime

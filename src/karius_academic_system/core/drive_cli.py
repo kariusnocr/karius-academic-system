@@ -55,6 +55,45 @@ def is_gdrive_cli_available() -> bool:
         return False
 
 
+def is_gdrive_cli_authenticated() -> bool:
+    """Kiểm tra nhanh (không spawn tiến trình) xem CLI `gdrive` đã có thông tin xác thực hay chưa.
+
+    Tránh trường hợp trên máy tính Windows cá nhân có sẵn binary `gdrive-*.exe` do plugin tạo ra
+    nhưng chưa đăng nhập (`no credentials found`), làm lấn át backend Drive API OAuth 2.0 của KAS.
+    """
+    if not is_gdrive_cli_available():
+        return False
+    for env_key in ("GCLI_ACCESS_TOKEN", "GDRIVE_ACCESS_TOKEN", "GDRIVE_BIN"):
+        if (os.environ.get(env_key) or "").strip():
+            return True
+    if os.path.isdir("/opt/antigravity/tokens"):
+        return True
+
+    cfg_dirs: List[Path] = [
+        Path.home() / ".config" / "gdrive",
+        Path.home() / ".config" / "gdrive3",
+        Path.home() / ".gdrive",
+    ]
+    for win_env in ("APPDATA", "LOCALAPPDATA"):
+        val = (os.environ.get(win_env) or "").strip()
+        if val:
+            cfg_dirs.append(Path(val) / "gdrive")
+            cfg_dirs.append(Path(val) / "gdrive3")
+    for d in cfg_dirs:
+        if not d.is_dir():
+            continue
+        try:
+            for item in d.iterdir():
+                name_low = item.name.lower()
+                if item.is_file() and item.stat().st_size > 2 and (
+                    "token" in name_low or "cred" in name_low or "account" in name_low or name_low.endswith(".json")
+                ):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 class GDriveCLIClient:
     """Bao bọc CLI `gdrive` với thử lại theo cấp số và hỗ trợ `readonly stream` tốc độ cao."""
 
