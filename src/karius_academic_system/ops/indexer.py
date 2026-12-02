@@ -108,7 +108,7 @@ def crawl(drive, start_path: str, start_id: str, start_depth: int, workers: int 
     t0 = time.time()
 
     wave: List[Tuple[str, str, int]] = [(start_path, start_id, start_depth)]
-    WAVE_CHUNK = 400
+    WAVE_CHUNK = 120 if getattr(drive, "backend_name", "") == "api" else 400
 
     while wave:
         next_wave: List[Tuple[str, str, int]] = []
@@ -120,6 +120,8 @@ def crawl(drive, start_path: str, start_id: str, start_depth: int, workers: int 
             for path, fid, depth in sub_wave:
                 if fid in err_map and fid not in items_map:
                     errors[path] = {"id": fid, "depth": depth, "error": err_map[fid]}
+                    if depth == start_depth:
+                        sc.log(f"[LỖI] Không đọc được thư mục gốc `{path}` ({fid}): {err_map[fid]}")
                     continue
                 raw_items = items_map.get(fid, [])
                 clean = _clean_items(raw_items)
@@ -461,101 +463,114 @@ def main(argv: Optional[List[str]] = None):
         )
 
     drive = sc.create_drive()
-    out_path = Path(args.dau_ra) if args.dau_ra else sc.index_path()
-    meta_path = sc.data_dir() / "storage_index_meta.json"
-    old_index = sc.load_index(out_path, required=False)
-    old_meta = sc.read_json(meta_path, {})
-    sc.log(sc.describe())
+    try:
+        out_path = Path(args.dau_ra) if args.dau_ra else sc.index_path()
+        meta_path = sc.data_dir() / "storage_index_meta.json"
+        old_index = sc.load_index(out_path, required=False)
+        old_meta = sc.read_json(meta_path, {})
+        sc.log(sc.describe())
 
-    t0 = time.time()
-    scan_mode = "full"
-    branch = sc.normalize_branch(args.nhanh)
+        t0 = time.time()
+        scan_mode = "full"
+        branch = sc.normalize_branch(args.nhanh)
 
-    scan_state: Dict[str, str] = {}
-    if hasattr(drive, "get_start_page_token") and not (args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0):
-        # Lấy mốc Changes TRƯỚC khi quét đầy đủ để không bỏ sót biến động xảy ra trong lúc quét
-        scan_state["change_token"] = _safe_start_token(drive)
-    if args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0:
-        scan_mode = "incremental"
-        new_index, errors, scanned_cnt, fell_back = incremental_crawl(
-            drive,
-            old_index,
-            old_meta,
-            workers=args.luong,
-            threshold_folders=args.nguong_tang_cuong,
-            overlap_sec=sc.CONFIG["incremental_scan"]["lookback_overlap_seconds"],
-            state=scan_state,
-        )
-        if fell_back:
-            scan_mode = "full"
-    else:
-        if branch and branch != sc.ROOT_NAME:
-            start_id = resolve_branch_id(drive, old_index, branch)
-            start_depth = branch.count("/")
-            scan_mode = "branch"
+        scan_state: Dict[str, str] = {}
+        if hasattr(drive, "get_start_page_token") and not (args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0):
+            sc.log("Đang kết nối Google Drive API & đồng bộ mốc thay đổi...")
+            # Lấy mốc Changes TRƯỚC khi quét đầy đủ để không bỏ sót biến động xảy ra trong lúc quét
+            scan_state["change_token"] = _safe_start_token(drive)
+        if args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0:
+            scan_mode = "incremental"
+            new_index, errors, scanned_cnt, fell_back = incremental_crawl(
+                drive,
+                old_index,
+                old_meta,
+                workers=args.luong,
+                threshold_folders=args.nguong_tang_cuong,
+                overlap_sec=sc.CONFIG["incremental_scan"]["lookback_overlap_seconds"],
+                state=scan_state,
+            )
+            if fell_back:
+                scan_mode = "full"
         else:
-            branch, start_id, start_depth = sc.ROOT_NAME, sc.ROOT_ID, 0
+            if branch and branch != sc.ROOT_NAME:
+                start_id = resolve_branch_id(drive, old_index, branch)
+                start_depth = branch.count("/")
+                scan_mode = "branch"
+            else:
+                branch, start_id, start_depth = sc.ROOT_NAME, sc.ROOT_ID, 0
 
-        sc.log(f"Bắt đầu quét ({getattr(drive, 'backend_name', 'drive')} BFS): {branch} ({start_id}) với {args.luong} luồng...")
-        fresh, errors = crawl(drive, branch, start_id, start_depth, workers=args.luong, max_depth=args.do_sau)
+            sc.log(f"Bắt đầu quét ({getattr(drive, 'backend_name', 'drive')} BFS): {branch} ({start_id}) với {args.luong} luồng...")
+            fresh, errors = crawl(drive, branch, start_id, start_depth, workers=args.luong, max_depth=args.do_sau)
+            if errors:
+                root_err = str((errors.get(branch) or {}).get("error") or "").lower()
+                fatal_root = not fresh and any(
+                    tok in root_err for tok in ("chưa đăng nhập", "403", "404", "not found", "invalid_grant", "hết hạn")
+                )
+                if not fatal_root:
+                    sc.log(f"Có {len(errors)} thư mục lỗi, đang thử lại...")
+                    more, errors = retry_errors(drive, errors, args.luong)
+                    fresh.update(more)
+            scanned_cnt = len(fresh)
+            if branch == sc.ROOT_NAME and args.do_sau == 0:
+                new_index = fresh
+            else:
+                prefix = branch + "/"
+                new_index = {k: v for k, v in old_index.items() if not (k == branch or k.startswith(prefix))}
+                new_index.update(fresh)
+
+        elapsed = time.time() - t0
+        sc.save_index(new_index, out_path)
+        sc.sync_known_ids_from_index(new_index)
+        vc = sc.active_vault()
+        if vc is not None:
+            try:
+                sc.get_vault_registry().update_vault(vc.slug, last_scan_utc=sc.now_utc_iso())
+            except Exception:
+                pass
+        nf, nfl, total, by_root = summarize(new_index)
+        meta = {
+            "root_name": sc.ROOT_NAME,
+            "root_id": sc.ROOT_ID,
+            "vault_slug": sc.VAULT_SLUG,
+            "vault_mode": sc.effective_vault_mode(),
+            "branch": branch or sc.ROOT_NAME,
+            "mode": scan_mode,
+            "scanned_at": sc.now_stamp(),
+            "scanned_iso": sc.now_utc_iso(),
+            "folders_scanned": scanned_cnt,
+            "errors": errors,
+            "elapsed_sec": round(elapsed, 1),
+            "totals": {"folders": nf, "files": nfl, "bytes": total},
+        }
+        new_token = scan_state.get("change_token") or (old_meta or {}).get("drive_change_token") or ""
+        if new_token:
+            meta["drive_change_token"] = new_token
+        sc.write_json(meta_path, meta)
+
+        if args.kem_shortcut:
+            refresh_shortcut_cache(drive, new_index, workers=args.luong)
+
+        snap = None if args.khong_chup else save_snapshot(new_index, meta)
+        sc.log("\n=== KẾT QUẢ QUÉT ===")
+        sc.log(f"Chế độ: {scan_mode} | Bố cục kho: {sc.effective_vault_mode()} | Thời gian: {elapsed:.1f} giây | Thư mục đã quét: {sc.fmt_int(scanned_cnt)} | Lỗi: {len(errors)}")
+        sc.log(f"Toàn chỉ mục: {sc.fmt_int(nf)} thư mục, {sc.fmt_int(nfl)} tệp, {sc.human_size(total)}")
+        for root, (a, b, c) in sorted(by_root.items()):
+            sc.log(f"  - {root}: {sc.fmt_int(a)} thư mục, {sc.fmt_int(b)} tệp, {sc.human_size(c)}")
+        sc.log(f"Chỉ mục: {out_path}")
+        if snap:
+            sc.log(f"Ảnh chụp: {snap}")
         if errors:
-            sc.log(f"Có {len(errors)} thư mục lỗi, đang thử lại...")
-            more, errors = retry_errors(drive, errors, args.luong)
-            fresh.update(more)
-        scanned_cnt = len(fresh)
-        if branch == sc.ROOT_NAME and args.do_sau == 0:
-            new_index = fresh
-        else:
-            prefix = branch + "/"
-            new_index = {k: v for k, v in old_index.items() if not (k == branch or k.startswith(prefix))}
-            new_index.update(fresh)
-
-    elapsed = time.time() - t0
-    sc.save_index(new_index, out_path)
-    sc.sync_known_ids_from_index(new_index)
-    vc = sc.active_vault()
-    if vc is not None:
-        try:
-            sc.get_vault_registry().update_vault(vc.slug, last_scan_utc=sc.now_utc_iso())
-        except Exception:
-            pass
-    nf, nfl, total, by_root = summarize(new_index)
-    meta = {
-        "root_name": sc.ROOT_NAME,
-        "root_id": sc.ROOT_ID,
-        "vault_slug": sc.VAULT_SLUG,
-        "vault_mode": sc.effective_vault_mode(),
-        "branch": branch or sc.ROOT_NAME,
-        "mode": scan_mode,
-        "scanned_at": sc.now_stamp(),
-        "scanned_iso": sc.now_utc_iso(),
-        "folders_scanned": scanned_cnt,
-        "errors": errors,
-        "elapsed_sec": round(elapsed, 1),
-        "totals": {"folders": nf, "files": nfl, "bytes": total},
-    }
-    new_token = scan_state.get("change_token") or (old_meta or {}).get("drive_change_token") or ""
-    if new_token:
-        meta["drive_change_token"] = new_token
-    sc.write_json(meta_path, meta)
-
-    if args.kem_shortcut:
-        refresh_shortcut_cache(drive, new_index, workers=args.luong)
-
-    snap = None if args.khong_chup else save_snapshot(new_index, meta)
-    sc.log("\n=== KẾT QUẢ QUÉT ===")
-    sc.log(f"Chế độ: {scan_mode} | Bố cục kho: {sc.effective_vault_mode()} | Thời gian: {elapsed:.1f} giây | Thư mục đã quét: {sc.fmt_int(scanned_cnt)} | Lỗi: {len(errors)}")
-    sc.log(f"Toàn chỉ mục: {sc.fmt_int(nf)} thư mục, {sc.fmt_int(nfl)} tệp, {sc.human_size(total)}")
-    for root, (a, b, c) in sorted(by_root.items()):
-        sc.log(f"  - {root}: {sc.fmt_int(a)} thư mục, {sc.fmt_int(b)} tệp, {sc.human_size(c)}")
-    sc.log(f"Chỉ mục: {out_path}")
-    if snap:
-        sc.log(f"Ảnh chụp: {snap}")
-    if errors:
-        sc.log("Thư mục chưa quét được:")
-        for p, e in list(errors.items())[:20]:
-            sc.log(f"  ! {p}: {e['error'][:160]}")
-        sys.exit(2)
+            sc.log("Thư mục chưa quét được:")
+            for p, e in list(errors.items())[:20]:
+                sc.log(f"  ! {p}: {e['error'][:160]}")
+            sys.exit(2)
+    finally:
+        if hasattr(drive, "close"):
+            try:
+                drive.close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

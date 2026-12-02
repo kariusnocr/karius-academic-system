@@ -1678,31 +1678,58 @@ async function scanVault(slug) {
   await runBackgroundTask('quet', [], 'vaultTaskOut');
 }
 
+const _activeTaskPolls = {};
+
 async function runBackgroundTask(command, args, outId) {
   const outEl = document.getElementById(outId);
+  if (_activeTaskPolls[outId]) {
+    clearInterval(_activeTaskPolls[outId]);
+    delete _activeTaskPolls[outId];
+  }
   outEl.style.display = 'block';
-  outEl.textContent = `Đang chạy lệnh: kas ${command} ${args.join(' ')} ...`;
+  outEl.textContent = `Đang khởi chạy lệnh: kas ${command} ${args.join(' ')} ...`;
   const { ok, data: task } = await apiFetch('/api/tasks/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ command, args }),
   });
-  if (!ok) {
-    outEl.textContent = 'Lỗi: ' + (task.detail || 'Không chạy được tác vụ');
-    showToast(task.detail || 'Không chạy được tác vụ', 'err');
+  if (!ok || !task || !task.id) {
+    outEl.textContent = 'Lỗi: ' + ((task && task.detail) || 'Không chạy được tác vụ');
+    showToast((task && task.detail) || 'Không chạy được tác vụ', 'err');
     return;
   }
   showToast(`Đang thực thi tác vụ "kas ${command}"...`, 'info', 2400);
+  const startedAt = Date.now();
+  let inFlight = false;
   const poll = setInterval(async () => {
-    const { data: st } = await apiFetch('/api/tasks/' + encodeURIComponent(task.id));
-    outEl.textContent = st.output || `Trạng thái: ${st.status}...`;
-    if (st.status !== 'running') {
-      clearInterval(poll);
-      showToast(st.status === 'done' ? `Hoàn tất "kas ${command}".` : `Tác vụ "kas ${command}" kết thúc với cảnh báo.`, st.status === 'done' ? 'ok' : 'warn');
-      await loadVaults();
-      await loadOverview();
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const { ok: sok, data: st } = await apiFetch('/api/tasks/' + encodeURIComponent(task.id));
+      if (!sok || !st) return;
+      const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      if (st.output) {
+        outEl.textContent = st.status === 'running'
+          ? `${st.output}\n[Đang chạy... ${elapsedSec}s]`
+          : st.output;
+      } else {
+        outEl.textContent = st.status === 'running'
+          ? `Đang chạy kas ${command}... (${elapsedSec}s)`
+          : `Trạng thái: ${st.status}`;
+      }
+      outEl.scrollTop = outEl.scrollHeight;
+      if (st.status !== 'running') {
+        clearInterval(poll);
+        if (_activeTaskPolls[outId] === poll) delete _activeTaskPolls[outId];
+        showToast(st.status === 'done' ? `Hoàn tất "kas ${command}".` : `Tác vụ "kas ${command}" kết thúc với cảnh báo.`, st.status === 'done' ? 'ok' : 'warn');
+        await loadVaults();
+        await loadOverview();
+      }
+    } finally {
+      inFlight = false;
     }
-  }, 900);
+  }, 800);
+  _activeTaskPolls[outId] = poll;
 }
 
 async function initVaultStructure() {

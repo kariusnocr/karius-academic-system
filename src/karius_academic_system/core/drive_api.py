@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import base64
 import concurrent.futures as cf
+import gzip
 import hashlib
 import html
+import http.client
 import http.server
 import io
 import json
@@ -785,6 +787,38 @@ def auth_logout(token_file: Optional[Path] = None) -> bool:
     return False
 
 
+_DISCOVERY_DOC_LOCK = threading.Lock()
+_DISCOVERY_DOC_CACHE: Optional[str] = None
+_STREAM_LS_BATCH_SIZE = 20
+
+
+def _get_cached_discovery_doc(timeout: float = 25.0) -> Optional[str]:
+    """Tải và lưu đệm tài liệu Discovery của Google Drive API v3 một lần duy nhất cho toàn tiến trình."""
+    global _DISCOVERY_DOC_CACHE
+    if _DISCOVERY_DOC_CACHE is not None:
+        return _DISCOVERY_DOC_CACHE
+    with _DISCOVERY_DOC_LOCK:
+        if _DISCOVERY_DOC_CACHE is not None:
+            return _DISCOVERY_DOC_CACHE
+        req = urllib.request.Request(
+            "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
+            headers={"Accept": "application/json", "Accept-Encoding": "gzip"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_build_ssl_context()) as resp:
+                raw = resp.read()
+                if "gzip" in str(resp.headers.get("Content-Encoding") or "").lower() and raw:
+                    raw = gzip.decompress(raw)
+                doc = raw.decode("utf-8")
+                if doc.startswith("{"):
+                    _DISCOVERY_DOC_CACHE = doc
+                    return doc
+        except Exception:
+            return None
+    return None
+
+
 class GoogleDriveAPIClient:
     """Client Google Drive API v3 chạy độc lập (OAuth 2.0), tương thích 100% `DriveProtocol`."""
 
@@ -794,19 +828,61 @@ class GoogleDriveAPIClient:
         self,
         token_file: Optional[Path] = None,
         credentials_file: Optional[Path] = None,
-        retries: int = 5,
-        rate_per_sec: float = 10.0,
+        retries: int = 4,
+        rate_per_sec: float = 20.0,
         service_factory: Optional[Callable[[], Any]] = None,
     ) -> None:
         self.token_file = Path(token_file).expanduser() if token_file else oauth_token_path()
         self.credentials_file = Path(credentials_file).expanduser() if credentials_file else oauth_credentials_path()
         self.retries = max(1, int(retries))
-        self.bucket = TokenBucket(rate_per_sec=rate_per_sec, burst=max(10.0, rate_per_sec * 2))
+        self.bucket = TokenBucket(rate_per_sec=rate_per_sec, burst=max(20.0, rate_per_sec * 2))
         self._service_factory = service_factory
         self._local = threading.local()
         self._creds: Any = None
         self._token_mtime: float = -1.0
         self._cred_lock = threading.Lock()
+        self._ssl_ctx: Optional[ssl.SSLContext] = None
+        self._pool: Optional[cf.ThreadPoolExecutor] = None
+        self._pool_workers: int = 0
+        self._pool_lock = threading.Lock()
+
+    def close(self) -> None:
+        """Đóng pool luồng làm việc & kết nối HTTPS giữ sống khi kết thúc quét."""
+        with self._pool_lock:
+            pool = self._pool
+            self._pool = None
+            self._pool_workers = 0
+        if pool is not None:
+            try:
+                pool.shutdown(wait=False, cancel_futures=False)
+            except Exception:
+                pass
+        conn = getattr(self._local, "https_conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            self._local.https_conn = None
+
+    def _get_ssl_ctx(self) -> ssl.SSLContext:
+        if self._ssl_ctx is None:
+            self._ssl_ctx = _build_ssl_context()
+        return self._ssl_ctx
+
+    def _get_pool(self, workers: int) -> cf.ThreadPoolExecutor:
+        target = max(1, min(int(workers), 12))
+        with self._pool_lock:
+            if self._pool is not None and self._pool_workers >= target:
+                return self._pool
+            if self._pool is not None:
+                try:
+                    self._pool.shutdown(wait=False)
+                except Exception:
+                    pass
+            self._pool = cf.ThreadPoolExecutor(max_workers=target, thread_name_prefix="kas-drive")
+            self._pool_workers = target
+            return self._pool
 
     def _load_credentials(self, *, force_refresh: bool = False) -> Any:
         with self._cred_lock:
@@ -845,6 +921,72 @@ class GoogleDriveAPIClient:
                 self._token_mtime = cur_mtime
             return creds
 
+    def _rest_get_json(self, path: str, params: Dict[str, Any], *, timeout: float = 25.0) -> Dict[str, Any]:
+        """Gọi trực tiếp Google Drive REST API v3 qua HTTPS Keep-Alive + nén gzip (không cần tải Discovery 250 KB)."""
+        clean_params = {k: str(v) for k, v in params.items() if v is not None and str(v) != ""}
+        qs = urllib.parse.urlencode(clean_params)
+        full_path = f"{path}?{qs}" if qs else path
+
+        refreshed = False
+        reconnected = False
+        while True:
+            creds = self._load_credentials()
+            token = str(getattr(creds, "token", None) or "").strip()
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+                "Accept-Encoding": "gzip",
+                "Connection": "keep-alive",
+                "User-Agent": "KAS-Drive-API/2.4",
+            }
+            conn: Optional[http.client.HTTPSConnection] = getattr(self._local, "https_conn", None)
+            reused = conn is not None
+            if conn is None:
+                conn = http.client.HTTPSConnection("www.googleapis.com", 443, timeout=timeout, context=self._get_ssl_ctx())
+                self._local.https_conn = conn
+
+            try:
+                conn.request("GET", full_path, headers=headers)
+                resp = conn.getresponse()
+                raw = resp.read()
+            except (http.client.HTTPException, OSError, EOFError) as exc:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                self._local.https_conn = None
+                if reused and not reconnected:
+                    reconnected = True
+                    continue
+                raise RuntimeError(f"Lỗi kết nối HTTPS Google Drive (timeout/connection reset): {exc}") from exc
+
+            if str(resp.getheader("Connection") or "").lower() == "close":
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                self._local.https_conn = None
+
+            if "gzip" in str(resp.getheader("Content-Encoding") or "").lower() and raw:
+                try:
+                    raw = gzip.decompress(raw)
+                except Exception:
+                    pass
+
+            if resp.status == 401 and not refreshed:
+                refreshed = True
+                self._load_credentials(force_refresh=True)
+                continue
+
+            if resp.status >= 400:
+                err_txt = raw.decode("utf-8", errors="replace")[:500]
+                raise RuntimeError(f"HttpError {resp.status}: {err_txt or resp.reason}")
+
+            if not raw:
+                return {}
+            parsed = json.loads(raw.decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else {}
+
     def _service(self) -> Any:
         svc = getattr(self._local, "service", None)
         if svc is not None:
@@ -861,14 +1003,27 @@ class GoogleDriveAPIClient:
                     import google_auth_httplib2  # type: ignore
                     import httplib2  # type: ignore
 
-                    base_http = httplib2.Http(ca_certs=ca_bundle, timeout=60)
+                    base_http = httplib2.Http(ca_certs=ca_bundle, timeout=30)
                     authed_http = google_auth_httplib2.AuthorizedHttp(creds, http=base_http)
                 except Exception:
                     authed_http = None
-            if authed_http is not None:
-                svc = build("drive", "v3", http=authed_http, cache_discovery=False)
-            else:
-                svc = build("drive", "v3", credentials=creds, cache_discovery=False)
+
+            cached_doc = _get_cached_discovery_doc()
+            if cached_doc is not None:
+                try:
+                    from googleapiclient.discovery import build_from_document  # type: ignore
+
+                    if authed_http is not None:
+                        svc = build_from_document(cached_doc, http=authed_http)
+                    else:
+                        svc = build_from_document(cached_doc, credentials=creds)
+                except Exception:
+                    svc = None
+            if svc is None:
+                if authed_http is not None:
+                    svc = build("drive", "v3", http=authed_http, cache_discovery=False)
+                else:
+                    svc = build("drive", "v3", credentials=creds, cache_discovery=False)
         self._local.service = svc
         return svc
 
@@ -895,7 +1050,7 @@ class GoogleDriveAPIClient:
                     except Exception:
                         pass
                 if any(k.lower() in low for k in RETRYABLE_ERRORS):
-                    time.sleep(min(30, 1.5 * (2 ** attempt)))
+                    time.sleep(min(20, 1.2 * (2 ** attempt)))
                     continue
                 raise DriveError(f"Lỗi Google Drive API ({op_name}): {last_err[:800]}") from exc
         raise DriveError(f"Lỗi Google Drive API ({op_name}) sau {self.retries} lần thử: {last_err[:800]}")
@@ -904,32 +1059,81 @@ class GoogleDriveAPIClient:
     def _escape_q(val: str) -> str:
         return val.replace("\\", "\\\\").replace("'", "\\'")
 
-    def ls(self, folder_id: str) -> List[dict]:
-        q = f"'{self._escape_q(folder_id)}' in parents and trashed = false"
+    def _ls_query(self, q: str, op_name: str = "ls") -> List[dict]:
+        """Thực thi `files.list` phân trang tự động (ưu tiên REST Keep-Alive + gzip khi chạy thật)."""
         out: List[dict] = []
         page_token: Optional[str] = None
         while True:
-            def _call(pt=page_token):
-                return (
-                    self._service()
-                    .files()
-                    .list(
-                        q=q,
-                        pageSize=1000,
-                        pageToken=pt,
-                        fields=_LS_FIELDS,
-                        supportsAllDrives=True,
-                        includeItemsFromAllDrives=True,
+            if self._service_factory is None:
+                def _call(pt=page_token):
+                    return self._rest_get_json(
+                        "/drive/v3/files",
+                        {
+                            "q": q,
+                            "pageSize": 1000,
+                            "pageToken": pt,
+                            "fields": _LS_FIELDS,
+                            "supportsAllDrives": "true",
+                            "includeItemsFromAllDrives": "true",
+                        },
                     )
-                    .execute()
-                )
+            else:
+                def _call(pt=page_token):
+                    return (
+                        self._service()
+                        .files()
+                        .list(
+                            q=q,
+                            pageSize=1000,
+                            pageToken=pt,
+                            fields=_LS_FIELDS,
+                            supportsAllDrives=True,
+                            includeItemsFromAllDrives=True,
+                        )
+                        .execute()
+                    )
 
-            res = self._exec(_call, "ls") or {}
+            res = self._exec(_call, op_name) or {}
             out.extend(res.get("files") or [])
             page_token = res.get("nextPageToken")
             if not page_token:
                 break
         return out
+
+    def ls(self, folder_id: str) -> List[dict]:
+        q = f"'{self._escape_q(folder_id)}' in parents and trashed = false"
+        return self._ls_query(q, "ls")
+
+    def _ls_batch_parents(self, batch_ids: Sequence[str]) -> Tuple[Dict[str, List[dict]], Dict[str, str]]:
+        """Gộp tối đa 20 thư mục trong 1 truy vấn `('id1' in parents or ...)` để tăng tốc quét Drive 15–20 lần."""
+        if len(batch_ids) == 1:
+            fid = batch_ids[0]
+            try:
+                return {fid: self.ls(fid)}, {}
+            except DriveError as exc:
+                return {}, {fid: str(exc)}
+
+        parent_clauses = " or ".join(f"'{self._escape_q(fid)}' in parents" for fid in batch_ids)
+        q = f"({parent_clauses}) and trashed = false"
+        try:
+            items = self._ls_query(q, "stream_ls_batch")
+            grouped: Dict[str, List[dict]] = {fid: [] for fid in batch_ids}
+            for it in items:
+                parents = it.get("parents") or []
+                for pid in parents:
+                    if pid in grouped:
+                        grouped[pid].append(it)
+            return grouped, {}
+        except DriveError:
+            # Nếu 1 thư mục trong lô bị lỗi quyền/ID, tự hạ cấp về quét từng thư mục để không mất dữ liệu các thư mục khác
+            out_map: Dict[str, List[dict]] = {}
+            err_map: Dict[str, str] = {}
+            for fid in batch_ids:
+                try:
+                    out_map[fid] = self.ls(fid)
+                except DriveError as exc:
+                    err_map[fid] = str(exc)
+            return out_map, err_map
 
     def stream_ls(
         self,
@@ -943,19 +1147,41 @@ class GoogleDriveAPIClient:
         out_map: Dict[str, List[dict]] = {}
         err_map: Dict[str, str] = {}
 
-        def _one(fid: str):
-            try:
-                return fid, self.ls(fid), ""
-            except DriveError as exc:
-                return fid, None, str(exc)
+        if self._service_factory is not None or len(unique_ids) == 1:
+            if len(unique_ids) == 1:
+                fid = unique_ids[0]
+                try:
+                    return {fid: self.ls(fid)}, {}
+                except DriveError as exc:
+                    return {}, {fid: str(exc)}
 
-        workers = max(1, min(int(concurrency), 16, len(unique_ids)))
-        with cf.ThreadPoolExecutor(max_workers=workers) as pool:
+            def _one(fid: str):
+                try:
+                    return fid, self.ls(fid), ""
+                except DriveError as exc:
+                    return fid, None, str(exc)
+
+            workers = max(1, min(int(concurrency), 12, len(unique_ids)))
+            pool = self._get_pool(workers)
             for fid, items, err in pool.map(_one, unique_ids):
                 if items is not None:
                     out_map[fid] = items
                 else:
                     err_map[fid] = err
+            return out_map, err_map
+
+        batches = [
+            unique_ids[i : i + _STREAM_LS_BATCH_SIZE]
+            for i in range(0, len(unique_ids), _STREAM_LS_BATCH_SIZE)
+        ]
+        if len(batches) == 1:
+            return self._ls_batch_parents(batches[0])
+
+        workers = max(1, min(int(concurrency), 10, len(batches)))
+        pool = self._get_pool(workers)
+        for b_out, b_err in pool.map(self._ls_batch_parents, batches):
+            out_map.update(b_out)
+            err_map.update(b_err)
         return out_map, err_map
 
     def stream_info(
@@ -1067,9 +1293,12 @@ class GoogleDriveAPIClient:
 
     def get_start_page_token(self) -> str:
         """Lấy mốc `changes` hiện tại của Drive (dùng làm điểm bắt đầu theo dõi biến động tăng cường)."""
-
-        def _call():
-            return self._service().changes().getStartPageToken(supportsAllDrives=True).execute()
+        if self._service_factory is None:
+            def _call():
+                return self._rest_get_json("/drive/v3/changes/startPageToken", {"supportsAllDrives": "true"})
+        else:
+            def _call():
+                return self._service().changes().getStartPageToken(supportsAllDrives=True).execute()
 
         res = self._exec(_call, "changes.getStartPageToken") or {}
         return str(res.get("startPageToken") or "")
@@ -1122,8 +1351,17 @@ class GoogleDriveAPIClient:
         return changes, new_start
 
     def info(self, file_id: str) -> dict:
-        def _call():
-            return self._service().files().get(fileId=file_id, fields=_INFO_FIELDS, supportsAllDrives=True).execute()
+        if self._service_factory is None:
+            safe_id = urllib.parse.quote(file_id, safe="")
+
+            def _call():
+                return self._rest_get_json(
+                    f"/drive/v3/files/{safe_id}",
+                    {"fields": _INFO_FIELDS, "supportsAllDrives": "true"},
+                )
+        else:
+            def _call():
+                return self._service().files().get(fileId=file_id, fields=_INFO_FIELDS, supportsAllDrives=True).execute()
 
         return self._exec(_call, "info") or {}
 

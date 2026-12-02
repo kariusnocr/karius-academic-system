@@ -720,6 +720,100 @@ class TestAndroidAutoSetupAndDoctor(unittest.TestCase):
             self.assertEqual(res_401["files"][0]["id"], "f1")
             self.assertEqual(len(refresh_posts), 2)
 
+    def test_fast_batched_drive_rest_scan_and_live_task_streaming(self) -> None:
+        import threading
+        import time
+
+        from karius_academic_system.core import drive_api
+        from karius_academic_system.web import app as web_app
+
+        # 1. Kiểm thử GoogleDriveAPIClient.stream_ls gộp 25 thư mục thành chỉ 2 truy vấn REST (20 + 5) thay vì 25 lần gọi
+        rest_calls: list[tuple[str, dict]] = []
+
+        def _fake_rest_get(path: str, params: dict, timeout: float = 25.0) -> dict:
+            rest_calls.append((path, dict(params)))
+            if path == "/drive/v3/changes/startPageToken":
+                return {"startPageToken": "tok_999"}
+            if path.startswith("/drive/v3/files/"):
+                fid = path.rsplit("/", 1)[-1]
+                return {"id": fid, "name": f"Folder_{fid}"}
+            q = str(params.get("q") or "")
+            # Mô phỏng trả về tệp con cho mọi folder id xuất hiện trong `q`
+            files = []
+            for idx in range(25):
+                fid = f"folder_{idx:02d}"
+                if f"'{fid}' in parents" in q and idx % 2 == 0:
+                    files.append({"id": f"file_{idx:02d}", "name": f"Doc_{idx:02d}.pdf", "parents": [fid]})
+            return {"files": files}
+
+        client = drive_api.GoogleDriveAPIClient(token_file=sc.oauth_token_path())
+        try:
+            with (
+                mock.patch.object(client, "_rest_get_json", side_effect=_fake_rest_get),
+                mock.patch.object(client, "_service", side_effect=AssertionError("Không được gọi discovery build() cho luồng quét REST")),
+            ):
+                self.assertEqual(client.get_start_page_token(), "tok_999")
+                self.assertEqual(client.info("root_abc")["name"], "Folder_root_abc")
+
+                folder_ids = [f"folder_{i:02d}" for i in range(25)]
+                out_map, err_map = client.stream_ls(folder_ids, concurrency=8)
+                self.assertEqual(err_map, {})
+                self.assertEqual(len(out_map), 25)
+                self.assertEqual(len(out_map["folder_00"]), 1)
+                self.assertEqual(out_map["folder_01"], [])
+                self.assertEqual(out_map["folder_24"][0]["name"], "Doc_24.pdf")
+                list_calls = [c for c in rest_calls if c[0] == "/drive/v3/files"]
+                self.assertEqual(len(list_calls), 2, f"Phải gộp 25 thư mục thành 2 truy vấn, thực tế: {len(list_calls)}")
+
+            # Kiểm thử tự hạ cấp từng thư mục khi một lô gặp lỗi quyền ở 1 thư mục con
+            def _flaky_batch_rest(path: str, params: dict, timeout: float = 25.0) -> dict:
+                q = str(params.get("q") or "")
+                if " or " in q:
+                    raise RuntimeError("HttpError 400: bad batch query")
+                if "'bad_fid'" in q:
+                    raise RuntimeError("HttpError 403: forbidden")
+                return {"files": [{"id": "ok_file", "name": "OK.pdf", "parents": ["good_fid"]}]}
+
+            with mock.patch.object(client, "_rest_get_json", side_effect=_flaky_batch_rest):
+                out2, err2 = client.stream_ls(["good_fid", "bad_fid"], concurrency=4)
+                self.assertIn("good_fid", out2)
+                self.assertEqual(len(out2["good_fid"]), 1)
+                self.assertIn("bad_fid", err2)
+        finally:
+            client.close()
+
+        # 2. Kiểm thử tác vụ nền `_api_task_run_data` phát tiến độ LIVE ngay khi `status == 'running'`
+        started_ev = threading.Event()
+        release_ev = threading.Event()
+
+        def _fake_invoke(_cmd: str, _args: list[str]) -> int:
+            sc.log("Đang kết nối Google Drive API...")
+            sc.log("  → 20 thư mục | 120 mục | 40.0 thư mục/giây")
+            started_ev.set()
+            release_ev.wait(timeout=5.0)
+            sc.log("=== KẾT QUẢ QUÉT ===")
+            return 0
+
+        with mock.patch("karius_academic_system.cli.pipelines.invoke_module_in_process", side_effect=_fake_invoke):
+            code, task = web_app._api_task_run_data("quet", [])
+            self.assertEqual(code, 200)
+            self.assertTrue(started_ev.wait(timeout=3.0))
+
+            s_code, live = web_app._api_task_status_data(task["id"])
+            self.assertEqual(s_code, 200)
+            self.assertEqual(live["status"], "running")
+            self.assertIn("20 thư mục", live["output"])
+
+            release_ev.set()
+            final = live
+            for _ in range(40):
+                _, final = web_app._api_task_status_data(task["id"])
+                if final["status"] != "running":
+                    break
+                time.sleep(0.05)
+            self.assertEqual(final["status"], "done")
+            self.assertIn("=== KẾT QUẢ QUÉT ===", final["output"])
+
 
 if __name__ == "__main__":
     unittest.main()
