@@ -1171,7 +1171,8 @@ async function runConsoleCmd() {
   _startTerminalPoll();
 }
 
-async function clearConsoleHistory() {
+async function clearConsoleHistory(ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
   await apiFetch('/api/console/history/clear', { method: 'POST' });
   showToast('Đã xóa lịch sử dòng lệnh.', 'info');
   await _loadConsoleHistoryOnly();
