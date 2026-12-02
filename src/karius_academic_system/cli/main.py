@@ -1027,6 +1027,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         "transcribe",
         "trich-dan",
         "cite",
+        "brain",
+        "mang-tri-thuc",
+        "ghi-chu",
         "smart-rules",
         "sync",
         "dong-bo",
@@ -1134,6 +1137,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         from karius_academic_system.ops.citations import main as cite_main
 
         return cite_main(rest)
+    if cmd in {"brain", "mang-tri-thuc", "ghi-chu"}:
+        from karius_academic_system.ops.knowledge_graph import main as brain_main
+
+        return brain_main(rest)
     if cmd == "smart-rules":
         from karius_academic_system.ops import smart_rules
 

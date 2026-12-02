@@ -310,24 +310,16 @@ class AcademicStore:
         obsidian_rel_path: str = "",
         note_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        nid = str(note_id or "").strip() or f"note_{new_doc_uid()[:14]}"
-        clean_title = nfc(title or "Ghi chú mới").strip()[:160]
-        uid = self.resolve_doc_uid(doc_uid_or_item_id) if str(doc_uid_or_item_id or "").strip() else ""
-        links = parse_wikilinks(body_md)
-        now = now_utc_iso()
-        with self.db._lock:
-            old = self.db._conn.execute("SELECT created_at FROM notes WHERE note_id = ?", (nid,)).fetchone()
-            created = old["created_at"] if old else now
-            self.db._conn.execute(
-                "INSERT INTO notes(note_id, doc_uid, title, body_md, links_json, obsidian_rel_path, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(note_id) DO UPDATE SET doc_uid=excluded.doc_uid, title=excluded.title, "
-                "body_md=excluded.body_md, links_json=excluded.links_json, obsidian_rel_path=excluded.obsidian_rel_path, "
-                "updated_at=excluded.updated_at",
-                (nid, uid, clean_title, nfc(body_md or ""), json.dumps(links, ensure_ascii=False), obsidian_rel_path, created, now),
-            )
-            self.db._conn.commit()
-        return self.get_note(nid) or {"note_id": nid, "title": clean_title}
+        from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+        engine = KnowledgeGraphEngine(self.db)
+        return engine.upsert_note(
+            title,
+            body_md,
+            doc_uid_or_item_id=doc_uid_or_item_id,
+            obsidian_rel_path=obsidian_rel_path,
+            note_id=note_id,
+        )
 
     def get_note(self, note_id_or_title: str) -> Optional[Dict[str, Any]]:
         key = nfc(str(note_id_or_title or "")).strip()
@@ -390,10 +382,9 @@ class AcademicStore:
         return out
 
     def delete_note(self, note_id: str) -> bool:
-        with self.db._lock:
-            cur = self.db._conn.execute("DELETE FROM notes WHERE note_id = ?", (note_id,))
-            self.db._conn.commit()
-        return cur.rowcount > 0
+        from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+        return KnowledgeGraphEngine(self.db).delete_note(note_id)
 
     # -- Smart Views (Bases: Table / Gallery / Kanban trạng thái đọc) -------
     def bases_view(

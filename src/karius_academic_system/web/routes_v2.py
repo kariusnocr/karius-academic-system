@@ -359,12 +359,23 @@ def _h_annotations_upsert(params: Dict[str, str], query: Dict[str, str], body: D
             color=str(body.get("color") or "yellow"),
             ann_id=str(body.get("ann_id") or "") or None,
         )
+        if ann and ann.get("ann_id"):
+            from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+            KnowledgeGraphEngine(db).sync_annotation_links(str(ann["ann_id"]))
     return 200, {"ok": True, "annotation": ann}
 
 
 def _h_annotations_delete(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     with sc.StorageDB() as db:
         deleted = db.delete_annotation(params["ann_id"])
+        if deleted:
+            with db._lock:
+                db._conn.execute(
+                    "DELETE FROM knowledge_links WHERE source_kind = 'annotation' AND source_id = ?",
+                    (params["ann_id"],),
+                )
+                db._conn.commit()
     return (200, {"ok": True, "deleted": True, "ann_id": params["ann_id"]}) if deleted else (404, {"ok": False, "detail": "Không thấy ghi chú."})
 
 
@@ -525,6 +536,7 @@ def _h_plugins_toggle(params: Dict[str, str], query: Dict[str, str], body: Dict[
 
 
 from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
+from karius_academic_system.web.routes_brain import build_brain_routes as _build_brain_routes
 from karius_academic_system.web.routes_naming import build_naming_routes as _build_naming_routes
 from karius_academic_system.web.routes_studio import build_studio_routes as _build_studio_routes
 from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
@@ -571,6 +583,8 @@ ROUTES: List[Route] = [
     *_build_naming_routes(Route),
     # Terminal Emulator & Interactive Shell tích hợp (v2.5.0)
     *_build_terminal_routes(Route),
+    # Second Brain & Mạng lưới Liên kết Tri thức kiểu Obsidian (v2.6.0)
+    *_build_brain_routes(Route),
 ]
 
 

@@ -362,12 +362,21 @@ async function openReaderStudio(entry) {
     if (nList && nRes.ok) {
       nList.innerHTML = (nRes.data.notes || [])
         .map(
-          (n) => `<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;">
+          (n) => `<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;cursor:pointer;" data-rd-open-note="${esc(n.note_id)}">
             <strong>[[${esc(n.title)}]]</strong>
             <div style="color:var(--muted);font-size:11px;margin-top:2px;">Liên kết: ${esc((n.links || []).join(', ') || 'không')}</div>
           </div>`
         )
         .join('') || '<div style="font-size:11.5px;color:var(--muted);">Chưa có ghi chú liên kết.</div>';
+      nList.querySelectorAll('[data-rd-open-note]').forEach((el) => {
+        el.addEventListener('click', () => {
+          modal.style.display = 'none';
+          if (typeof globalThis.openTab === 'function') globalThis.openTab('brain');
+          if (globalThis.KASBrain && typeof globalThis.KASBrain.openNoteById === 'function') {
+            globalThis.KASBrain.openNoteById(el.getAttribute('data-rd-open-note'));
+          }
+        });
+      });
     }
   }
 
@@ -417,7 +426,7 @@ async function openReaderStudio(entry) {
   refreshAnnsAndNotes();
 }
 
-// -- 3. Gắn thanh Reader Studio + Thẻ + Sao + Trích dẫn vào Explorer Preview --
+// -- 3. Gắn thanh Reader Studio + Mạng Liên Kết + Thẻ + Sao + Trích dẫn vào Explorer Preview --
 function hookExplorerAcademicPanel() {
   const origPreview = globalThis.loadExplorerPreview;
   if (typeof origPreview !== 'function' || origPreview._kasAcademicWrapped) return;
@@ -435,6 +444,7 @@ function hookExplorerAcademicPanel() {
     box.innerHTML = `
       <div class="row-actions">
         <button type="button" class="btn sm" id="pvOpenReaderBtn">Reader Studio &amp; Ghi chú</button>
+        <button type="button" class="btn secondary sm" id="pvOpenGraphBtn">Mạng liên kết (Graph)</button>
         <button type="button" class="btn secondary sm" id="pvStarBtn">★ Yêu thích</button>
         <button type="button" class="btn secondary sm" id="pvTagBtn">+ Gắn thẻ</button>
         <button type="button" class="btn secondary sm" id="pvCiteBtn">Tra DOI/ISBN</button>
@@ -443,6 +453,13 @@ function hookExplorerAcademicPanel() {
     pane.appendChild(box);
 
     box.querySelector('#pvOpenReaderBtn')?.addEventListener('click', () => openReaderStudio(entry));
+    box.querySelector('#pvOpenGraphBtn')?.addEventListener('click', () => {
+      if (globalThis.KASBrain && typeof globalThis.KASBrain.openLocalGraphForDoc === 'function') {
+        globalThis.KASBrain.openLocalGraphForDoc(entry);
+      } else if (typeof globalThis.openTab === 'function') {
+        globalThis.openTab('brain');
+      }
+    });
     box.querySelector('#pvStarBtn')?.addEventListener('click', async () => {
       await globalThis.apiFetch('/api/documents/star', {
         method: 'POST',

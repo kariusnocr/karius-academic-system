@@ -755,6 +755,117 @@ _TOOLS: List[Dict[str, Any]] = [
         },
         "handler": lambda args: _tool_naming_pipeline_batch(args),
     },
+    {
+        "name": "kas_brain_graph",
+        "description": "Đọc Đồ thị Mạng lưới Tri thức (Global hoặc Local Ego-Graph kiểu Obsidian) kèm PageRank, Cụm cộng đồng & Liên kết ngữ nghĩa.",
+        "annotations": _ann("Đọc Đồ thị Tri thức Second Brain", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "center": {"type": "string", "description": "Tùy chọn nút trung tâm cho Local Graph (note_id, doc_uid hoặc tiêu đề)", "default": ""},
+                "depth": {"type": "integer", "description": "Độ sâu duyệt Local Graph (1..3)", "default": 2},
+                "include_docs": {"type": "boolean", "default": True},
+                "include_tags": {"type": "boolean", "default": False},
+                "include_unresolved": {"type": "boolean", "default": True},
+                "include_semantic": {"type": "boolean", "default": False},
+                "tag": {"type": "string", "default": ""},
+                "q": {"type": "string", "default": ""},
+                "max_nodes": {"type": "integer", "default": 200},
+            },
+        },
+        "handler": lambda args: _tool_brain_graph(args),
+    },
+    {
+        "name": "kas_brain_analytics",
+        "description": "Phân tích sức khỏe Second Brain: Điểm sức khỏe (0–100), PageRank Hubs, Nút cô lập (Orphans), Ngõ cụt, Chủ đề mờ cần viết (Ghost Topics).",
+        "annotations": _ann("Phân tích sức khỏe Second Brain", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "handler": lambda args: _tool_brain_analytics(args),
+    },
+    {
+        "name": "kas_brain_node_context",
+        "description": "Xem ngữ cảnh đầy đủ của 1 Ghi chú hoặc Tài liệu: Outgoing Links, Backlinks kèm đoạn trích, Đề cập chưa liên kết & Gợi ý liên kết AI.",
+        "annotations": _ann("Ngữ cảnh nút tri thức & Backlinks", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "description": "note | doc | unresolved", "default": "note"},
+                "id": {"type": "string", "description": "note_id, doc_uid hoặc tiêu đề"},
+            },
+            "required": ["id"],
+        },
+        "handler": lambda args: _tool_brain_node_context(args),
+    },
+    {
+        "name": "kas_brain_upsert_note",
+        "description": "Tạo hoặc cập nhật ghi chú Second Brain chuẩn Obsidian (hỗ trợ YAML frontmatter, [[Wikilinks]], supports:: [[X]], #tags, aliases).",
+        "annotations": _ann("Tạo/cập nhật ghi chú Second Brain", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Tiêu đề ghi chú"},
+                "body_md": {"type": "string", "description": "Nội dung Markdown hỗ trợ [[Wikilinks]] & YAML frontmatter", "default": ""},
+                "note_type": {"type": "string", "description": "permanent | literature | fleeting | moc | daily | concept", "default": "permanent"},
+                "doc_uid": {"type": "string", "description": "Gắn với doc_uid hoặc item_id tài liệu kho (tùy chọn)", "default": ""},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "aliases": {"type": "array", "items": {"type": "string"}},
+                "note_id": {"type": "string", "default": ""},
+            },
+            "required": ["title"],
+        },
+        "handler": lambda args: _tool_brain_upsert_note(args),
+    },
+    {
+        "name": "kas_brain_create_link",
+        "description": "Tạo cạnh liên kết tường minh có ngữ nghĩa (`references`, `supports`, `contradicts`, `extends`, `part_of`, `annotates`, `cites`) giữa 2 tài liệu hoặc ghi chú.",
+        "annotations": _ann("Tạo liên kết ngữ nghĩa giữa tài liệu/ghi chú", read_only=False, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_kind": {"type": "string", "default": "note"},
+                "source_id": {"type": "string"},
+                "target_kind": {"type": "string", "default": "note"},
+                "target_id": {"type": "string"},
+                "relation": {"type": "string", "default": "references"},
+                "context_snippet": {"type": "string", "default": ""},
+            },
+            "required": ["source_id", "target_id"],
+        },
+        "handler": lambda args: _tool_brain_create_link(args),
+    },
+    {
+        "name": "kas_brain_shortest_path",
+        "description": "Tìm đường đi khái niệm ngắn nhất (BFS) nối giữa 2 ghi chú hoặc tài liệu bất kỳ trong Mạng Tri Thức KAS.",
+        "annotations": _ann("Tìm đường đi ngắn nhất trong đồ thị tri thức", read_only=True, destructive=False, idempotent=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_id": {"type": "string", "description": "ID hoặc tiêu đề nút nguồn"},
+                "target_id": {"type": "string", "description": "ID hoặc tiêu đề nút đích"},
+                "source_kind": {"type": "string", "default": "note"},
+                "target_kind": {"type": "string", "default": "note"},
+            },
+            "required": ["source_id", "target_id"],
+        },
+        "handler": lambda args: _tool_brain_shortest_path(args),
+    },
+    {
+        "name": "kas_brain_generate_moc",
+        "description": "Tự động tổng hợp Bản đồ Tri thức (Map of Content — MOC) gom mọi ghi chú và tài liệu theo `#tag`, nhánh thư mục hoặc chủ đề.",
+        "annotations": _ann("Tự động sinh Bản đồ Tri thức (MOC)", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Tiêu đề MOC"},
+                "tag": {"type": "string", "default": ""},
+                "branch": {"type": "string", "default": ""},
+                "topic": {"type": "string", "default": ""},
+                "save": {"type": "boolean", "default": True},
+            },
+            "required": ["title"],
+        },
+        "handler": lambda args: _tool_brain_generate_moc(args),
+    },
 ]
 
 
@@ -907,6 +1018,107 @@ def _tool_naming_pipeline_batch(args: Dict[str, Any]) -> Dict[str, Any]:
         only_noncompliant=bool(args.get("only_noncompliant", False)),
         max_items=max(1, min(200, int(args.get("max_items") or 40))),
     )
+
+
+def _tool_brain_graph(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    with KnowledgeGraphEngine() as kg:
+        return kg.build_graph(
+            center=str(args.get("center") or ""),
+            depth=int(args.get("depth") or 2),
+            include_docs=bool(args.get("include_docs", True)),
+            include_tags=bool(args.get("include_tags", False)),
+            include_unresolved=bool(args.get("include_unresolved", True)),
+            include_semantic=bool(args.get("include_semantic", False)),
+            tag=str(args.get("tag") or ""),
+            q=str(args.get("q") or ""),
+            max_nodes=int(args.get("max_nodes") or 200),
+        )
+
+
+def _tool_brain_analytics(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    with KnowledgeGraphEngine() as kg:
+        return kg.analyze_graph()
+
+
+def _tool_brain_node_context(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    kind = str(args.get("kind") or "note").strip().lower()
+    nid = str(args.get("id") or "").strip()
+    if not nid:
+        return {"ok": False, "error": "Thiếu tham số `id`."}
+    with KnowledgeGraphEngine() as kg:
+        if kind == "note":
+            n = kg.get_note(nid)
+            if n:
+                nid = str(n["note_id"])
+        return kg.get_node_context(kind, nid, include_suggestions=True)
+
+
+def _tool_brain_upsert_note(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    title = str(args.get("title") or "").strip()
+    if not title:
+        return {"ok": False, "error": "Thiếu tham số `title`."}
+    raw_tags = args.get("tags")
+    tags = [str(x) for x in raw_tags] if isinstance(raw_tags, list) else None
+    raw_aliases = args.get("aliases")
+    aliases = [str(x) for x in raw_aliases] if isinstance(raw_aliases, list) else None
+    with KnowledgeGraphEngine() as kg:
+        note = kg.upsert_note(
+            title,
+            str(args.get("body_md") or ""),
+            doc_uid_or_item_id=str(args.get("doc_uid") or ""),
+            note_type=str(args.get("note_type") or ""),
+            tags=tags,
+            aliases=aliases,
+            note_id=str(args.get("note_id") or "") or None,
+        )
+    return {"ok": True, "note": note}
+
+
+def _tool_brain_create_link(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    with KnowledgeGraphEngine() as kg:
+        return kg.create_link(
+            str(args.get("source_kind") or "note"),
+            str(args.get("source_id") or ""),
+            str(args.get("target_kind") or "note"),
+            str(args.get("target_id") or ""),
+            relation=str(args.get("relation") or "references"),
+            context_snippet=str(args.get("context_snippet") or ""),
+        )
+
+
+def _tool_brain_shortest_path(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    with KnowledgeGraphEngine() as kg:
+        return kg.find_shortest_path(
+            str(args.get("source_kind") or "note"),
+            str(args.get("source_id") or ""),
+            str(args.get("target_kind") or "note"),
+            str(args.get("target_id") or ""),
+        )
+
+
+def _tool_brain_generate_moc(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    with KnowledgeGraphEngine() as kg:
+        return kg.generate_moc_note(
+            str(args.get("title") or "MOC"),
+            tag=str(args.get("tag") or ""),
+            branch=str(args.get("branch") or ""),
+            topic=str(args.get("topic") or ""),
+            save=bool(args.get("save", True)),
+        )
 
 
 _TOOL_MAP: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {t["name"]: t["handler"] for t in _TOOLS}

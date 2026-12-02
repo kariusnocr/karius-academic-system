@@ -22,7 +22,7 @@ from karius_academic_system.core.naming_rules import get_active_naming_rules
 MCP_PROTOCOL_VERSION = "2026-07-28"
 SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2024-11-05")
 
-_TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations)/(?P<doc_uid>.+)$")
+_TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations|note)/(?P<doc_uid>.+)$")
 
 
 def negotiate_protocol_version(requested: Optional[str]) -> str:
@@ -59,6 +59,12 @@ def _mcp_resources() -> List[Dict[str, Any]]:
             "description": "Thống kê số tài liệu/phân đoạn/vector trong SQLite và trạng thái FTS5/sqlite-vec/OCRmyPDF/Whisper.",
             "mimeType": "application/json",
         },
+        {
+            "uri": "kas://active/knowledge-graph",
+            "name": "Mạng lưới Tri thức Second Brain (Knowledge Graph)",
+            "description": "Phân tích sức khỏe Second Brain, PageRank Hubs, Nút cô lập (Orphans), Chủ đề mờ & Cụm cộng đồng tri thức.",
+            "mimeType": "application/json",
+        },
     ]
 
 
@@ -81,6 +87,12 @@ def _mcp_resource_templates() -> List[Dict[str, Any]]:
             "name": "Highlight và ghi chú của tài liệu",
             "description": "Đọc danh sách highlight/ghi chú học thuật gắn với tài liệu theo `doc_uid`.",
             "mimeType": "application/json",
+        },
+        {
+            "uriTemplate": "kas://vault/{slug}/note/{note_id}",
+            "name": "Ghi chú Second Brain kèm Backlinks",
+            "description": "Đọc toàn văn Markdown, siêu dữ liệu Zettelkasten, liên kết đi & Backlinks ngữ cảnh của 1 ghi chú theo `note_id` hoặc tiêu đề.",
+            "mimeType": "text/markdown",
         },
     ]
 
@@ -118,6 +130,10 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
         payload = execute_agent_tool("kas_doctor_report", {})
         mime = "application/json"
         text = json.dumps(payload, ensure_ascii=False, indent=2)
+    elif uri == "kas://active/knowledge-graph":
+        payload = execute_agent_tool("kas_brain_analytics", {})
+        mime = "application/json"
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
     else:
         m = _TEMPLATE_URI_RE.match(uri or "")
         if not m:
@@ -143,6 +159,20 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
                     loc = ch.get("locator") or (f"page:{ch['page_no']}" if ch.get("page_no") else f"chunk:{ch['chunk_index']}")
                     hd = f" — {ch['heading']}" if ch.get("heading") else ""
                     parts.append(f"## [{loc}]{hd}\n{ch.get('text_content', '')}\n")
+                mime = "text/markdown"
+                text = "\n".join(parts).strip()
+            elif kind == "note":
+                from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+                kg = KnowledgeGraphEngine(db)
+                note = kg.get_note(doc_uid)
+                if not note:
+                    raise KeyError(f"Không tìm thấy ghi chú `{doc_uid}` trong kho `{slug}`.")
+                parts = [f"# {note['title']}\n", str(note.get("body_md") or "").strip()]
+                if note.get("backlinks"):
+                    parts.append("\n## Backlinks")
+                    for b in note["backlinks"]:
+                        parts.append(f"- [[{b['title']}]] (`{b.get('relation', 'wikilink')}`): {b.get('context_snippet', '')}")
                 mime = "text/markdown"
                 text = "\n".join(parts).strip()
             else:  # annotations
@@ -179,6 +209,13 @@ def _mcp_prompts() -> List[Dict[str, Any]]:
             "description": "Tìm kiếm lai Hybrid RAG và lập bảng ma trận so sánh các tài liệu liên quan đến một câu hỏi nghiên cứu.",
             "arguments": [
                 {"name": "question", "description": "Câu hỏi nghiên cứu cần tổng hợp tài liệu", "required": True},
+            ],
+        },
+        {
+            "name": "kas_second_brain_synthesis",
+            "description": "Kiểm toán sức khỏe Second Brain: kết nối các ghi chú cô lập (Orphans), đề xuất MOC và phát hiện cầu nối tri thức mới.",
+            "arguments": [
+                {"name": "topic", "description": "Chủ đề hoặc thẻ #tag trọng tâm (tùy chọn)", "required": False},
             ],
         },
     ]
@@ -250,6 +287,25 @@ def _get_mcp_prompt(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                         "text": (
                             f"Hãy gọi `kas_hybrid_search` với câu hỏi `{question}`, mở rộng tài liệu bằng `kas_related_documents`, "
                             f"và tạo bảng so sánh bằng `kas_study_studio(kind='matrix')` kèm trích dẫn số trang chính xác."
+                        ),
+                    },
+                }
+            ],
+        }
+    if name == "kas_second_brain_synthesis":
+        topic = str(arguments.get("topic") or "").strip()
+        focus = f" tập trung vào chủ đề `{topic}`" if topic else ""
+        return {
+            "description": "Tối ưu & tổng hợp mạng tri thức Second Brain KAS",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Hãy gọi `kas_brain_analytics` và `kas_brain_graph`{focus} để đánh giá sức khỏe Second Brain, "
+                            f"liệt kê các ghi chú cô lập (Orphans) và chủ đề mờ (Ghost Topics) quan trọng nhất, "
+                            f"đề xuất các liên kết ngữ nghĩa (`supports`, `contradicts`, `extends`, `part_of`) và tạo một MOC bằng `kas_brain_generate_moc`."
                         ),
                     },
                 }

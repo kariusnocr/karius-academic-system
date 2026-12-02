@@ -66,6 +66,7 @@ function installClientErrorLogger() {
 const NAV_META = {
   overview: { group: 'Kho Tri Thức', label: 'Tổng quan', desc: 'Chỉ số kho, phân bố dung lượng & tác vụ nhanh' },
   explorer: { group: 'Kho Tri Thức', label: 'Duyệt Kho', desc: 'Di chuyển giữa các thư mục/tệp & xem trước trực tiếp' },
+  brain:    { group: 'Kho Tri Thức', label: 'Mạng Tri Thức', desc: 'Second Brain kiểu Obsidian, Đồ thị Tri thức, [[Wikilinks]] & Backlinks' },
   vaults:   { group: 'Kho Tri Thức', label: 'Kho Dữ Liệu', desc: 'Kết nối đa kho Local FS & Google Drive' },
   search:   { group: 'Kho Tri Thức', label: 'Tìm kiếm FTS5', desc: 'Tra cứu toàn văn SQLite FTS5 có dấu & không dấu' },
   catalog:  { group: 'Quản trị & Chuẩn hóa', label: 'Danh Mục V7', desc: 'Chuẩn hóa & tinh gọn bảng danh mục thông minh' },
@@ -275,6 +276,7 @@ function openTab(tabName) {
   if (tabName === 'vaults') loadVaults();
   if (tabName === 'overview') loadOverview();
   if (tabName === 'explorer' && !_expState._suppressAutoLoad) loadExplorer(_expState.path, { pushHistory: false });
+  if (tabName === 'brain' && window.KASBrain && typeof window.KASBrain.onOpen === 'function') window.KASBrain.onOpen();
   if (tabName === 'search') setTimeout(() => { const i = document.getElementById('searchInput'); if (i) i.focus(); }, 40);
   if (tabName === 'console') loadConsole();
   if (tabName === 'rules') loadNamingRules();
@@ -336,6 +338,26 @@ function _buildStaticPaletteEntries() {
   });
 
   entries.push(
+    {
+      group: 'Second Brain (Obsidian)',
+      title: 'Mở Mạng lưới Tri thức & Đồ thị (Knowledge Graph)',
+      sub: 'Khám phá liên kết 2 chiều, Backlinks, Cụm cộng đồng & Gợi ý AI',
+      keywords: 'second brain graph mang tri thuc obsidian wikilink backlink moc',
+      run: () => openTab('brain'),
+    },
+    {
+      group: 'Second Brain (Obsidian)',
+      title: 'Mở Nhật ký Học thuật Hôm nay (Daily Note)',
+      sub: 'Tạo hoặc mở Daily Note hôm nay tự động liên kết hôm qua ↔ ngày mai',
+      keywords: 'daily note nhat ky hom nay second brain',
+      run: () => {
+        if (window.KASBrain && typeof window.KASBrain.openTodayDailyNote === 'function') {
+          window.KASBrain.openTodayDailyNote();
+        } else {
+          openTab('brain');
+        }
+      },
+    },
     {
       group: 'Tác vụ tức thì',
       title: 'Quét chỉ mục kho hiện tại (kas quet)',
