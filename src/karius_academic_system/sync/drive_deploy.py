@@ -113,7 +113,7 @@ def stage_release_bundle(repo_root: Path, staging_dir: Path) -> Path:
     return staging_dir
 
 
-def cmd_list(drive: sc.Drive) -> None:
+def cmd_list(drive: sc.DriveProtocol) -> None:
     qid = _active_quan_ly_id()
     if not qid:
         raise SystemExit("Kho hiện tại chưa có thư mục [03] QUẢN LÝ. Hãy chạy `kas vault init-structure --thuc-thi` hoặc cấu hình KAS_QUAN_LY_ID.")
@@ -130,7 +130,7 @@ def cmd_list(drive: sc.Drive) -> None:
                 sc.log(f"│   {branch} {cf_icon} {ch['name']}  ({ch['id']})")
 
 
-def download_tree(drive: sc.Drive, folder_id: str, dest: Path, rel_prefix: str, manifest: dict) -> None:
+def download_tree(drive: sc.DriveProtocol, folder_id: str, dest: Path, rel_prefix: str, manifest: dict) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     for it in drive.ls(folder_id):
         name = it["name"]
@@ -151,7 +151,7 @@ def download_tree(drive: sc.Drive, folder_id: str, dest: Path, rel_prefix: str, 
             sc.log(f"  ↓ {out}")
 
 
-def cmd_pull(drive: sc.Drive, local_root: Path) -> None:
+def cmd_pull(drive: sc.DriveProtocol, local_root: Path) -> None:
     qid = _active_quan_ly_id()
     if not qid:
         raise SystemExit("Kho hiện tại chưa có thư mục [03] QUẢN LÝ.")
@@ -163,7 +163,7 @@ def cmd_pull(drive: sc.Drive, local_root: Path) -> None:
 
 
 def _apply_legacy_renames(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     local_dir: Path,
     rel_prefix: str,
     remote_items: Dict[str, dict],
@@ -193,14 +193,14 @@ def _apply_legacy_renames(
         remote_items[nk] = renamed_copy
 
 
-def _quarantine_dest_for_extras(drive: sc.Drive) -> str:
+def _quarantine_dest_for_extras(drive: sc.DriveProtocol) -> str:
     kiem_tra = sc.quarantine_root_id()
     q_dup = sc.CONFIG.get("quarantine_subfolders", {}).get("duplicate", "[03] TỆP TRÙNG LẶP")
     return drive.ensure_folder(q_dup, kiem_tra)
 
 
 def sync_folder(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     local_dir: Path,
     remote_id: str,
     rel_prefix: str,
@@ -302,14 +302,15 @@ def sync_folder(
                 if dry_run:
                     actions.append(("cách ly tệp dư trên Drive", f"{rel} ({rit['id']}) → [99] KIỂM TRA"))
                 else:
-                    if not extra_dest_id[0]:
-                        extra_dest_id[0] = _quarantine_dest_for_extras(drive)
-                    drive.move(rit["id"], extra_dest_id[0])
-                    actions.append(("đã cách ly tệp dư", f"{rel} ({rit['id']}) → [99] KIỂM TRA"))
+                    if extra_dest_id is not None:
+                        if not extra_dest_id[0]:
+                            extra_dest_id[0] = _quarantine_dest_for_extras(drive)
+                        drive.move(rit["id"], extra_dest_id[0])
+                        actions.append(("đã cách ly tệp dư", f"{rel} ({rit['id']}) → [99] KIỂM TRA"))
 
 
 def cmd_push(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     local_root: Path,
     dry_run: bool,
     assume_yes: bool,
@@ -401,7 +402,7 @@ LEGACY_MODULE_FOLDERS = {
 
 
 def archive_legacy_module_folders(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     *,
     dry_run: bool = True,
     db: Optional[sc.StorageDB] = None,

@@ -1561,7 +1561,7 @@ def iter_cached_records(
 def read_drive_item(
     item: dict,
     parent_path: str,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     force_refresh: bool = False,
     max_mb: float = 50.0,
     max_pages: int = 40,

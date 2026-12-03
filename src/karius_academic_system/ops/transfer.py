@@ -105,7 +105,7 @@ def format_v6_transfer_name(
 def resolve_repo_target(
     spec: str,
     index: dict,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
 ) -> Dict[str, Any]:
     """
     Phân giải `spec` (có thể là đường dẫn trong kho, URL Google Drive, hoặc ID) thành:
@@ -211,7 +211,7 @@ def _expand_folder_copy_ops(
     dest_parent_path: str,
     new_folder_name: str,
     index: dict,
-    drive: Optional[sc.Drive],
+    drive: Optional[sc.DriveProtocol],
     normalize_v6: bool,
 ) -> List[dict]:
     """Mở rộng đệ quy cây thư mục nguồn thành danh sách thao tác `mkdir_copy` và `copy_file`."""
@@ -289,7 +289,7 @@ def _expand_folder_copy_ops(
 def plan_transfers(
     specs: Sequence[Dict[str, Any]],
     index: dict,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
     skip_duplicates: bool = True,
 ) -> Tuple[List[dict], List[dict]]:
     """
@@ -444,7 +444,7 @@ def plan_transfers(
 def execute_transfer_plan(
     planned: List[dict],
     index: dict,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
     workers: int = 8,
 ) -> Dict[str, Any]:
     """
@@ -610,7 +610,7 @@ def execute_transfer_plan(
 
 def undo_transfer_batch(
     batch_id: Optional[str] = None,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
     index: Optional[dict] = None,
     assume_yes: bool = False,
 ) -> int:

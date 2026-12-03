@@ -1207,7 +1207,7 @@ def collect_title_fixes(targets: List[dict]) -> List[dict]:
     return fixes
 
 
-def ensure_catalog_folder_path(drive: sc.Drive, index: dict, target_path: str) -> str:
+def ensure_catalog_folder_path(drive: sc.DriveProtocol, index: dict, target_path: str) -> str:
     """Đảm bảo thư mục gương trong `[00] TỔNG QUAN/[01] DANH SÁCH/<rel_path>` tồn tại và trả về ID."""
     if target_path == sc.ROOT_NAME:
         return sc.tong_quan_id()
@@ -1230,7 +1230,7 @@ def ensure_catalog_folder_path(drive: sc.Drive, index: dict, target_path: str) -
 
 
 def process_one(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: dict,
     t: dict,
     tmp_dir: str,
@@ -1265,7 +1265,7 @@ def process_one(
 
 
 def migrate_sheets_to_danh_sach_tree(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: dict,
     branch: Optional[str] = None,
     workers: int = 24,
@@ -1404,18 +1404,18 @@ def migrate_sheets_to_danh_sach_tree(
                 return t_item, s_id, d_id, str(exc)
 
         with cf.ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [pool.submit(_move_one_sheet, task) for task in move_tasks]
-            for n, fut in enumerate(cf.as_completed(futs), 1):
-                t_item, s_id, d_id, err = fut.result()
+            move_futs = [pool.submit(_move_one_sheet, task) for task in move_tasks]
+            for n, mfut in enumerate(cf.as_completed(move_futs), 1):
+                t_item, s_id, d_id, err = mfut.result()
                 if not err:
                     moved_map[s_id] = d_id
                     moved_ok += 1
                 else:
                     errors += 1
                     sc.log(f"    ! Lỗi chuyển bảng {t_item['sheet_name']} ({s_id}): {err[:180]}")
-                if n % 25 == 0 or n == len(futs):
+                if n % 25 == 0 or n == len(move_futs):
                     sc.write_json(moves_ckpt_path, moved_map, indent=None)
-                    sc.log(f"  → Đã chuyển {n}/{len(futs)} bảng (thành công: {moved_ok}, lỗi: {errors})")
+                    sc.log(f"  → Đã chuyển {n}/{len(move_futs)} bảng (thành công: {moved_ok}, lỗi: {errors})")
         sc.write_json(moves_ckpt_path, moved_map, indent=None)
 
     # 3. Đồng bộ ngay cấu trúc storage_index.json tại chỗ
@@ -1428,18 +1428,18 @@ def migrate_sheets_to_danh_sach_tree(
     ds_entry["id"] = sc.danh_sach_id()
 
     for rel in required_rels:
-        fid = folder_map.get(rel)
-        if not fid:
+        fid_opt = folder_map.get(rel)
+        if not fid_opt:
             continue
         full_cat = f"{sc.DANH_SACH_PATH}/{rel}"
         parent_cat = full_cat.rsplit("/", 1)[0]
         leaf_name = full_cat.rsplit("/", 1)[-1]
         cat_entry = index.setdefault(full_cat, {
-            "id": fid,
+            "id": fid_opt,
             "depth": full_cat.count("/"),
             "items": [],
         })
-        cat_entry["id"] = fid
+        cat_entry["id"] = fid_opt
         cat_entry["depth"] = full_cat.count("/")
         if parent_cat in index:
             p_items = [
@@ -1447,7 +1447,7 @@ def migrate_sheets_to_danh_sach_tree(
                 if not (it.get("mimeType") == sc.FOLDER_MIME and (it.get("name") == leaf_name or len(it.get("id", "")) == 32))
             ]
             p_items.append({
-                "id": fid,
+                "id": fid_opt,
                 "name": leaf_name,
                 "mimeType": sc.FOLDER_MIME,
                 "modifiedTime": now_iso,
@@ -1457,8 +1457,8 @@ def migrate_sheets_to_danh_sach_tree(
     for t in all_targets:
         sid = t["sheet_id"]
         rel = t["path"][len(root_prefix):]
-        dest_id = folder_map.get(rel)
-        if not sid or not dest_id or moved_map.get(sid) != dest_id:
+        dest_opt = folder_map.get(rel)
+        if not sid or not dest_opt or moved_map.get(sid) != dest_opt:
             continue
         full_cat = f"{sc.DANH_SACH_PATH}/{rel}"
         old_tq_path = f"{t['path']}/{sc.TONG_QUAN_FOLDER}"
@@ -1622,7 +1622,7 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     tree_ctx = precompute_tree_rollup(index)
     if args.xuat_cuc_bo:
-        p = sc.normalize_branch(args.xuat_cuc_bo)
+        p = sc.normalize_branch(args.xuat_cuc_bo) or sc.ROOT_NAME
         out = sc.reports_dir() / f"{sheet_name_for(p)}.xlsx"
         n, nf, nfl = build_xlsx_with_stats(index, p, out, tree_ctx=tree_ctx)
         sc.log(f"Đã xuất {n} dòng ({nf} thư mục, {nfl} tệp | 3 tab {SCHEMA_VERSION}) → {out}")
@@ -1686,8 +1686,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         chunks = [title_fixes[i:i + 8] for i in range(0, len(title_fixes), 8)]
         ren_ok = ren_fail = 0
         with cf.ThreadPoolExecutor(max_workers=min(args.luong, len(chunks))) as pool:
-            futs = [pool.submit(drive.batch_rename, [(x["id"], x["new_name"]) for x in ch]) for ch in chunks]
-            for f in cf.as_completed(futs):
+            ren_futs = [pool.submit(drive.batch_rename, [(x["id"], x["new_name"]) for x in ch]) for ch in chunks]
+            for f in cf.as_completed(ren_futs):
                 for fid, success, err in f.result():
                     if success:
                         ren_ok += 1
@@ -1701,9 +1701,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         tmp_dir = tempfile.mkdtemp(prefix="danh_muc_v3_")
         stats_cnt: Dict[str, int] = {}
         with cf.ThreadPoolExecutor(max_workers=args.luong) as pool:
-            futs = [pool.submit(process_one, drive, index, t, tmp_dir, args.tao_moi, tree_ctx) for t in to_update]
-            for n, f in enumerate(cf.as_completed(futs), 1):
-                t, status, (rows, _, _), sid, err = f.result()
+            upd_futs = [pool.submit(process_one, drive, index, t, tmp_dir, args.tao_moi, tree_ctx) for t in to_update]
+            for n, uf in enumerate(cf.as_completed(upd_futs), 1):
+                t, status, (rows, _, _), sid, err = uf.result()
                 stats_cnt[status] = stats_cnt.get(status, 0) + 1
                 if status in ("cập nhật", "tạo mới") and sid:
                     sync_state[sid] = {
@@ -1716,9 +1716,9 @@ def main(argv: Optional[List[str]] = None) -> None:
                     }
                 if err:
                     sc.log(f"  ! {t['path']}: {err[:200]}")
-                if n % 25 == 0 or n == len(futs):
+                if n % 25 == 0 or n == len(upd_futs):
                     sc.write_json(state_p, sync_state, indent=None)
-                    sc.log(f"  → {n}/{len(futs)} | " + ", ".join(f"{k}: {v}" for k, v in stats_cnt.items()))
+                    sc.log(f"  → {n}/{len(upd_futs)} | " + ", ".join(f"{k}: {v}" for k, v in stats_cnt.items()))
         sc.write_json(state_p, sync_state, indent=None)
 
     _write_sheets_log(all_targets, sync_state, tree_ctx, fix_names=args.sua_ten_bang)

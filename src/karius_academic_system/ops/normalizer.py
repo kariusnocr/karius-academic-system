@@ -1038,8 +1038,8 @@ def convert_regular_file(
                 title_clean = f"Bản Thảo {genre} {digits}"
         elif title_raw.lower() == "untitleddocument":
             title_clean = f"Bản Thảo {genre} Chưa Đặt Tiêu Đề"
-        elif re.match(r"^Dream(\d{6})$", title_raw, re.I):
-            d6 = re.match(r"^Dream(\d{6})$", title_raw, re.I).group(1)
+        elif (m_dream := re.match(r"^Dream(\d{6})$", title_raw, re.I)) is not None:
+            d6 = m_dream.group(1)
             title_clean = f"Dream Ngày {d6[:2]}-{d6[2:4]}-20{d6[4:6]}"
         else:
             title_clean = engine.restore_segment(title_raw, local_map)
