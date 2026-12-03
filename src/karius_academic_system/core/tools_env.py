@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence
 
@@ -47,11 +48,11 @@ def shared_tessdata_dir() -> Path:
 
 def _read_windows_registry_paths() -> List[str]:
     """Đọc PATH mới nhất từ Registry (Machine + User) trên Windows để nhận ngay phần mềm vừa cài bằng winget."""
-    if os.name != "nt":
+    if sys.platform != "win32":
         return []
     dirs: List[str] = []
     try:
-        import winreg  # type: ignore
+        import winreg
 
         targets = [
             (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
@@ -142,14 +143,14 @@ def refresh_system_path() -> List[str]:
 
 def add_dirs_to_windows_user_path(dirs: Iterable[str]) -> List[str]:
     """Ghi bền vững các thư mục công cụ mới vào biến `Path` của người dùng Windows (`HKCU\\Environment`)."""
-    if os.name != "nt":
+    if sys.platform != "win32":
         return []
     valid_dirs = [str(Path(d)) for d in dirs if d and Path(d).is_dir()]
     if not valid_dirs:
         return []
     persisted: List[str] = []
     try:
-        import winreg  # type: ignore
+        import winreg
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment", 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
             try:

@@ -494,7 +494,7 @@ def iter_cached_images(branch: Optional[str] = None, index: Optional[dict] = Non
 def analyze_drive_image(
     item: dict,
     parent_path: str,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     force_refresh: bool = False,
     max_mb: float = 25.0,
     enable_ocr: bool = False,
@@ -592,7 +592,7 @@ def select_image_candidates(
 
 def batch_analyze_images(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     branch: Optional[str] = None,
     max_mb: float = 25.0,
     limit: int = 30,
@@ -705,7 +705,7 @@ def find_visual_duplicates(
 
 def quarantine_visual_duplicates(
     dup_result: Dict[str, Any],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -875,7 +875,7 @@ def suggest_image_v6_name(rec: Dict[str, Any]) -> Optional[Dict[str, str]]:
 
 def apply_image_rename_suggestions(
     suggestions: Sequence[Dict[str, str]],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -911,7 +911,7 @@ def apply_image_rename_suggestions(
     return {"batch_id": batch_id, "dry_run": False, "planned": len(suggestions), "renamed": len(ops), "items": ops}
 
 
-def undo_image_rename_batch(batch_id: Optional[str], drive: sc.Drive, index: Optional[dict] = None) -> int:
+def undo_image_rename_batch(batch_id: Optional[str], drive: sc.DriveProtocol, index: Optional[dict] = None) -> int:
     log_data = sc.read_json(sc.media_rename_log_path(), default={"batches": []}) or {"batches": []}
     batches = log_data.get("batches", [])
     target = None

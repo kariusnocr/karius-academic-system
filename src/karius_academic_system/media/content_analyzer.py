@@ -454,12 +454,12 @@ def find_content_duplicates(
         if sh_val != 0:
             sim_items.append((sh_val, rec))
 
-    exact_groups = [
+    exact_groups: List[Dict[str, Any]] = [
         {"sha256": sha, "count": len(grp), "items": grp}
         for sha, grp in by_sha.items()
         if len(grp) > 1
     ]
-    exact_groups.sort(key=lambda g: -g["count"])
+    exact_groups.sort(key=lambda g: -int(g["count"]))
 
     # LSH 4 băng 16-bit (nếu max_hamming <= 3 thì ít nhất 1 trong 4 băng phải trùng khớp tuyệt đối)
     buckets: Dict[Tuple[int, int], List[int]] = collections.defaultdict(list)
@@ -662,7 +662,7 @@ def suggest_v6_name_from_content(record: Dict[str, Any]) -> Optional[Dict[str, A
 
 def apply_rename_suggestions(
     suggestions: Sequence[Dict[str, Any]],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -736,7 +736,7 @@ def apply_rename_suggestions(
 
 def undo_rename_batch(
     batch_id: Optional[str],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
 ) -> int:
     """Hoàn tác lô đổi tên theo siêu dữ liệu từ `content_rename_log.json`."""

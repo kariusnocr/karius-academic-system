@@ -273,7 +273,7 @@ def _build_contact_sheet(
     draw.text((pad, 14), _draw_text_safe(header_title, hdr_ttf)[:100], fill=(240, 244, 248), font=f_hdr)
 
     res_filter = getattr(Image, "Resampling", None)
-    lanczos = res_filter.LANCZOS if res_filter is not None else Image.LANCZOS
+    lanczos = res_filter.LANCZOS if res_filter is not None else getattr(Image, "LANCZOS", 1)
 
     for idx, (ts, im) in enumerate(pil_frames[: cols * 2]):
         r, c = divmod(idx, cols)
@@ -592,7 +592,7 @@ def iter_cached_videos(branch: Optional[str] = None, index: Optional[dict] = Non
 def analyze_drive_video(
     item: dict,
     parent_path: str,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     force_refresh: bool = False,
     max_mb: float = 250.0,
     enable_ocr: bool = False,
@@ -612,7 +612,7 @@ def analyze_drive_video(
         if cached is not None:
             ocr_ok = not enable_ocr or cached.get("ocr_checked")
             cs_path = (cached.get("keyframes") or {}).get("contact_sheet_path")
-            cs_ok = not make_contact_sheet or (bool(cs_path) and Path(cs_path).exists())
+            cs_ok = not make_contact_sheet or (isinstance(cs_path, str) and bool(cs_path) and Path(cs_path).exists())
             if ocr_ok and cs_ok:
                 cached["cache_hit"] = True
                 return cached
@@ -709,7 +709,7 @@ def select_video_candidates(
 
 def batch_analyze_videos(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     branch: Optional[str] = None,
     max_mb: float = 250.0,
     limit: int = 15,
@@ -941,7 +941,7 @@ def find_video_duplicates(
 
 def quarantine_video_duplicates(
     dup_result: Dict[str, Any],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -1077,7 +1077,7 @@ def suggest_video_v6_name(rec: Dict[str, Any]) -> Optional[Dict[str, str]]:
     }
 
 
-def apply_video_rename_suggestions(suggestions: Sequence[Dict[str, str]], drive: sc.Drive, index: Optional[dict] = None, execute: bool = False) -> Dict[str, Any]:
+def apply_video_rename_suggestions(suggestions: Sequence[Dict[str, str]], drive: sc.DriveProtocol, index: Optional[dict] = None, execute: bool = False) -> Dict[str, Any]:
     batch_id = f"vid_rename_{sc.now_stamp()}"
     if not execute:
         return {"batch_id": batch_id, "dry_run": True, "planned": len(suggestions), "renamed": 0, "items": list(suggestions)}
@@ -1104,7 +1104,7 @@ def apply_video_rename_suggestions(suggestions: Sequence[Dict[str, str]], drive:
     return {"batch_id": batch_id, "dry_run": False, "planned": len(suggestions), "renamed": len(ops), "items": ops}
 
 
-def undo_video_rename_batch(batch_id: Optional[str], drive: sc.Drive, index: Optional[dict] = None) -> int:
+def undo_video_rename_batch(batch_id: Optional[str], drive: sc.DriveProtocol, index: Optional[dict] = None) -> int:
     log_data = sc.read_json(sc.media_rename_log_path(), default={"batches": []}) or {"batches": []}
     target = None
     for b in reversed(log_data.get("batches", [])):

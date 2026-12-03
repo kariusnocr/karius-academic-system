@@ -493,7 +493,7 @@ def iter_cached_audio(branch: Optional[str] = None, index: Optional[dict] = None
 def analyze_drive_audio(
     item: dict,
     parent_path: str,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     force_refresh: bool = False,
     max_mb: float = 100.0,
 ) -> Dict[str, Any]:
@@ -578,7 +578,7 @@ def select_audio_candidates(
 
 def batch_analyze_audio(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     branch: Optional[str] = None,
     max_mb: float = 100.0,
     limit: int = 30,
@@ -699,7 +699,7 @@ def find_audio_duplicates(
 
 def quarantine_audio_duplicates(
     dup_result: Dict[str, Any],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -872,7 +872,7 @@ def suggest_audio_v6_name(rec: Dict[str, Any]) -> Optional[Dict[str, str]]:
     }
 
 
-def apply_audio_rename_suggestions(suggestions: Sequence[Dict[str, str]], drive: sc.Drive, index: Optional[dict] = None, execute: bool = False) -> Dict[str, Any]:
+def apply_audio_rename_suggestions(suggestions: Sequence[Dict[str, str]], drive: sc.DriveProtocol, index: Optional[dict] = None, execute: bool = False) -> Dict[str, Any]:
     batch_id = f"aud_rename_{sc.now_stamp()}"
     if not execute:
         return {"batch_id": batch_id, "dry_run": True, "planned": len(suggestions), "renamed": 0, "items": list(suggestions)}
@@ -899,7 +899,7 @@ def apply_audio_rename_suggestions(suggestions: Sequence[Dict[str, str]], drive:
     return {"batch_id": batch_id, "dry_run": False, "planned": len(suggestions), "renamed": len(ops), "items": ops}
 
 
-def undo_audio_rename_batch(batch_id: Optional[str], drive: sc.Drive, index: Optional[dict] = None) -> int:
+def undo_audio_rename_batch(batch_id: Optional[str], drive: sc.DriveProtocol, index: Optional[dict] = None) -> int:
     log_data = sc.read_json(sc.media_rename_log_path(), default={"batches": []}) or {"batches": []}
     target = None
     for b in reversed(log_data.get("batches", [])):
