@@ -114,7 +114,7 @@ class TestV16VaultExplorer(unittest.TestCase):
         return vc
 
     def test_version_helpers_and_settings_allowlist(self) -> None:
-        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (1, 0, 0))
         self.assertIn("explorer", settings.VALID_DEFAULT_TABS)
         cfg = settings.AppSettings.from_dict({"default_tab": "explorer"})
         settings.save_app_settings(cfg)

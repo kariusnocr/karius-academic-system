@@ -84,7 +84,7 @@ class TestV17AndroidEcosystem(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_version_and_android_environment_detection(self) -> None:
-        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (1, 0, 0))
         info = android_bridge.detect_android_environment(port=8765)
         self.assertTrue(info["ok"])
         self.assertEqual(info["version"], __version__)

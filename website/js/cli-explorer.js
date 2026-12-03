@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Searchable & Filterable CLI Command Explorer
+ * Karius Academic System (KAS v3.0.0) — Searchable & Filterable CLI Command Explorer
  */
 
 import { registerDict, getLang } from "./i18n.js";

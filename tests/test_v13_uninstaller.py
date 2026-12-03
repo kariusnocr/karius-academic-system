@@ -66,7 +66,7 @@ class TestKASv13Uninstaller(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_inspect_dry_run_and_safe_purge_preserves_user_vault_100_percent(self) -> None:
-        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (1, 0, 0))
 
         # 1. Mặc định không chọn xóa config/data
         plan_keep = uninstaller.inspect_installation(remove_config=False, remove_data=False)
