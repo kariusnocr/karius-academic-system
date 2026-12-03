@@ -325,6 +325,48 @@ class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
         ok, msgs = mod.sync_or_check(ver, check_only=True, root=REPO_ROOT)
         self.assertTrue(ok, f"Phát hiện lệch phiên bản / vi phạm guardrail: {msgs}")
 
+    def test_ssot_sync_version_detects_website_drift_and_syncs_cleanly(self) -> None:
+        import shutil
+
+        spec = importlib.util.spec_from_file_location("kas_sync_version_web", str(REPO_ROOT / "packaging" / "sync_version.py"))
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp_root = Path(td) / "repo"
+            shutil.copytree(REPO_ROOT / "website", tmp_root / "website")
+            (tmp_root / "pyproject.toml").write_text((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"), encoding="utf-8")
+
+            cur_ver = mod.read_pyproject_version(tmp_root)
+            ok0, msgs0 = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
+            self.assertTrue(ok0, f"Bản sao sạch website bị lệch: {msgs0}")
+
+            # Giả lập lệch phiên bản trên website/data/release-fallback.json & website/index.html
+            rf_path = tmp_root / "website" / "data" / "release-fallback.json"
+            idx_path = tmp_root / "website" / "index.html"
+            rf_path.write_text(rf_path.read_text(encoding="utf-8").replace(f"v{cur_ver}", "v2.0.0"), encoding="utf-8")
+            idx_path.write_text(idx_path.read_text(encoding="utf-8").replace(f"v{cur_ver}", "v2.0.0"), encoding="utf-8")
+
+            ok_drift, msgs_drift = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
+            self.assertFalse(ok_drift)
+            self.assertTrue(any("release-fallback.json" in m for m in msgs_drift))
+            self.assertTrue(any("website/index.html" in m for m in msgs_drift))
+
+            # Đồng bộ lên phiên bản mới và bảo toàn mốc lịch sử v1.9.0 / v2.0.0 & IP 192.168.1
+            ok_sync, _ = mod.sync_or_check("2.9.9", check_only=False, root=tmp_root)
+            self.assertTrue(ok_sync)
+            ok_after, msgs_after = mod.sync_or_check("2.9.9", check_only=True, root=tmp_root)
+            self.assertTrue(ok_after, f"Sau sync website vẫn lệch: {msgs_after}")
+
+            rf_data = json.loads(rf_path.read_text(encoding="utf-8"))
+            self.assertEqual(rf_data["tag_name"], "v2.9.9")
+            self.assertEqual(rf_data["android_cert"]["version_code"], 20909)
+            self.assertIn("v1.9.0", (tmp_root / "website" / "changelog.html").read_text(encoding="utf-8"))
+            self.assertIn("v2.9.9", (tmp_root / "website" / "changelog.html").read_text(encoding="utf-8"))
+            self.assertIn("v2.0.0", (tmp_root / "website" / "js" / "changelog.js").read_text(encoding="utf-8"))
+            self.assertIn("192.168.1", (tmp_root / "website" / "data" / "cli-commands.json").read_text(encoding="utf-8"))
+
     def test_ci_release_workflows_windows_and_android_only(self) -> None:
         ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         for req in (
