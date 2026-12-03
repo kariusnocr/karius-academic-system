@@ -18,8 +18,40 @@ from karius_academic_system import APP_NAME, APP_SHORT, __version__
 from karius_academic_system import core as sc
 from karius_academic_system.core.job_queue import get_event_bus
 from karius_academic_system.web import lifecycle as lc
+from karius_academic_system.web.auth_middleware import (
+    SECURITY_HEADERS as _SECURITY_HEADERS,
+)
+from karius_academic_system.web.auth_middleware import (
+    check_csrf_origin as _check_csrf_origin,
+)
+from karius_academic_system.web.auth_middleware import (
+    check_request_access as _check_request_access,
+)
+from karius_academic_system.web.auth_middleware import (
+    extract_lan_device_token as _extract_lan_device_token,
+)
+from karius_academic_system.web.auth_middleware import (
+    extract_session_token as _extract_session_token,
+)
+from karius_academic_system.web.auth_middleware import (
+    lan_device_cookie_header as _lan_device_cookie_header,
+)
+from karius_academic_system.web.auth_middleware import (
+    session_cookie_header as _session_cookie_header,
+)
+from karius_academic_system.web.static_assets import (
+    parse_byte_range as _parse_byte_range,
+)
+from karius_academic_system.web.static_assets import (
+    read_static_asset as _read_static_asset,
+)
+from karius_academic_system.web.static_assets import (
+    render_index_html as _render_index_html,
+)
+from karius_academic_system.web.static_assets import (
+    safe_raw_headers as _safe_raw_headers,
+)
 
-_STATIC_DIR = Path(__file__).resolve().parent / "static"
 _TASKS: Dict[str, Dict[str, Any]] = {}
 _TASKS_LOCK = threading.Lock()
 _ALLOWED_UI_COMMANDS = {"doctor", "kiem-tra", "bao-cao", "trung-lap", "danh-muc", "quet", "github"}
@@ -30,44 +62,6 @@ def _load_index_safe() -> Dict[str, Dict[str, Any]]:
         return sc.load_index(required=False)
     except Exception:
         return {}
-
-
-_STATIC_MIME_TYPES = {
-    ".css": "text/css; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".ico": "image/x-icon",
-    ".json": "application/json; charset=utf-8",
-    ".webmanifest": "application/manifest+json; charset=utf-8",
-}
-
-
-def _render_index_html() -> str:
-    html_path = _STATIC_DIR / "index.html"
-    if not html_path.exists():
-        return f"<h1>{APP_NAME} ({APP_SHORT}) v{__version__}</h1><p>Missing static/index.html</p>"
-    return html_path.read_text(encoding="utf-8")
-
-
-def _read_static_asset(rel_name: str) -> Optional[Tuple[bytes, str]]:
-    """Đọc tệp tĩnh an toàn trong `web/static/` (chống path traversal tuyệt đối)."""
-    clean = (rel_name or "").lstrip("/")
-    if not clean or ".." in clean or "\\" in clean:
-        return None
-    try:
-        base = _STATIC_DIR.resolve()
-        target = (base / clean).resolve()
-        target.relative_to(base)  # chặn thoát khỏi thư mục static (symlink/`..`); cho phép thư mục con như `js/`
-        if not target.is_file():
-            return None
-        mime = _STATIC_MIME_TYPES.get(target.suffix.lower())
-        if not mime:
-            return None
-        return target.read_bytes(), mime
-    except (OSError, ValueError):
-        return None
 
 
 def _api_android_info_data(port: int = 8765, listening_host: str = "") -> Dict[str, Any]:
@@ -438,46 +432,6 @@ def _api_explorer_open_os_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any
         )
     except Exception as exc:
         return explorer.safe_error_status(exc), {"detail": str(exc)}
-
-
-def _parse_byte_range(range_header: str, total_size: int) -> Optional[Tuple[int, int]]:
-    """Phân tích tiêu đề HTTP `Range: bytes=start-end` phục vụ phát audio/video/PDF mượt."""
-    if not range_header or total_size <= 0:
-        return None
-    raw = range_header.strip()
-    if not raw.lower().startswith("bytes="):
-        return None
-    spec = raw[6:].split(",", 1)[0].strip()
-    if "-" not in spec:
-        return None
-    s_part, e_part = spec.split("-", 1)
-    try:
-        if not s_part:
-            length = int(e_part)
-            if length <= 0:
-                return None
-            start = max(0, total_size - length)
-            end = total_size - 1
-        else:
-            start = int(s_part)
-            end = int(e_part) if e_part else (total_size - 1)
-        if start < 0 or start >= total_size or end < start:
-            return None
-        return start, min(end, total_size - 1)
-    except ValueError:
-        return None
-
-
-def _safe_raw_headers(filename: str, mime: str) -> List[Tuple[str, str]]:
-    encoded_name = urllib.parse.quote(filename, safe="")
-    hdrs: List[Tuple[str, str]] = [
-        ("X-Content-Type-Options", "nosniff"),
-        ("Accept-Ranges", "bytes"),
-        ("Content-Disposition", f"inline; filename*=UTF-8''{encoded_name}"),
-    ]
-    if "svg" in mime.lower():
-        hdrs.append(("Content-Security-Policy", "sandbox; default-src 'none'"))
-    return hdrs
 
 
 def _api_audit_data(branch: Optional[str] = None, limit: int = 100) -> Dict[str, Any]:
@@ -1065,126 +1019,6 @@ def _api_console_clear_history_data() -> Dict[str, Any]:
 
 
 # ==================== TÀI KHOẢN, BẢO MẬT LAN & KẾT NỐI BÊN THỨ 3 ====================
-
-_PUBLIC_API_PATHS = {
-    "/api/health",
-    "/api/account/status",
-    "/api/account/login",
-    "/api/android/lan-pair",
-}
-
-_SECURITY_HEADERS: List[Tuple[str, str]] = [
-    ("X-Content-Type-Options", "nosniff"),
-    ("X-Frame-Options", "SAMEORIGIN"),
-    ("Referrer-Policy", "same-origin"),
-]
-
-
-def _extract_cookie_value(cookie_header: str, cookie_name: str) -> str:
-    for part in (cookie_header or "").split(";"):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            if k.strip() == cookie_name:
-                return v.strip()
-    return ""
-
-
-def _extract_session_token(cookie_header: str = "", header_token: str = "") -> str:
-    if header_token:
-        return header_token.strip()
-    return _extract_cookie_value(cookie_header, "kas_session")
-
-
-def _extract_lan_device_token(cookie_header: str = "", header_token: str = "") -> str:
-    if header_token:
-        return header_token.strip()
-    return _extract_cookie_value(cookie_header, "kas_lan_device")
-
-
-def _check_csrf_origin(host_header: str, origin_header: str = "", referer_header: str = "") -> Optional[str]:
-    """Chặn yêu cầu POST xuyên nguồn (Cross-Origin CSRF) từ trình duyệt bên ngoài, giữ tương thích CLI/same-origin."""
-    host = (host_header or "").strip().lower()
-    if not host:
-        return None
-    for label, hdr in (("Origin", origin_header), ("Referer", referer_header)):
-        val = (hdr or "").strip()
-        if not val or val.lower() == "null":
-            continue
-        parsed = urllib.parse.urlparse(val)
-        netloc = (parsed.netloc or "").strip().lower()
-        if netloc and netloc != host:
-            return f"Từ chối yêu cầu xuyên nguồn ({label} `{netloc}` không khớp máy chủ `{host}`)."
-    return None
-
-
-def _check_request_access(
-    path: str,
-    session_token: str,
-    *,
-    lan_token: str = "",
-    client_ip: str = "",
-) -> Optional[Tuple[int, Dict[str, Any]]]:
-    """Kiểm tra quyền truy cập API cho cả khóa ứng dụng (App Lock) lẫn thiết bị Wi-Fi LAN."""
-    if (not path.startswith("/api/") and path != "/mcp") or path in _PUBLIC_API_PATHS:
-        return None
-
-    # Đăng ký tài khoản chỉ được phép khi chưa có tài khoản nào; nếu đã có sẽ trả 403 chống chiếm quyền
-    if path == "/api/account/register":
-        if sc.has_account():
-            return 403, {
-                "ok": False,
-                "code": "account_already_exists",
-                "detail": "Tài khoản KAS đã tồn tại. Không thể đăng ký ghi đè — hãy đăng nhập và đổi mật khẩu hoặc xóa tài khoản trước.",
-            }
-        if not sc.is_loopback_client(client_ip) and not sc.verify_lan_device_token(lan_token):
-            return 401, {
-                "detail": "Thiết bị trên mạng Wi-Fi LAN cần nhập mã PIN 6 số trên máy tính để ghép nối trước khi thao tác.",
-                "locked": True,
-                "lan_pairing_required": True,
-            }
-        return None
-
-    has_app_sess = sc.verify_session(session_token, expected_scope="app") is not None
-    if sc.is_app_lock_enabled():
-        if not has_app_sess:
-            return 401, {
-                "detail": "Phiên làm việc đang bị khóa. Vui lòng đăng nhập tài khoản KAS.",
-                "locked": True,
-                "lan_pairing_required": False,
-            }
-        return None
-
-    if not sc.is_loopback_client(client_ip):
-        if has_app_sess or sc.verify_lan_device_token(lan_token) is not None:
-            return None
-        return 401, {
-            "detail": "Thiết bị trên mạng Wi-Fi LAN cần ghép nối bằng mã PIN 6 số hoặc quét mã QR trên máy tính.",
-            "locked": True,
-            "lan_pairing_required": True,
-        }
-    return None
-
-
-def _is_request_locked(
-    path: str,
-    session_token: str,
-    *,
-    lan_token: str = "",
-    client_ip: str = "",
-) -> bool:
-    return _check_request_access(path, session_token, lan_token=lan_token, client_ip=client_ip) is not None
-
-
-def _session_cookie_header(token: Optional[str]) -> str:
-    if token:
-        return f"kas_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"
-    return "kas_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
-
-
-def _lan_device_cookie_header(token: Optional[str]) -> str:
-    if token:
-        return f"kas_lan_device={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
-    return "kas_lan_device=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
 
 
 def _api_android_lan_pin_data(*, port: int = 8765, rotate: bool = False) -> Dict[str, Any]:
