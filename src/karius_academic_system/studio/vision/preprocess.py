@@ -645,3 +645,129 @@ def preprocess_document_image(
         figure_assets=figures,
         notes=notes,
     )
+
+
+def clean_scan_borders_array(gray: Any, margin_px: int = 50) -> Any:
+    """Xoá các dải đen dọc/ngang do bóng gáy sách hoặc mép máy quét trên mảng grayscale `numpy.ndarray`."""
+    np = _try_numpy()
+    if np is None:
+        return gray
+    out = gray.copy()
+    h, w = out.shape
+    pad_x = min(margin_px, max(4, w // 10))
+    pad_y = min(max(4, margin_px // 2), max(4, h // 16))
+    for x in range(pad_x):
+        if np.mean(out[:, x] < 150) > 0.45:
+            out[:, x] = 255
+        if np.mean(out[:, w - 1 - x] < 150) > 0.45:
+            out[:, w - 1 - x] = 255
+    for y in range(pad_y):
+        if np.mean(out[y, :] < 150) > 0.45:
+            out[y, :] = 255
+        if np.mean(out[h - 1 - y, :] < 150) > 0.45:
+            out[h - 1 - y, :] = 255
+
+    try:
+        import cv2  # type: ignore
+
+        inv = (out < 160).astype(np.uint8) * 255
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(inv, connectivity=8)
+        for lbl in range(1, num_labels):
+            x, y, cw, ch, area = stats[lbl]
+            touches_edge = (x <= 8) or (y <= 8) or (x + cw >= w - 8) or (y + ch >= h - 8)
+            if not touches_edge:
+                if area <= 2:
+                    out[labels == lbl] = 255
+                continue
+            in_outer_band = (
+                (x + cw <= margin_px)
+                or (x >= w - margin_px)
+                or (y + ch <= margin_px // 2)
+                or (y >= h - margin_px // 2)
+            )
+            is_tall_gutter = ch > h * 0.25 and (x <= 25 or x + cw >= w - 25) and cw < w * 0.22
+            is_wide_bar = cw > w * 0.35 and (y <= 20 or y + ch >= h - 20) and ch < h * 0.08
+            if in_outer_band or is_tall_gutter or is_wide_bar:
+                out[labels == lbl] = 255
+    except ImportError:
+        pass
+    return out
+
+
+def estimate_and_deskew_array(gray: Any, max_angle: float = 3.5) -> Tuple[Any, float]:
+    """Ước lượng góc nghiêng và xoay cân chỉnh ảnh grayscale `numpy.ndarray` dùng chung với lõi `studio/vision/preprocess.py`."""
+    np = _try_numpy()
+    if np is None:
+        return gray, 0.0
+    Image, _, _, _, _ = _require_pil()
+    im = Image.fromarray(gray, mode="L")
+    deskewed_im, ang = _estimate_deskew_optional_cv2(im)
+    if abs(ang) < 0.12 or abs(ang) > max_angle:
+        return gray, 0.0
+    return np.array(deskewed_im.convert("L"), dtype=np.uint8), float(ang)
+
+
+def detect_footnote_separator_y(gray: Any) -> Optional[int]:
+    """Phát hiện đường kẻ ngang phân cách chú thích cuối trang (`_______`) trên mảng grayscale."""
+    np = _try_numpy()
+    if np is None:
+        return None
+    h, w = gray.shape
+    y_min, y_max = int(h * 0.50), int(h * 0.93)
+    try:
+        import cv2  # type: ignore
+
+        band = (gray[y_min:y_max, :] < 165).astype(np.uint8) * 255
+        horiz_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(20, int(w * 0.15)), 1))
+        detected = cv2.morphologyEx(band, cv2.MORPH_OPEN, horiz_kernel)
+        num_labels, _, stats, _ = cv2.connectedComponentsWithStats(detected, connectivity=8)
+        candidates: List[int] = []
+        for lbl in range(1, num_labels):
+            x, y, cw, ch, _ = stats[lbl]
+            abs_y = int(y_min + y + ch // 2)
+            right_density = float(np.mean(gray[max(0, abs_y - 2) : min(h, abs_y + 3), int(w * 0.62) : int(w * 0.90)] < 165))
+            if int(w * 0.18) <= cw <= int(w * 0.62) and ch <= 16 and x < int(w * 0.35) and right_density < 0.15:
+                candidates.append(abs_y)
+        return int(max(candidates)) if candidates else None
+    except ImportError:
+        band_left = gray[y_min:y_max, int(w * 0.08) : int(w * 0.45)] < 165
+        band_right = gray[y_min:y_max, int(w * 0.62) : int(w * 0.90)] < 165
+        left_density = np.mean(band_left, axis=1)
+        right_density_arr = np.mean(band_right, axis=1)
+        candidates_np: List[int] = []
+        run_start = -1
+        for idx, val in enumerate(left_density):
+            if val >= 0.65 and right_density_arr[idx] < 0.15:
+                if run_start < 0:
+                    run_start = idx
+            elif run_start >= 0:
+                run_len = idx - run_start
+                if 1 <= run_len <= 10:
+                    candidates_np.append(int(y_min + run_start + run_len // 2))
+                run_start = -1
+        if run_start >= 0 and (len(left_density) - run_start) <= 10:
+            candidates_np.append(int(y_min + run_start + (len(left_density) - run_start) // 2))
+        return int(max(candidates_np)) if candidates_np else None
+
+
+def resize_and_smooth_gray(gray: Any, scale: float = 1.25) -> Any:
+    """Phóng đại chống răng cưa và làm mượt nhẹ để tăng độ chính xác dấu tiếng Việt cho LSTM OCR."""
+    np = _try_numpy()
+    if np is None:
+        return gray
+    try:
+        import cv2  # type: ignore
+
+        up = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC) if scale != 1.0 else gray.copy()
+        return cv2.GaussianBlur(up, (3, 3), 0.55)
+    except ImportError:
+        Image, _, ImageFilter, _, _ = _require_pil()
+        im = Image.fromarray(gray, mode="L")
+        if scale != 1.0:
+            nw = max(16, int(im.width * scale))
+            nh = max(16, int(im.height * scale))
+            resample = getattr(getattr(Image, "Resampling", Image), "BICUBIC", 3)
+            im = im.resize((nw, nh), resample)
+        im = im.filter(ImageFilter.GaussianBlur(radius=0.55))
+        return np.array(im, dtype=np.uint8)
+
