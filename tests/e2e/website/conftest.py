@@ -57,10 +57,10 @@ UA_MACOS = (
 )
 
 # ---------------------------------------------------------------------------
-# Verified KAS v2.8.0 Ground-Truth Constants (from Release v2.8.0 & KAS Source)
+# Verified KAS v2.9.0 Ground-Truth Constants (from Release v2.9.0 & KAS Source)
 # ---------------------------------------------------------------------------
 
-EXPECTED_V280_TAG = "v2.8.0"
+EXPECTED_V290_TAG = "v2.9.0"
 
 ANDROID_PACKAGE_ID = "io.github.kariusnocr.kas"
 ANDROID_CERT_SHA1 = "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC"
@@ -68,15 +68,15 @@ ANDROID_CERT_SHA256 = (
     "EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96"
 )
 
-VERIFIED_V280_SHA256: dict[str, str] = {
-    "kas-windows-sac-safe.zip": "f278ab1d495aece9a0603f3fe19ba21fe8c05a7c90b89ccaa01d8d3f7e43c812",
-    "kas-windows-x64.exe": "87829b36ddf8536f5a8eba198009578891a69ed876c7244645e56f2f2e22c5e6",
-    "kas-android.apk": "122b7fd61bc86b68eebfed9e39f23fcbafa3c59fdde47eaa068707c41731169c",
-    "karius_academic_system-2.8.0-py3-none-any.whl": (
-        "a097efe99b8dde96e945ec35af4773ef37bbdede245875342f4fafb0e06c0a63"
+VERIFIED_V290_SHA256: dict[str, str] = {
+    "kas-windows-sac-safe.zip": "1e0a849c91e7f79816ac0092e7ed777d9e6380de88969d63e8b794556c020ffc",
+    "kas-windows-x64.exe": "cdb7c142f4f9796e4d3b1676e879be143ae8482d12dba58b8202c7d7851c5e7f",
+    "kas-android.apk": "d0e6cfcffd2bc476f2adf74e256c17ee46732d83036086fbda39405028997eab",
+    "karius_academic_system-2.9.0-py3-none-any.whl": (
+        "eee3c96d2d3ed6d58ef95ad121d014037f28caffd856623ff051b5b2b63c5636"
     ),
-    "karius_academic_system-2.8.0.tar.gz": (
-        "59bd00ccd48243c61811a28d9bf33f6867a0bd5a75232cb6a8078ae1121720d7"
+    "karius_academic_system-2.9.0.tar.gz": (
+        "3984cfdb19cdbf8d6f4e8d947cd948206b5c9c3c5265564de55c894639fc2d54"
     ),
 }
 
@@ -114,6 +114,10 @@ VERIFIED_MCP_TOOLS: tuple[str, ...] = (
     "kas_studio_analyze_media",
     "kas_studio_build_document",
     "kas_studio_pipeline",
+    "kas_studio_batch_project",
+    "kas_studio_review_apply",
+    "kas_studio_export_second_brain",
+    "kas_studio_lexicon",
     "kas_ai_suggest_name",
     "kas_catalog_taxonomy_plan",
     "kas_naming_pipeline_batch",
@@ -159,14 +163,14 @@ VERIFIED_PLUGIN_HOOKS: tuple[str, ...] = (
     "register_backends",
 )
 
-MOCK_V290_SHA256: dict[str, str] = {
+MOCK_V2100_SHA256: dict[str, str] = {
     "kas-windows-sac-safe.zip": "1111111111111111111111111111111111111111111111111111111111111111",
     "kas-windows-x64.exe": "2222222222222222222222222222222222222222222222222222222222222222",
     "kas-android.apk": "4444444444444444444444444444444444444444444444444444444444444444",
-    "karius_academic_system-2.9.0-py3-none-any.whl": (
+    "karius_academic_system-2.10.0-py3-none-any.whl": (
         "5555555555555555555555555555555555555555555555555555555555555555"
     ),
-    "karius_academic_system-2.9.0.tar.gz": (
+    "karius_academic_system-2.10.0.tar.gz": (
         "6666666666666666666666666666666666666666666666666666666666666666"
     ),
 }
@@ -176,23 +180,23 @@ MOCK_V290_SHA256: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
-def build_mock_v290_sha256sums() -> str:
-    """Return a valid SHA256SUMS.txt payload matching `MOCK_V290_SHA256`."""
-    return "\n".join(f"{digest}  {name}" for name, digest in MOCK_V290_SHA256.items()) + "\n"
+def build_mock_v2100_sha256sums() -> str:
+    """Return a valid SHA256SUMS.txt payload matching `MOCK_V2100_SHA256`."""
+    return "\n".join(f"{digest}  {name}" for name, digest in MOCK_V2100_SHA256.items()) + "\n"
 
 
-def build_mock_v290_release() -> dict[str, Any]:
-    """Return a rich GitHub Releases API payload for mocked `v2.9.0`."""
-    base_dl = "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0"
+def build_mock_v2100_release() -> dict[str, Any]:
+    """Return a rich GitHub Releases API payload for mocked `v2.10.0`."""
+    base_dl = "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.10.0"
     assets: list[dict[str, Any]] = []
     sizes = {
-        "kas-windows-sac-safe.zip": 1_080_000,
-        "kas-windows-x64.exe": 59_800_000,
-        "kas-android.apk": 79_000_000,
-        "karius_academic_system-2.9.0-py3-none-any.whl": 1_070_000,
-        "karius_academic_system-2.9.0.tar.gz": 1_120_000,
+        "kas-windows-sac-safe.zip": 1_140_000,
+        "kas-windows-x64.exe": 60_000_000,
+        "kas-android.apk": 79_200_000,
+        "karius_academic_system-2.10.0-py3-none-any.whl": 1_140_000,
+        "karius_academic_system-2.10.0.tar.gz": 1_190_000,
     }
-    for name, digest in MOCK_V290_SHA256.items():
+    for name, digest in MOCK_V2100_SHA256.items():
         assets.append(
             {
                 "name": name,
@@ -202,7 +206,7 @@ def build_mock_v290_release() -> dict[str, Any]:
                 "browser_download_url": f"{base_dl}/{name}",
             }
         )
-    sums_text = build_mock_v290_sha256sums()
+    sums_text = build_mock_v2100_sha256sums()
     assets.append(
         {
             "name": "SHA256SUMS.txt",
@@ -211,33 +215,33 @@ def build_mock_v290_release() -> dict[str, Any]:
         }
     )
     return {
-        "tag_name": "v2.9.0",
-        "name": "KAS v2.9.0 — Live Mock Release",
+        "tag_name": "v2.10.0",
+        "name": "KAS v2.10.0 — Live Mock Release",
         "published_at": "2026-12-20T10:00:00Z",
-        "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.9.0",
+        "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.10.0",
         "draft": False,
         "prerelease": False,
         "body": (
-            "## KAS v2.9.0\n"
+            "## KAS v2.10.0\n"
             "- Live GitHub Releases API integration test payload.\n"
-            "- Enhanced Second Brain GraphRAG and KAS File Studio workflows.\n"
+            "- Enhanced Digitizer Studio, Second Brain GraphRAG, and KAS File Studio workflows.\n"
         ),
         "assets": assets,
     }
 
 
 def build_mock_releases_list() -> list[dict[str, Any]]:
-    """Return a GitHub `/releases` array containing mocked `v2.9.0` and `v2.8.0`."""
+    """Return a GitHub `/releases` array containing mocked `v2.10.0` and `v2.9.0`."""
     return [
-        build_mock_v290_release(),
+        build_mock_v2100_release(),
         {
-            "tag_name": "v2.8.0",
-            "name": "KAS v2.8.0 — KAS File Studio",
-            "published_at": "2026-12-03T02:30:12Z",
-            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.8.0",
+            "tag_name": "v2.9.0",
+            "name": "KAS v2.9.0 — KAS Digitizer Studio Complete",
+            "published_at": "2026-12-03T06:29:58Z",
+            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.9.0",
             "draft": False,
             "prerelease": False,
-            "body": "Official KAS v2.8.0 release with KAS File Studio, Second Brain Complete, SQLite WAL v8, and 46 MCP tools.",
+            "body": "Official KAS v2.9.0 release with KAS Digitizer Studio Complete, Workbench UI, Batch/Checkpoint, EPUB 3.3, LaTeX, Second Brain Exporter, and 50 MCP tools.",
             "assets": [],
         },
     ]
@@ -420,13 +424,13 @@ class PageGuard:
                 )
             elif mode == "abort":
                 route.abort("failed")
-            elif mode == "mock_v290":
+            elif mode == "mock_v2100":
                 path = urllib.parse.urlparse(url).path.rstrip("/")
                 if path.endswith("/releases/latest"):
                     route.fulfill(
                         status=200,
                         content_type="application/json; charset=utf-8",
-                        body=json.dumps(build_mock_v290_release()),
+                        body=json.dumps(build_mock_v2100_release()),
                     )
                 elif path.endswith("/releases"):
                     route.fulfill(
@@ -444,11 +448,11 @@ class PageGuard:
                 route.abort("failed")
 
         def _handle_mock_sums(route: Route) -> None:
-            if self.github_mode == "mock_v290":
+            if self.github_mode == "mock_v2100":
                 route.fulfill(
                     status=200,
                     content_type="text/plain; charset=utf-8",
-                    body=build_mock_v290_sha256sums(),
+                    body=build_mock_v2100_sha256sums(),
                 )
             else:
                 route.abort("failed")
@@ -457,7 +461,7 @@ class PageGuard:
         self.context.route("https://fonts.gstatic.com/**", _handle_fonts_bin)
         self.context.route("https://api.github.com/**", _handle_github_api)
         self.context.route(
-            "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/SHA256SUMS.txt",
+            "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.10.0/SHA256SUMS.txt",
             _handle_mock_sums,
         )
 

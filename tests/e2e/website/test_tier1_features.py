@@ -17,7 +17,7 @@ from .conftest import (
     ANDROID_CERT_SHA1,
     ANDROID_CERT_SHA256,
     ANDROID_PACKAGE_ID,
-    EXPECTED_V280_TAG,
+    EXPECTED_V290_TAG,
     PAGES,
     UA_WINDOWS,
     V6_PRESET_IDS,
@@ -25,7 +25,7 @@ from .conftest import (
     VERIFIED_MCP_TOOLS,
     VERIFIED_PLUGIN_HOOKS,
     VERIFIED_V7_AUDIT_CODES,
-    VERIFIED_V280_SHA256,
+    VERIFIED_V290_SHA256,
     PageGuard,
     expand_all_accordions,
     get_body_luminance,
@@ -142,17 +142,17 @@ def test_brand_assets_seo_files_and_static_json_schemas(
         f"sitemap.xml missing homepage URL: {locs}"
     )
 
-    # 3. release-fallback.json schema & v2.8.0 invariants
+    # 3. release-fallback.json schema & v2.9.0 invariants
     status, _, body = http_get(f"{website_url}/data/release-fallback.json")
     assert status == 200, "data/release-fallback.json must return HTTP 200"
     rel_data = json.loads(body.decode("utf-8"))
-    assert rel_data["tag_name"] == EXPECTED_V280_TAG
+    assert rel_data["tag_name"] == EXPECTED_V290_TAG
     assert "docker_image" not in rel_data
     assert rel_data["android_cert"]["package"] == ANDROID_PACKAGE_ID
     assert rel_data["android_cert"]["sha1"] == ANDROID_CERT_SHA1
     assert rel_data["android_cert"]["sha256"] == ANDROID_CERT_SHA256
     asset_map = {a["name"]: a for a in rel_data["assets"]}
-    for asset_name, expected_sha in VERIFIED_V280_SHA256.items():
+    for asset_name, expected_sha in VERIFIED_V290_SHA256.items():
         assert asset_name in asset_map, f"release-fallback.json missing asset {asset_name}"
         assert asset_map[asset_name]["sha256"].lower() == expected_sha
 
@@ -175,7 +175,7 @@ def test_brand_assets_seo_files_and_static_json_schemas(
     ):
         assert must_have_cmd in commands_blob, f"cli-commands.json missing verified command {must_have_cmd!r}"
 
-    # 5. mcp-tools.json schema (46 tools + 4 kas:// templates)
+    # 5. mcp-tools.json schema (50 tools + 4 kas:// templates)
     status, _, body = http_get(f"{website_url}/data/mcp-tools.json")
     assert status == 200, "data/mcp-tools.json must return HTTP 200"
     mcp_data = json.loads(body.decode("utf-8"))
@@ -185,7 +185,7 @@ def test_brand_assets_seo_files_and_static_json_schemas(
     for tpl in VERIFIED_MCP_TEMPLATES:
         assert tpl in mcp_blob, f"mcp-tools.json missing resource template {tpl}"
     if isinstance(mcp_data, dict) and isinstance(mcp_data.get("tools"), list):
-        assert len(mcp_data["tools"]) == 46, f"Expected 46 MCP tools, got {len(mcp_data['tools'])}"
+        assert len(mcp_data["tools"]) == 50, f"Expected 50 MCP tools, got {len(mcp_data['tools'])}"
 
 
 # ---------------------------------------------------------------------------
@@ -356,13 +356,15 @@ def test_homepage_five_pillar_showcase_covers_verified_domain_facts(
         "s3",
         "rclone",
         "file studio",
+        "digitizer studio",
         "second brain",
-        "ocr",
+        "epub",
+        "latex",
         "whisper",
         "rag",
         "study studio",
         "2026-07-28",
-        "46",
+        "50",
         "android",
     ):
         assert keyword in combined, f"5-Pillar showcase missing verified KAS domain keyword: {keyword!r}"
@@ -479,20 +481,20 @@ def test_homepage_platform_and_security_trust_matrix(
 
 
 # ---------------------------------------------------------------------------
-# Feature 8 & 9: Download Hub Fallback v2.8.0, Platform Tabs, Android Cert & SHA-256 Verifier
+# Feature 8 & 9: Download Hub Fallback v2.9.0, Platform Tabs, Android Cert & SHA-256 Verifier
 # ---------------------------------------------------------------------------
 
 
-def test_download_hub_v280_fallback_platform_tabs_and_android_cert(
+def test_download_hub_v290_fallback_platform_tabs_and_android_cert(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """`download.html` renders v2.8.0 fallback assets, Windows/Android platform tabs, and exact Android cert fingerprints."""
+    """`download.html` renders v2.9.0 fallback assets, Windows/Android platform tabs, and exact Android cert fingerprints."""
     guard = website_page(user_agent=UA_WINDOWS, github_mode="fallback_403")
     page = guard.goto("download.html")
 
     assert page.locator("#osDetectBanner").is_visible()
     badge_text = page.locator("#releaseVersionBadge").inner_text()
-    assert EXPECTED_V280_TAG in badge_text, f"Expected {EXPECTED_V280_TAG} in #releaseVersionBadge, got {badge_text!r}"
+    assert EXPECTED_V290_TAG in badge_text, f"Expected {EXPECTED_V290_TAG} in #releaseVersionBadge, got {badge_text!r}"
 
     # Iterate through all platform install tabs and aggregate rendered text
     tabs_container = page.locator("#downloadPlatformTabs")
@@ -525,7 +527,7 @@ def test_download_hub_v280_fallback_platform_tabs_and_android_cert(
 def test_download_hub_sha256_integrity_verifier_all_assets_and_copy(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """`#shaAssetSelect` exposes >= 5 verified v2.8.0 assets with exact 64-hex hashes, commands, and copy button."""
+    """`#shaAssetSelect` exposes >= 5 verified v2.9.0 assets with exact 64-hex hashes, commands, and copy button."""
     guard = website_page(user_agent=UA_WINDOWS, github_mode="fallback_403")
     page = guard.goto("download.html")
 
@@ -543,7 +545,7 @@ def test_download_hub_sha256_integrity_verifier_all_assets_and_copy(
     assert options.count() >= 5, f"Expected >= 5 selectable assets in #shaAssetSelect, found {options.count()}"
 
     observed_commands: list[str] = []
-    for asset_name, expected_sha in VERIFIED_V280_SHA256.items():
+    for asset_name, expected_sha in VERIFIED_V290_SHA256.items():
         select_sha_asset(page, asset_name)
 
         shown_hash = read_text_or_value(expected_hash_el).lower()
@@ -573,7 +575,7 @@ def test_download_hub_sha256_integrity_verifier_all_assets_and_copy(
     assert len(copied) >= 1, "Clicking #copyShaCmdBtn should copy verification command to clipboard"
     assert (
         "kas-windows-sac-safe.zip" in copied[-1]
-        or VERIFIED_V280_SHA256["kas-windows-sac-safe.zip"] in copied[-1].lower()
+        or VERIFIED_V290_SHA256["kas-windows-sac-safe.zip"] in copied[-1].lower()
     )
 
 
@@ -605,7 +607,7 @@ def test_docs_hub_toc_and_cli_explorer_search_and_category_filter(
     assert len(full_text.strip()) > 100, "#cliCommandList should render the full CLI command catalog initially"
 
     # Search representative verified commands
-    for query in ("mcp", "duyet", "android", "rules", "so-hoa", "brain", "file"):
+    for query in ("mcp", "duyet", "android", "rules", "so-hoa", "brain", "file", "studio"):
         search_input.fill(query)
         page.wait_for_timeout(100)
         filtered_text = cmd_list.inner_text().lower()
@@ -643,14 +645,14 @@ def test_docs_hub_toc_and_cli_explorer_search_and_category_filter(
 
 
 # ---------------------------------------------------------------------------
-# Feature 11: Docs Hub Chuẩn V6/V7, MCP 2026-07-28 Switcher, 46 Tools & Plugin SDK
+# Feature 11: Docs Hub Chuẩn V6/V7, MCP 2026-07-28 Switcher, 50 Tools & Plugin SDK
 # ---------------------------------------------------------------------------
 
 
-def test_docs_hub_mcp_switcher_46_tools_v7_codes_and_plugin_sdk(
+def test_docs_hub_mcp_switcher_50_tools_v7_codes_and_plugin_sdk(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """`docs.html` switches valid MCP JSON configs, exposes all 46 tools + 4 `kas://` templates, 5 V7 codes, and 5 plugin hooks."""
+    """`docs.html` switches valid MCP JSON configs, exposes all 50 tools + 4 `kas://` templates, 5 V7 codes, and 5 plugin hooks."""
     guard = website_page()
     page = guard.goto("docs.html")
 
@@ -674,7 +676,7 @@ def test_docs_hub_mcp_switcher_46_tools_v7_codes_and_plugin_sdk(
 
     assert len(set(configs_seen)) >= 2, "Switching MCP client tabs should produce client-specific JSON configs"
 
-    # Expand #mcpToolsAccordion and verify all 46 verified tools + 4 kas:// templates
+    # Expand #mcpToolsAccordion and verify all 50 verified tools + 4 kas:// templates
     accordion = page.locator("#mcpToolsAccordion")
     assert accordion.is_visible()
     expand_all_accordions(accordion)
@@ -707,7 +709,7 @@ def test_docs_hub_mcp_switcher_46_tools_v7_codes_and_plugin_sdk(
 def test_changelog_architecture_svg_and_release_timeline(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """`changelog.html` renders a non-zero inline `#architectureDiagram` SVG and `v1.9.0`..`v2.8.0` in `#releaseTimeline`."""
+    """`changelog.html` renders a non-zero inline `#architectureDiagram` SVG and `v1.9.0`..`v2.9.0` in `#releaseTimeline`."""
     guard = website_page(github_mode="fallback_403")
     page = guard.goto("changelog.html")
 
@@ -731,5 +733,5 @@ def test_changelog_architecture_svg_and_release_timeline(
     timeline = page.locator("#releaseTimeline")
     assert timeline.is_visible()
     timeline_text = timeline.inner_text()
-    for expected_rel in ("v1.9.0", "v2.4.0", "v2.5.0", "v2.6.0", "v2.7.0", "v2.8.0"):
+    for expected_rel in ("v1.9.0", "v2.4.0", "v2.5.0", "v2.6.0", "v2.7.0", "v2.8.0", "v2.9.0"):
         assert expected_rel in timeline_text, f"#releaseTimeline must include {expected_rel}"

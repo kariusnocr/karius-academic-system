@@ -1,42 +1,42 @@
 /**
- * Karius Academic System (KAS v2.8.0) — Architecture & Changelog Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v2.9.0) — Architecture & Changelog Bilingual Dictionary (VI / EN)
  */
 export const PAGE_DICT = {
   vi: {
-    "meta.changelog.title": "Kiến trúc & Lịch sử Phiên bản KAS (v1.9.0 → v2.8.0)",
+    "meta.changelog.title": "Kiến trúc & Lịch sử Phiên bản KAS (v1.9.0 → v2.9.0)",
     "meta.changelog.description":
-      "Sơ đồ kiến trúc 5 tầng của Karius Academic System (KAS v2.8.0) và dòng thời gian phát hành chi tiết từ v1.9.0 đến v2.8.0 (Second Brain & File Studio).",
+      "Sơ đồ kiến trúc 5 tầng của Karius Academic System (KAS v2.9.0) và dòng thời gian phát hành chi tiết từ v1.9.0 đến v2.9.0 (Digitizer Studio Complete, Second Brain & File Studio).",
 
     "chg.kicker": "KIẾN TRÚC HỆ THỐNG & LỘ TRÌNH PHÁT HÀNH",
     "chg.h1": "Kiến trúc 5 tầng & Lịch sử Phiên bản",
     "chg.lead":
-      "Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v8 (FTS5 + Vector + Knowledge Graph + File Revisions), 241 HTTP routes (FastAPI ↔ stdlib), 46 công cụ MCP 2026-07-28 và ứng dụng Android APK v2.",
+      "Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v8, KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 251 HTTP routes (FastAPI ↔ stdlib), 50 công cụ MCP 2026-07-28 và ứng dụng Android APK v2.",
 
-    "chg.archTitle": "Sơ đồ Kiến trúc 5 Tầng (KAS v2.8.0)",
+    "chg.archTitle": "Sơ đồ Kiến trúc 5 Tầng (KAS v2.9.0)",
     "chg.archDesc":
       "Thiết kế tách biệt tầng lưu trữ, chỉ mục cục bộ và giao vận giúp Windows SAC-Safe (stdlib-http), FastAPI Desktop và Android Chaquopy dùng chung 100% logic lõi.",
 
     "chg.timelineKicker": "DÒNG THỜI GIAN PHÁT HÀNH",
-    "chg.timelineTitle": "Lịch sử nâng cấp từ v1.9.0 đến v2.8.0",
+    "chg.timelineTitle": "Lịch sử nâng cấp từ v1.9.0 đến v2.9.0",
     "chg.timelineLead":
       "Mỗi phiên bản đều được kiểm thử tự động cho Windows 11 SAC và Android Gradle trước khi gắn thẻ phát hành.",
   },
   en: {
-    "meta.changelog.title": "KAS Architecture & Release Changelog (v1.9.0 → v2.8.0)",
+    "meta.changelog.title": "KAS Architecture & Release Changelog (v1.9.0 → v2.9.0)",
     "meta.changelog.description":
-      "5-layer architecture diagram of Karius Academic System (KAS v2.8.0) and full release timeline from v1.9.0 through v2.8.0 (Second Brain & File Studio).",
+      "5-layer architecture diagram of Karius Academic System (KAS v2.9.0) and full release timeline from v1.9.0 through v2.9.0 (Digitizer Studio Complete, Second Brain & File Studio).",
 
     "chg.kicker": "SYSTEM ARCHITECTURE & RELEASE TIMELINE",
     "chg.h1": "5-Layer Architecture & Release History",
     "chg.lead":
-      "How KAS unifies 5 storage backends, SQLite WAL Schema v8 (FTS5 + Vector + Knowledge Graph + File Revisions), 241 HTTP routes (FastAPI ↔ stdlib), 46 MCP 2026-07-28 tools, and Native Android APK v2.",
+      "How KAS unifies 5 storage backends, SQLite WAL Schema v8, KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 251 HTTP routes (FastAPI ↔ stdlib), 50 MCP 2026-07-28 tools, and Native Android APK v2.",
 
-    "chg.archTitle": "5-Layer System Architecture (KAS v2.8.0)",
+    "chg.archTitle": "5-Layer System Architecture (KAS v2.9.0)",
     "chg.archDesc":
       "Clean separation between storage adapters, local indexing, and transport layers allows Windows SAC-Safe (stdlib-http), FastAPI Desktop, and Android Chaquopy to share 100% of core logic.",
 
     "chg.timelineKicker": "RELEASE TIMELINE",
-    "chg.timelineTitle": "Upgrade History from v1.9.0 to v2.8.0",
+    "chg.timelineTitle": "Upgrade History from v1.9.0 to v2.9.0",
     "chg.timelineLead":
       "Every release is validated on Windows 11 SAC and Android Gradle CI before publishing signed artifacts.",
   },

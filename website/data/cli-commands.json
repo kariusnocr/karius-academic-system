@@ -1,5 +1,5 @@
 {
-  "version": "2.8.0",
+  "version": "2.9.0",
   "total_canonical": 52,
   "total_aliases": 16,
   "entrypoints": [
@@ -776,8 +776,8 @@
       "syntax": "kas version",
       "subcommands": [],
       "example": "kas version",
-      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.8.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
-      "desc_en": "Print the installed KAS version (v2.8.0), active vault, data directory, and active storage backend."
+      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.9.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
+      "desc_en": "Print the installed KAS version (v2.9.0), active vault, data directory, and active storage backend."
     },
     {
       "cmd": "file",
@@ -855,7 +855,7 @@
       ],
       "category": "digitizer",
       "read_only": false,
-      "syntax": "kas studio {engines,ocr,htr,transcribe,analyze,build,pipeline} <input> [options]",
+      "syntax": "kas studio {engines,ocr,htr,transcribe,analyze,build,pipeline,batch,book,review,lexicon,to-brain} <input> [options]",
       "subcommands": [
         "engines",
         "ocr",
@@ -863,11 +863,16 @@
         "transcribe",
         "analyze",
         "build",
-        "pipeline"
+        "pipeline",
+        "batch",
+        "book",
+        "review",
+        "lexicon",
+        "to-brain"
       ],
-      "example": "kas studio engines && kas studio ocr ./scan.pdf --lang vie+eng",
-      "desc_vi": "KAS Digitizer Studio: kiểm tra động cơ, chạy OCR đa động cơ, nhận dạng chữ viết tay HTR, phiên âm Whisper, phân tích đa phương tiện và chạy pipeline dựng tài liệu học thuật đầu-cuối.",
-      "desc_en": "KAS Digitizer Studio: inspect engines, run multi-engine OCR, handwriting HTR, Whisper transcription, media analysis, and end-to-end academic document pipelines."
+      "example": "kas studio pipeline ./scan.pdf --out-dir ./outputs --formats docx,pdf,epub,tex,second_brain",
+      "desc_vi": "KAS Digitizer Studio v2.9: OCR Auto-Deskew + tách hình/bảng/công thức + Hybrid VLM, hậu kiểm HTR tự học Personal Lexicon, VAD Audio Chunking, dự án Batch/Rolling Book có Checkpoint và xuất DOCX/PDF/PPTX/EPUB 3.3/LaTeX/Second Brain.",
+      "desc_en": "KAS Digitizer Studio v2.9: Auto-Deskew OCR + figure/table/equation extraction + Hybrid VLM, HTR review with Personal Lexicon, VAD audio chunking, Batch/Rolling Book checkpoints, and DOCX/PDF/PPTX/EPUB 3.3/LaTeX/Second Brain builders."
     },
     {
       "cmd": "dat-ten",

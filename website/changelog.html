@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="kas-page" content="changelog" />
   <meta name="theme-color" content="#f6f5f1" />
-  <title>Kiến trúc &amp; Lịch sử Phiên bản KAS (v1.9.0 → v2.8.0)</title>
-  <meta name="description" content="Sơ đồ kiến trúc 5 tầng của Karius Academic System (KAS v2.8.0) và dòng thời gian phát hành chi tiết từ v1.9.0 đến v2.8.0 (Second Brain &amp; File Studio)." />
+  <title>Kiến trúc &amp; Lịch sử Phiên bản KAS (v1.9.0 → v2.9.0)</title>
+  <meta name="description" content="Sơ đồ kiến trúc 5 tầng của Karius Academic System (KAS v2.9.0) và dòng thời gian phát hành chi tiết từ v1.9.0 đến v2.9.0 (Digitizer Studio Complete, Second Brain &amp; File Studio)." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Kiến trúc &amp; Lịch sử Phiên bản KAS v2.8.0" />
-  <meta property="og:description" content="Sơ đồ kiến trúc 5 tầng và lộ trình phát hành v1.9.0 → v2.8.0 của Karius Academic System." />
+  <meta property="og:title" content="Kiến trúc &amp; Lịch sử Phiên bản KAS v2.9.0" />
+  <meta property="og:description" content="Sơ đồ kiến trúc 5 tầng và lộ trình phát hành v1.9.0 → v2.9.0 của Karius Academic System." />
   <meta property="og:image" content="https://kariusnocr.github.io/karius-academic-system/assets/og-card.svg" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -23,7 +23,7 @@
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "KAS v2.8.0 Architecture & Release Changelog",
+    "name": "KAS v2.9.0 Architecture & Release Changelog",
     "url": "https://kariusnocr.github.io/karius-academic-system/changelog.html"
   }
   </script>
@@ -36,7 +36,7 @@
       <a class="brand" href="index.html">
         <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="28" height="28" />
         <span class="brand-name" data-i18n="brand.name">KAS</span>
-        <span class="brand-ver">v2.8.0</span>
+        <span class="brand-ver">v2.9.0</span>
       </a>
 
       <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
@@ -65,38 +65,38 @@
       <div class="container">
         <p class="section-kicker" data-i18n="chg.kicker">KIẾN TRÚC HỆ THỐNG &amp; LỘ TRÌNH PHÁT HÀNH</p>
         <h1 class="section-title" style="font-size:clamp(1.9rem,3.6vw,2.65rem)" data-i18n="chg.h1">Kiến trúc 5 tầng &amp; Lịch sử Phiên bản</h1>
-        <p class="section-lead" data-i18n="chg.lead">Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v8 (FTS5 + Vector + Knowledge Graph + File Revisions), 241 HTTP routes (FastAPI ↔ stdlib), 46 công cụ MCP 2026-07-28 và ứng dụng Android APK v2.</p>
+        <p class="section-lead" data-i18n="chg.lead">Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v8, KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 251 HTTP routes (FastAPI ↔ stdlib), 50 công cụ MCP 2026-07-28 và ứng dụng Android APK v2.</p>
 
-        <h2 class="card-title" style="margin-top:2rem" data-i18n="chg.archTitle">Sơ đồ Kiến trúc 5 Tầng (KAS v2.8.0)</h2>
+        <h2 class="card-title" style="margin-top:2rem" data-i18n="chg.archTitle">Sơ đồ Kiến trúc 5 Tầng (KAS v2.9.0)</h2>
         <p class="section-lead" style="margin-top:0.35rem" data-i18n="chg.archDesc">Thiết kế tách biệt tầng lưu trữ, chỉ mục cục bộ và giao vận giúp Windows SAC-Safe (stdlib-http), FastAPI Desktop và Android Chaquopy dùng chung 100% logic lõi.</p>
 
         <div id="architectureDiagram" class="arch-frame">
-          <svg class="arch-svg" viewBox="0 0 880 430" role="img" aria-label="KAS v2.8.0 5-Layer Architecture Diagram">
+          <svg class="arch-svg" viewBox="0 0 880 430" role="img" aria-label="KAS v2.9.0 5-Layer Architecture Diagram">
             <!-- Layer 5: Clients & Interfaces -->
             <rect class="svg-layer-accent" x="20" y="16" width="840" height="62" rx="8" />
             <text x="40" y="42" font-size="14" font-weight="700">L5 · Clients &amp; Surfaces</text>
-            <text class="svg-mono" x="40" y="63" font-size="12">Desktop Workspace · File Studio · Web PWA · Android APK v2 (v20800) · CLI (52 cmds) · Claude / Cursor / Antigravity</text>
+            <text class="svg-mono" x="40" y="63" font-size="12">Desktop · Digitizer Workbench · File Studio · Web PWA · Android APK v2 (v20900) · CLI (52 cmds) · MCP Clients</text>
 
             <path class="svg-arrow" d="M440 78 L440 98" />
 
             <!-- Layer 4: Unified Transport & Extensibility -->
             <rect class="svg-layer" x="20" y="98" width="840" height="62" rx="8" />
             <text x="40" y="124" font-size="14" font-weight="700">L4 · Unified Transport &amp; Plugin Bus</text>
-            <text class="svg-mono" x="40" y="145" font-size="12">241 HTTP Routes (100% FastAPI ↔ stdlib-http) · SSE JobQueue · Terminal Shell · MCP 2026-07-28 (46 tools) · kas.plugins</text>
+            <text class="svg-mono" x="40" y="145" font-size="12">251 HTTP Routes (100% FastAPI ↔ stdlib-http) · SSE JobQueue (6 kinds) · Terminal · MCP 2026-07-28 (50 tools) · kas.plugins</text>
 
             <path class="svg-arrow" d="M440 160 L440 180" />
 
             <!-- Layer 3: Domain Services -->
             <rect class="svg-layer-teal" x="20" y="180" width="840" height="62" rx="8" />
-            <text x="40" y="206" font-size="14" font-weight="700">L3 · Second Brain, File Studio, AI &amp; Sync Engines</text>
-            <text class="svg-mono" x="40" y="227" font-size="12">File Studio (MD/Code/XLSX/DOCX/PDF) · Second Brain (Graph/Canvas/FSRS/Dataview) · GraphRAG · Digitizer Studio · 3-Way Bisync</text>
+            <text x="40" y="206" font-size="14" font-weight="700">L3 · Digitizer Studio v2, Second Brain, File Studio, AI &amp; Sync Engines</text>
+            <text class="svg-mono" x="40" y="227" font-size="12">Digitizer Studio (OCR/HTR/VAD/Batch/EPUB/LaTeX) · File Studio · Second Brain (Graph/Canvas/FSRS) · GraphRAG · 3-Way Bisync</text>
 
             <path class="svg-arrow" d="M440 242 L440 262" />
 
             <!-- Layer 2: Local-First Index -->
             <rect class="svg-layer" x="20" y="262" width="840" height="62" rx="8" />
             <text x="40" y="288" font-size="14" font-weight="700">L2 · Local-First SQLite Data Plane (WAL Schema v8)</text>
-            <text class="svg-mono" x="40" y="309" font-size="12">SQLite WAL v8 · doc_uid · FTS5 + Vector RAG · Knowledge Graph · Canvas/FSRS · File Revisions · Undo Journal · PBKDF2</text>
+            <text class="svg-mono" x="40" y="309" font-size="12">SQLite WAL v8 · doc_uid · FTS5 + Vector RAG · Knowledge Graph · Canvas/FSRS · File Revisions · Personal Lexicon · PBKDF2</text>
 
             <path class="svg-arrow" d="M440 324 L440 344" />
 
@@ -112,7 +112,7 @@
     <section class="arch-section">
       <div class="container">
         <p class="section-kicker" data-i18n="chg.timelineKicker">DÒNG THỜI GIAN PHÁT HÀNH</p>
-        <h2 class="section-title" data-i18n="chg.timelineTitle">Lịch sử nâng cấp từ v1.9.0 đến v2.8.0</h2>
+        <h2 class="section-title" data-i18n="chg.timelineTitle">Lịch sử nâng cấp từ v1.9.0 đến v2.9.0</h2>
         <p class="section-lead" data-i18n="chg.timelineLead">Mỗi phiên bản đều được kiểm thử tự động cho Windows 11 SAC và Android Gradle trước khi gắn thẻ phát hành.</p>
 
         <div id="releaseTimeline" class="timeline" aria-live="polite"></div>
@@ -128,7 +128,7 @@
             <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="24" height="24" />
             <span class="brand-name" data-i18n="brand.full">Karius Academic System</span>
           </a>
-          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, Second Brain &amp; File Studio ưu tiên cục bộ (Local-First).</p>
+          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, Digitizer Studio, Second Brain &amp; File Studio ưu tiên cục bộ (Local-First).</p>
         </div>
         <div>
           <h4 class="footer-col-title" data-i18n="footer.colProduct">Sản phẩm</h4>
@@ -158,7 +158,7 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.8.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
+        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.9.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
       </div>
     </div>
   </footer>

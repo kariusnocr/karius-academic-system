@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.8.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v2.9.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,31 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
+    tag: "v2.9.0",
+    date: "2026-12-03",
+    badge_vi: "Digitizer Studio · Mới nhất",
+    badge_en: "Digitizer Studio · Latest",
+    summary_vi:
+      "KAS Digitizer Studio Complete — Tích hợp Workbench UI 4 khung trực tiếp vào kho lõi KAS: Vision/Audio Core v2 (Auto-Deskew, tách hình/bảng/công thức, Hybrid VLM, HTR Review + Personal Lexicon, VAD Audio Chunking), Batch/Rolling Book Checkpoint, EPUB 3.3, LaTeX tiếng Việt & Second Brain Exporter.",
+    summary_en:
+      "KAS Digitizer Studio Complete — 4-pane Workbench UI built directly into core KAS: Vision/Audio Core v2 (Auto-Deskew, figure/table/equation extraction, Hybrid VLM, HTR Review + Personal Lexicon, VAD Audio Chunking), Batch/Rolling Book Checkpoints, pure-Python EPUB 3.3, Vietnamese LaTeX & Second Brain Exporter.",
+    bullets_vi: [
+      "Digitizer Studio Workbench 4 khung với kéo-thả nguồn, theo dõi SSE JobQueue (studio-pipeline, studio-batch), đối chiếu Side-by-Side ảnh gốc ↔ khối văn bản và hậu kiểm HTR tự học Personal Lexicon.",
+      "Document Builders v2: sửa lỗi PDF không có TTF font + thêm watermark/header/footer/citations, trình dựng thuần Python EPUB 3.3, LaTeX học thuật (.tex + .bib) và xuất thẳng Second Brain (MOC + [[Wikilinks]] + FSRS + JSON Canvas 1.0).",
+      "19 tuyến Studio (tổng 251 HTTP routes đồng nhất 100% FastAPI ↔ stdlib-http), cầu nối kế thừa digitizer/studio_bridge.py, CLI batch/book/review/lexicon/to-brain và 4 công cụ MCP mới (tổng 50 công cụ MCP 2026-07-28).",
+    ],
+    bullets_en: [
+      "4-pane Digitizer Studio Workbench with drag-and-drop upload, live SSE JobQueue progress (studio-pipeline, studio-batch), side-by-side image ↔ block review, and HTR Review Queue with Personal Lexicon auto-learning.",
+      "Document Builders v2: fixed non-TTF PDF Unicode fallback + dynamic header/footer/watermark/citations, pure-Python EPUB 3.3, Vietnamese LaTeX (.tex + .bib), and 1-click Second Brain Exporter (MOC + [[Wikilinks]] + FSRS + JSON Canvas 1.0).",
+      "19 Studio routes (251 total 100% FastAPI ↔ stdlib-http parity routes), legacy digitizer/studio_bridge.py, batch/book/review/lexicon/to-brain CLI, and 4 new Studio MCP tools (50 total MCP 2026-07-28 tools).",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.9.0",
+  },
+  {
     tag: "v2.8.0",
     date: "2026-12-03",
-    badge_vi: "KAS File Studio · Mới nhất",
-    badge_en: "KAS File Studio · Latest",
+    badge_vi: "KAS File Studio",
+    badge_en: "KAS File Studio",
     summary_vi:
       "KAS File Studio — Trình đọc & chỉnh sửa tệp đa định dạng đa tab (Markdown/Code/JSON/YAML/CSV/XLSX/DOCX, xem phân trang PDF/EPUB/PPTX, ZIP/Hex), bảo vệ xung đột SHA-256, Revision Snapshots + Restore và SQLite WAL Schema v8.",
     summary_en:

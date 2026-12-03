@@ -1,11 +1,11 @@
 /**
- * Karius Academic System (KAS v2.8.0) — Download Page Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v2.9.0) — Download Page Bilingual Dictionary (VI / EN)
  */
 export const PAGE_DICT = {
   vi: {
-    "meta.download.title": "Tải xuống KAS v2.8.0 — Windows SAC-Safe & Android APK",
+    "meta.download.title": "Tải xuống KAS v2.9.0 — Windows SAC-Safe & Android APK",
     "meta.download.description":
-      "Tải Karius Academic System (KAS v2.8.0 — File Studio & Second Brain) cho Windows 10/11 và Android 8.0+ kèm kiểm tra toàn vẹn SHA-256 và chứng chỉ ký vĩnh viễn.",
+      "Tải Karius Academic System (KAS v2.9.0 — Digitizer Studio Complete, File Studio & Second Brain) cho Windows 10/11 và Android 8.0+ kèm kiểm tra toàn vẹn SHA-256 và chứng chỉ ký vĩnh viễn.",
 
     "dl.kicker": "TRUNG TÂM TẢI XUỐNG CHÍNH THỨC",
     "dl.h1": "Tải xuống Karius Academic System",
@@ -23,7 +23,7 @@ export const PAGE_DICT = {
     "dl.winExeDesc": "Chạy trực tiếp không cần cài sẵn Python trên Windows 10/11 x64.",
 
     "dl.andApkTitle": "Ứng dụng Native Android APK v2",
-    "dl.andApkDesc": "Nhúng sẵn Python 3.11 (Chaquopy), đầy đủ Second Brain & File Studio, hỗ trợ SAF, Share-to-KAS, quét QR/ISBN và đồng bộ nền JobScheduler.",
+    "dl.andApkDesc": "Nhúng sẵn Python 3.11 (Chaquopy), đầy đủ Digitizer Studio, Second Brain & File Studio, hỗ trợ SAF, Share-to-KAS, quét QR/ISBN và đồng bộ nền JobScheduler.",
     "dl.andTermuxTitle": "Chạy trên Android qua Termux",
     "dl.andTermuxDesc": "Dành cho người dùng nâng cao muốn dùng đầy đủ 52 lệnh CLI kas trong môi trường Termux.",
 
@@ -45,9 +45,9 @@ export const PAGE_DICT = {
     "dl.colAction": "Tải về",
   },
   en: {
-    "meta.download.title": "Download KAS v2.8.0 — Windows SAC-Safe & Android APK",
+    "meta.download.title": "Download KAS v2.9.0 — Windows SAC-Safe & Android APK",
     "meta.download.description":
-      "Download Karius Academic System (KAS v2.8.0 — File Studio & Second Brain) for Windows 10/11 and Android 8.0+ with SHA-256 verification and permanent Android signing.",
+      "Download Karius Academic System (KAS v2.9.0 — Digitizer Studio Complete, File Studio & Second Brain) for Windows 10/11 and Android 8.0+ with SHA-256 verification and permanent Android signing.",
 
     "dl.kicker": "OFFICIAL DOWNLOAD HUB",
     "dl.h1": "Download Karius Academic System",
@@ -65,7 +65,7 @@ export const PAGE_DICT = {
     "dl.winExeDesc": "Single-file binary for Windows 10/11 x64 without pre-installing Python.",
 
     "dl.andApkTitle": "Native Android APK v2",
-    "dl.andApkDesc": "Embeds Python 3.11 (Chaquopy) with full Second Brain & File Studio, SAF folder picker, Share-to-KAS, QR/ISBN scanner, and JobScheduler background sync.",
+    "dl.andApkDesc": "Embeds Python 3.11 (Chaquopy) with full Digitizer Studio, Second Brain & File Studio, SAF folder picker, Share-to-KAS, QR/ISBN scanner, and JobScheduler background sync.",
     "dl.andTermuxTitle": "Run on Android via Termux",
     "dl.andTermuxDesc": "For power users who want all 52 kas CLI commands inside a Termux environment.",
 

@@ -8,7 +8,7 @@ from typing import Callable
 import pytest
 
 from .conftest import (
-    VERIFIED_V280_SHA256,
+    VERIFIED_V290_SHA256,
     VIEWPORT_DESKTOP,
     VIEWPORT_MOBILE,
     PageGuard,
@@ -126,7 +126,7 @@ def test_live_lang_toggle_preserves_selected_asset_in_sha256_verifier(
     asset_select = page.locator("#shaAssetSelect")
     selected_token = select_sha_asset(page, "kas-android.apk")
 
-    expected_apk_sha = VERIFIED_V280_SHA256["kas-android.apk"]
+    expected_apk_sha = VERIFIED_V290_SHA256["kas-android.apk"]
     assert expected_apk_sha in read_text_or_value(page.locator("#shaExpectedHash")).lower()
     h1_vi = page.locator("h1:visible").first.inner_text().strip()
     banner_vi = page.locator("#osDetectBanner").inner_text().strip()
@@ -239,40 +239,40 @@ def test_dark_mode_mobile_nav_drawer_and_resize_to_desktop(
 
 
 # ---------------------------------------------------------------------------
-# 4. Live Mocked Newer GitHub Release (v2.9.0) + sessionStorage Caching
+# 4. Live Mocked Newer GitHub Release (v2.10.0) + sessionStorage Caching
 # ---------------------------------------------------------------------------
 
 
-def test_live_mocked_v290_release_and_session_storage_cache_across_pages(
+def test_live_mocked_v2100_release_and_session_storage_cache_across_pages(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """Mocked GitHub `v2.9.0` updates `#releaseVersionBadge`, caches in `kas_latest_release_v1`, and renders on `changelog.html`."""
-    guard = website_page(github_mode="mock_v290")
+    """Mocked GitHub `v2.10.0` updates `#releaseVersionBadge`, caches in `kas_latest_release_v1`, and renders on `changelog.html`."""
+    guard = website_page(github_mode="mock_v2100")
     page = guard.goto("download.html")
 
     # Wait for async live GitHub release hydration
     page.wait_for_function(
-        "() => (document.querySelector('#releaseVersionBadge')?.textContent || '').includes('v2.9.0')",
+        "() => (document.querySelector('#releaseVersionBadge')?.textContent || '').includes('v2.10.0')",
         timeout=5000,
     )
-    assert "v2.9.0" in page.locator("#releaseVersionBadge").inner_text()
+    assert "v2.10.0" in page.locator("#releaseVersionBadge").inner_text()
 
     cached_raw = page.evaluate("() => sessionStorage.getItem('kas_latest_release_v1')")
     assert cached_raw, "Expected sessionStorage['kas_latest_release_v1'] to be populated after live fetch"
-    assert "v2.9.0" in cached_raw, f"Expected cached sessionStorage payload to contain v2.9.0, got: {cached_raw[:200]}"
+    assert "v2.10.0" in cached_raw, f"Expected cached sessionStorage payload to contain v2.10.0, got: {cached_raw[:200]}"
 
-    # Navigate to changelog.html in the same session and verify v2.9.0 appears in #releaseTimeline
+    # Navigate to changelog.html in the same session and verify v2.10.0 appears in #releaseTimeline
     page = guard.goto("changelog.html")
     page.wait_for_function(
-        "() => (document.querySelector('#releaseTimeline')?.textContent || '').includes('v2.9.0')",
+        "() => (document.querySelector('#releaseTimeline')?.textContent || '').includes('v2.10.0')",
         timeout=5000,
     )
-    assert "v2.9.0" in page.locator("#releaseTimeline").inner_text()
+    assert "v2.10.0" in page.locator("#releaseTimeline").inner_text()
 
-    # Now simulate GitHub API outage ("abort") and return to download.html: cached sessionStorage must serve v2.9.0 cleanly
+    # Now simulate GitHub API outage ("abort") and return to download.html: cached sessionStorage must serve v2.10.0 cleanly
     guard.set_github_mode("abort")
     page = guard.goto("download.html")
     page.wait_for_timeout(200)
-    assert "v2.9.0" in page.locator("#releaseVersionBadge").inner_text(), (
-        "Cached sessionStorage release v2.9.0 should continue working when subsequent API requests fail"
+    assert "v2.10.0" in page.locator("#releaseVersionBadge").inner_text(), (
+        "Cached sessionStorage release v2.10.0 should continue working when subsequent API requests fail"
     )

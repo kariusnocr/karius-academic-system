@@ -1,53 +1,53 @@
 {
-  "tag_name": "v2.8.0",
-  "name": "KAS v2.8.0 — KAS File Studio (Universal Multi-Format File Reader & Editor)",
-  "published_at": "2026-12-03T02:30:12Z",
-  "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.8.0",
+  "tag_name": "v2.9.0",
+  "name": "KAS v2.9.0 — KAS Digitizer Studio Complete (Workbench UI, Batch/Checkpoint, EPUB 3.3, LaTeX & Second Brain)",
+  "published_at": "2026-12-03T06:29:58Z",
+  "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.9.0",
   "android_cert": {
     "package": "io.github.kariusnocr.kas",
     "min_sdk": 26,
     "target_sdk": 34,
     "android_min_version": "8.0",
-    "version_code": 20800,
+    "version_code": 20900,
     "sha1": "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC",
     "sha256": "EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96"
   },
   "assets": [
     {
       "name": "kas-windows-sac-safe.zip",
-      "size": 1051355,
-      "sha256": "f278ab1d495aece9a0603f3fe19ba21fe8c05a7c90b89ccaa01d8d3f7e43c812",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.8.0/kas-windows-sac-safe.zip"
+      "size": 1113505,
+      "sha256": "1e0a849c91e7f79816ac0092e7ed777d9e6380de88969d63e8b794556c020ffc",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/kas-windows-sac-safe.zip"
     },
     {
       "name": "kas-windows-x64.exe",
-      "size": 59217611,
-      "sha256": "87829b36ddf8536f5a8eba198009578891a69ed876c7244645e56f2f2e22c5e6",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.8.0/kas-windows-x64.exe"
+      "size": 59350185,
+      "sha256": "cdb7c142f4f9796e4d3b1676e879be143ae8482d12dba58b8202c7d7851c5e7f",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/kas-windows-x64.exe"
     },
     {
       "name": "kas-android.apk",
-      "size": 78426977,
-      "sha256": "122b7fd61bc86b68eebfed9e39f23fcbafa3c59fdde47eaa068707c41731169c",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.8.0/kas-android.apk"
+      "size": 78492509,
+      "sha256": "d0e6cfcffd2bc476f2adf74e256c17ee46732d83036086fbda39405028997eab",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/kas-android.apk"
     },
     {
-      "name": "karius_academic_system-2.8.0-py3-none-any.whl",
-      "size": 1053981,
-      "sha256": "a097efe99b8dde96e945ec35af4773ef37bbdede245875342f4fafb0e06c0a63",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.8.0/karius_academic_system-2.8.0-py3-none-any.whl"
+      "name": "karius_academic_system-2.9.0-py3-none-any.whl",
+      "size": 1116758,
+      "sha256": "eee3c96d2d3ed6d58ef95ad121d014037f28caffd856623ff051b5b2b63c5636",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/karius_academic_system-2.9.0-py3-none-any.whl"
     },
     {
-      "name": "karius_academic_system-2.8.0.tar.gz",
-      "size": 1106380,
-      "sha256": "59bd00ccd48243c61811a28d9bf33f6867a0bd5a75232cb6a8078ae1121720d7",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.8.0/karius_academic_system-2.8.0.tar.gz"
+      "name": "karius_academic_system-2.9.0.tar.gz",
+      "size": 1172004,
+      "sha256": "3984cfdb19cdbf8d6f4e8d947cd948206b5c9c3c5265564de55c894639fc2d54",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/karius_academic_system-2.9.0.tar.gz"
     },
     {
       "name": "SHA256SUMS.txt",
       "size": 473,
-      "sha256": "907bd5273369bedf4d48fad97231bc2e591d46530657b1792ece4e83621daec9",
-      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.8.0/SHA256SUMS.txt"
+      "sha256": "038267c58a7d1c6a97890a423a157938d9a0c014e42b67db04456959e404ccd5",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/SHA256SUMS.txt"
     }
   ]
 }
