@@ -102,6 +102,8 @@ kas desktop --browser --stdlib && kas mcp config --client claude
 - **SHA-256**: `EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96`
 
 ### Tài liệu tham khảo
+- [**Hướng dẫn Sử dụng chi tiết (User Guide — KAS v2.8.0)**](docs/USER_GUIDE.md)
+- [**Hướng dẫn Nhà phát triển & Kiến trúc hệ thống (Developer Guide — KAS v2.8.0)**](docs/DEVELOPER_GUIDE.md)
 - [Hướng dẫn cài đặt & sử dụng](docs/H%C6%B0%E1%BB%9Bng%20D%E1%BA%ABn%20C%C3%A0i%20%C4%90%E1%BA%B7t%20Ph%E1%BA%A7n%20M%E1%BB%81m%20-%20Storage.md)
 - [Tổng quan kiến trúc hệ thống](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Qu%E1%BA%A3n%20L%C3%BD.md)
 - [Quy ước Danh Mục V7](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Quy%20%C6%AF%E1%BB%9Bc%20Danh%20M%E1%BB%A5c%20V7.md)
