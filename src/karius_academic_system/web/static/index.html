@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.7.0</title>
+  <title>KAS — Karius Academic System v2.8.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.7.0" />
-  <script defer src="/static/app.js?v=2.7.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.7.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.8.0" />
+  <script defer src="/static/app.js?v=2.8.0"></script>
+  <script type="module" src="/static/js/main.js?v=2.8.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.7.0</span>
+            <span class="brand-ver" id="verTag">v2.8.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -135,6 +135,10 @@
           <button type="button" class="tab-btn" data-tab="explorer" title="Duyệt Thư Mục &amp; Tệp">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
             <span class="nav-label">Duyệt Kho</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="editor" title="Đọc &amp; Chỉnh sửa Tệp Đa định dạng (File Studio)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg>
+            <span class="nav-label">Đọc &amp; Sửa Tệp</span>
           </button>
           <button type="button" class="tab-btn" data-tab="brain" title="Mạng Tri Thức &amp; Second Brain (Obsidian)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><circle cx="18" cy="17" r="2"/><line x1="8.2" y1="7.2" x2="15.5" y2="7"/><line x1="7.3" y1="8.2" x2="10.8" y2="15.7"/><line x1="16.7" y1="9.2" x2="13.2" y2="15.8"/><line x1="14.4" y1="17.6" x2="16" y2="17.3"/></svg>
@@ -502,6 +506,197 @@
                 </div>
               </div>
             </aside>
+          </div>
+        </section>
+
+        <!-- TAB: ĐỌC & CHỈNH SỬA TỆP ĐA ĐỊNH DẠNG (KAS FILE STUDIO v2.8.0) -->
+        <section id="tab-editor" class="section">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Đọc &amp; Chỉnh Sửa Tệp (KAS File Studio)</h2>
+              <p class="page-sub">Mở nhiều tệp song song — Đọc phân trang PDF/EPUB/PPTX/Ảnh/ZIP và chỉnh sửa trực tiếp Markdown, Code, JSON/YAML/XML, Bảng CSV/TSV/XLSX &amp; Word (.docx) kèm Diff &amp; Lịch sử phiên bản.</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn sm" id="fsNewFileBtn">+ Tệp mới</button>
+              <button type="button" class="btn secondary sm" id="fsRefreshTreeBtn">Làm mới kho</button>
+            </div>
+          </div>
+
+          <div class="fs-workspace">
+            <!-- Cột trái: Cây thư mục kho, Tệp gần đây & Mục lục tài liệu -->
+            <aside class="fs-sidebar" aria-label="Cây tệp File Studio">
+              <div class="fs-sidebar-tabs">
+                <button type="button" class="fs-stab-btn active" id="fsSidebarTabFiles">Tệp kho</button>
+                <button type="button" class="fs-stab-btn" id="fsSidebarTabRecent">Gần đây</button>
+                <button type="button" class="fs-stab-btn" id="fsSidebarTabOutline">Mục lục</button>
+              </div>
+              <div class="fs-sidebar-search-wrap">
+                <input type="text" id="fsSidebarSearch" placeholder="Lọc nhanh tệp trong thư mục..." />
+              </div>
+              <div id="fsTreeWrap" class="fs-sidebar-body">
+                <div id="fsTreePathBar" class="fs-crumb-bar"></div>
+                <div id="fsTreeList" class="fs-tree-list"></div>
+              </div>
+              <div id="fsRecentList" class="fs-sidebar-body hidden"></div>
+              <div id="fsOutlineList" class="fs-sidebar-body hidden"></div>
+            </aside>
+
+            <!-- Không gian trung tâm: Thanh thẻ mở song song + Thanh công cụ + Sân khấu Đọc/Sửa -->
+            <div class="fs-main">
+              <div class="fs-tabs-bar" id="fsTabsBar"></div>
+
+              <div class="fs-toolbar">
+                <div class="fs-active-meta" id="fsActiveFileMeta">Chưa chọn tệp</div>
+                <div class="fs-toolbar-actions">
+                  <select id="fsDocxPresetSel" class="fs-mini-sel hidden" title="Mẫu định dạng Word (.docx)">
+                    <option value="academic_vn">Word: Học thuật VN</option>
+                    <option value="report">Word: Báo cáo hiện đại</option>
+                    <option value="transcript">Word: Biên bản</option>
+                    <option value="minimal">Word: Tối giản</option>
+                  </select>
+                  <select id="fsLineEndingSel" class="fs-mini-sel hidden" title="Kiểu xuống dòng">
+                    <option value="LF">LF</option>
+                    <option value="CRLF">CRLF</option>
+                  </select>
+                  <button type="button" class="btn sm" id="fsSaveBtn" disabled title="Lưu chỉnh sửa (Ctrl+S)">Lưu</button>
+                  <button type="button" class="btn secondary sm" id="fsDiffBtn" disabled>Xem Diff</button>
+                  <button type="button" class="btn secondary sm" id="fsFindToggleBtn">Tìm/Thay thế</button>
+                  <button type="button" class="btn secondary sm" id="fsFormatBtn" disabled>Định dạng</button>
+                  <button type="button" class="btn secondary sm hidden" id="fsSplitToggleBtn">Song song</button>
+                  <div class="fs-convert-group">
+                    <select id="fsConvertSel" class="fs-mini-sel" title="Định dạng chuyển đổi">
+                      <option value="md">→ Markdown (.md)</option>
+                      <option value="docx">→ Word (.docx)</option>
+                      <option value="html">→ HTML (.html)</option>
+                      <option value="csv">→ CSV (.csv)</option>
+                      <option value="xlsx">→ Excel (.xlsx)</option>
+                      <option value="json">→ JSON (.json)</option>
+                      <option value="txt">→ Văn bản (.txt)</option>
+                    </select>
+                    <button type="button" class="btn secondary sm" id="fsConvertBtn">Xuất</button>
+                  </div>
+                  <button type="button" class="btn secondary sm" id="fsRevisionsBtn">Lịch sử (0)</button>
+                </div>
+              </div>
+
+              <!-- Thanh Tìm & Thay thế (Regex) -->
+              <div class="fs-find-bar hidden" id="fsFindBar">
+                <div class="fs-find-row">
+                  <input type="text" id="fsFindInput" placeholder="Tìm trong tệp (hỗ trợ Regex)..." />
+                  <input type="text" id="fsReplaceInput" placeholder="Thay thế bằng..." />
+                  <label class="fs-chk-lbl"><input type="checkbox" id="fsFindRegexChk" /> Regex</label>
+                  <label class="fs-chk-lbl"><input type="checkbox" id="fsFindCaseChk" /> Phân biệt Hoa/thường</label>
+                  <button type="button" class="btn secondary sm" id="fsFindRunBtn">Tìm</button>
+                  <button type="button" class="btn secondary sm" id="fsReplacePreviewBtn">Xem Diff thay thế</button>
+                  <button type="button" class="btn sm" id="fsReplaceApplyBtn">Thay tất cả</button>
+                  <button type="button" class="btn secondary sm" id="fsFindCloseBtn">Đóng</button>
+                </div>
+                <div id="fsFindResults" class="fs-find-results"></div>
+              </div>
+
+              <div class="fs-body-split">
+                <div class="fs-stage" id="fsStage">
+                  <!-- Trạng thái chào mừng khi chưa mở tệp -->
+                  <div id="fsEmptyState" class="fs-empty-state">
+                    <h3>KAS File Studio — Đọc &amp; Chỉnh sửa Tệp An toàn</h3>
+                    <p class="brain-muted-sm">Chọn một tệp từ cột trái, mở trực tiếp từ <strong>Duyệt Kho</strong>, hoặc tạo tệp mới. Mọi thay đổi đều tự động chụp bản sao lưu Snapshot &amp; ghi Sổ cái Hoàn tác.</p>
+                    <button type="button" class="btn sm" id="fsEmptyCreateBtn" style="margin-top:10px;">+ Tạo tệp mới ngay</button>
+                  </div>
+
+                  <!-- Trình soạn thảo Code / Markdown / JSON / YAML / Word (.docx) -->
+                  <div id="fsCodeWrap" class="fs-code-wrap hidden">
+                    <div id="fsMdBar" class="fs-md-bar hidden">
+                      <button type="button" class="brain-pill-btn" data-fs-md="h1">H1</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="h2">H2</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="bold">Đậm</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="italic">Nghiêng</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="list">Danh sách</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="table">Bảng</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="code">Mã nguồn</button>
+                      <button type="button" class="brain-pill-btn" data-fs-md="link">[[Wikilink]]</button>
+                    </div>
+                    <div class="fs-code-split">
+                      <div class="fs-code-editor-box">
+                        <pre id="fsCodeGutter" class="fs-code-gutter" aria-hidden="true">1</pre>
+                        <textarea id="fsCodeEditor" class="fs-code-editor" spellcheck="false" aria-label="Nội dung tệp"></textarea>
+                      </div>
+                      <div id="fsPreviewPane" class="fs-preview-pane hidden"></div>
+                    </div>
+                  </div>
+
+                  <!-- Trình sửa Bảng tính tương tác (CSV / TSV / XLSX) -->
+                  <div id="fsTableWrap" class="fs-table-wrap hidden">
+                    <div class="fs-table-bar">
+                      <select id="fsSheetSel" class="fs-mini-sel hidden" title="Chọn trang tính (Sheet)"></select>
+                      <input type="text" id="fsTableFilterInput" placeholder="Lọc nhanh các hàng trong bảng..." />
+                      <button type="button" class="btn secondary sm" id="fsTableAddRowBtn">+ Hàng</button>
+                      <button type="button" class="btn secondary sm" id="fsTableAddColBtn">+ Cột</button>
+                      <button type="button" class="btn secondary sm" id="fsTableToggleRawBtn">Xem văn bản thô</button>
+                    </div>
+                    <div id="fsTableHost" class="fs-table-host"></div>
+                  </div>
+
+                  <!-- Trình đọc Sách & Tài liệu phân trang (PDF / EPUB / PPTX) -->
+                  <div id="fsReaderWrap" class="fs-reader-wrap hidden">
+                    <div class="fs-reader-bar">
+                      <button type="button" class="btn secondary sm" id="fsReaderPrevBtn">‹ Trước</button>
+                      <span id="fsReaderPageInfo" class="fs-reader-page-info">Trang 1/1</span>
+                      <button type="button" class="btn secondary sm" id="fsReaderNextBtn">Sau ›</button>
+                      <span style="flex:1;"></span>
+                      <button type="button" class="btn secondary sm" id="fsReaderFontDownBtn">A-</button>
+                      <button type="button" class="btn secondary sm" id="fsReaderFontUpBtn">A+</button>
+                      <button type="button" class="btn secondary sm hidden" id="fsReaderPdfModeBtn">Xem văn bản trích xuất</button>
+                    </div>
+                    <div id="fsReaderBody" class="fs-reader-body"></div>
+                  </div>
+
+                  <!-- Trình xem Ảnh / Media / Kho lưu trữ ZIP / Nhị phân Hex -->
+                  <div id="fsMediaWrap" class="fs-media-wrap hidden">
+                    <div id="fsMediaToolbar" class="fs-table-bar"></div>
+                    <div id="fsMediaHost" class="fs-media-host"></div>
+                  </div>
+                </div>
+
+                <!-- Ngăn kéo phụ bên phải: Diff & Lịch sử phiên bản -->
+                <aside id="fsDrawer" class="fs-drawer hidden" aria-label="Diff và Lịch sử phiên bản">
+                  <div class="fs-drawer-head">
+                    <strong id="fsDrawerTitle">Chi tiết</strong>
+                    <button type="button" class="btn secondary sm" id="fsDrawerCloseBtn">Đóng</button>
+                  </div>
+                  <div id="fsDrawerBody" class="fs-drawer-body"></div>
+                </aside>
+              </div>
+
+              <div class="fs-status-bar" id="fsStatusBar">
+                <span id="fsStatusCursor">Dòng 1, Cột 1</span>
+                <span id="fsStatusValidation">Sẵn sàng</span>
+                <span id="fsStatusEncoding">UTF-8 · LF</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modal Tạo tệp mới (không dùng prompt trình duyệt) -->
+          <div id="fsNewModal" class="fs-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fsNewModalTitle">
+            <div class="fs-modal-card">
+              <div class="fs-drawer-head">
+                <strong id="fsNewModalTitle">Tạo tệp mới trong kho KAS</strong>
+                <button type="button" class="btn secondary sm" id="fsNewModalCloseBtn">Đóng</button>
+              </div>
+              <div class="fs-modal-body">
+                <label class="form-field">
+                  <span>Mẫu khởi tạo</span>
+                  <select id="fsNewTemplateSel"></select>
+                </label>
+                <label class="form-field">
+                  <span>Đường dẫn &amp; tên tệp tương đối trong kho</span>
+                  <input type="text" id="fsNewPathInput" placeholder="vd: [01] TRIẾT HỌC/Ghi_Chu_Moi.md" />
+                </label>
+                <div class="row-actions" style="justify-content:flex-end;margin-top:10px;">
+                  <button type="button" class="btn secondary sm" id="fsNewModalCancelBtn">Hủy</button>
+                  <button type="button" class="btn sm" id="fsNewCreateConfirmBtn">Tạo &amp; Mở ngay</button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

@@ -215,6 +215,7 @@ function mountExplorerV2Toolbar() {
   bar.id = 'expV2Toolbar';
   bar.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px;';
   bar.innerHTML = `
+    <button type="button" class="btn sm" id="expBtnNewFile">+ Tệp mới</button>
     <button type="button" class="btn secondary sm" id="expBtnMkdir">+ Thư mục</button>
     <button type="button" class="btn secondary sm" id="expBtnRename">Đổi tên</button>
     <button type="button" class="btn secondary sm" id="expBtnMove">Di chuyển</button>
@@ -242,6 +243,12 @@ function mountExplorerV2Toolbar() {
     <label style="display:inline-flex;gap:4px;align-items:center;font-size:11.5px;"><input type="checkbox" id="expFacetStar" /> ★</label>`;
   entriesBox.insertAdjacentElement('beforebegin', bar);
 
+  document.getElementById('expBtnNewFile')?.addEventListener('click', () => {
+    const curDir = (globalThis._expState && globalThis._expState.path) || '';
+    if (globalThis.KASFileStudio && typeof globalThis.KASFileStudio.openCreateModal === 'function') {
+      globalThis.KASFileStudio.openCreateModal(curDir);
+    }
+  });
   document.getElementById('expBtnMkdir')?.addEventListener('click', handleMkdir);
   document.getElementById('expBtnRename')?.addEventListener('click', handleRenameSelected);
   document.getElementById('expBtnMove')?.addEventListener('click', handleMoveSelected);
@@ -443,7 +450,8 @@ function hookExplorerAcademicPanel() {
     box.style.cssText = 'margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;';
     box.innerHTML = `
       <div class="row-actions">
-        <button type="button" class="btn sm" id="pvOpenReaderBtn">Reader Studio &amp; Ghi chú</button>
+        <button type="button" class="btn sm" id="pvOpenFileStudioBtn">Đọc &amp; Sửa Tệp (File Studio)</button>
+        <button type="button" class="btn secondary sm" id="pvOpenReaderBtn">Reader &amp; Ghi chú</button>
         <button type="button" class="btn secondary sm" id="pvOpenGraphBtn">Mạng liên kết (Graph)</button>
         <button type="button" class="btn secondary sm" id="pvSynthLitBtn">Tổng hợp Lit-Note</button>
         <button type="button" class="btn secondary sm" id="pvStarBtn">★ Yêu thích</button>
@@ -453,6 +461,11 @@ function hookExplorerAcademicPanel() {
       <div id="pvAcademicMeta" style="font-size:11.5px;color:var(--muted);"></div>`;
     pane.appendChild(box);
 
+    box.querySelector('#pvOpenFileStudioBtn')?.addEventListener('click', () => {
+      if (globalThis.KASFileStudio && typeof globalThis.KASFileStudio.openFile === 'function') {
+        globalThis.KASFileStudio.openFile({ path: entry.path || '', item_id: entry.id || '' });
+      }
+    });
     box.querySelector('#pvOpenReaderBtn')?.addEventListener('click', () => openReaderStudio(entry));
     box.querySelector('#pvOpenGraphBtn')?.addEventListener('click', () => {
       if (globalThis.KASBrain && typeof globalThis.KASBrain.openLocalGraphForDoc === 'function') {

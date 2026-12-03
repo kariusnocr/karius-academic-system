@@ -538,6 +538,7 @@ def _h_plugins_toggle(params: Dict[str, str], query: Dict[str, str], body: Dict[
 from karius_academic_system.web.routes_academic import build_academic_routes as _build_academic_routes
 from karius_academic_system.web.routes_brain import build_brain_routes as _build_brain_routes
 from karius_academic_system.web.routes_brain_pro import build_brain_pro_routes as _build_brain_pro_routes
+from karius_academic_system.web.routes_file_studio import build_file_studio_routes as _build_file_studio_routes
 from karius_academic_system.web.routes_naming import build_naming_routes as _build_naming_routes
 from karius_academic_system.web.routes_studio import build_studio_routes as _build_studio_routes
 from karius_academic_system.web.routes_sync import build_sync_routes as _build_sync_routes
@@ -587,6 +588,8 @@ ROUTES: List[Route] = [
     # Second Brain & Mạng lưới Liên kết Tri thức kiểu Obsidian (v2.6.0 & v2.7.0)
     *_build_brain_routes(Route),
     *_build_brain_pro_routes(Route),
+    # KAS File Studio — Đọc & Chỉnh sửa Tệp Toàn diện Đa định dạng (v2.8.0)
+    *_build_file_studio_routes(Route),
 ]
 
 
