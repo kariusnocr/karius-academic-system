@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="ogTitle ogDesc">
-  <title id="ogTitle">Karius Academic System (KAS v2.4.0)</title>
-  <desc id="ogDesc">Local-first multi-vault academic knowledge management system for Windows and Android.</desc>
+  <title id="ogTitle">Karius Academic System (KAS v2.8.0)</title>
+  <desc id="ogDesc">Local-first multi-vault academic knowledge, Second Brain, and File Studio suite for Windows and Android.</desc>
   <defs>
     <linearGradient id="ogBar" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#0284c7" />
@@ -34,8 +34,8 @@
       <path d="M108 344l148 72 148-72" fill="none" stroke="#14b8a6" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
     </g>
 
-    <text x="108" y="34" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" letter-spacing="1.6">KARIUS ACADEMIC SYSTEM · RELEASE v2.4.0</text>
-    <text x="108" y="68" fill="#525e6e" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="21" font-weight="500">Local-First Multi-Vault Academic Knowledge Workspace</text>
+    <text x="108" y="34" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" letter-spacing="1.6">KARIUS ACADEMIC SYSTEM · RELEASE v2.8.0</text>
+    <text x="108" y="68" fill="#525e6e" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="21" font-weight="500">Local-First Multi-Vault Second Brain &amp; KAS File Studio</text>
   </g>
 
   <!-- Hairline horizontal rule -->
@@ -44,8 +44,8 @@
   <!-- Primary Editorial Title & Description -->
   <g transform="translate(100, 286)">
     <text x="0" y="0" fill="#14181f" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="48" font-weight="700" letter-spacing="-1.1">Quản trị Tri thức Học thuật</text>
-    <text x="0" y="60" fill="#14181f" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="48" font-weight="700" letter-spacing="-1.1">Đa Kho · Chuẩn V6/V7 &amp; Hybrid RAG</text>
-    <text x="0" y="112" fill="#334155" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="22" font-weight="400">SQLite FTS5 &lt;20 ms · MCP 2026-07-28 (19 công cụ) · Đồng bộ 2 chiều LAN/Cloud</text>
+    <text x="0" y="60" fill="#14181f" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="48" font-weight="700" letter-spacing="-1.1">Second Brain · File Studio &amp; GraphRAG</text>
+    <text x="0" y="112" fill="#334155" font-family="'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif" font-size="22" font-weight="400">SQLite WAL v8 · Canvas 1.0 · FSRS v4.5 · MCP 2026-07-28 (46 công cụ)</text>
   </g>
 
   <!-- Verified Fact Strip -->
@@ -66,5 +66,5 @@
   <!-- Footer bar inside card -->
   <line x1="100" y1="510" x2="1100" y2="510" stroke="#e6e3da" stroke-width="1.2" />
   <text x="100" y="548" fill="#525e6e" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="500">kariusnocr.github.io/karius-academic-system</text>
-  <text x="1100" y="548" text-anchor="end" fill="#0f766e" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600">5 Vault Backends · 47 CLI Commands · 19 MCP Tools</text>
+  <text x="1100" y="548" text-anchor="end" fill="#0f766e" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600">5 Vault Backends · 52 CLI Commands · 46 MCP Tools</text>
 </svg>

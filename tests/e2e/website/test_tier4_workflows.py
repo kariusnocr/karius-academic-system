@@ -19,7 +19,7 @@ from .conftest import (
     VERIFIED_MCP_TEMPLATES,
     VERIFIED_MCP_TOOLS,
     VERIFIED_PLUGIN_HOOKS,
-    VERIFIED_V240_SHA256,
+    VERIFIED_V280_SHA256,
     VIEWPORT_DESKTOP,
     VIEWPORT_MOBILE,
     PageGuard,
@@ -97,7 +97,7 @@ def test_journey_vietnamese_windows11_student_showcase_to_sha256_verify(
 
     # Selects kas-windows-sac-safe.zip in SHA-256 verifier & copies verification command
     select_sha_asset(page, "kas-windows-sac-safe.zip")
-    expected_sha = VERIFIED_V240_SHA256["kas-windows-sac-safe.zip"]
+    expected_sha = VERIFIED_V280_SHA256["kas-windows-sac-safe.zip"]
     assert expected_sha in read_text_or_value(page.locator("#shaExpectedHash")).lower()
 
     cmd_text = read_text_or_value(page.locator("#shaCommandBox"))
@@ -251,7 +251,7 @@ def test_journey_english_researcher_dark_mode_architecture_and_windows_android(
     for term in ("local", "google drive", "webdav", "s3", "rclone", "hybrid rag", "study studio"):
         assert term in joined_pillars, f"English 5-pillar view missing {term!r}"
 
-    # Navigate to changelog.html and verify Architecture SVG + v1.9.0..v2.4.0 timeline in EN + Dark
+    # Navigate to changelog.html and verify Architecture SVG + v1.9.0..v2.8.0 timeline in EN + Dark
     click_nav_link_and_wait(
         page,
         page.locator('#primaryNav a[href*="changelog.html"]').first,
@@ -263,7 +263,7 @@ def test_journey_english_researcher_dark_mode_architecture_and_windows_android(
     svg_box = page.locator("svg#architectureDiagram, #architectureDiagram svg").first.bounding_box()
     assert svg_box is not None and svg_box["width"] > 200 and svg_box["height"] > 100
     timeline_text = page.locator("#releaseTimeline").inner_text()
-    assert "v1.9.0" in timeline_text and "v2.4.0" in timeline_text
+    assert "v1.9.0" in timeline_text and "v2.7.0" in timeline_text and "v2.8.0" in timeline_text
 
     # Navigate to download.html and verify Linux unsupported warning + Windows & Android packages
     click_nav_link_and_wait(
@@ -274,7 +274,7 @@ def test_journey_english_researcher_dark_mode_architecture_and_windows_android(
     assert page.evaluate("() => document.documentElement.lang") == "en"
     assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
     banner_lower = page.locator("#osDetectBanner").inner_text().lower()
-    assert "linux" in banner_lower and "not" in banner_lower
+    assert "linux" in banner_lower and any(tok in banner_lower for tok in ("not", "no longer", "unsupported"))
 
     platform_tabs = get_tab_items(page.locator("#downloadPlatformTabs"))
     dl_snapshots: list[str] = [page.locator("body").inner_text()]

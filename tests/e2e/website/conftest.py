@@ -57,10 +57,10 @@ UA_MACOS = (
 )
 
 # ---------------------------------------------------------------------------
-# Verified KAS v2.4.0 Ground-Truth Constants (from PROJECT.md & KAS Source)
+# Verified KAS v2.8.0 Ground-Truth Constants (from Release v2.8.0 & KAS Source)
 # ---------------------------------------------------------------------------
 
-EXPECTED_V240_TAG = "v2.4.0"
+EXPECTED_V280_TAG = "v2.8.0"
 
 ANDROID_PACKAGE_ID = "io.github.kariusnocr.kas"
 ANDROID_CERT_SHA1 = "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC"
@@ -68,15 +68,15 @@ ANDROID_CERT_SHA256 = (
     "EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96"
 )
 
-VERIFIED_V240_SHA256: dict[str, str] = {
-    "kas-windows-sac-safe.zip": "e23a42be21e7006f1b5e4f7d43b56907c0b2152d1725d501c25a59fba3d2b928",
-    "kas-windows-x64.exe": "5c409aad650379af976f048a314b52c371e00f0bb2731a6fc8ee24e6bd4bc79f",
-    "kas-android.apk": "eefd648106db84107ca843adfd86a1bae8169b82ffd3c7f95e3cffb56defe6c5",
-    "karius_academic_system-2.4.0-py3-none-any.whl": (
-        "ff79534b6cdca2aee236d3792a239c0b5b4e094ff5a16eeaa25e57559e31615c"
+VERIFIED_V280_SHA256: dict[str, str] = {
+    "kas-windows-sac-safe.zip": "f278ab1d495aece9a0603f3fe19ba21fe8c05a7c90b89ccaa01d8d3f7e43c812",
+    "kas-windows-x64.exe": "87829b36ddf8536f5a8eba198009578891a69ed876c7244645e56f2f2e22c5e6",
+    "kas-android.apk": "122b7fd61bc86b68eebfed9e39f23fcbafa3c59fdde47eaa068707c41731169c",
+    "karius_academic_system-2.8.0-py3-none-any.whl": (
+        "a097efe99b8dde96e945ec35af4773ef37bbdede245875342f4fafb0e06c0a63"
     ),
-    "karius_academic_system-2.4.0.tar.gz": (
-        "fd185ffa52e2f2bda48b0b641c3cdfed097b733e2f97538ef220211ccf8682b8"
+    "karius_academic_system-2.8.0.tar.gz": (
+        "59bd00ccd48243c61811a28d9bf33f6867a0bd5a75232cb6a8078ae1121720d7"
     ),
 }
 
@@ -107,12 +107,40 @@ VERIFIED_MCP_TOOLS: tuple[str, ...] = (
     "kas_jobs_status",
     "kas_doctor_report",
     "kas_annotations_manage",
+    "kas_studio_engines",
+    "kas_studio_ocr",
+    "kas_studio_htr",
+    "kas_studio_transcribe",
+    "kas_studio_analyze_media",
+    "kas_studio_build_document",
+    "kas_studio_pipeline",
+    "kas_ai_suggest_name",
+    "kas_catalog_taxonomy_plan",
+    "kas_naming_pipeline_batch",
+    "kas_brain_graph",
+    "kas_brain_analytics",
+    "kas_brain_node_context",
+    "kas_brain_upsert_note",
+    "kas_brain_create_link",
+    "kas_brain_shortest_path",
+    "kas_brain_generate_moc",
+    "kas_brain_graphrag",
+    "kas_brain_dataview",
+    "kas_brain_gaps",
+    "kas_brain_cards_sync",
+    "kas_brain_canvas_from_graph",
+    "kas_file_read",
+    "kas_file_create",
+    "kas_file_write",
+    "kas_file_replace",
+    "kas_file_revisions",
 )
 
 VERIFIED_MCP_TEMPLATES: tuple[str, ...] = (
     "kas://vault/{slug}/file/{doc_uid}",
     "kas://vault/{slug}/content/{doc_uid}",
     "kas://vault/{slug}/annotations/{doc_uid}",
+    "kas://vault/{slug}/note/{note_id}",
 )
 
 VERIFIED_V7_AUDIT_CODES: tuple[str, ...] = (
@@ -131,14 +159,14 @@ VERIFIED_PLUGIN_HOOKS: tuple[str, ...] = (
     "register_backends",
 )
 
-MOCK_V250_SHA256: dict[str, str] = {
+MOCK_V290_SHA256: dict[str, str] = {
     "kas-windows-sac-safe.zip": "1111111111111111111111111111111111111111111111111111111111111111",
     "kas-windows-x64.exe": "2222222222222222222222222222222222222222222222222222222222222222",
     "kas-android.apk": "4444444444444444444444444444444444444444444444444444444444444444",
-    "karius_academic_system-2.5.0-py3-none-any.whl": (
+    "karius_academic_system-2.9.0-py3-none-any.whl": (
         "5555555555555555555555555555555555555555555555555555555555555555"
     ),
-    "karius_academic_system-2.5.0.tar.gz": (
+    "karius_academic_system-2.9.0.tar.gz": (
         "6666666666666666666666666666666666666666666666666666666666666666"
     ),
 }
@@ -148,23 +176,23 @@ MOCK_V250_SHA256: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
-def build_mock_v250_sha256sums() -> str:
-    """Return a valid SHA256SUMS.txt payload matching `MOCK_V250_SHA256`."""
-    return "\n".join(f"{digest}  {name}" for name, digest in MOCK_V250_SHA256.items()) + "\n"
+def build_mock_v290_sha256sums() -> str:
+    """Return a valid SHA256SUMS.txt payload matching `MOCK_V290_SHA256`."""
+    return "\n".join(f"{digest}  {name}" for name, digest in MOCK_V290_SHA256.items()) + "\n"
 
 
-def build_mock_v250_release() -> dict[str, Any]:
-    """Return a rich GitHub Releases API payload for mocked `v2.5.0`."""
-    base_dl = "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.5.0"
+def build_mock_v290_release() -> dict[str, Any]:
+    """Return a rich GitHub Releases API payload for mocked `v2.9.0`."""
+    base_dl = "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0"
     assets: list[dict[str, Any]] = []
     sizes = {
-        "kas-windows-sac-safe.zip": 712_000,
-        "kas-windows-x64.exe": 58_400_000,
-        "kas-android.apk": 34_500_000,
-        "karius_academic_system-2.5.0-py3-none-any.whl": 705_000,
-        "karius_academic_system-2.5.0.tar.gz": 740_000,
+        "kas-windows-sac-safe.zip": 1_080_000,
+        "kas-windows-x64.exe": 59_800_000,
+        "kas-android.apk": 79_000_000,
+        "karius_academic_system-2.9.0-py3-none-any.whl": 1_070_000,
+        "karius_academic_system-2.9.0.tar.gz": 1_120_000,
     }
-    for name, digest in MOCK_V250_SHA256.items():
+    for name, digest in MOCK_V290_SHA256.items():
         assets.append(
             {
                 "name": name,
@@ -174,7 +202,7 @@ def build_mock_v250_release() -> dict[str, Any]:
                 "browser_download_url": f"{base_dl}/{name}",
             }
         )
-    sums_text = build_mock_v250_sha256sums()
+    sums_text = build_mock_v290_sha256sums()
     assets.append(
         {
             "name": "SHA256SUMS.txt",
@@ -183,33 +211,33 @@ def build_mock_v250_release() -> dict[str, Any]:
         }
     )
     return {
-        "tag_name": "v2.5.0",
-        "name": "KAS v2.5.0 — Live Mock Release",
-        "published_at": "2026-12-15T10:00:00Z",
-        "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.5.0",
+        "tag_name": "v2.9.0",
+        "name": "KAS v2.9.0 — Live Mock Release",
+        "published_at": "2026-12-20T10:00:00Z",
+        "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.9.0",
         "draft": False,
         "prerelease": False,
         "body": (
-            "## KAS v2.5.0\n"
+            "## KAS v2.9.0\n"
             "- Live GitHub Releases API integration test payload.\n"
-            "- Improved Hybrid RAG reranking and Android Material 3 sync.\n"
+            "- Enhanced Second Brain GraphRAG and KAS File Studio workflows.\n"
         ),
         "assets": assets,
     }
 
 
 def build_mock_releases_list() -> list[dict[str, Any]]:
-    """Return a GitHub `/releases` array containing mocked `v2.5.0` and `v2.4.0`."""
+    """Return a GitHub `/releases` array containing mocked `v2.9.0` and `v2.8.0`."""
     return [
-        build_mock_v250_release(),
+        build_mock_v290_release(),
         {
-            "tag_name": "v2.4.0",
-            "name": "v2.4.0",
-            "published_at": "2026-11-29T14:22:57Z",
-            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.4.0",
+            "tag_name": "v2.8.0",
+            "name": "KAS v2.8.0 — KAS File Studio",
+            "published_at": "2026-12-03T02:30:12Z",
+            "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.8.0",
             "draft": False,
             "prerelease": False,
-            "body": "Official KAS v2.4.0 release with MCP 2026-07-28, Hybrid RAG, Study Studio, and Android APK v2.",
+            "body": "Official KAS v2.8.0 release with KAS File Studio, Second Brain Complete, SQLite WAL v8, and 46 MCP tools.",
             "assets": [],
         },
     ]
@@ -392,13 +420,13 @@ class PageGuard:
                 )
             elif mode == "abort":
                 route.abort("failed")
-            elif mode == "mock_v250":
+            elif mode == "mock_v290":
                 path = urllib.parse.urlparse(url).path.rstrip("/")
                 if path.endswith("/releases/latest"):
                     route.fulfill(
                         status=200,
                         content_type="application/json; charset=utf-8",
-                        body=json.dumps(build_mock_v250_release()),
+                        body=json.dumps(build_mock_v290_release()),
                     )
                 elif path.endswith("/releases"):
                     route.fulfill(
@@ -416,11 +444,11 @@ class PageGuard:
                 route.abort("failed")
 
         def _handle_mock_sums(route: Route) -> None:
-            if self.github_mode == "mock_v250":
+            if self.github_mode == "mock_v290":
                 route.fulfill(
                     status=200,
                     content_type="text/plain; charset=utf-8",
-                    body=build_mock_v250_sha256sums(),
+                    body=build_mock_v290_sha256sums(),
                 )
             else:
                 route.abort("failed")
@@ -429,7 +457,7 @@ class PageGuard:
         self.context.route("https://fonts.gstatic.com/**", _handle_fonts_bin)
         self.context.route("https://api.github.com/**", _handle_github_api)
         self.context.route(
-            "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.5.0/SHA256SUMS.txt",
+            "https://github.com/kariusnocr/karius-academic-system/releases/download/v2.9.0/SHA256SUMS.txt",
             _handle_mock_sums,
         )
 
@@ -835,7 +863,7 @@ def get_enclosing_section(locator: Locator, page: Page) -> Locator:
 def select_sha_asset(page: Page, asset_name: str, *, timeout_ms: int = 5000) -> str:
     """Wait for `#shaAssetSelect` hydration, select the option matching `asset_name`, and return its value/label."""
     page.wait_for_function(
-        "() => document.querySelectorAll('#shaAssetSelect option').length >= 6",
+        "() => document.querySelectorAll('#shaAssetSelect option').length >= 5",
         timeout=timeout_ms,
     )
     select = page.locator("#shaAssetSelect")

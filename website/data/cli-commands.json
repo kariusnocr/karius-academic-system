@@ -1,13 +1,13 @@
 {
-  "version": "2.4.0",
-  "total_canonical": 47,
-  "total_aliases": 9,
+  "version": "2.8.0",
+  "total_canonical": 52,
+  "total_aliases": 16,
   "entrypoints": [
     {
       "name": "kas",
       "target": "karius_academic_system.cli.main:main",
-      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System (47 lệnh chuẩn + 9 bí danh).",
-      "desc_en": "Primary Karius Academic System CLI (47 canonical commands + 9 aliases)."
+      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System (52 lệnh chuẩn + 16 bí danh).",
+      "desc_en": "Primary Karius Academic System CLI (52 canonical commands + 16 aliases)."
     },
     {
       "name": "kas-desktop",
@@ -20,11 +20,20 @@
       "target": "karius_academic_system.digitizer.cli:main",
       "desc_vi": "Điểm vào độc lập cho phân hệ số hóa tài liệu PDF/EPUB/DJVU sang Word (.docx).",
       "desc_en": "Standalone entrypoint for the PDF/EPUB/DJVU to academic Word (.docx) digitizer."
+    },
+    {
+      "name": "kas-studio",
+      "target": "karius_academic_system.studio.cli:main",
+      "desc_vi": "Điểm vào độc lập cho KAS Digitizer Studio (OCR, HTR viết tay, phiên âm Whisper, phân tích đa phương tiện & dựng tài liệu học thuật).",
+      "desc_en": "Standalone entrypoint for KAS Digitizer Studio (OCR, handwriting HTR, Whisper STT, media analysis & academic document builder)."
     }
   ],
   "global_flags": [
     {
-      "flags": ["--kho <slug>", "--vault <slug>"],
+      "flags": [
+        "--kho <slug>",
+        "--vault <slug>"
+      ],
       "desc_vi": "Chọn kho dữ liệu mục tiêu cho riêng câu lệnh hiện tại mà không thay đổi kho mặc định trong vaults.toml.",
       "desc_en": "Target a specific vault slug for the single command without changing the default vault in vaults.toml."
     }
@@ -38,7 +47,14 @@
     "nhat-ki": "logs",
     "cai-dat-phu-thuoc": "setup",
     "cap-nhat": "update",
-    "go-cai-dat": "uninstall"
+    "go-cai-dat": "uninstall",
+    "tep": "file",
+    "mang-tri-thuc": "brain",
+    "ghi-chu": "brain",
+    "sh": "shell",
+    "xuong-so-hoa": "studio",
+    "tai-lieu": "studio",
+    "naming": "dat-ten"
   },
   "categories": [
     {
@@ -50,6 +66,11 @@
       "id": "explorer",
       "label_vi": "Duyệt Kho, FTS5 & Báo Cáo",
       "label_en": "Explorer, FTS5 & Reports"
+    },
+    {
+      "id": "second_brain_files",
+      "label_vi": "Second Brain, File Studio & Shell",
+      "label_en": "Second Brain, File Studio & Shell"
     },
     {
       "id": "v6_academic",
@@ -84,7 +105,14 @@
       "category": "vaults",
       "read_only": false,
       "syntax": "kas vault {list,add,use,info,remove,init-structure} [options]",
-      "subcommands": ["list", "add", "use", "info", "remove", "init-structure"],
+      "subcommands": [
+        "list",
+        "add",
+        "use",
+        "info",
+        "remove",
+        "init-structure"
+      ],
       "example": "kas vault add \"Tài Liệu Học Tập\" \"D:\\TaiLieu\" && kas vault list",
       "desc_vi": "Quản lý đa kho dữ liệu (thư mục cục bộ, ổ rời, NAS hoặc Google Drive): thêm, chuyển đổi, xem thông tin, gỡ kết nối và khởi tạo khung thư mục Chuẩn KAS V7.",
       "desc_en": "Manage multiple storage vaults (local folders, external drives, NAS, or Google Drive): add, switch, inspect, disconnect, and initialize the KAS V7 folder scaffold."
@@ -106,7 +134,11 @@
       "category": "vaults",
       "read_only": false,
       "syntax": "kas auth {status,login,logout} [--credentials <path>] [--token <path>] [--port 0] [--no-browser] [--json]",
-      "subcommands": ["status", "login", "logout"],
+      "subcommands": [
+        "status",
+        "login",
+        "logout"
+      ],
       "example": "kas auth status --json",
       "desc_vi": "Kiểm tra trạng thái backend lưu trữ và đăng nhập/đăng xuất OAuth 2.0 cho Google Drive API độc lập.",
       "desc_en": "Inspect storage backend readiness and manage standalone Google Drive API OAuth 2.0 login/logout."
@@ -128,7 +160,14 @@
       "category": "vaults",
       "read_only": false,
       "syntax": "kas sao-chep-di-chuyen {sao-chep,di-chuyen,tao-shortcut,lo-kich-ban,hoan-tac,lich-su} [--nguon ...] [--dich <target>] [--ten-moi <name>] [--kich-ban <file>] [--chuan-hoa-ten] [--tu-danh-stt] [--cho-phep-trung] [--lo-id <id>] [--thuc-thi] [--dong-y] [--luong 8]",
-      "subcommands": ["sao-chep", "di-chuyen", "tao-shortcut", "lo-kich-ban", "hoan-tac", "lich-su"],
+      "subcommands": [
+        "sao-chep",
+        "di-chuyen",
+        "tao-shortcut",
+        "lo-kich-ban",
+        "hoan-tac",
+        "lich-su"
+      ],
       "example": "kas sao-chep-di-chuyen di-chuyen --nguon ./nhap --dich \"[01] HỌC THUẬT\" --chuan-hoa-ten --thuc-thi",
       "desc_vi": "Sao chép, di chuyển, tạo shortcut hoặc chạy lô kịch bản JSON/CSV chuẩn V6 kèm tự đánh [STT] và sổ cái hoàn tác.",
       "desc_en": "Copy, move, create shortcuts, or execute batch JSON/CSV transfer plans with V6 auto-renaming, sequential [STT] numbering, and undo support."
@@ -139,7 +178,10 @@
       "category": "vaults",
       "read_only": false,
       "syntax": "kas undo {list,run} [batch_id] [--thuc-thi] [--dong-y]",
-      "subcommands": ["list", "run"],
+      "subcommands": [
+        "list",
+        "run"
+      ],
       "example": "kas undo list && kas undo run <batch_id> --thuc-thi",
       "desc_vi": "Xem danh sách và hoàn tác an toàn các lô thao tác (đổi tên, di chuyển, cách ly) trong Nhật kí Hoàn tác Thống nhất (Unified Undo Journal).",
       "desc_en": "List and safely revert recorded operation batches (renames, moves, quarantine) via the Unified Undo Journal."
@@ -157,7 +199,9 @@
     },
     {
       "cmd": "duyet",
-      "aliases": ["browse"],
+      "aliases": [
+        "browse"
+      ],
       "category": "explorer",
       "read_only": true,
       "syntax": "kas duyet [path] [--sort name|size|modified|type] [--desc] [--loc/--filter <q>] [--xem/--preview] [--tai-drive] [--json]",
@@ -172,7 +216,12 @@
       "category": "explorer",
       "read_only": false,
       "syntax": "kas db {sync,stats,search,index-content} [--nhanh <branch>] [--gioi-han 30] [--noi-dung] [--tat-ca-kho]",
-      "subcommands": ["sync", "stats", "search", "index-content"],
+      "subcommands": [
+        "sync",
+        "stats",
+        "search",
+        "index-content"
+      ],
       "example": "kas db search \"kinh tế lượng\" --noi-dung --tat-ca-kho",
       "desc_vi": "Quản lý cơ sở dữ liệu SQLite (WAL + FTS5): đồng bộ chỉ mục, xem thống kê, nạp nội dung trích xuất và tìm kiếm toàn văn <20 ms (một kho hoặc xuyên mọi kho).",
       "desc_en": "Manage the SQLite (WAL + FTS5) index: sync metadata, view stats, backfill extracted text, and run <20 ms full-text search across one or all vaults."
@@ -183,7 +232,12 @@
       "category": "explorer",
       "read_only": false,
       "syntax": "kas tra-cuu {tim-kiem,kiem-toan-tong-quan,kiem-toan-quyen,don-thu-muc-rong} [--tu-khoa <q>] [--regex <re>] [--id <id>] [--nhanh <branch>] [--loai all|folder|file|shortcut|sheet|doc] [--duoi pdf,epub] [--min-mb N] [--max-mb N] [--tu-ngay YYYY-MM-DD] [--gioi-han 100] [--xuat-csv <path>] [--thuc-thi]",
-      "subcommands": ["tim-kiem", "kiem-toan-tong-quan", "kiem-toan-quyen", "don-thu-muc-rong"],
+      "subcommands": [
+        "tim-kiem",
+        "kiem-toan-tong-quan",
+        "kiem-toan-quyen",
+        "don-thu-muc-rong"
+      ],
       "example": "kas tra-cuu tim-kiem --duoi pdf,epub --min-mb 5 --xuat-csv out.csv",
       "desc_vi": "Tra cứu đa tiêu chí (regex, đuôi tệp, dung lượng, ngày sửa), kiểm toán độ phủ [00] TỔNG QUAN, kiểm toán quyền truy cập và dọn thư mục rỗng.",
       "desc_en": "Multi-criteria vault lookup (regex, extensions, size, modified date), [00] TỔNG QUAN coverage audit, permission audit, and empty-folder cleanup."
@@ -227,7 +281,16 @@
       "category": "v6_academic",
       "read_only": false,
       "syntax": "kas rules {show,presets,apply-preset,set,test,export,import,reset} [options]",
-      "subcommands": ["show", "presets", "apply-preset", "set", "test", "export", "import", "reset"],
+      "subcommands": [
+        "show",
+        "presets",
+        "apply-preset",
+        "set",
+        "test",
+        "export",
+        "import",
+        "reset"
+      ],
       "example": "kas rules test \"giao trinh_toan_cao_cap_FINAL (1).PDF\" --preset academic_v6",
       "desc_vi": "Quản lý bộ quy tắc đặt tên tùy chỉnh theo kho hoặc toàn cục: xem 4 preset, áp dụng nhanh, tinh chỉnh tham số, kiểm thử xem trước và xuất/nhập JSON.",
       "desc_en": "Customize per-vault or global naming rules: inspect 4 presets, apply presets, tune parameters, dry-run test filenames/folders, and export/import JSON."
@@ -267,11 +330,16 @@
     },
     {
       "cmd": "trich-dan",
-      "aliases": ["cite"],
+      "aliases": [
+        "cite"
+      ],
       "category": "v6_academic",
       "read_only": false,
       "syntax": "kas trich-dan {lookup,export} [--doi <doi>] [--isbn <isbn>] [--arxiv <id>] [--text <str>] [--save-for <doc_uid>] [--format bibtex|ris|csl|apa|ieee|chicago]",
-      "subcommands": ["lookup", "export"],
+      "subcommands": [
+        "lookup",
+        "export"
+      ],
       "example": "kas trich-dan lookup --doi 10.1038/s41586-021-03819-2 --save-for doc_01 && kas trich-dan export --format bibtex",
       "desc_vi": "Tra cứu siêu dữ liệu học thuật qua CrossRef, OpenAlex, OpenLibrary, arXiv và xuất trích dẫn sang BibTeX, RIS, CSL-JSON, APA 7, IEEE, Chicago.",
       "desc_en": "Resolve academic metadata via CrossRef, OpenAlex, OpenLibrary, and arXiv, and export citations to BibTeX, RIS, CSL-JSON, APA 7, IEEE, or Chicago."
@@ -282,7 +350,11 @@
       "category": "v6_academic",
       "read_only": false,
       "syntax": "kas smart-rules {list,test,run} [filename|path] [--text <str>] [--thuc-thi]",
-      "subcommands": ["list", "test", "run"],
+      "subcommands": [
+        "list",
+        "test",
+        "run"
+      ],
       "example": "kas smart-rules test \"HoaDon_2026.pdf\" && kas smart-rules run ./inbox/file.pdf --thuc-thi",
       "desc_vi": "Động cơ Quy tắc Tự động hóa Thông minh (Smart Rules Engine) đánh giá tên/nội dung tệp để tự gắn thẻ, đổi tên hoặc phân loại tệp.",
       "desc_en": "Smart Automation Rules Engine to list, dry-run evaluate, and execute automated tagging, renaming, or routing rules on local vault files."
@@ -311,11 +383,24 @@
     },
     {
       "cmd": "so-hoa",
-      "aliases": ["digitize"],
+      "aliases": [
+        "digitize"
+      ],
       "category": "digitizer",
       "read_only": false,
       "syntax": "kas so-hoa {inspect|phan-tich,plan|lap-ke-hoach,process-unit|xu-ly-don-vi,process-rolling|cuon-chieu,reaudit-unit|hau-kiem,confirm-unit|xac-nhan,split-unit|chia-nho,merge-units|gop-don-vi,assemble-master|tong-hop,sync-code|sao-luu-ma} [options]",
-      "subcommands": ["inspect", "plan", "process-unit", "process-rolling", "reaudit-unit", "confirm-unit", "split-unit", "merge-units", "assemble-master", "sync-code"],
+      "subcommands": [
+        "inspect",
+        "plan",
+        "process-unit",
+        "process-rolling",
+        "reaudit-unit",
+        "confirm-unit",
+        "split-unit",
+        "merge-units",
+        "assemble-master",
+        "sync-code"
+      ],
       "example": "kas so-hoa plan --input sach_scan.pdf --work-dir ./work --scan-toc && kas so-hoa process-rolling --work-dir ./work",
       "desc_vi": "Phân hệ số hóa & chuyển đổi tài liệu đa định dạng (PDF scan/EPUB/DJVU) sang Word .docx chuẩn học thuật Times New Roman có QA hậu kiểm từng đơn vị và ghép bản hoàn chỉnh.",
       "desc_en": "Academic document digitization pipeline converting scanned PDFs/EPUB/DJVU into structured Times New Roman .docx units with QA re-audit and master assembly."
@@ -333,7 +418,9 @@
     },
     {
       "cmd": "phien-am",
-      "aliases": ["transcribe"],
+      "aliases": [
+        "transcribe"
+      ],
       "category": "digitizer",
       "read_only": false,
       "syntax": "kas phien-am <media_file> [--lang vi|en] [--model tiny|base|small|medium|large-v3] [--nap-fts]",
@@ -348,7 +435,11 @@
       "category": "digitizer",
       "read_only": true,
       "syntax": "kas doc-tep [{doc,trich-xuat,thong-ke}] [muc_tieu] [--nhanh <branch>] [--dinh-dang pdf,epub,docx,md] [--min-mb N] [--max-mb 50] [--gioi-han 50] [--luong 4] [--so-trang-pdf 40] [--ocr] [--kiem-tra-sau] [--lam-moi]",
-      "subcommands": ["doc", "trich-xuat", "thong-ke"],
+      "subcommands": [
+        "doc",
+        "trich-xuat",
+        "thong-ke"
+      ],
       "example": "kas doc-tep trich-xuat --dinh-dang pdf,docx,epub --luong 4",
       "desc_vi": "Đọc và trích xuất văn bản, mục lục, siêu dữ liệu đa định dạng (PDF, DOCX, EPUB, PPTX, XLSX, TXT/MD, tệp nén) vào bộ đệm phục vụ tìm kiếm & RAG.",
       "desc_en": "Multi-format file reader and batch text/metadata extractor (PDF, DOCX, EPUB, PPTX, XLSX, archives) with caching for FTS5 and RAG."
@@ -359,7 +450,13 @@
       "category": "digitizer",
       "read_only": true,
       "syntax": "kas phan-tich [{phan-tich,goi-y-ten,hoan-tac-ten,trung-noi-dung,tim-noi-dung}] [--nhanh <branch>] [--dinh-dang <csv>] [--tu-dong-doc] [--tu-khoa <q>] [--regex <re>] [--ngon-ngu vi|en] [--co <flag>] [--nguong-hamming 3] [--thuc-thi]",
-      "subcommands": ["phan-tich", "goi-y-ten", "hoan-tac-ten", "trung-noi-dung", "tim-noi-dung"],
+      "subcommands": [
+        "phan-tich",
+        "goi-y-ten",
+        "hoan-tac-ten",
+        "trung-noi-dung",
+        "tim-noi-dung"
+      ],
       "example": "kas phan-tich trung-noi-dung --nguong-hamming 3",
       "desc_vi": "Phân tích nội dung tài liệu: nhận diện ngôn ngữ, phát hiện trùng nội dung bằng SimHash, lọc cờ cảnh báo (can_ocr, tep_hong) và gợi ý đổi tên chuẩn V6.",
       "desc_en": "Document content analyzer: language detection, SimHash near-duplicate detection, quality warning flags, full-text filtering, and V6 filename suggestions."
@@ -370,7 +467,14 @@
       "category": "digitizer",
       "read_only": true,
       "syntax": "kas phan-tich-anh [{phan-tich,doc,trung-anh,goi-y-ten,hoan-tac-ten,tim-anh}] [muc_tieu] [--nhanh <branch>] [--tu-dong-doc] [--ocr] [--max-mb 25] [--gioi-han 30] [--nguong-hamming 6] [--gom-trung] [--thuc-thi]",
-      "subcommands": ["phan-tich", "doc", "trung-anh", "goi-y-ten", "hoan-tac-ten", "tim-anh"],
+      "subcommands": [
+        "phan-tich",
+        "doc",
+        "trung-anh",
+        "goi-y-ten",
+        "hoan-tac-ten",
+        "tim-anh"
+      ],
       "example": "kas phan-tich-anh trung-anh --nguong-hamming 6 --gom-trung",
       "desc_vi": "Phân tích hình ảnh: chất lượng thị giác, EXIF/GPS, OCR chữ trên ảnh và phát hiện ảnh trùng trực quan (perceptual hash).",
       "desc_en": "Visual media analyzer: blur/quality checks, EXIF/GPS flags, image OCR, and perceptual-hash visual duplicate detection."
@@ -381,7 +485,14 @@
       "category": "digitizer",
       "read_only": true,
       "syntax": "kas phan-tich-am-thanh [{phan-tich,doc,trung-am-thanh,kiem-tra-chuoi,goi-y-ten,hoan-tac-ten}] [muc_tieu] [--nhanh <branch>] [--tu-dong-doc] [--chi-chi-muc] [--max-mb 100] [--nguong-tuong-dong 0.92] [--gom-trung] [--thuc-thi]",
-      "subcommands": ["phan-tich", "doc", "trung-am-thanh", "kiem-tra-chuoi", "goi-y-ten", "hoan-tac-ten"],
+      "subcommands": [
+        "phan-tich",
+        "doc",
+        "trung-am-thanh",
+        "kiem-tra-chuoi",
+        "goi-y-ten",
+        "hoan-tac-ten"
+      ],
       "example": "kas phan-tich-am-thanh kiem-tra-chuoi --chi-chi-muc",
       "desc_vi": "Phân tích tệp âm thanh: đo LUFS, phát hiện khoảng lặng, kiểm tra tính liên tục chuỗi bài nghe và phát hiện trùng lặp bằng vân tay âm học.",
       "desc_en": "Audio analyzer: LUFS loudness, silence detection, audio series continuity checks, and acoustic fingerprint deduplication."
@@ -392,7 +503,14 @@
       "category": "digitizer",
       "read_only": true,
       "syntax": "kas phan-tich-video [{phan-tich,doc,trung-video,kiem-tra-khoa-hoc,goi-y-ten,hoan-tac-ten}] [muc_tieu] [--nhanh <branch>] [--tu-dong-doc] [--chi-chi-muc] [--ocr] [--contact-sheet] [--max-mb 250] [--gioi-han 15] [--luong 2] [--nguong-hamming 8] [--gom-trung] [--thuc-thi]",
-      "subcommands": ["phan-tich", "doc", "trung-video", "kiem-tra-khoa-hoc", "goi-y-ten", "hoan-tac-ten"],
+      "subcommands": [
+        "phan-tich",
+        "doc",
+        "trung-video",
+        "kiem-tra-khoa-hoc",
+        "goi-y-ten",
+        "hoan-tac-ten"
+      ],
       "example": "kas phan-tich-video phan-tich --ocr --contact-sheet",
       "desc_vi": "Phân tích video bài giảng: luồng kỹ thuật, OCR tiêu đề slide từ keyframes, xuất bảng ảnh ghép 3×2 Contact Sheet, kiểm toán khóa học và tìm video trùng pHash.",
       "desc_en": "Lecture video analyzer: codec/stream inspection, keyframe slide OCR, 3x2 contact sheets, course sequence auditing, and pHash video deduplication."
@@ -403,7 +521,16 @@
       "category": "rag_mcp",
       "read_only": false,
       "syntax": "kas ai {status,config,ask,chat,rag-index,rag-search,related,study} [options]",
-      "subcommands": ["status", "config", "ask", "chat", "rag-index", "rag-search", "related", "study"],
+      "subcommands": [
+        "status",
+        "config",
+        "ask",
+        "chat",
+        "rag-index",
+        "rag-search",
+        "related",
+        "study"
+      ],
       "example": "kas ai rag-index && kas ai study flashcards --topic \"Kinh tế vĩ mô\" --format tsv",
       "desc_vi": "Trợ lý AI Agent đa nhà cung cấp (hỗ trợ ngoại tuyến không cần API Key), lập chỉ mục & tìm kiếm lai Hybrid RAG, See Also và Study Studio 1 chạm (tóm tắt, ma trận CSV, Mermaid mindmap, Anki TSV).",
       "desc_en": "Multi-provider AI Agent (including zero-key offline mode), Hybrid RAG vector indexing/search, See Also discovery, and 1-click Study Studio (summaries, CSV matrices, Mermaid mindmaps, Anki TSV flashcards)."
@@ -414,18 +541,31 @@
       "category": "rag_mcp",
       "read_only": true,
       "syntax": "kas mcp {serve,config,tools,templates} [--client generic|claude|cursor|antigravity|http] [--port 8765]",
-      "subcommands": ["serve", "config", "tools", "templates"],
+      "subcommands": [
+        "serve",
+        "config",
+        "tools",
+        "templates"
+      ],
       "example": "kas mcp config --client claude",
       "desc_vi": "Khởi chạy máy chủ Model Context Protocol (MCP 2026-07-28 / 2025-11-25 / 2024-11-05), xuất JSON cấu hình cho Claude Desktop, Cursor, Antigravity hoặc Streamable HTTP và tra cứu danh mục công cụ/template.",
       "desc_en": "Run the MCP (2026-07-28 / 2025-11-25 / 2024-11-05) stdio server, generate ready-to-paste client configs (Claude Desktop, Cursor, Antigravity, HTTP), and list tools/resource templates."
     },
     {
       "cmd": "sync",
-      "aliases": ["dong-bo"],
+      "aliases": [
+        "dong-bo"
+      ],
       "category": "sync_android",
       "read_only": false,
       "syntax": "kas sync {status,pin,lan,conflicts,resolve} [options]",
-      "subcommands": ["status", "pin", "lan", "conflicts", "resolve"],
+      "subcommands": [
+        "status",
+        "pin",
+        "lan",
+        "conflicts",
+        "resolve"
+      ],
       "example": "kas sync lan http://192.168.1.10:8765 --token <TOKEN> --thuc-thi",
       "desc_vi": "Động cơ đồng bộ 2 chiều 3-way SHA-256 merge (PC ↔ Android Wi-Fi LAN & Local ↔ Cloud), hỗ trợ ghim tệp ngoại tuyến, đồng bộ ghi chú/trích dẫn và giải quyết xung đột an toàn.",
       "desc_en": "Two-way 3-way SHA-256 merge sync engine (PC <-> Android Wi-Fi LAN & Local <-> Cloud) with offline pinning, academic metadata sync, and conflict resolution."
@@ -436,7 +576,11 @@
       "category": "sync_android",
       "read_only": false,
       "syntax": "kas android {info,init-vault,serve} [--host 0.0.0.0] [--port 8765] [--stdlib] [--json]",
-      "subcommands": ["info", "init-vault", "serve"],
+      "subcommands": [
+        "info",
+        "init-vault",
+        "serve"
+      ],
       "example": "kas android serve --port 8765",
       "desc_vi": "Quản lý hệ sinh thái Android: xem thông tin APK/chứng chỉ ký số, khởi tạo kho trên bộ nhớ điện thoại và bật máy chủ ghép nối Wi-Fi/LAN tự khám phá UDP.",
       "desc_en": "Manage the Android companion ecosystem: inspect APK/signing metadata, bootstrap on-device storage vaults, and start the Wi-Fi LAN server with UDP auto-discovery."
@@ -447,7 +591,14 @@
       "category": "sync_android",
       "read_only": false,
       "syntax": "kas github [{trang-thai,kiem-tra-bao-mat,day-len,keo-ve,dong-bo-2-chieu,phat-hanh}] [--nhanh-git main] [--thong-diep <msg>] [--the <tag>] [--tao-pr] [--thuc-thi]",
-      "subcommands": ["trang-thai", "kiem-tra-bao-mat", "day-len", "keo-ve", "dong-bo-2-chieu", "phat-hanh"],
+      "subcommands": [
+        "trang-thai",
+        "kiem-tra-bao-mat",
+        "day-len",
+        "keo-ve",
+        "dong-bo-2-chieu",
+        "phat-hanh"
+      ],
       "example": "kas github trang-thai && kas github kiem-tra-bao-mat",
       "desc_vi": "Kiểm tra bảo mật trước commit, đồng bộ mã nguồn hai chiều với GitHub & Google Drive, tạo PR hoặc phát hành phiên bản mới.",
       "desc_en": "Run pre-push security checks, perform two-way GitHub/Drive repository sync, open PRs, or publish versioned releases."
@@ -458,7 +609,12 @@
       "category": "sync_android",
       "read_only": false,
       "syntax": "kas trien-khai {danh-sach,tai-ve,day-len,phat-hanh-drive} [--thu-muc <dir>] [--thuc-thi] [--dong-y] [--ep-buoc] [--ghi-de-xung-dot]",
-      "subcommands": ["danh-sach", "tai-ve", "day-len", "phat-hanh-drive"],
+      "subcommands": [
+        "danh-sach",
+        "tai-ve",
+        "day-len",
+        "phat-hanh-drive"
+      ],
       "example": "kas trien-khai danh-sach",
       "desc_vi": "Triển khai và đồng bộ tài liệu hướng dẫn + gói phát hành lên nhánh [03] QUẢN LÝ của kho Google Drive (có kiểm tra SHA-256 và bảo vệ xung đột).",
       "desc_en": "Deploy and sync documentation and release packages to [03] QUẢN LÝ on Google Drive with SHA-256 verification and conflict guards."
@@ -491,7 +647,13 @@
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas plugins {list,reload,enable,disable,scaffold} [name]",
-      "subcommands": ["list", "reload", "enable", "disable", "scaffold"],
+      "subcommands": [
+        "list",
+        "reload",
+        "enable",
+        "disable",
+        "scaffold"
+      ],
       "example": "kas plugins scaffold my_exporter && kas plugins list",
       "desc_vi": "Quản lý Hệ sinh thái Plugin (kas.plugins entry points & ~/.config/kas/plugins/*.py): liệt kê, quét lại, bật/tắt cô lập lỗi và sinh nhanh khung plugin mẫu với 5 hook chuẩn.",
       "desc_en": "Manage the kas.plugins ecosystem (entry_points & ~/.config/kas/plugins/*.py): list, reload, enable/disable with fault isolation, and scaffold starter plugins."
@@ -502,7 +664,12 @@
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas settings {show,set,reset,check-update} [key] [value] [--json]",
-      "subcommands": ["show", "set", "reset", "check-update"],
+      "subcommands": [
+        "show",
+        "set",
+        "reset",
+        "check-update"
+      ],
       "example": "kas settings show --json && kas settings set theme light",
       "desc_vi": "Xem, cập nhật từng tham số cài đặt ứng dụng, khôi phục mặc định hoặc kiểm tra phiên bản phát hành mới nhất trên GitHub Releases.",
       "desc_en": "Inspect, update, or reset KAS application settings, or check GitHub Releases for newer versions."
@@ -513,18 +680,29 @@
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas account {status,register,lock,connect-github} [options]",
-      "subcommands": ["status", "register", "lock", "connect-github"],
+      "subcommands": [
+        "status",
+        "register",
+        "lock",
+        "connect-github"
+      ],
       "example": "kas account register admin --password \"****\" --require-login",
       "desc_vi": "Quản lý tài khoản cục bộ (mã hóa PBKDF2-HMAC-SHA256 200.000 vòng), bật/tắt khóa mở ứng dụng và kết nối GitHub PAT / kiểm tra tích hợp bên thứ 3.",
       "desc_en": "Manage local KAS accounts (PBKDF2-HMAC-SHA256 200k iterations), toggle App Lock, and connect GitHub PAT / third-party integrations."
     },
     {
       "cmd": "logs",
-      "aliases": ["nhat-ki"],
+      "aliases": [
+        "nhat-ki"
+      ],
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas logs [show|export|clear] [--level ERROR|WARNING|INFO] [--category <cat>] [--q <keyword>] [--limit 60] [--json] [--out <path>] [--format txt|json]",
-      "subcommands": ["show", "export", "clear"],
+      "subcommands": [
+        "show",
+        "export",
+        "clear"
+      ],
       "example": "kas logs --level ERROR --limit 40",
       "desc_vi": "Xem, lọc, dọn dẹp và xuất gói nhật kí hệ thống & báo lỗi liên tục (Persistent System Logs & Crash Journal) ra .txt hoặc .json.",
       "desc_en": "View, filter, clear, and export the Persistent System Logs & Crash Journal to .txt or .json diagnostic bundles."
@@ -542,7 +720,9 @@
     },
     {
       "cmd": "setup",
-      "aliases": ["cai-dat-phu-thuoc"],
+      "aliases": [
+        "cai-dat-phu-thuoc"
+      ],
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas setup [--python] [--tools] [--ocr-data] [--include-pywebview] [--chay-thu/--dry-run] [--json]",
@@ -553,7 +733,9 @@
     },
     {
       "cmd": "update",
-      "aliases": ["cap-nhat"],
+      "aliases": [
+        "cap-nhat"
+      ],
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas update [--check/--kiem-tra] [--version <tag>] [--rollback] [--skip] [--history] [--force] [--no-restart] [--chay-thu/--dry-run] [--json]",
@@ -564,7 +746,9 @@
     },
     {
       "cmd": "uninstall",
-      "aliases": ["go-cai-dat"],
+      "aliases": [
+        "go-cai-dat"
+      ],
       "category": "system_plugins",
       "read_only": false,
       "syntax": "kas uninstall [--thuc-thi/--execute] [--dong-y/--yes/-y] [--xoa-cau-hinh/--remove-config] [--xoa-du-lieu/--remove-data] [--xoa-sach/--purge] [--go-cong-cu/--remove-tools] [--json]",
@@ -592,8 +776,117 @@
       "syntax": "kas version",
       "subcommands": [],
       "example": "kas version",
-      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.4.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
-      "desc_en": "Print the installed KAS version (v2.4.0), active vault, data directory, and active storage backend."
+      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.8.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
+      "desc_en": "Print the installed KAS version (v2.8.0), active vault, data directory, and active storage backend."
+    },
+    {
+      "cmd": "file",
+      "aliases": [
+        "tep"
+      ],
+      "category": "second_brain_files",
+      "read_only": false,
+      "syntax": "kas file {info,read,create,write,replace,diff,revisions,restore,convert,batch-replace} <path> [options]",
+      "subcommands": [
+        "info",
+        "read",
+        "create",
+        "write",
+        "replace",
+        "diff",
+        "revisions",
+        "restore",
+        "convert",
+        "batch-replace"
+      ],
+      "example": "kas file read \"GhiChu/tong-hop.md\" && kas file revisions \"GhiChu/tong-hop.md\"",
+      "desc_vi": "KAS File Studio: đọc, tạo mới, chỉnh sửa đa định dạng (Markdown/Code/JSON/YAML/CSV/TSV/XLSX/DOCX, xem PDF/EPUB/PPTX phân trang, ZIP/Hex), tìm & thay thế Regex, Diff, Snapshot lịch sử & khôi phục an toàn với bảo vệ xung đột SHA-256.",
+      "desc_en": "KAS File Studio: universal multi-format file reader & editor (Markdown/Code/JSON/YAML/CSV/TSV/XLSX/DOCX, paginated PDF/EPUB/PPTX, ZIP/Hex), Regex find/replace, unified diff, revision snapshots & restore with SHA-256 conflict protection."
+    },
+    {
+      "cmd": "brain",
+      "aliases": [
+        "mang-tri-thuc",
+        "ghi-chu"
+      ],
+      "category": "second_brain_files",
+      "read_only": false,
+      "syntax": "kas brain {sync,graph,stats,note,daily,link,path,moc,obsidian-import,obsidian-export,canvas,cards,query,inbox,gaps,graphrag} [options]",
+      "subcommands": [
+        "sync",
+        "graph",
+        "stats",
+        "note",
+        "daily",
+        "link",
+        "path",
+        "moc",
+        "obsidian-import",
+        "obsidian-export",
+        "canvas",
+        "cards",
+        "query",
+        "inbox",
+        "gaps",
+        "graphrag"
+      ],
+      "example": "kas brain sync && kas brain graphrag \"phương pháp nghiên cứu\" && kas brain cards due",
+      "desc_vi": "Hệ sinh thái Second Brain hoàn chỉnh kiểu Obsidian: mạng lưới tri thức [[Wikilinks]] & liên kết ngữ nghĩa, PageRank Hubs, Daily Notes, Auto-MOC, Spatial JSON Canvas 1.0, FSRS v4.5 Flashcards, KAS Dataview (TABLE/LIST/TASK), GraphRAG 2-hop và đồng bộ 2 chiều Obsidian Vault.",
+      "desc_en": "Complete Obsidian-style Second Brain: [[Wikilinks]] & semantic Knowledge Graph, PageRank hubs, Daily Notes, Auto-MOC, Spatial JSON Canvas 1.0, FSRS v4.5 Flashcards, KAS Dataview (TABLE/LIST/TASK), 2-hop GraphRAG, and 2-way Obsidian Vault sync."
+    },
+    {
+      "cmd": "shell",
+      "aliases": [
+        "sh"
+      ],
+      "category": "second_brain_files",
+      "read_only": false,
+      "syntax": "kas shell [--vault <slug>] [--cwd <dir>]",
+      "subcommands": [],
+      "example": "kas shell",
+      "desc_vi": "Mở phiên Terminal & Virtual Vault Shell tương tác tích hợp trong KAS (hỗ trợ điều hướng kho, chạy lệnh kas trực tiếp và bảo vệ sandbox trên Android).",
+      "desc_en": "Launch the embedded interactive KAS Terminal & Virtual Vault Shell (vault navigation, direct kas commands, and Android sandbox guards)."
+    },
+    {
+      "cmd": "studio",
+      "aliases": [
+        "xuong-so-hoa",
+        "tai-lieu"
+      ],
+      "category": "digitizer",
+      "read_only": false,
+      "syntax": "kas studio {engines,ocr,htr,transcribe,analyze,build,pipeline} <input> [options]",
+      "subcommands": [
+        "engines",
+        "ocr",
+        "htr",
+        "transcribe",
+        "analyze",
+        "build",
+        "pipeline"
+      ],
+      "example": "kas studio engines && kas studio ocr ./scan.pdf --lang vie+eng",
+      "desc_vi": "KAS Digitizer Studio: kiểm tra động cơ, chạy OCR đa động cơ, nhận dạng chữ viết tay HTR, phiên âm Whisper, phân tích đa phương tiện và chạy pipeline dựng tài liệu học thuật đầu-cuối.",
+      "desc_en": "KAS Digitizer Studio: inspect engines, run multi-engine OCR, handwriting HTR, Whisper transcription, media analysis, and end-to-end academic document pipelines."
+    },
+    {
+      "cmd": "dat-ten",
+      "aliases": [
+        "naming"
+      ],
+      "category": "v6_academic",
+      "read_only": false,
+      "syntax": "kas dat-ten {thu,lo,chuan,danh-muc,catalog-profiles} [options]",
+      "subcommands": [
+        "thu",
+        "lo",
+        "chuan",
+        "danh-muc",
+        "catalog-profiles"
+      ],
+      "example": "kas dat-ten thu \"giao_trinh_triet_hoc_vnu.pdf\" && kas dat-ten catalog-profiles",
+      "desc_vi": "Pipeline Đặt tên AI & Chuẩn V8/Danh mục: gợi ý tên học thuật từ nội dung tài liệu, lập kế hoạch phân loại danh mục thông minh và xem trước theo lô an toàn.",
+      "desc_en": "AI Naming & V8 Catalog Taxonomy Pipeline: suggest academic names from file content, plan smart catalog taxonomy, and preview safe batch renames."
     }
   ]
 }

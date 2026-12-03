@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Karius Academic System (KAS v2.4.0) — Architecture SVG & Release Timeline
+   Karius Academic System (KAS v2.8.0) — Architecture SVG & Release Timeline
    ========================================================================== */
 
 .arch-section {
@@ -69,6 +69,8 @@
 
 .timeline-item {
   position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -118,6 +120,7 @@
   color: var(--ink-secondary);
   margin-bottom: 0.7rem;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .timeline-bullets {
@@ -128,4 +131,5 @@
   font-size: 0.88rem;
   color: var(--ink-secondary);
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }

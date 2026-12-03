@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="kas-page" content="docs" />
   <meta name="theme-color" content="#f6f5f1" />
-  <title>Tài liệu KAS v2.4.0 — Quickstart, CLI Explorer, Chuẩn V6/V7 &amp; MCP 2026-07-28</title>
-  <meta name="description" content="Hướng dẫn bắt đầu nhanh 5 phút, tra cứu 47 lệnh CLI kas, quy ước Chuẩn V6/Danh mục V7, cấu hình MCP 2026-07-28 (19 công cụ) và Plugin SDK kas.plugins." />
+  <title>Tài liệu KAS v2.8.0 — Quickstart, 52 CLI, Second Brain, File Studio &amp; 46 MCP</title>
+  <meta name="description" content="Hướng dẫn bắt đầu nhanh 5 phút, tra cứu 52 lệnh CLI kas (brain, file, studio, shell, dat-ten), quy ước Chuẩn V6/Danh mục V7, cấu hình MCP 2026-07-28 (46 công cụ) và Plugin SDK kas.plugins." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Tài liệu kỹ thuật KAS v2.4.0" />
-  <meta property="og:description" content="Quickstart, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28 (19 tools) và Plugin SDK kas.plugins." />
+  <meta property="og:title" content="Tài liệu kỹ thuật KAS v2.8.0" />
+  <meta property="og:description" content="Quickstart, 52 CLI Explorer, Second Brain, KAS File Studio, Chuẩn V6/V7, MCP 2026-07-28 (46 tools) và Plugin SDK kas.plugins." />
   <meta property="og:image" content="https://kariusnocr.github.io/karius-academic-system/assets/og-card.svg" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -23,7 +23,7 @@
   {
     "@context": "https://schema.org",
     "@type": "TechArticle",
-    "headline": "Karius Academic System (KAS v2.4.0) Documentation",
+    "headline": "Karius Academic System (KAS v2.8.0) Documentation",
     "url": "https://kariusnocr.github.io/karius-academic-system/docs.html"
   }
   </script>
@@ -36,7 +36,7 @@
       <a class="brand" href="index.html">
         <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="28" height="28" />
         <span class="brand-name" data-i18n="brand.name">KAS</span>
-        <span class="brand-ver">v2.4.0</span>
+        <span class="brand-ver">v2.8.0</span>
       </a>
 
       <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
@@ -76,12 +76,12 @@
 
       <div class="docs-content">
         <section class="docs-section" id="quickstart">
-          <p class="section-kicker" data-i18n="docs.kicker">TÀI LIỆU KỸ THUẬT · KAS v2.4.0</p>
+          <p class="section-kicker" data-i18n="docs.kicker">TÀI LIỆU KỸ THUẬT · KAS v2.8.0</p>
           <h1 class="docs-h1" data-i18n="docs.h1">Tài liệu &amp; Hướng dẫn Vận hành KAS</h1>
-          <p class="docs-p" data-i18n="docs.lead">Mọi lệnh dòng lệnh, quy ước đặt tên Chuẩn V6/V7, cấu hình tích hợp AI qua MCP 2026-07-28 và giao diện mở rộng Plugin được tập trung tại một nơi.</p>
+          <p class="docs-p" data-i18n="docs.lead">Mọi lệnh dòng lệnh (Second Brain, File Studio, Digitizer Studio, Terminal), quy ước Chuẩn V6/V7, cấu hình tích hợp AI qua MCP 2026-07-28 (46 công cụ) và Plugin SDK được tập trung tại một nơi.</p>
 
           <h2 class="docs-h2" data-i18n="docs.qsTitle">1. Bắt đầu nhanh trong 5 phút</h2>
-          <p class="docs-p" data-i18n="docs.qsDesc">Khởi tạo kho học thuật đầu tiên, quét chỉ mục SQLite FTS5 và mở giao diện Desktop Workspace trên Windows hoặc Android.</p>
+          <p class="docs-p" data-i18n="docs.qsDesc">Khởi tạo kho học thuật đầu tiên, quét chỉ mục SQLite WAL v8, đồng bộ Second Brain, mở tệp bằng File Studio hoặc khởi chạy Desktop Workspace trên Windows / Android.</p>
 
           <div class="code-block">
             <div class="code-header">
@@ -91,21 +91,24 @@
             <pre><code id="qsCode"># 1. Kết nối kho thư mục cục bộ (hoặc Google Drive / WebDAV / S3)
 kas vault add "Hoc Thuat" "$HOME/TaiLieu"
 
-# 2. Quét chỉ mục SQLite WAL + FTS5 (chỉ đọc, an toàn 100%)
+# 2. Quét chỉ mục SQLite WAL v8 + FTS5 (chỉ đọc, an toàn 100%)
 kas quet --tang-cuong
 
-# 3. Duyệt kho trên trình duyệt hoặc mở ứng dụng Desktop độc lập
+# 3. Đồng bộ mạng lưới Second Brain &amp; mở tệp trong KAS File Studio
+kas brain sync &amp;&amp; kas file info "GhiChu/tong-hop.md"
+
+# 4. Mở ứng dụng Desktop Workspace độc lập (File Studio, Graph, Canvas, Terminal)
 kas desktop</code></pre>
           </div>
         </section>
 
         <section class="docs-section" id="cli-explorer">
-          <h2 class="docs-h2" data-i18n="docs.cliTitle">2. Trình khám phá lệnh CLI (47 lệnh + 9 bí danh)</h2>
+          <h2 class="docs-h2" data-i18n="docs.cliTitle">2. Trình khám phá lệnh CLI (52 lệnh + 16 bí danh)</h2>
           <p class="docs-p" data-i18n="docs.cliDesc">Tìm kiếm tức thì theo tên lệnh, bí danh hoặc mô tả, hoặc lọc theo từng nhóm tính năng để sao chép ví dụ chuẩn.</p>
 
           <div class="cli-toolbar">
-            <input id="cliSearchInput" class="input" type="search" placeholder="Tìm lệnh CLI (ví dụ: quet, mcp, so-hoa, sync, android)..." data-i18n-attr="placeholder:docs.cliSearchPlaceholder" />
-            <span id="cliMatchCount" class="cli-count">47 / 47</span>
+            <input id="cliSearchInput" class="input" type="search" placeholder="Tìm lệnh CLI (ví dụ: file, brain, studio, shell, quet, mcp, sync)..." data-i18n-attr="placeholder:docs.cliSearchPlaceholder" />
+            <span id="cliMatchCount" class="cli-count">52 / 52</span>
           </div>
 
           <div id="cliCategoryFilter" class="cli-filters" role="group" aria-label="CLI categories"></div>
@@ -165,7 +168,7 @@ kas desktop</code></pre>
             <pre><code id="mcpConfigCode">{}</code></pre>
           </div>
 
-          <h3 class="card-title" style="margin-top:1.75rem;margin-bottom:0.85rem" data-i18n="docs.mcpToolsTitle">Danh mục đầy đủ 19 công cụ MCP &amp; 3 mẫu tài nguyên kas://</h3>
+          <h3 class="card-title" style="margin-top:1.75rem;margin-bottom:0.85rem" data-i18n="docs.mcpToolsTitle">Danh mục đầy đủ 46 công cụ MCP &amp; 4 mẫu tài nguyên kas://</h3>
           <div id="mcpResourcesList" class="mcp-resources-list"></div>
           <div id="mcpToolsAccordion" style="margin-top:1rem"></div>
         </section>
@@ -202,9 +205,9 @@ class MyAcademicPlugin(KasPlugin):
             </div>
           </details>
           <details class="accordion-item">
-            <summary data-i18n="docs.faq2Q">Chạy kas quet có sửa đổi hay xóa tệp gốc trong kho không?</summary>
+            <summary data-i18n="docs.faq2Q">Chỉnh sửa tệp trong KAS File Studio hay chạy kas quet có làm mất dữ liệu không?</summary>
             <div class="accordion-body">
-              <p style="margin:0;color:var(--ink-secondary)" data-i18n="docs.faq2A">Không. kas quet luôn chỉ đọc (read-only). Mọi thao tác sửa/xóa từ Explorer v2 đều đi qua .kas_quarantine/ và có thể hoàn tác.</p>
+              <p style="margin:0;color:var(--ink-secondary)" data-i18n="docs.faq2A">Không. kas quet luôn chỉ đọc (read-only). Mọi lần lưu trong File Studio đều kiểm tra xung đột SHA-256, tự tạo Revision Snapshot có thể khôi phục 1 chạm và ghi vào Sổ cái Hoàn tác SQLite.</p>
             </div>
           </details>
           <details class="accordion-item">
@@ -226,7 +229,7 @@ class MyAcademicPlugin(KasPlugin):
             <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="24" height="24" />
             <span class="brand-name" data-i18n="brand.full">Karius Academic System</span>
           </a>
-          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, ưu tiên cục bộ (Local-First).</p>
+          <p class="footer-brand-desc" data-i18n="brand.tagline">Hệ thống quản trị tri thức học thuật đa kho, Second Brain &amp; File Studio ưu tiên cục bộ (Local-First).</p>
         </div>
         <div>
           <h4 class="footer-col-title" data-i18n="footer.colProduct">Sản phẩm</h4>
@@ -251,12 +254,12 @@ class MyAcademicPlugin(KasPlugin):
           <ul class="footer-links">
             <li data-i18n="footer.platformWin">Windows 10/11 (SAC-Safe · ZIP · .exe)</li>
             <li data-i18n="footer.platformAndroid">Android 8.0+ (APK ký vĩnh viễn · Termux)</li>
-            <li data-i18n="footer.platformNote">Không hỗ trợ macOS bản cài gốc.</li>
+            <li data-i18n="footer.platformNote">Chỉ hỗ trợ chính thức Windows 10/11 và Android 8.0+.</li>
           </ul>
         </div>
       </div>
       <div class="footer-bottom">
-        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
+        <p data-i18n="footer.copyright">© 2026 kariusnocr · Karius Academic System (KAS v2.8.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.</p>
       </div>
     </div>
   </footer>
