@@ -1141,6 +1141,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         from karius_academic_system.ops.knowledge_graph import main as brain_main
 
         return brain_main(rest)
+    if cmd in {"file", "tep"}:
+        from karius_academic_system.ops.file_studio import main as file_main
+
+        return file_main(rest)
     if cmd == "smart-rules":
         from karius_academic_system.ops import smart_rules
 

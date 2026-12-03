@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -427,6 +427,26 @@ CREATE INDEX IF NOT EXISTS idx_fcreviews_card ON flashcard_reviews(card_id, revi
 CREATE INDEX IF NOT EXISTS idx_fcreviews_time ON flashcard_reviews(reviewed_at DESC);
 """
 
+# Schema v8 (KAS 2.8.0): Lịch sử phiên bản chỉnh sửa tệp (File Studio Snapshots & Diff)
+_SCHEMA_V8_SQL = """
+CREATE TABLE IF NOT EXISTS file_revisions (
+    rev_id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL DEFAULT '',
+    rel_path TEXT NOT NULL DEFAULT '',
+    sha256 TEXT NOT NULL DEFAULT '',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    mime_type TEXT NOT NULL DEFAULT '',
+    encoding TEXT NOT NULL DEFAULT 'utf-8',
+    snapshot_path TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    diff_preview TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_filerev_path ON file_revisions(rel_path, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_filerev_item ON file_revisions(item_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_filerev_time ON file_revisions(created_at DESC);
+"""
+
 _CHUNKS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     chunk_id UNINDEXED,
@@ -605,6 +625,8 @@ class StorageDB:
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_daily ON notes(daily_date)")
         if current < 7:
             self._conn.executescript(_SCHEMA_V7_SQL)
+        if current < 8:
+            self._conn.executescript(_SCHEMA_V8_SQL)
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True
@@ -1496,6 +1518,38 @@ class StorageDB:
                             rel_p = str(act["old_parent_id"])[4:].strip("/")
                             post_move_id = f"loc:{rel_p}/{act['new_name']}" if rel_p and rel_p != "." else f"loc:{act['new_name']}"
                         drive.rename(post_move_id, act["old_name"])
+                    reverted += 1
+                elif op == "file_edit":
+                    raw_extra = act.get("extra")
+                    extra: Dict[str, Any] = raw_extra if isinstance(raw_extra, dict) else json.loads(str(act.get("extra_json") or "{}"))
+                    snap_str = str(extra.get("snapshot_path") or "").strip()
+                    snap_path = Path(snap_str) if snap_str else None
+                    if not snap_path or not snap_path.is_file():
+                        raise FileNotFoundError(f"Thiếu bản sao lưu snapshot để hoàn tác: {snap_str}")
+                    local_dest = str(extra.get("local_path") or "").strip()
+                    if local_dest:
+                        dest_p = Path(local_dest)
+                        dest_p.parent.mkdir(parents=True, exist_ok=True)
+                        tmp_p = dest_p.with_name(f".{dest_p.name}.kas_undo_tmp")
+                        tmp_p.write_bytes(snap_path.read_bytes())
+                        os.replace(tmp_p, dest_p)
+                    elif iid and hasattr(drive, "update"):
+                        drive.update(iid, snap_path, mime_type=str(extra.get("mime_type") or "") or None)
+                    else:
+                        raise RuntimeError("Không xác định được đích khôi phục tệp.")
+                    reverted += 1
+                elif op == "file_create":
+                    raw_extra2 = act.get("extra")
+                    extra2: Dict[str, Any] = raw_extra2 if isinstance(raw_extra2, dict) else json.loads(str(act.get("extra_json") or "{}"))
+                    local_dest = str(extra2.get("local_path") or "").strip()
+                    if local_dest:
+                        dest_p = Path(local_dest)
+                        if dest_p.exists():
+                            qdir = dest_p.parent / ".kas_quarantine"
+                            qdir.mkdir(parents=True, exist_ok=True)
+                            os.replace(dest_p, qdir / f"undo_{now_stamp()}_{dest_p.name}")
+                    elif iid and hasattr(drive, "trash"):
+                        drive.trash(iid)
                     reverted += 1
             except Exception as exc:
                 errors.append(f"{iid}: {exc}")

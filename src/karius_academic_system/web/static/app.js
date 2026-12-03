@@ -66,6 +66,7 @@ function installClientErrorLogger() {
 const NAV_META = {
   overview: { group: 'Kho Tri Thức', label: 'Tổng quan', desc: 'Chỉ số kho, phân bố dung lượng & tác vụ nhanh' },
   explorer: { group: 'Kho Tri Thức', label: 'Duyệt Kho', desc: 'Di chuyển giữa các thư mục/tệp & xem trước trực tiếp' },
+  editor:   { group: 'Kho Tri Thức', label: 'Đọc & Sửa Tệp', desc: 'KAS File Studio: đọc phân trang & chỉnh sửa tệp đa định dạng kèm Diff & Lịch sử' },
   brain:    { group: 'Kho Tri Thức', label: 'Mạng Tri Thức', desc: 'Second Brain kiểu Obsidian, Đồ thị Tri thức, [[Wikilinks]] & Backlinks' },
   vaults:   { group: 'Kho Tri Thức', label: 'Kho Dữ Liệu', desc: 'Kết nối đa kho Local FS & Google Drive' },
   search:   { group: 'Kho Tri Thức', label: 'Tìm kiếm FTS5', desc: 'Tra cứu toàn văn SQLite FTS5 có dấu & không dấu' },
@@ -276,6 +277,7 @@ function openTab(tabName) {
   if (tabName === 'vaults') loadVaults();
   if (tabName === 'overview') loadOverview();
   if (tabName === 'explorer' && !_expState._suppressAutoLoad) loadExplorer(_expState.path, { pushHistory: false });
+  if (tabName === 'editor' && window.KASFileStudio && typeof window.KASFileStudio.onOpen === 'function') window.KASFileStudio.onOpen();
   if (tabName === 'brain' && window.KASBrain && typeof window.KASBrain.onOpen === 'function') window.KASBrain.onOpen();
   if (tabName === 'search') setTimeout(() => { const i = document.getElementById('searchInput'); if (i) i.focus(); }, 40);
   if (tabName === 'console') loadConsole();
@@ -338,6 +340,19 @@ function _buildStaticPaletteEntries() {
   });
 
   entries.push(
+    {
+      group: 'Đọc & Chỉnh sửa Tệp (File Studio)',
+      title: 'Tạo tệp mới trong KAS File Studio (.md, .docx, .csv, .xlsx, .json...)',
+      sub: 'Khởi tạo từ mẫu học thuật, lưu an toàn với Snapshot & Undo Journal',
+      keywords: 'file studio tao tep moi new file editor docx xlsx csv markdown json',
+      run: () => {
+        if (window.KASFileStudio && typeof window.KASFileStudio.openCreateModal === 'function') {
+          window.KASFileStudio.openCreateModal();
+        } else {
+          openTab('editor');
+        }
+      },
+    },
     {
       group: 'Second Brain (Obsidian)',
       title: 'Mở Mạng lưới Tri thức & Đồ thị (Knowledge Graph)',
