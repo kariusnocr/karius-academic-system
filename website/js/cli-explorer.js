@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.4.0) — Searchable & Filterable CLI Command Explorer
+ * Karius Academic System (KAS v2.8.0) — Searchable & Filterable CLI Command Explorer
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -92,8 +92,8 @@ function renderCommands() {
     empty.className = "cli-empty";
     empty.textContent =
       lang === "en"
-        ? `No CLI command matched "${query}". Try "quet", "mcp", "so-hoa", or "sync".`
-        : `Không tìm thấy lệnh CLI nào khớp với "${query}". Hãy thử "quet", "mcp", "so-hoa" hoặc "sync".`;
+        ? `No CLI command matched "${query}". Try "file", "brain", "mcp", "studio", or "sync".`
+        : `Không tìm thấy lệnh CLI nào khớp với "${query}". Hãy thử "file", "brain", "mcp", "studio" hoặc "sync".`;
     listEl.appendChild(empty);
     return;
   }

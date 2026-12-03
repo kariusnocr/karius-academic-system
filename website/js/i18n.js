@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.4.0) — Bilingual VI / EN Runtime Engine
+ * Karius Academic System (KAS v2.8.0) — Bilingual VI / EN Runtime Engine
  * Default language: "vi" (Vietnamese). Supports "vi" and "en" with modular dictionaries.
  */
 

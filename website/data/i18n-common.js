@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.4.0) — Shared Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v2.8.0) — Shared Bilingual Dictionary (VI / EN)
  * 100% key parity maintained between `vi` and `en`.
  */
 
@@ -21,7 +21,7 @@ export const COMMON_DICT = {
     "brand.name": "KAS",
     "brand.full": "Karius Academic System",
     "brand.tagline":
-      "Hệ thống quản trị tri thức học thuật đa kho, ưu tiên cục bộ (Local-First).",
+      "Hệ thống quản trị tri thức học thuật đa kho, Second Brain & File Studio ưu tiên cục bộ (Local-First).",
     "nav.home": "Trang chủ",
     "nav.download": "Tải xuống",
     "nav.docs": "Tài liệu",
@@ -56,7 +56,7 @@ export const COMMON_DICT = {
     "status.loading": "Đang tải dữ liệu...",
     "status.verified": "Đã xác minh SHA-256",
     "status.offlineFallback":
-      "Đang hiển thị dữ liệu chuẩn v2.4.0 (ngoại tuyến)",
+      "Đang hiển thị dữ liệu chuẩn v2.8.0 (ngoại tuyến)",
 
     // Footer Columns, Links & Legal
     "footer.colProduct": "Sản phẩm",
@@ -74,7 +74,7 @@ export const COMMON_DICT = {
     "footer.platformAndroid": "Android 8.0+ (APK ký vĩnh viễn · Termux)",
     "footer.platformNote": "Chỉ hỗ trợ chính thức Windows 10/11 và Android 8.0+.",
     "footer.copyright":
-      "© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.",
+      "© 2026 kariusnocr · Karius Academic System (KAS v2.8.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.",
   },
 
   en: {
@@ -94,7 +94,7 @@ export const COMMON_DICT = {
     "brand.name": "KAS",
     "brand.full": "Karius Academic System",
     "brand.tagline":
-      "Local-first multi-vault academic knowledge management system.",
+      "Local-first multi-vault academic knowledge, Second Brain & File Studio suite.",
     "nav.home": "Home",
     "nav.download": "Download",
     "nav.docs": "Docs",
@@ -128,7 +128,7 @@ export const COMMON_DICT = {
     "os.unknown": "Your device",
     "status.loading": "Loading data...",
     "status.verified": "SHA-256 Verified",
-    "status.offlineFallback": "Showing verified v2.4.0 fallback data (offline)",
+    "status.offlineFallback": "Showing verified v2.8.0 fallback data (offline)",
 
     // Footer Columns, Links & Legal
     "footer.colProduct": "Product",
@@ -146,6 +146,6 @@ export const COMMON_DICT = {
     "footer.platformAndroid": "Android 8.0+ (Permanent APK · Termux)",
     "footer.platformNote": "Officially supported on Windows 10/11 and Android 8.0+ only.",
     "footer.copyright":
-      "© 2026 kariusnocr · Karius Academic System (KAS v2.4.0). Local-first software with zero telemetry.",
+      "© 2026 kariusnocr · Karius Academic System (KAS v2.8.0). Local-first software with zero telemetry.",
   },
 };

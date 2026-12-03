@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.4.0) — MCP 2026-07-28 JSON Config Generator & 19 Tools Viewer
+ * Karius Academic System (KAS v2.8.0) — MCP 2026-07-28 JSON Config Generator & 46 Tools Viewer
  */
 
 import { getLang } from "./i18n.js";
@@ -61,9 +61,13 @@ function renderToolsAccordion() {
     nameCode.textContent = tool.name;
     left.appendChild(nameCode);
 
+    const isReadOnly =
+      typeof tool.read_only === "boolean"
+        ? tool.read_only
+        : Boolean(tool.annotations?.readOnlyHint);
     const tag = document.createElement("span");
     tag.className = "mcp-tool-meta";
-    tag.textContent = tool.read_only
+    tag.textContent = isReadOnly
       ? lang === "en"
         ? "[read-only]"
         : "[chỉ đọc]"
@@ -100,7 +104,7 @@ function renderToolsAccordion() {
     accWrap.appendChild(details);
   }
 
-  // Render 3 kas:// resource templates if container exists
+  // Render kas:// resource templates if container exists
   const resWrap = document.getElementById("mcpResourcesList");
   if (resWrap) {
     resWrap.replaceChildren();

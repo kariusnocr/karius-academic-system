@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.4.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v2.8.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,92 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
+    tag: "v2.8.0",
+    date: "2026-12-03",
+    badge_vi: "KAS File Studio · Mới nhất",
+    badge_en: "KAS File Studio · Latest",
+    summary_vi:
+      "KAS File Studio — Trình đọc & chỉnh sửa tệp đa định dạng đa tab (Markdown/Code/JSON/YAML/CSV/XLSX/DOCX, xem phân trang PDF/EPUB/PPTX, ZIP/Hex), bảo vệ xung đột SHA-256, Revision Snapshots + Restore và SQLite WAL Schema v8.",
+    summary_en:
+      "KAS File Studio — Multi-tab universal file reader & editor (Markdown/Code/JSON/YAML/CSV/XLSX/DOCX, paginated PDF/EPUB/PPTX, ZIP/Hex), SHA-256 conflict protection, Revision Snapshots + Restore, and SQLite WAL Schema v8.",
+    bullets_vi: [
+      "Hỗ trợ chỉnh sửa trực tiếp văn bản, mã nguồn, JSON/YAML/XML, bảng tính CSV/TSV/XLSX và tài liệu Word (.docx) từ Markdown có cấu trúc kèm Diff & Tìm/Thay thế Regex.",
+      "SQLite WAL Schema v8 bổ sung bảng lịch sử File Revisions tự động chụp trước khi ghi, khôi phục 1 chạm và tích hợp Unified Undo Journal (file_edit / file_create).",
+      "12 API thống nhất (241 HTTP routes FastAPI ↔ stdlib-http), lệnh CLI kas file / kas tep và 5 công cụ MCP mới (tổng 46 công cụ MCP 2026-07-28).",
+    ],
+    bullets_en: [
+      "Direct multi-tab editing for Markdown, code, JSON/YAML/XML, CSV/TSV/XLSX grids, and Word (.docx) from structured Markdown with visual Diff and Regex Find/Replace.",
+      "SQLite WAL Schema v8 adds automatic pre-write File Revision Snapshots, 1-click Restore, and Unified Undo Journal integration (file_edit / file_create).",
+      "12 unified File Studio APIs (241 FastAPI ↔ stdlib-http routes), kas file / kas tep CLI, and 5 new MCP tools (46 total MCP 2026-07-28 tools).",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.8.0",
+  },
+  {
+    tag: "v2.7.0",
+    date: "2026-12-02",
+    badge_vi: "Second Brain Hoàn chỉnh",
+    badge_en: "Second Brain Complete",
+    summary_vi:
+      "Nâng cấp toàn diện Second Brain với Spatial JSON Canvas 1.0, thẻ ghi nhớ lặp lại ngắt quãng FSRS v4.5 (+ Anki TSV), KAS Dataview (TABLE/LIST/TASK), Live Transclusion, Inbox Triage, GraphRAG 2-hop và SQLite Schema v7.",
+    summary_en:
+      "Second Brain Complete introducing Spatial JSON Canvas 1.0, FSRS v4.5 Spaced Repetition Flashcards (+ Anki TSV), KAS Dataview (TABLE/LIST/TASK), Live Transclusion, Inbox Triage, 2-hop GraphRAG, and SQLite Schema v7.",
+    bullets_vi: [
+      "Spatial JSON Canvas 1.0 tương thích Obsidian Canvas với tự động dựng sơ đồ từ cụm Knowledge Graph.",
+      "Thuật toán FSRS v4.5 trích xuất thẻ Q::A & Cloze từ ghi chú Markdown, lên lịch ôn tập và xuất Anki TSV.",
+      "GraphRAG 2-hop, Auto-Synthesize Literature Note, Knowledge Gap Auditor và bổ sung 5 công cụ MCP Second Brain nâng cao.",
+    ],
+    bullets_en: [
+      "Obsidian-compatible Spatial JSON Canvas 1.0 with automatic board generation from Knowledge Graph clusters.",
+      "FSRS v4.5 spaced-repetition scheduler extracting Q::A & Cloze flashcards from Markdown notes with Anki TSV export.",
+      "2-hop GraphRAG, Auto-Synthesize Literature Notes, Knowledge Gap Auditor, and 5 advanced Second Brain MCP tools.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.7.0",
+  },
+  {
+    tag: "v2.6.0",
+    date: "2026-12-02",
+    badge_vi: "Second Brain Graph",
+    badge_en: "Second Brain Graph",
+    summary_vi:
+      "Xây dựng mạng lưới tri thức kiểu Obsidian (Knowledge Graph): [[Wikilinks]], liên kết ngữ nghĩa có kiểu, Force Graph, Backlinks, Unlinked Mentions, PageRank Hubs, Daily Notes, Auto-MOC, đồng bộ Obsidian 2 chiều và SQLite Schema v6.",
+    summary_en:
+      "Obsidian-style Knowledge Graph Second Brain: [[Wikilinks]], typed semantic links, interactive Force Graph, Backlinks, Unlinked Mentions, PageRank hubs, Daily Notes, Auto-MOC, 2-way Obsidian sync, and SQLite Schema v6.",
+    bullets_vi: [
+      "Tự động phân tích YAML frontmatter, #tags, [[Wikilinks]] và xây dựng đồ thị tri thức xuyên tài liệu trong SQLite WAL Schema v6.",
+      "Phân tích mạng lưới tri thức: PageRank Hubs, cụm cộng đồng (Communities), nút cô lập (Orphans) và tìm đường đi ngắn nhất giữa hai khái niệm.",
+      "Bổ sung nhóm lệnh CLI kas brain / kas mang-tri-thuc, tài nguyên MCP kas://active/knowledge-graph và kas://vault/{slug}/note/{note_id}.",
+    ],
+    bullets_en: [
+      "Automatic YAML frontmatter, #tags, and [[Wikilinks]] parsing into a cross-document Knowledge Graph on SQLite WAL Schema v6.",
+      "Graph analytics: PageRank hubs, community detection, orphan discovery, and shortest conceptual path finder.",
+      "Added kas brain / kas mang-tri-thuc CLI, plus kas://active/knowledge-graph and kas://vault/{slug}/note/{note_id} MCP resources.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/pull/42",
+  },
+  {
+    tag: "v2.5.0",
+    date: "2026-12-01",
+    badge_vi: "Terminal & Studio",
+    badge_en: "Terminal & Studio",
+    summary_vi:
+      "Trình giả lập Terminal & Interactive Virtual Vault Shell tích hợp (ANSI renderer, đa phiên tab, bảo vệ sandbox Android), mở rộng KAS Digitizer Studio (OCR/HTR/Whisper) và AI Naming V8 Pipeline.",
+    summary_en:
+      "Embedded KAS Terminal Emulator & Interactive Virtual Vault Shell (ANSI renderer, multi-session tabs, Android sandbox guard), expanded KAS Digitizer Studio (OCR/HTR/Whisper), and AI Naming V8 Pipeline.",
+    bullets_vi: [
+      "Chạy lệnh dòng lệnh KAS & Virtual Vault Shell (kas shell / kas sh) trực tiếp trong Desktop/Web Workspace với bảng màu ANSI.",
+      "Bổ sung 7 công cụ MCP cho KAS Digitizer Studio (OCR, HTR viết tay, Whisper, Media, Document Builder) và 3 công cụ AI Naming / Taxonomy.",
+    ],
+    bullets_en: [
+      "Run KAS commands and Virtual Vault Shell (kas shell / kas sh) directly inside Desktop/Web Workspace with ANSI rendering.",
+      "Added 7 KAS Digitizer Studio MCP tools (OCR, HTR handwriting, Whisper, Media, Document Builder) and 3 AI Naming / Taxonomy tools.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases",
+  },
+  {
     tag: "v2.4.0",
     date: "2026-11-29",
-    badge_vi: "Giai đoạn 5 · Mới nhất",
-    badge_en: "Phase 5 · Latest",
+    badge_vi: "Giai đoạn 5",
+    badge_en: "Phase 5",
     summary_vi:
       "Hệ sinh thái Plugin kas.plugins, 100% Route-Parity FastAPI ↔ stdlib-http, kiểm thử Playwright E2E, SSOT sync_version.py và CI/CD cho Windows & Android.",
     summary_en:
