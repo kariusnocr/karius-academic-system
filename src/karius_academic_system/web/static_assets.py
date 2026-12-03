@@ -86,3 +86,49 @@ def safe_raw_headers(filename: str, mime: str) -> List[Tuple[str, str]]:
     if "svg" in mime.lower():
         hdrs.append(("Content-Security-Policy", "sandbox; default-src 'none'"))
     return hdrs
+
+
+def stream_raw_file_to_stdlib(handler: object, fpath: Path, mime: str, dl_name: str, range_header: str) -> None:
+    """Phát trực tiếp tệp cục bộ qua `BaseHTTPRequestHandler` có hỗ trợ `Range` (HTTP 206 Partial Content)."""
+    total = fpath.stat().st_size
+    hdrs = safe_raw_headers(dl_name, mime)
+    rng = parse_byte_range(range_header, total)
+    send_response = getattr(handler, "send_response")
+    send_header = getattr(handler, "send_header")
+    end_headers = getattr(handler, "end_headers")
+    wfile = getattr(handler, "wfile")
+    if rng is not None:
+        start, end = rng
+        length = end - start + 1
+        send_response(206)
+        send_header("Content-Type", mime)
+        send_header("Content-Length", str(length))
+        send_header("Content-Range", f"bytes {start}-{end}/{total}")
+        send_header("Cache-Control", "no-store")
+        for hk, hv in hdrs:
+            send_header(hk, hv)
+        end_headers()
+        with fpath.open("rb") as fh:
+            fh.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = fh.read(min(65536, remaining))
+                if not chunk:
+                    break
+                wfile.write(chunk)
+                remaining -= len(chunk)
+        return
+    send_response(200)
+    send_header("Content-Type", mime)
+    send_header("Content-Length", str(total))
+    send_header("Cache-Control", "no-store")
+    for hk, hv in hdrs:
+        send_header(hk, hv)
+    end_headers()
+    with fpath.open("rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            wfile.write(chunk)
+

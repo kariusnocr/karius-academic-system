@@ -160,6 +160,5 @@ module = [
   "karius_academic_system.ops.updater",
   "karius_academic_system.sync.drive_deploy",
   "karius_academic_system.sync.github_sync",
-  "karius_academic_system.web.app",
 ]
 ignore_errors = true
