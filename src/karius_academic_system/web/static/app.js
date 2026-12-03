@@ -67,6 +67,7 @@ const NAV_META = {
   overview: { group: 'Kho Tri Thức', label: 'Tổng quan', desc: 'Chỉ số kho, phân bố dung lượng & tác vụ nhanh' },
   explorer: { group: 'Kho Tri Thức', label: 'Duyệt Kho', desc: 'Di chuyển giữa các thư mục/tệp & xem trước trực tiếp' },
   editor:   { group: 'Kho Tri Thức', label: 'Đọc & Sửa Tệp', desc: 'KAS File Studio: đọc phân trang & chỉnh sửa tệp đa định dạng kèm Diff & Lịch sử' },
+  studio:   { group: 'Kho Tri Thức', label: 'Xưởng Số Hóa', desc: 'KAS Digitizer Studio: OCR 2 cột, HTR hậu kiểm, ASR, Batch/Cuốn chiếu & xuất DOCX/PDF/EPUB/LaTeX/Second Brain' },
   brain:    { group: 'Kho Tri Thức', label: 'Mạng Tri Thức', desc: 'Second Brain kiểu Obsidian, Đồ thị Tri thức, [[Wikilinks]] & Backlinks' },
   vaults:   { group: 'Kho Tri Thức', label: 'Kho Dữ Liệu', desc: 'Kết nối đa kho Local FS & Google Drive' },
   search:   { group: 'Kho Tri Thức', label: 'Tìm kiếm FTS5', desc: 'Tra cứu toàn văn SQLite FTS5 có dấu & không dấu' },
@@ -278,6 +279,7 @@ function openTab(tabName) {
   if (tabName === 'overview') loadOverview();
   if (tabName === 'explorer' && !_expState._suppressAutoLoad) loadExplorer(_expState.path, { pushHistory: false });
   if (tabName === 'editor' && window.KASFileStudio && typeof window.KASFileStudio.onOpen === 'function') window.KASFileStudio.onOpen();
+  if (tabName === 'studio' && window.KASDigitizerStudio && typeof window.KASDigitizerStudio.onOpen === 'function') window.KASDigitizerStudio.onOpen();
   if (tabName === 'brain' && window.KASBrain && typeof window.KASBrain.onOpen === 'function') window.KASBrain.onOpen();
   if (tabName === 'search') setTimeout(() => { const i = document.getElementById('searchInput'); if (i) i.focus(); }, 40);
   if (tabName === 'console') loadConsole();
@@ -352,6 +354,13 @@ function _buildStaticPaletteEntries() {
           openTab('editor');
         }
       },
+    },
+    {
+      group: 'Xưởng Số Hóa (KAS Digitizer Studio)',
+      title: 'Mở Xưởng Số Hóa Đa phương thức (OCR, HTR, ASR, Batch, EPUB 3, LaTeX)',
+      sub: 'Số hóa tài liệu, hậu kiểm Side-by-Side, chạy dự án cuốn chiếu & xuất đa định dạng',
+      keywords: 'digitizer studio xuong so hoa ocr htr asr epub latex batch cuon chieu hau kiem',
+      run: () => openTab('studio'),
     },
     {
       group: 'Second Brain (Obsidian)',

@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.8.0</title>
+  <title>KAS — Karius Academic System v2.9.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.8.0" />
-  <script defer src="/static/app.js?v=2.8.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.8.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=2.9.0" />
+  <script defer src="/static/app.js?v=2.9.0"></script>
+  <script type="module" src="/static/js/main.js?v=2.9.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.8.0</span>
+            <span class="brand-ver" id="verTag">v2.9.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -139,6 +139,10 @@
           <button type="button" class="tab-btn" data-tab="editor" title="Đọc &amp; Chỉnh sửa Tệp Đa định dạng (File Studio)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg>
             <span class="nav-label">Đọc &amp; Sửa Tệp</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="studio" title="Xưởng Số Hóa Đa phương thức (KAS Digitizer Studio)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="9" y1="16" x2="15" y2="16"/></svg>
+            <span class="nav-label">Xưởng Số Hóa</span>
           </button>
           <button type="button" class="tab-btn" data-tab="brain" title="Mạng Tri Thức &amp; Second Brain (Obsidian)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><circle cx="18" cy="17" r="2"/><line x1="8.2" y1="7.2" x2="15.5" y2="7"/><line x1="7.3" y1="8.2" x2="10.8" y2="15.7"/><line x1="16.7" y1="9.2" x2="13.2" y2="15.8"/><line x1="14.4" y1="17.6" x2="16" y2="17.3"/></svg>
@@ -694,6 +698,277 @@
                 <div class="row-actions" style="justify-content:flex-end;margin-top:10px;">
                   <button type="button" class="btn secondary sm" id="fsNewModalCancelBtn">Hủy</button>
                   <button type="button" class="btn sm" id="fsNewCreateConfirmBtn">Tạo &amp; Mở ngay</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: XƯỞNG SỐ HÓA ĐA PHƯƠNG THỨC (KAS DIGITIZER STUDIO v2.9.0) -->
+        <section id="tab-studio" class="section">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Xưởng Số Hóa Đa Phương Thức (KAS Digitizer Studio)</h2>
+              <p class="page-sub">Số hóa OCR 2 cột/bảng/công thức, HTR chữ viết tay + hậu kiểm Side-by-Side, gỡ băng ASR, Video Lecture-to-Notes, dự án Hàng loạt/Cuốn chiếu &amp; xuất Word, PDF, PPTX, EPUB 3, LaTeX, Second Brain.</p>
+            </div>
+            <div class="row-actions">
+              <span class="ds-fmt-badge" id="dsEngineSummaryBadge">Đang kiểm tra động cơ...</span>
+              <button type="button" class="btn secondary sm" id="dsRefreshAllBtn">Làm mới</button>
+            </div>
+          </div>
+
+          <div class="ds-workspace">
+            <!-- Cột trái: Kéo-thả tải tệp, Đường dẫn nguồn, Chọn tệp Kho KAS & Ma trận Động cơ -->
+            <aside class="ds-sidebar" aria-label="Nguồn đầu vào Digitizer Studio">
+              <div id="dsDropZone" class="ds-dropzone" role="button" tabindex="0">
+                <div class="ds-drop-title">Kéo-thả hoặc nhấp chọn tệp nguồn</div>
+                <div class="brain-muted-sm">PDF, Ảnh scan, Vở viết tay, Audio MP3/WAV, Video MP4, DOCX, EPUB, MD</div>
+                <input type="file" id="dsFileInput" class="hidden" multiple />
+                <div id="dsUploadStatus" class="brain-muted-sm" style="margin-top:6px;"></div>
+              </div>
+
+              <div class="form-field">
+                <span>Đường dẫn nguồn (trong Kho KAS hoặc cục bộ)</span>
+                <div class="ds-source-row">
+                  <input type="text" id="dsSourcePathInput" placeholder="vd: [01] SACH/Tai_Lieu.pdf" />
+                  <button type="button" class="btn secondary sm" id="dsInspectBtn">Kiểm tra</button>
+                </div>
+                <small id="dsDetectedKindBadge" class="brain-muted-sm">Chưa chọn nguồn</small>
+              </div>
+
+              <div class="ds-vault-box">
+                <div class="ds-proj-head">
+                  <strong style="font-size:12.5px;">Chọn nhanh từ Kho KAS</strong>
+                  <button type="button" class="btn secondary sm" id="dsVaultRefreshBtn">Tải lại</button>
+                </div>
+                <input type="text" id="dsVaultSearchInput" placeholder="Lọc nhanh tệp..." />
+                <div id="dsVaultPathBar" class="fs-crumb-bar"></div>
+                <div id="dsVaultFileList" class="ds-vault-list"></div>
+              </div>
+
+              <div id="dsEnginesGrid" class="ds-engines-grid" aria-label="Trạng thái động cơ số hóa"></div>
+            </aside>
+
+            <!-- Không gian chính: 4 phân khu chuyên sâu -->
+            <div class="ds-main">
+              <div class="ds-mode-tabs" role="tablist">
+                <button type="button" class="ds-mode-btn active" id="dsModeBtnPipeline">1. Quy trình &amp; Xuất bản</button>
+                <button type="button" class="ds-mode-btn" id="dsModeBtnReview">2. Hậu kiểm Side-by-Side (HTR/OCR)</button>
+                <button type="button" class="ds-mode-btn" id="dsModeBtnBatch">3. Hàng loạt &amp; Sách Cuốn chiếu</button>
+                <button type="button" class="ds-mode-btn" id="dsModeBtnQa">4. Kiểm định QA &amp; Từ điển Cá nhân</button>
+              </div>
+
+              <!-- PANE 1: PIPELINE & EXPORT -->
+              <div id="dsPanePipeline" class="ds-pane">
+                <div class="ds-form-grid">
+                  <label class="form-field">
+                    <span>Chế độ số hóa</span>
+                    <select id="dsModeSel">
+                      <option value="auto">Tự động nhận diện thông minh</option>
+                      <option value="ocr">OCR Đa cột / Bảng / Công thức</option>
+                      <option value="htr">HTR Chữ viết tay (tẩy dòng kẻ)</option>
+                      <option value="asr">Gỡ băng Ghi âm (ASR + Diarization)</option>
+                      <option value="lecture">Video Bài giảng (Slide + Lời giảng)</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Động cơ ưu tiên</span>
+                    <select id="dsEngineSel">
+                      <option value="auto">Tự động tốt nhất (Auto)</option>
+                      <option value="tesseract">Tesseract OCR</option>
+                      <option value="paddleocr">PaddleOCR</option>
+                      <option value="vision_llm">Vision-LLM (Gemini/OpenAI/Ollama)</option>
+                      <option value="faster_whisper">Faster-Whisper (ASR)</option>
+                      <option value="gemini_audio">Gemini Audio API</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Nhan đề tài liệu (tùy chọn)</span>
+                    <input type="text" id="dsTitleInput" placeholder="Tự lấy theo tên tệp nếu để trống" />
+                  </label>
+                  <label class="form-field">
+                    <span>Thư mục đầu ra (tùy chọn)</span>
+                    <input type="text" id="dsOutDirInput" placeholder="Mặc định: <data_dir>/studio/outputs/" />
+                  </label>
+                </div>
+
+                <div class="ds-form-grid">
+                  <label class="form-field">
+                    <span>Mẫu Word (.docx)</span>
+                    <select id="dsDocxPresetSel">
+                      <option value="academic_vn">Học thuật VN (Times New Roman 13pt A4)</option>
+                      <option value="report">Báo cáo Hiện đại</option>
+                      <option value="transcript">Biên bản Gỡ băng</option>
+                      <option value="minimal">Tối giản</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Chủ đề PowerPoint (.pptx)</span>
+                    <select id="dsPptxThemeSel">
+                      <option value="academic_navy">Academic Navy (16:9)</option>
+                      <option value="minimal_slate">Minimal Slate</option>
+                      <option value="warm_editorial">Warm Editorial</option>
+                      <option value="dark_tech">Dark Tech</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Mẫu LaTeX (.tex)</span>
+                    <select id="dsLatexTplSel">
+                      <option value="article_vn">Bài báo / Tiểu luận (article_vn)</option>
+                      <option value="thesis_vn">Luận văn / Giáo trình (thesis_vn)</option>
+                      <option value="beamer">Trình chiếu LaTeX Beamer</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Watermark chéo (PDF/Word)</span>
+                    <input type="text" id="dsWatermarkInput" placeholder="vd: BẢN THẢO HỌC THUẬT" />
+                  </label>
+                  <label class="form-field">
+                    <span>Tiêu đề chạy (Header)</span>
+                    <input type="text" id="dsHeaderInput" placeholder="Mặc định theo nhan đề" />
+                  </label>
+                  <label class="form-field">
+                    <span>Chân trang (Footer, hỗ trợ {page}/{total})</span>
+                    <input type="text" id="dsFooterInput" placeholder="Trang {page} / {total}" />
+                  </label>
+                </div>
+
+                <div class="row-actions" style="flex-wrap:wrap;gap:12px;">
+                  <label class="ds-fmt-pill"><input type="checkbox" id="dsOptDeskewChk" checked /> Tự chỉnh nghiêng (Deskew)</label>
+                  <label class="ds-fmt-pill"><input type="checkbox" id="dsOptHybridChk" /> Hậu kiểm lai Hybrid Vision-LLM</label>
+                  <label class="ds-fmt-pill"><input type="checkbox" id="dsOptFiguresChk" /> Trích xuất hình minh họa</label>
+                </div>
+
+                <div>
+                  <div class="brain-muted-sm" style="margin-bottom:6px;">Định dạng xuất bản đồng thời:</div>
+                  <div id="dsFmtGrid" class="ds-fmt-grid">
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="docx" checked /> Word (.docx)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="pdf" checked /> PDF Unicode (.pdf)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="pptx" /> PowerPoint (.pptx)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="epub" /> Sách EPUB 3 (.epub)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="tex" /> LaTeX (.tex + .bib)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="md" checked /> Markdown (.md)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="html" /> HTML5 (.html)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="srt" /> Phụ đề (.srt)</label>
+                    <label class="ds-fmt-pill"><input type="checkbox" data-ds-fmt="second_brain" /> KAS Second Brain + Canvas</label>
+                  </div>
+                </div>
+
+                <div class="row-actions" style="flex-wrap:wrap;">
+                  <button type="button" class="btn sm" id="dsRunPipelineBtn">Chạy Số hóa &amp; Xuất ngay</button>
+                  <button type="button" class="btn secondary sm" id="dsRunBackgroundBtn">Chạy nền (SSE Progress)</button>
+                  <button type="button" class="btn secondary sm" id="dsExportBrainBtn">Đẩy thẳng sang Second Brain</button>
+                </div>
+
+                <div id="dsJobProgressBar" class="ds-progress-wrap hidden">
+                  <div class="ds-progress-track"><div id="dsJobProgressFill" class="ds-progress-fill"></div></div>
+                  <div id="dsJobProgressText" class="brain-muted-sm">Sẵn sàng</div>
+                </div>
+
+                <div id="dsPipelineResultHost"></div>
+              </div>
+
+              <!-- PANE 2: SIDE-BY-SIDE REVIEW & HTR QUEUE -->
+              <div id="dsPaneReview" class="ds-pane hidden">
+                <div class="ds-source-row" style="flex-wrap:wrap;">
+                  <input type="text" id="dsReviewIrInput" placeholder="Đường dẫn tệp .kasdoc.json hoặc tài liệu cần đối chiếu..." />
+                  <button type="button" class="btn sm" id="dsReviewLoadBtn">Mở tài liệu</button>
+                  <select id="dsReviewFilterSel" class="fs-mini-sel">
+                    <option value="all">Tất cả khối nội dung</option>
+                    <option value="needs_review">Chỉ khối cần hậu kiểm ([?mờ] / &lt;75%)</option>
+                  </select>
+                  <span id="dsReviewStatsBadge" class="ds-fmt-badge">0 khối</span>
+                </div>
+
+                <div class="ds-review-split">
+                  <div class="ds-review-left">
+                    <div class="ds-proj-head">
+                      <strong style="font-size:12.5px;">Ảnh gốc đối chiếu</strong>
+                      <div class="row-actions">
+                        <button type="button" class="btn secondary sm" id="dsReviewZoomOutBtn">-</button>
+                        <button type="button" class="btn secondary sm" id="dsReviewZoomInBtn">+</button>
+                      </div>
+                    </div>
+                    <div class="ds-review-img-stage">
+                      <img id="dsReviewSourceImg" class="hidden" alt="Ảnh nguồn đối chiếu hậu kiểm" />
+                      <div id="dsReviewSourceEmpty" class="brain-muted-sm">Mở một tệp `.kasdoc.json` có ảnh gốc để xem đối chiếu trực tiếp.</div>
+                    </div>
+                  </div>
+
+                  <div class="ds-review-right">
+                    <strong style="font-size:12.5px;">Chỉnh sửa khối văn bản &amp; hàng đợi HTR/OCR</strong>
+                    <div id="dsReviewBlocksList" class="ds-review-list"></div>
+                    <div class="row-actions" style="flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--border);padding-top:8px;">
+                      <label class="ds-fmt-pill"><input type="checkbox" id="dsReviewLearnChk" checked /> Tự học vào Từ điển cá nhân</label>
+                      <div class="row-actions">
+                        <select id="dsReviewReexportSel" class="fs-mini-sel">
+                          <option value="">Chỉ lưu .kasdoc.json</option>
+                          <option value="docx">Lưu &amp; Tái xuất Word (.docx)</option>
+                          <option value="pdf">Lưu &amp; Tái xuất PDF (.pdf)</option>
+                          <option value="epub">Lưu &amp; Tái xuất EPUB 3 (.epub)</option>
+                          <option value="tex">Lưu &amp; Tái xuất LaTeX (.tex)</option>
+                          <option value="md">Lưu &amp; Tái xuất Markdown (.md)</option>
+                        </select>
+                        <button type="button" class="btn sm" id="dsReviewApplyBtn">Áp dụng chỉnh sửa</button>
+                      </div>
+                    </div>
+                    <div id="dsReviewApplyStatus" class="brain-muted-sm"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANE 3: BATCH & ROLLING BOOK PROJECTS -->
+              <div id="dsPaneBatch" class="ds-pane hidden">
+                <div class="ds-form-grid">
+                  <label class="form-field">
+                    <span>Loại dự án</span>
+                    <select id="dsBatchTypeSel">
+                      <option value="batch">Số hóa Hàng loạt nhiều tệp / thư mục (Batch)</option>
+                      <option value="rolling_book">Số hóa Sách dài Cuốn chiếu theo đơn vị (Rolling Book)</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Tên dự án</span>
+                    <input type="text" id="dsBatchNameInput" placeholder="vd: Bộ Giáo trình Triết học 2026" />
+                  </label>
+                  <label class="form-field">
+                    <span>Số trang tối đa / đơn vị (Sách cuốn chiếu)</span>
+                    <input type="number" id="dsBatchMaxPagesInput" value="50" min="1" max="500" />
+                  </label>
+                  <label class="form-field">
+                    <span>Định dạng xuất (phân tách bằng dấu phẩy)</span>
+                    <input type="text" id="dsBatchFormatsInput" value="docx,pdf,epub,md" />
+                  </label>
+                </div>
+                <label class="form-field">
+                  <span>Danh sách đường dẫn nguồn (mỗi dòng 1 tệp hoặc 1 thư mục)</span>
+                  <textarea id="dsBatchSourcesInput" class="ds-rev-ta" rows="3" placeholder="[01] HOC THUAT/Tap_1.pdf&#10;[01] HOC THUAT/Tap_2.pdf"></textarea>
+                </label>
+                <div class="row-actions">
+                  <button type="button" class="btn sm" id="dsBatchCreateBtn">+ Khởi tạo Dự án Checkpoint</button>
+                </div>
+
+                <div id="dsBatchProjectsList" class="ds-proj-grid"></div>
+                <div id="dsBatchDetailHost"></div>
+              </div>
+
+              <!-- PANE 4: QA AUDIT & PERSONAL LEXICON -->
+              <div id="dsPaneQa" class="ds-pane hidden">
+                <div class="ds-qa-top">
+                  <div id="dsQaScoreRing" class="ds-qa-ring">—</div>
+                  <div id="dsQaSummaryHost" style="flex:1;"></div>
+                </div>
+                <div id="dsQaWarningsList"></div>
+
+                <div style="border-top:1px solid var(--border);padding-top:12px;">
+                  <strong style="display:block;margin-bottom:8px;">Từ điển Sửa lỗi Chính tả Cá nhân (Personal Lexicon)</strong>
+                  <div class="ds-source-row" style="flex-wrap:wrap;margin-bottom:8px;">
+                    <input type="text" id="dsLexWrongInput" placeholder="Từ sai / lỗi OCR (vd: triểt học)" />
+                    <input type="text" id="dsLexRightInput" placeholder="Từ chuẩn hóa (vd: triết học)" />
+                    <label class="ds-fmt-pill"><input type="checkbox" id="dsLexRegexChk" /> Regex</label>
+                    <button type="button" class="btn sm" id="dsLexAddBtn">+ Thêm quy tắc</button>
+                  </div>
+                  <div id="dsLexList"></div>
                 </div>
               </div>
             </div>

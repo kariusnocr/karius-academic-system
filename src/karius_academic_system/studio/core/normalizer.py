@@ -11,9 +11,12 @@ Tích hợp đầy đủ:
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system.studio.core.ir import BlockType, CanonicalDocument, DocBlock, InlineRun
@@ -247,6 +250,134 @@ def dehyphenate_lines(text: str) -> Tuple[str, int]:
     return new_text, n
 
 
+def get_default_lexicon_path() -> Path:
+    """Đường dẫn tệp Từ điển sửa lỗi cá nhân mặc định (tôn trọng `KAS_DATA_DIR`)."""
+    data_dir = os.environ.get("KAS_DATA_DIR", "").strip()
+    base = Path(data_dir).expanduser() if data_dir else (Path.home() / ".local" / "share" / "kas")
+    return base / "studio" / "personal_lexicon.json"
+
+
+class PersonalLexicon:
+    """Từ điển sửa lỗi chính tả / OCR / HTR / ASR cá nhân bền vững (JSON) cho KAS Digitizer Studio.
+
+    Tự động học từ bản sửa hậu kiểm của người dùng (ví dụ `[?từ_mờ] -> từ_đúng`) và áp dụng
+    nhất quán trong mọi lần số hóa & chuẩn hóa sau.
+    """
+
+    def __init__(self, path: Optional[Path] = None) -> None:
+        self.path: Path = Path(path) if path is not None else get_default_lexicon_path()
+        self.rules: Dict[str, str] = {}
+        self.regex_rules: List[Dict[str, str]] = []
+        self.load()
+
+    def load(self) -> "PersonalLexicon":
+        self.rules = {}
+        self.regex_rules = []
+        if self.path.is_file():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    r = raw.get("rules")
+                    if isinstance(r, dict):
+                        self.rules = {str(k): str(v) for k, v in r.items() if str(k).strip()}
+                    rr = raw.get("regex_rules")
+                    if isinstance(rr, list):
+                        self.regex_rules = [
+                            {"pattern": str(it["pattern"]), "replacement": str(it.get("replacement", ""))}
+                            for it in rr
+                            if isinstance(it, dict) and str(it.get("pattern") or "").strip()
+                        ]
+            except Exception:
+                pass
+        return self
+
+    def save(self) -> Path:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "version": 1,
+            "rules": dict(sorted(self.rules.items())),
+            "regex_rules": list(self.regex_rules),
+        }
+        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.path)
+        return self.path
+
+    def add_rule(self, wrong: str, right: str, *, is_regex: bool = False, save: bool = True) -> bool:
+        w = unicodedata.normalize("NFC", (wrong or "").strip())
+        r = unicodedata.normalize("NFC", (right or "").strip())
+        if not w or w == r:
+            return False
+        if is_regex:
+            re.compile(w)  # xác thực cú pháp regex
+            self.regex_rules = [it for it in self.regex_rules if it.get("pattern") != w]
+            self.regex_rules.append({"pattern": w, "replacement": r})
+        else:
+            self.rules[w] = r
+        if save:
+            self.save()
+        return True
+
+    def remove_rule(self, wrong: str, *, is_regex: bool = False, save: bool = True) -> bool:
+        w = unicodedata.normalize("NFC", (wrong or "").strip())
+        changed = False
+        if is_regex:
+            before = len(self.regex_rules)
+            self.regex_rules = [it for it in self.regex_rules if it.get("pattern") != w]
+            changed = len(self.regex_rules) != before
+        elif w in self.rules:
+            del self.rules[w]
+            changed = True
+        if changed and save:
+            self.save()
+        return changed
+
+    def learn_from_review_pair(self, before_text: str, after_text: str, *, save: bool = True) -> int:
+        """Học tự động cặp sửa lỗi khi người dùng sửa các từ nghi ngờ `[?từ_mờ]` hoặc sửa lỗi cụm ngắn."""
+        added = 0
+        before_nfc = unicodedata.normalize("NFC", (before_text or "").strip())
+        after_nfc = unicodedata.normalize("NFC", (after_text or "").strip())
+        if not before_nfc or not after_nfc or before_nfc == after_nfc:
+            return 0
+        # Nếu trước khi sửa có thẻ [?x] và câu chỉ khác tại đó → học luôn thẻ & phần bên trong
+        tokens = list(re.finditer(r"\[\?([^\]]+)\]", before_nfc))
+        if len(tokens) == 1:
+            m = tokens[0]
+            prefix = before_nfc[: m.start()]
+            suffix = before_nfc[m.end() :]
+            if after_nfc.startswith(prefix) and (not suffix or after_nfc.endswith(suffix)):
+                end_idx = len(after_nfc) - len(suffix) if suffix else len(after_nfc)
+                replacement = after_nfc[len(prefix) : end_idx].strip()
+                raw_tok = m.group(1).strip()
+                if replacement and raw_tok and replacement != raw_tok and len(replacement) <= 80:
+                    if self.add_rule(raw_tok, replacement, save=False):
+                        added += 1
+        elif len(before_nfc.split()) <= 5 and len(after_nfc.split()) <= 5:
+            if self.add_rule(before_nfc, after_nfc, save=False):
+                added += 1
+        if added > 0 and save:
+            self.save()
+        return added
+
+    def to_replacements(self) -> List[Tuple[str, str]]:
+        """Xuất danh sách `(regex_pattern, replacement)` an toàn theo thứ tự ưu tiên độ dài giảm dần."""
+        out: List[Tuple[str, str]] = []
+        for k in sorted(self.rules.keys(), key=len, reverse=True):
+            pat = r"(?<!\w)" + re.escape(k) + r"(?!\w)"
+            out.append((pat, self.rules[k]))
+        for it in self.regex_rules:
+            out.append((it["pattern"], it["replacement"]))
+        return out
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "path": str(self.path),
+            "count": len(self.rules) + len(self.regex_rules),
+            "rules": dict(sorted(self.rules.items())),
+            "regex_rules": list(self.regex_rules),
+        }
+
+
 def normalize_text(
     text: str,
     *,
@@ -254,6 +385,7 @@ def normalize_text(
     is_heading: bool = False,
     remove_asr_fillers: bool = False,
     custom_replacements: Optional[Sequence[Tuple[str, str]]] = None,
+    lexicon: Optional[PersonalLexicon] = None,
     audit_log: Optional[List[Dict[str, str]]] = None,
 ) -> Tuple[str, Dict[str, int]]:
     """Chuẩn hóa một khối văn bản mà bảo toàn tối đa ngữ nghĩa & ký tự đa ngôn ngữ."""
@@ -297,9 +429,14 @@ def normalize_text(
                 s = new_s
                 stats["ortho"] += n
 
-    # Quy tắc thay thế tùy chỉnh của người dùng / dự án
+    # Quy tắc thay thế tùy chỉnh & Từ điển cá nhân (PersonalLexicon)
+    eff_repls: List[Tuple[str, str]] = []
+    if lexicon is not None:
+        eff_repls.extend(lexicon.to_replacements())
     if custom_replacements:
-        for pat, repl in custom_replacements:
+        eff_repls.extend(custom_replacements)
+    if eff_repls:
+        for pat, repl in eff_repls:
             if not pat:
                 continue
             new_s, n = re.subn(pat, repl, s)
@@ -347,8 +484,16 @@ def normalize_document(
     mode: str = "auto",
     remove_asr_fillers: bool = False,
     custom_replacements: Optional[Sequence[Tuple[str, str]]] = None,
+    lexicon: Optional[PersonalLexicon] = None,
+    use_default_lexicon: bool = True,
 ) -> Tuple[CanonicalDocument, NormalizationReport]:
     """Chuẩn hóa toàn bộ một `CanonicalDocument` (bảo toàn code/equation nguyên gốc)."""
+    eff_lex = lexicon
+    if eff_lex is None and use_default_lexicon:
+        default_p = get_default_lexicon_path()
+        if default_p.is_file():
+            eff_lex = PersonalLexicon(default_p)
+
     eff_mode = mode
     if eff_mode == "auto":
         src_t = (doc.metadata.source_type or "").lower()
@@ -380,6 +525,7 @@ def normalize_document(
                         mode=eff_mode,
                         remove_asr_fillers=remove_asr_fillers,
                         custom_replacements=custom_replacements,
+                        lexicon=eff_lex,
                         audit_log=report.sample_repairs,
                     )
                     _accumulate(report, st)
@@ -387,7 +533,7 @@ def normalize_document(
                 new_rows.append(norm_row)
             blk.table_data.rows = new_rows
             if blk.table_data.caption:
-                blk.table_data.caption, st = normalize_text(blk.table_data.caption, mode=eff_mode, is_heading=True)
+                blk.table_data.caption, st = normalize_text(blk.table_data.caption, mode=eff_mode, is_heading=True, lexicon=eff_lex)
                 _accumulate(report, st)
             report.blocks_processed += 1
             new_blocks.append(blk)
@@ -405,6 +551,7 @@ def normalize_document(
                         is_heading=is_head,
                         remove_asr_fillers=remove_asr_fillers,
                         custom_replacements=custom_replacements,
+                        lexicon=eff_lex,
                         audit_log=report.sample_repairs,
                     )
                     # Giữ khoảng trắng đầu/cuối run để không dính chữ giữa các run
@@ -425,6 +572,7 @@ def normalize_document(
             is_heading=is_head,
             remove_asr_fillers=remove_asr_fillers,
             custom_replacements=custom_replacements,
+            lexicon=eff_lex,
             audit_log=report.sample_repairs,
         )
         blk.text = norm_txt
@@ -433,7 +581,7 @@ def normalize_document(
         new_blocks.append(blk)
 
     for fn in doc.footnotes:
-        fn.text, st = normalize_text(fn.text, mode=eff_mode, audit_log=report.sample_repairs)
+        fn.text, st = normalize_text(fn.text, mode=eff_mode, lexicon=eff_lex, audit_log=report.sample_repairs)
         _accumulate(report, st)
 
     for seg in doc.transcript_segments:
@@ -442,6 +590,7 @@ def normalize_document(
             mode="asr",
             remove_asr_fillers=remove_asr_fillers,
             custom_replacements=custom_replacements,
+            lexicon=eff_lex,
             audit_log=report.sample_repairs,
         )
         _accumulate(report, st)

@@ -369,3 +369,107 @@ def recognize_handwriting(
     finally:
         if cleanup_tmp:
             shutil.rmtree(eff_work, ignore_errors=True)
+
+
+def extract_review_queue(doc: CanonicalDocument, *, confidence_threshold: float = 75.0) -> List[Dict[str, Any]]:
+    """Trích xuất toàn bộ danh sách khối cần hậu kiểm (`needs_review`, từ mờ `[?...]`, hoặc độ tin cậy thấp)."""
+    queue: List[Dict[str, Any]] = []
+    for idx, blk in enumerate(doc.blocks):
+        txt = blk.plain_text()
+        uncertain = _UNCERTAIN_TOKEN_RE.findall(txt)
+        if blk.needs_review or uncertain or blk.confidence_avg < confidence_threshold:
+            queue.append(
+                {
+                    "block_index": idx,
+                    "block_type": blk.block_type,
+                    "page": blk.source_page_start,
+                    "text": txt,
+                    "confidence": round(float(blk.confidence_avg), 2),
+                    "uncertain_tokens": uncertain,
+                    "needs_review": bool(blk.needs_review or uncertain or blk.confidence_avg < confidence_threshold),
+                    "review_reason": blk.review_reason
+                    or ("Chứa từ mờ cần rà soát" if uncertain else f"Độ tin cậy thấp ({blk.confidence_avg:.1f}%)"),
+                }
+            )
+    return queue
+
+
+def apply_review_corrections(
+    doc: CanonicalDocument,
+    corrections: Any,
+    *,
+    lexicon: Optional[Any] = None,
+    learn_lexicon: bool = True,
+    re_normalize: bool = False,
+) -> Dict[str, Any]:
+    """Áp dụng bản chỉnh sửa hậu kiểm từ người dùng vào `CanonicalDocument` và tự học vào `PersonalLexicon`.
+
+    `corrections` chấp nhận:
+    - `dict`: `{block_index: new_text}` (chấp nhận cả khóa chuỗi `"3"` hoặc số `3`)
+    - `list`: `[{"block_index": 3, "text": "văn bản đã sửa", "resolved": True}, ...]`
+    """
+    from karius_academic_system.studio.core.normalizer import PersonalLexicon
+
+    items: List[Tuple[int, str, bool]] = []
+    if isinstance(corrections, dict):
+        for k, v in corrections.items():
+            try:
+                items.append((int(k), str(v), True))
+            except (TypeError, ValueError):
+                continue
+    elif isinstance(corrections, list):
+        for entry in corrections:
+            if not isinstance(entry, dict):
+                continue
+            raw_idx = entry.get("block_index")
+            if raw_idx is None:
+                continue
+            try:
+                b_idx = int(raw_idx)
+            except (TypeError, ValueError):
+                continue
+            items.append((b_idx, str(entry.get("text") or ""), bool(entry.get("resolved", True))))
+
+    eff_lex: Optional[PersonalLexicon] = None
+    if learn_lexicon:
+        eff_lex = lexicon if isinstance(lexicon, PersonalLexicon) else PersonalLexicon()
+
+    applied = 0
+    learned = 0
+    skipped = 0
+    for b_idx, new_txt, resolved in items:
+        if b_idx < 0 or b_idx >= len(doc.blocks):
+            skipped += 1
+            continue
+        blk = doc.blocks[b_idx]
+        old_txt = blk.plain_text()
+        cleaned = new_txt.strip()
+        if cleaned:
+            blk.text = cleaned
+            blk.runs = []
+            if eff_lex is not None and old_txt != cleaned:
+                learned += eff_lex.learn_from_review_pair(old_txt, cleaned, save=False)
+        still_uncertain = bool(_UNCERTAIN_TOKEN_RE.search(blk.plain_text()))
+        if resolved and not still_uncertain:
+            blk.needs_review = False
+            blk.review_reason = ""
+            blk.confidence_avg = 100.0
+        else:
+            blk.needs_review = True
+        applied += 1
+
+    if eff_lex is not None and learned > 0:
+        eff_lex.save()
+
+    if re_normalize:
+        normalize_document(doc, mode="htr", lexicon=eff_lex)
+
+    remaining = extract_review_queue(doc)
+    doc.metadata.extra["total_review_items"] = len(remaining)
+    return {
+        "applied": applied,
+        "skipped": skipped,
+        "lexicon_learned": learned,
+        "remaining_review_items": len(remaining),
+        "review_queue": remaining,
+    }

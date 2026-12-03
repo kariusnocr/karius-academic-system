@@ -454,3 +454,77 @@ def prepare_speech_wav(
     if proc.returncode != 0 or not out.is_file():
         raise RuntimeError(f"FFmpeg chuẩn hóa giọng nói thất bại: {proc.stderr[:300]}")
     return out
+
+
+def slice_audio_chunks(
+    source_path: Path,
+    chunk_ranges: List[Tuple[float, float]],
+    out_dir: Path,
+) -> List[Tuple[float, Path]]:
+    """Cắt tệp âm thanh thành các tệp đoạn nhỏ theo danh sách `(start_sec, end_sec)`.
+
+    - Với tệp `.wav`: cắt trực tiếp bằng mô-đun `wave` chuẩn Python (0 phụ thuộc ngoài, an toàn Windows SAC & Android).
+    - Với định dạng nén khác (`.mp3`, `.m4a`, `.ogg`, ...): tự dùng `ffmpeg` nếu có.
+    Trả về danh sách `(offset_start_sec, chunk_file_path)`.
+    """
+    src = Path(source_path).resolve()
+    dest_dir = Path(out_dir).resolve()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    if not chunk_ranges:
+        return [(0.0, src)]
+
+    results: List[Tuple[float, Path]] = []
+    if src.suffix.lower() == ".wav":
+        with wave.open(str(src), "rb") as wf:
+            params = wf.getparams()
+            sr = wf.getframerate()
+            total_frames = wf.getnframes()
+            for idx, (st, en) in enumerate(chunk_ranges, 1):
+                f_start = max(0, min(total_frames, int(round(st * sr))))
+                f_end = max(f_start, min(total_frames, int(round(en * sr))))
+                if f_end <= f_start:
+                    continue
+                wf.setpos(f_start)
+                raw = wf.readframes(f_end - f_start)
+                out_p = dest_dir / f"chunk_{idx:03d}.wav"
+                with wave.open(str(out_p), "wb") as owf:
+                    owf.setparams(params)
+                    owf.writeframes(raw)
+                results.append((round(st, 3), out_p))
+        return results or [(0.0, src)]
+
+    ff = find_cli_tool("ffmpeg")
+    if not ff:
+        return [(0.0, src)]
+
+    for idx, (st, en) in enumerate(chunk_ranges, 1):
+        dur_s = max(0.2, en - st)
+        out_p = dest_dir / f"chunk_{idx:03d}.wav"
+        proc = subprocess.run(
+            [
+                ff,
+                "-v",
+                "error",
+                "-y",
+                "-ss",
+                f"{st:.3f}",
+                "-t",
+                f"{dur_s:.3f}",
+                "-i",
+                str(src),
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+                str(out_p),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if proc.returncode == 0 and out_p.is_file():
+            results.append((round(st, 3), out_p))
+    return results or [(0.0, src)]

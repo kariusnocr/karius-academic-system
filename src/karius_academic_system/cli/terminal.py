@@ -155,6 +155,8 @@ KAS_SUBCOMMANDS: Dict[str, Tuple[str, ...]] = {
     "ai": ("ask", "status", "models"),
     "mcp": ("config", "tools"),
     "smart-rules": ("list", "test", "run"),
+    "studio": ("engines", "inspect", "ocr", "htr", "transcribe", "analyze-image", "analyze-video", "lecture-notes", "normalize", "build", "searchable-pdf", "qa", "pipeline", "batch", "book", "review", "lexicon", "to-brain"),
+    "so-hoa": ("inspect", "plan", "process-unit", "process-rolling", "reaudit-unit", "confirm-unit", "split-unit", "merge-units", "assemble-master", "sync-code"),
     "quet": ("--tang-cuong", "--toan-bo", "--nhanh", "--luong", "--do-sau"),
     "update": ("--check", "--apply"),
     "mode": ("kas", "host"),

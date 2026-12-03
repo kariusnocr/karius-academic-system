@@ -184,7 +184,19 @@ def _parse_ttf(ttf_path: Path) -> Optional[_TTFMetrics]:
 
 
 def _pdf_escape_ascii(text: str) -> str:
-    safe = strip_accents(text).encode("latin-1", "ignore").decode("latin-1")
+    s = (
+        (text or "")
+        .replace("\u00b7", "-")
+        .replace("\u2022", "*")
+        .replace("\u2013", "-")
+        .replace("\u2014", "--")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u2026", "...")
+    )
+    safe = strip_accents(s).encode("ascii", "ignore").decode("ascii")
     return safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
@@ -383,8 +395,20 @@ class _PurePDFWriter:
         self._cur_ops().append(f"q {w:.2f} 0 0 {h:.2f} {x:.2f} {y:.2f} cm /{xname} Do Q")
         return True
 
+    def draw_watermark(self, text: str) -> None:
+        """Vẽ watermark chéo 45 độ màu nhạt ở giữa trang hiện tại."""
+        if not text:
+            return
+        r, g, b = _hex_rgb("E2E8F0")
+        encoded = self.encode_text(text[:48], bold=True)
+        cx = self.page_w * 0.22
+        cy = self.page_h * 0.34
+        self._cur_ops().append(
+            f"q BT {r:.3f} {g:.3f} {b:.3f} rg /F2 42.00 Tf 0 Tr 0.707 0.707 -0.707 0.707 {cx:.2f} {cy:.2f} Tm {encoded} Tj ET Q"
+        )
+
     def _build_ttf_font_objects(self, target_font_obj_id: int, ttf: _TTFMetrics, used_gids: Dict[int, int]) -> None:
-        comp_ttf = zlib.compress(ttf.raw_bytes, level=6)
+        comp_ttf = zlib.compress(ttf.raw_bytes, level=9)
         ff_id = self._alloc(
             f"<< /Length {len(comp_ttf)} /Length1 {len(ttf.raw_bytes)} /Filter /FlateDecode >>\nstream\n".encode("ascii")
             + comp_ttf
@@ -432,7 +456,7 @@ class _PurePDFWriter:
                 cmap_lines.append(f"<{gid:04X}> <{cp:04X}>")
             cmap_lines.append("endbfchar")
         cmap_lines.extend(["endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"])
-        cmap_bytes = zlib.compress("\n".join(cmap_lines).encode("ascii"), level=6)
+        cmap_bytes = zlib.compress("\n".join(cmap_lines).encode("ascii"), level=9)
         tu_id = self._alloc(
             f"<< /Length {len(cmap_bytes)} /Filter /FlateDecode >>\nstream\n".encode("ascii") + cmap_bytes + b"\nendstream"
         )
@@ -463,8 +487,8 @@ class _PurePDFWriter:
         # Tạo các đối tượng Page và Content Stream
         page_obj_ids: List[int] = []
         for idx, ops in enumerate(self.pages_ops):
-            raw_stream = "\n".join(ops).encode("ascii")
-            comp = zlib.compress(raw_stream, level=6)
+            raw_stream = "\n".join(ops).encode("latin-1", errors="ignore")
+            comp = zlib.compress(raw_stream, level=9)
             content_id = self._alloc(
                 f"<< /Length {len(comp)} /Filter /FlateDecode >>\nstream\n".encode("ascii") + comp + b"\nendstream"
             )
@@ -537,6 +561,10 @@ def build_pdf(
     engine: str = "auto",  # auto | pure | weasyprint | libreoffice
     include_cover: bool = True,
     include_toc: bool = True,
+    header_text: str = "",
+    footer_text: str = "",
+    watermark: str = "",
+    citations: Optional[Sequence[str]] = None,
 ) -> Path:
     """Xây dựng tệp PDF chất lượng cao từ `CanonicalDocument` (hỗ trợ đầy đủ dấu tiếng Việt Unicode)."""
     out = Path(output_path)
@@ -560,7 +588,16 @@ def build_pdf(
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="kas_lo_"))
         try:
-            dx = build_docx(doc, tmp_dir / "doc.docx", include_cover=include_cover, include_toc=include_toc)
+            dx = build_docx(
+                doc,
+                tmp_dir / "doc.docx",
+                include_cover=include_cover,
+                include_toc=include_toc,
+                header_text=header_text,
+                footer_text=footer_text,
+                watermark=watermark,
+                citations=citations,
+            )
             lo = find_cli_tool("libreoffice") or "libreoffice"
             subprocess.run([lo, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_dir), str(dx)], capture_output=True, timeout=120)
             cand = tmp_dir / "doc.pdf"
@@ -592,7 +629,6 @@ def build_pdf(
 
     # 1. Trang bìa
     if include_cover:
-        # Thanh trang trí đầu trang bìa
         writer.draw_rect(margin_l, A4_HEIGHT_PT - 48, content_w, 6, fill_hex="0F243E")
         cy = A4_HEIGHT_PT - 180.0
         if doc.metadata.organization:
@@ -771,18 +807,49 @@ def build_pdf(
             y -= fs + 5.5
         y -= 4.0
 
-    # Đánh số trang & tiêu đề chạy trên toàn bộ các trang sau trang bìa
+    # 4. Phần Tài liệu tham khảo (Bibliography) nếu có trích dẫn
+    eff_cits = list(citations or [])
+    if not eff_cits:
+        extra_cits = doc.metadata.extra.get("citations")
+        if isinstance(extra_cits, list):
+            eff_cits = [str(c).strip() for c in extra_cits if str(c).strip()]
+    if eff_cits:
+        ensure_space(48.0)
+        y -= 12.0
+        writer.bookmarks.append(("Tài liệu tham khảo", cur_page, y + 15.0))
+        writer.draw_text(margin_l, y, "TÀI LIỆU THAM KHẢO", font_size=15.0, bold=True, color_hex="0F243E")
+        y -= 24.0
+        for c_idx, cit in enumerate(eff_cits, 1):
+            wrapped = writer.wrap_text(f"[{c_idx}] {cit}", content_w - 14.0, 10.0)
+            for l_i, ln in enumerate(wrapped):
+                ensure_space(15.0)
+                writer.draw_text(margin_l + (14.0 if l_i > 0 else 0.0), y, ln, font_size=10.0, color_hex="1E293B")
+                y -= 14.5
+            y -= 3.5
+
+    # 5. Watermark chéo mờ + Tiêu đề chạy & Đánh số trang động
     total_pages = len(writer.pages_ops)
     start_hdr = 1 if include_cover and total_pages > 1 else 0
-    for idx in range(start_hdr, total_pages):
+    eff_header = (header_text or doc.metadata.title)[:75]
+    for idx in range(total_pages):
         ops = writer.pages_ops[idx]
-        # Lưu tạm sang trang tương ứng để vẽ header/footer
         saved_pages = writer.pages_ops
         writer.pages_ops = [ops]
-        writer.draw_text(margin_l, A4_HEIGHT_PT - 34.0, doc.metadata.title[:75], font_size=8.5, color_hex="64748B")
-        pg_lbl = f"Trang {idx + 1} / {total_pages}"
-        pw = writer.measure(pg_lbl, 9.0)
-        writer.draw_text((A4_WIDTH_PT - pw) / 2.0, 28.0, pg_lbl, font_size=9.0, color_hex="64748B")
+        if watermark:
+            # Chèn watermark xuống dưới cùng lớp nội dung để không che chữ
+            before_n = len(ops)
+            writer.draw_watermark(watermark)
+            wm_ops = ops[before_n:]
+            del ops[before_n:]
+            ops[:0] = wm_ops
+        if idx >= start_hdr:
+            writer.draw_text(margin_l, A4_HEIGHT_PT - 34.0, eff_header, font_size=8.5, color_hex="64748B")
+            if footer_text:
+                pg_lbl = footer_text.replace("{page}", str(idx + 1)).replace("{total}", str(total_pages))
+            else:
+                pg_lbl = f"Trang {idx + 1} / {total_pages}"
+            pw = writer.measure(pg_lbl, 9.0)
+            writer.draw_text((A4_WIDTH_PT - pw) / 2.0, 28.0, pg_lbl, font_size=9.0, color_hex="64748B")
         writer.pages_ops = saved_pages
 
     out.write_bytes(writer.finalize_bytes(title=doc.metadata.title, author=", ".join(doc.metadata.authors) or "KAS"))

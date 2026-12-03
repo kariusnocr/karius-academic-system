@@ -18,6 +18,8 @@ from karius_academic_system.studio.core.ir import (
 )
 from karius_academic_system.studio.core.normalizer import (
     NormalizationReport,
+    PersonalLexicon,
+    get_default_lexicon_path,
     normalize_document,
     normalize_text,
     normalize_v6_filename,
@@ -33,6 +35,7 @@ __all__ = [
     "InlineRun",
     "MediaAsset",
     "NormalizationReport",
+    "PersonalLexicon",
     "QAReport",
     "SlideHint",
     "TableData",
@@ -40,6 +43,7 @@ __all__ = [
     "detect_all_engines",
     "find_cli_tool",
     "find_unicode_ttf_font",
+    "get_default_lexicon_path",
     "normalize_document",
     "normalize_text",
     "normalize_v6_filename",

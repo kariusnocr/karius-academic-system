@@ -136,11 +136,14 @@ def _job_transcribe_media(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, 
 
 
 def _job_studio_pipeline(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, Any]:
-    """Chạy quy trình KAS Digitizer Studio (OCR/HTR/ASR/Video → Chuẩn hóa → Word/PDF/PPTX) nền."""
+    """Chạy quy trình KAS Digitizer Studio (OCR/HTR/ASR/Video → Chuẩn hóa → Word/PDF/PPTX/EPUB/LaTeX) nền."""
     from karius_academic_system.studio.pipelines.studio import run_studio_pipeline
+    from karius_academic_system.web.routes_studio import _resolve_vault_or_local_path, _studio_workspace_dir
 
-    src = str(params.get("source_path") or params.get("path") or "").strip()
-    out_dir = str(params.get("output_dir") or "").strip()
+    src_raw = str(params.get("source_path") or params.get("path") or "").strip()
+    src_p = _resolve_vault_or_local_path(src_raw) or Path(src_raw).expanduser().resolve()
+    out_raw = str(params.get("output_dir") or "").strip()
+    out_dir = Path(out_raw).expanduser().resolve() if out_raw else (_studio_workspace_dir("outputs") / src_p.stem)
     raw_fmts = params.get("formats")
     if isinstance(raw_fmts, list) and raw_fmts:
         fmts = [str(f).strip().lower() for f in raw_fmts if str(f).strip()]
@@ -148,19 +151,64 @@ def _job_studio_pipeline(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, A
         fmts = [f.strip().lower() for f in raw_fmts.split(",") if f.strip()]
     else:
         fmts = ["docx", "pdf", "pptx", "md"]
-    ctx.progress(10.0, f"Đang số hóa & xuất bản {Path(src).name}...")
+
+    def _on_prog(done: int, total: int, msg: str) -> None:
+        pct = round((done / float(max(1, total))) * 95.0, 1)
+        ctx.progress(pct, msg)
+
+    ctx.progress(5.0, f"Đang số hóa & xuất bản {src_p.name}...")
     res = run_studio_pipeline(
-        Path(src).expanduser().resolve(),
-        Path(out_dir).expanduser().resolve(),
+        src_p,
+        out_dir,
         formats=fmts,
         title=str(params.get("title") or ""),
         force_mode=str(params.get("mode") or "auto"),
         engine=str(params.get("engine") or "auto"),
         docx_preset=str(params.get("preset") or "academic_vn"),
         pptx_theme=str(params.get("theme") or "academic_navy"),
+        latex_template=str(params.get("latex_template") or "article_vn"),
+        header_text=str(params.get("header_text") or ""),
+        footer_text=str(params.get("footer_text") or ""),
+        watermark=str(params.get("watermark") or ""),
+        auto_deskew=bool(params.get("auto_deskew", True)),
+        hybrid_verify=bool(params.get("hybrid_verify", False)),
+        extract_figures=bool(params.get("extract_figures", False)),
+        progress_callback=_on_prog,
     )
     ctx.progress(100.0, f"Hoàn tất xuất {len(res.outputs)} định dạng")
     return res.to_dict()
+
+
+def _job_studio_batch(ctx: JobContext, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Chạy hoặc tiếp tục (resume) dự án số hóa hàng loạt / sách cuốn chiếu có checkpoint qua SSE."""
+    from karius_academic_system.studio.pipelines.project import StudioProjectManager
+
+    pid = str(params.get("project_id") or "").strip()
+    if not pid:
+        raise ValueError("Thiếu tham số `project_id` cho tác vụ `studio-batch`.")
+    mgr = StudioProjectManager()
+
+    def _on_prog(pct: float, msg: str) -> None:
+        ctx.progress(pct, msg)
+
+    def _is_cancelled() -> bool:
+        try:
+            ctx.check_cancel()
+            return False
+        except Exception:
+            return True
+
+    res = mgr.run_project(
+        pid,
+        resume=bool(params.get("resume", True)),
+        max_workers=max(1, int(params.get("max_workers") or 2)),
+        merge_outputs=bool(params.get("merge_outputs", False)),
+        upload_to_drive=bool(params.get("upload_to_drive", False)),
+        progress_callback=_on_prog,
+        cancel_check=_is_cancelled,
+    )
+    ctx.progress(100.0, f"Hoàn tất dự án Studio `{pid}`")
+    return res
 
 
 register_job_kind("index-content", "Nạp văn bản vào chỉ mục toàn văn", _job_index_content)
@@ -168,6 +216,7 @@ register_job_kind("rag-embed", "Tạo chỉ mục vector Hybrid RAG", _job_rag_e
 register_job_kind("ocr-pdfa", "Chuyển PDF scan sang PDF/A tìm kiếm được", _job_ocr_pdfa)
 register_job_kind("transcribe-media", "Phiên âm bài giảng audio/video vào FTS5/RAG", _job_transcribe_media)
 register_job_kind("studio-pipeline", "Số hóa đa phương thức & xây dựng tài liệu (Studio)", _job_studio_pipeline)
+register_job_kind("studio-batch", "Dự án số hóa hàng loạt & sách cuốn chiếu (Studio Checkpoint)", _job_studio_batch)
 
 
 # -- Handlers Core v2 --------------------------------------------------------------

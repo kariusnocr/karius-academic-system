@@ -683,7 +683,7 @@ _TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "kas_studio_pipeline",
-        "description": "Chạy trọn quy trình KAS Digitizer Studio: Số hóa → Chuẩn hóa → Kiểm định QA → Xuất đồng thời nhiều định dạng (.docx, .pdf, .pptx, .md).",
+        "description": "Chạy trọn quy trình KAS Digitizer Studio: Số hóa → Chuẩn hóa → Kiểm định QA → Xuất đồng thời nhiều định dạng (.docx, .pdf, .pptx, .epub, .tex, .md, second_brain).",
         "annotations": _ann("Chạy quy trình số hóa & xuất bản tổng thể", read_only=False, destructive=False, idempotent=False),
         "inputSchema": {
             "type": "object",
@@ -693,10 +693,82 @@ _TOOLS: List[Dict[str, Any]] = [
                 "formats": {"type": "array", "items": {"type": "string"}, "default": ["docx", "pdf", "pptx", "md"]},
                 "title": {"type": "string", "default": ""},
                 "mode": {"type": "string", "default": "auto"},
+                "watermark": {"type": "string", "default": ""},
+                "latex_template": {"type": "string", "default": "article_vn"},
             },
             "required": ["source_path", "output_dir"],
         },
         "handler": lambda args: _tool_studio_pipeline(args),
+    },
+    {
+        "name": "kas_studio_batch_project",
+        "description": "Tạo, liệt kê, chạy hoặc tiếp tục (resume) dự án số hóa hàng loạt nhiều tệp hoặc sách dài cuốn chiếu có checkpoint.",
+        "annotations": _ann("Quản lý dự án số hóa hàng loạt & sách cuốn chiếu", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "create_batch", "create_book", "run", "merge"], "default": "list"},
+                "project_id": {"type": "string", "default": ""},
+                "name": {"type": "string", "default": ""},
+                "sources": {"type": "array", "items": {"type": "string"}},
+                "source_path": {"type": "string", "default": ""},
+                "output_dir": {"type": "string", "default": ""},
+                "formats": {"type": "array", "items": {"type": "string"}, "default": ["docx", "pdf", "md"]},
+                "max_pages_per_unit": {"type": "integer", "default": 50},
+                "resume": {"type": "boolean", "default": True},
+                "merge_outputs": {"type": "boolean", "default": False},
+            },
+        },
+        "handler": lambda args: _tool_studio_batch_project(args),
+    },
+    {
+        "name": "kas_studio_review_apply",
+        "description": "Xem danh sách hàng đợi hậu kiểm HTR/OCR hoặc áp dụng chỉnh sửa vào `.kasdoc.json`, tự học vào Từ điển cá nhân & tái xuất.",
+        "annotations": _ann("Hậu kiểm HTR/OCR & học Từ điển cá nhân", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ir_path": {"type": "string", "description": "Đường dẫn tệp `.kasdoc.json` hoặc nguồn"},
+                "corrections": {"type": "array", "items": {"type": "object"}},
+                "learn_lexicon": {"type": "boolean", "default": True},
+                "reexport_formats": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["ir_path"],
+        },
+        "handler": lambda args: _tool_studio_review_apply(args),
+    },
+    {
+        "name": "kas_studio_export_second_brain",
+        "description": "Xuất tài liệu số hóa từ Digitizer Studio sang gói KAS Second Brain (MOC + chương [[Wikilinks]] + FSRS Flashcards + JSON Canvas 1.0).",
+        "annotations": _ann("Xuất tài liệu sang KAS Second Brain", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string"},
+                "output_dir": {"type": "string"},
+                "title": {"type": "string", "default": ""},
+                "create_canvas": {"type": "boolean", "default": True},
+                "create_flashcards": {"type": "boolean", "default": True},
+                "register_in_db": {"type": "boolean", "default": True},
+            },
+            "required": ["source_path", "output_dir"],
+        },
+        "handler": lambda args: _tool_studio_export_second_brain(args),
+    },
+    {
+        "name": "kas_studio_lexicon",
+        "description": "Xem, thêm hoặc xóa quy tắc trong Từ điển sửa lỗi OCR/HTR/ASR cá nhân (PersonalLexicon).",
+        "annotations": _ann("Quản lý Từ điển sửa lỗi Studio cá nhân", read_only=False, destructive=False, idempotent=False),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "add", "remove"], "default": "list"},
+                "wrong": {"type": "string", "default": ""},
+                "right": {"type": "string", "default": ""},
+                "is_regex": {"type": "boolean", "default": False},
+            },
+        },
+        "handler": lambda args: _tool_studio_lexicon(args),
     },
     {
         "name": "kas_ai_suggest_name",
@@ -1111,8 +1183,115 @@ def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
         formats=list(args.get("formats") or ["docx", "pdf", "pptx", "md"]),
         title=str(args.get("title") or ""),
         force_mode=str(args.get("mode") or "auto"),
+        watermark=str(args.get("watermark") or ""),
+        latex_template=str(args.get("latex_template") or "article_vn"),
     )
     return {"ok": True, "result": res.to_dict()}
+
+
+def _tool_studio_batch_project(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.pipelines.project import StudioProjectManager
+
+    mgr = StudioProjectManager()
+    action = str(args.get("action") or "list").lower().strip()
+    if action == "list":
+        return {"ok": True, "projects": mgr.list_projects()}
+    if action == "create_batch":
+        srcs = [Path(str(s)).expanduser().resolve() for s in (args.get("sources") or []) if str(s).strip()]
+        if not srcs and args.get("source_path"):
+            srcs = [Path(str(args["source_path"])).expanduser().resolve()]
+        out_raw = str(args.get("output_dir") or "").strip()
+        proj = mgr.create_batch_project(
+            name=str(args.get("name") or "Dự án Hàng loạt"),
+            sources=srcs,
+            output_dir=Path(out_raw).expanduser().resolve() if out_raw else None,
+            formats=list(args.get("formats") or ["docx", "pdf", "md"]),
+        )
+        return {"ok": True, "project": proj.to_dict()}
+    if action == "create_book":
+        src_p = Path(str(args.get("source_path") or "")).expanduser().resolve()
+        out_raw = str(args.get("output_dir") or "").strip()
+        proj = mgr.create_rolling_book_project(
+            name=str(args.get("name") or src_p.stem),
+            source_path=src_p,
+            max_pages_per_unit=max(1, int(args.get("max_pages_per_unit") or 50)),
+            output_dir=Path(out_raw).expanduser().resolve() if out_raw else None,
+            formats=list(args.get("formats") or ["docx", "pdf", "epub", "md"]),
+        )
+        return {"ok": True, "project": proj.to_dict()}
+    if action == "run":
+        pid = str(args.get("project_id") or "").strip()
+        return mgr.run_project(
+            pid,
+            resume=bool(args.get("resume", True)),
+            merge_outputs=bool(args.get("merge_outputs", False)),
+        )
+    if action == "merge":
+        pid = str(args.get("project_id") or "").strip()
+        proj_opt = mgr.get_project(pid)
+        if proj_opt is None:
+            return {"ok": False, "error": f"Không tìm thấy dự án: {pid}"}
+        return mgr.merge_project_documents(proj_opt, formats=args.get("formats"))
+    return {"ok": False, "error": f"Hành động không hợp lệ: {action}"}
+
+
+def _tool_studio_review_apply(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.builders import export_document
+    from karius_academic_system.studio.core.ir import CanonicalDocument
+    from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
+    from karius_academic_system.studio.vision.htr import apply_review_corrections, extract_review_queue
+
+    p = Path(str(args["ir_path"])).expanduser().resolve()
+    doc = CanonicalDocument.load(p) if p.suffix.lower() == ".json" else ingest_to_canonical(p)[0]
+    corrs = args.get("corrections")
+    if not corrs:
+        q = extract_review_queue(doc)
+        return {"ok": True, "count": len(q), "review_queue": q}
+    res = apply_review_corrections(doc, corrs, learn_lexicon=bool(args.get("learn_lexicon", True)))
+    if p.suffix.lower() == ".json":
+        doc.save(p)
+    reexported: Dict[str, str] = {}
+    for fmt in args.get("reexport_formats") or []:
+        fc = str(fmt).lower().lstrip(".")
+        reexported[fc] = str(export_document(doc, p.with_suffix(f".{fc}"), fmt=fc))
+    return {"ok": True, "review": res, "reexported": reexported}
+
+
+def _tool_studio_export_second_brain(args: Dict[str, Any]) -> Dict[str, Any]:
+    from pathlib import Path
+
+    from karius_academic_system.studio.builders.second_brain_exporter import export_to_second_brain
+    from karius_academic_system.studio.core.ir import CanonicalDocument
+    from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
+
+    src = Path(str(args["source_path"])).expanduser().resolve()
+    out_dir = Path(str(args["output_dir"])).expanduser().resolve()
+    doc = CanonicalDocument.load(src) if src.suffix.lower() == ".json" else ingest_to_canonical(src, title=str(args.get("title") or ""))[0]
+    return export_to_second_brain(
+        doc,
+        out_dir,
+        create_canvas=bool(args.get("create_canvas", True)),
+        create_flashcards=bool(args.get("create_flashcards", True)),
+        register_in_db=bool(args.get("register_in_db", True)),
+    )
+
+
+def _tool_studio_lexicon(args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.normalizer import PersonalLexicon
+
+    lex = PersonalLexicon()
+    action = str(args.get("action") or "list").lower().strip()
+    if action == "add":
+        changed = lex.add_rule(str(args.get("wrong") or ""), str(args.get("right") or ""), is_regex=bool(args.get("is_regex", False)))
+        return {"ok": True, "changed": changed, "lexicon": lex.to_dict()}
+    if action == "remove":
+        changed = lex.remove_rule(str(args.get("wrong") or ""), is_regex=bool(args.get("is_regex", False)))
+        return {"ok": True, "changed": changed, "lexicon": lex.to_dict()}
+    return {"ok": True, "lexicon": lex.to_dict()}
 
 
 def _tool_ai_suggest_name(args: Dict[str, Any]) -> Dict[str, Any]:
