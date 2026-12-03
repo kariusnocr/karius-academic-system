@@ -70,7 +70,8 @@ def _sha256(path: Path) -> str:
 
 def detect_image_magic(path: Path) -> str:
     try:
-        head = path.read_bytes()[:32]
+        with open(path, "rb") as f:
+            head = f.read(64)
     except OSError:
         return "missing"
     if not head:
@@ -81,12 +82,19 @@ def detect_image_magic(path: Path) -> str:
         return "png"
     if head.startswith((b"GIF87a", b"GIF89a")):
         return "gif"
-    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
-        return "webp"
+    if head.startswith(b"RIFF") and len(head) >= 12:
+        if head[8:12] == b"WEBP":
+            return "webp"
+        if head[8:12].startswith(b"CDR"):
+            return "cdr"
     if head.startswith(b"BM"):
         return "bmp"
     if head.startswith((b"II*\x00", b"MM\x00*")):
         return "tiff"
+    if head.startswith(b"8BPS"):
+        return "psd"
+    if len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in {b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif"}:
+        return "heic"
     return "unknown"
 
 

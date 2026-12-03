@@ -347,70 +347,14 @@ def analyze_audio_signal(path: Path, duration_sec: float) -> Dict[str, Any]:
     return fb or {}
 
 
+from karius_academic_system.studio.audio.processor import (
+    compute_audio_fingerprint as _studio_compute_audio_fingerprint,
+)
+
+
 def compute_audio_fingerprint(path: Path) -> Tuple[str, List[float]]:
-    """
-    Trích xuất dấu vân tay âm học trên 180 giây đầu ở dạng PCM 8kHz mono:
-    - Trả về `(hash_64bit_hex, vector_nang_luong_64_chieu)` bất biến với bitrate/codec.
-    """
-    import numpy as np  # type: ignore
-
-    pcm = b""
-    if shutil.which("ffmpeg"):
-        try:
-            proc = subprocess.run(
-                ["ffmpeg", "-v", "error", "-t", "180", "-i", str(path), "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"],
-                capture_output=True,
-                timeout=60,
-            )
-            if proc.returncode == 0 and proc.stdout:
-                pcm = proc.stdout
-        except Exception:
-            pcm = b""
-
-    if not pcm:
-        try:
-            with wave.open(str(path), "rb") as wf:
-                sr = wf.getframerate()
-                ch = wf.getnchannels()
-                sw = wf.getsampwidth()
-                if sw == 2 and sr > 0:
-                    raw = wf.readframes(min(wf.getnframes(), sr * 180))
-                    arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
-                    if ch > 1:
-                        arr = arr.reshape(-1, ch).mean(axis=1)
-                    if sr != 8000 and len(arr) > 10:
-                        xp = np.linspace(0.0, 1.0, len(arr))
-                        xnew = np.linspace(0.0, 1.0, max(64, int(len(arr) * (8000.0 / sr))))
-                        arr = np.interp(xnew, xp, arr)
-                    pcm_arr = arr / 32768.0
-                else:
-                    return "", []
-        except Exception:
-            return "", []
-    else:
-        pcm_arr = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-
-    if len(pcm_arr) < 128:
-        return "", []
-
-    # Chia thành tối đa 320 khung đều nhau để tạo đường bao log-RMS rồi nội suy về 64 điểm
-    n_bins = min(320, max(65, len(pcm_arr) // 512))
-    chunks = np.array_split(pcm_arr, n_bins)
-    curve = np.array([math.log10(float(np.sqrt(np.mean(c * c))) + 1e-6) for c in chunks], dtype=np.float64)
-
-    xp = np.linspace(0.0, 1.0, len(curve))
-    vec64 = np.interp(np.linspace(0.0, 1.0, 64), xp, curve)
-    vec65 = np.interp(np.linspace(0.0, 1.0, 65), xp, curve)
-
-    # Chuẩn hóa L2 để dùng độ tương đồng cosine
-    centered = vec64 - float(np.mean(vec64))
-    norm = float(np.linalg.norm(centered))
-    unit_vec = [round(float(x / norm), 3) for x in centered] if norm > 1e-8 else [0.0] * 64
-
-    val = 0
-    for i in range(64):
-        val = (val << 1) | (1 if vec65[i + 1] > vec65[i] else 0)
-    return f"{val:016x}", unit_vec
+    """Trích xuất dấu vân tay âm học 64-bit & vector đường bao năng lượng 64 chiều qua lõi `studio/audio/processor.py`."""
+    return _studio_compute_audio_fingerprint(Path(path))
 
 
 def classify_audio_role(name: str, parent_path: str, duration_sec: float, meta: Dict[str, Any]) -> str:

@@ -86,25 +86,8 @@ def has_glued_unaccented_name(name: str) -> bool:
     return False
 
 
-def _aspect_label(w: int, h: int) -> str:
-    if w <= 0 or h <= 0:
-        return "khac"
-    ratio = w / float(h)
-    presets = [
-        (16 / 9, "16:9"),
-        (9 / 16, "9:16"),
-        (4 / 3, "4:3"),
-        (3 / 4, "3:4"),
-        (1.0, "1:1"),
-    ]
-    best = "khac"
-    best_diff = 0.08
-    for target, lbl in presets:
-        diff = abs(ratio - target) / target
-        if diff < best_diff:
-            best_diff = diff
-            best = lbl
-    return best
+from karius_academic_system.studio.media.image_analyzer import _aspect_label
+from karius_academic_system.studio.media.video_analyzer import _parse_fps
 
 
 def _resolution_tier(w: int, h: int) -> str:
@@ -121,23 +104,6 @@ def _resolution_tier(w: int, h: int) -> str:
     if short >= 480:
         return "480p"
     return "SD_Thap"
-
-
-def _parse_fps(raw: str) -> float:
-    s = (raw or "").strip()
-    if not s or s == "0/0":
-        return 0.0
-    if "/" in s:
-        a, b = s.split("/", 1)
-        try:
-            num, den = float(a), float(b)
-            return round(num / den, 2) if den > 0 else 0.0
-        except ValueError:
-            return 0.0
-    try:
-        return round(float(s), 2)
-    except ValueError:
-        return 0.0
 
 
 def inspect_video_streams(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
