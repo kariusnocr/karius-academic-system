@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from karius_academic_system.studio.builders.docx_builder import verify_docx
+from karius_academic_system.studio.builders.epub_builder import verify_epub
+from karius_academic_system.studio.builders.latex_builder import verify_latex
 from karius_academic_system.studio.builders.pdf_builder import verify_pdf
 from karius_academic_system.studio.builders.pptx_builder import verify_pptx
 from karius_academic_system.studio.core.ir import BlockType, CanonicalDocument, QAReport
@@ -92,6 +94,10 @@ def audit_canonical_document(
             chk = verify_pdf(p)
         elif ext == ".pptx":
             chk = verify_pptx(p)
+        elif ext == ".epub":
+            chk = verify_epub(p)
+        elif ext == ".tex":
+            chk = verify_latex(p)
         else:
             chk = {"ok": p.is_file() and p.stat().st_size > 0, "size_bytes": p.stat().st_size if p.is_file() else 0}
         artifact_checks[p.name] = chk

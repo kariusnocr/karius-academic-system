@@ -22,7 +22,12 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from karius_academic_system.studio.audio.processor import analyze_audio_file, prepare_speech_wav
+from karius_academic_system.studio.audio.processor import (
+    analyze_audio_file,
+    plan_audio_chunks,
+    prepare_speech_wav,
+    slice_audio_chunks,
+)
 from karius_academic_system.studio.core.engines import find_cli_tool, has_python_module
 from karius_academic_system.studio.core.ir import (
     BlockType,
@@ -395,6 +400,8 @@ def transcribe_audio_file(
     speaker_map: Optional[Dict[str, str]] = None,
     denoise: bool = False,
     remove_fillers: bool = False,
+    max_chunk_sec: float = 600.0,
+    max_api_bytes: int = 18 * 1024 * 1024,
     vision_client: Optional[VisionLLMClient] = None,
 ) -> Tuple[CanonicalDocument, TranscriptionResult]:
     """Gỡ băng trọn gói tệp âm thanh/video hoặc chuẩn hóa phụ đề `.srt`/`.vtt` → `(CanonicalDocument, TranscriptionResult)`."""
@@ -452,6 +459,19 @@ def transcribe_audio_file(
     det_lang = language or "vi"
     eng_label = chosen
 
+    def _prepare_api_chunks(audio_file: Path) -> List[Tuple[float, Path]]:
+        nonlocal tmp_dir
+        file_sz = audio_file.stat().st_size if audio_file.is_file() else 0
+        need_chunk = (dur > max_chunk_sec > 0) or (file_sz > max_api_bytes > 0)
+        if not need_chunk:
+            return [(0.0, audio_file)]
+        ranges = plan_audio_chunks(analysis.speech_intervals, dur, max_chunk_sec=max_chunk_sec)
+        if len(ranges) <= 1:
+            return [(0.0, audio_file)]
+        if tmp_dir is None:
+            tmp_dir = Path(tempfile.mkdtemp(prefix="kas_asr_"))
+        return slice_audio_chunks(audio_file, ranges, tmp_dir / "chunks")
+
     try:
         if chosen == "faster_whisper" and has_python_module("faster_whisper"):
             segs, det_lang, w_dur = _transcribe_faster_whisper(work_audio, language=language, model_size=model_size)
@@ -468,12 +488,25 @@ def transcribe_audio_file(
             finally:
                 shutil.rmtree(out_tmp, ignore_errors=True)
         elif chosen == "openai_api":
-            segs, det_lang, w_dur = _transcribe_openai_api(work_audio, language=language)
-            dur = dur or w_dur
-            eng_label = "openai_whisper_api"
+            chunk_files = _prepare_api_chunks(work_audio)
+            for offset_s, cf in chunk_files:
+                c_segs, c_lang, c_dur = _transcribe_openai_api(cf, language=language)
+                det_lang = c_lang or det_lang
+                for sg in c_segs:
+                    sg.start_sec = round(sg.start_sec + offset_s, 2)
+                    sg.end_sec = round(sg.end_sec + offset_s, 2)
+                    segs.append(sg)
+                dur = max(dur, offset_s + c_dur)
+            eng_label = f"openai_whisper_api({len(chunk_files)}ch)" if len(chunk_files) > 1 else "openai_whisper_api"
         elif chosen == "gemini_audio":
-            segs = _transcribe_gemini_audio(work_audio, vision_client=vision_client)
-            eng_label = "gemini_audio"
+            chunk_files = _prepare_api_chunks(work_audio)
+            for offset_s, cf in chunk_files:
+                c_segs = _transcribe_gemini_audio(cf, vision_client=vision_client)
+                for sg in c_segs:
+                    sg.start_sec = round(sg.start_sec + offset_s, 2)
+                    sg.end_sec = round(sg.end_sec + offset_s, 2)
+                    segs.append(sg)
+            eng_label = f"gemini_audio({len(chunk_files)}ch)" if len(chunk_files) > 1 else "gemini_audio"
         else:
             eng_label = "vad_only"
             warnings.append(

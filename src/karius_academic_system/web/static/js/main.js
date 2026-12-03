@@ -1,5 +1,6 @@
 // KAS v2.7.0 — Điểm vào của các mô-đun ES (nạp sau app.js cổ điển; không cần bundler).
 import { initAcademicWorkspaceUi } from './academic_workspace.js';
+import { initDigitizerStudioUi } from './digitizer_studio.js';
 import { connectEvents, onJobUpdate } from './events.js';
 import { initFileStudioUi } from './file_studio.js';
 import { initKnowledgeGraphUi } from './knowledge_graph.js';
@@ -22,6 +23,7 @@ function boot() {
   initKnowledgeGraphUi();
   initSecondBrainProUi();
   initFileStudioUi();
+  initDigitizerStudioUi();
   connectEvents();
   onJobUpdate((job) => {
     const badge = document.getElementById('consoleStatusBadge');

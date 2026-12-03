@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from xml.sax.saxutils import escape
 
 from karius_academic_system.studio.core.ir import (
@@ -479,6 +479,10 @@ def build_docx(
     include_cover: bool = True,
     include_toc: bool = True,
     page_break_on_h1: bool = False,
+    header_text: str = "",
+    footer_text: str = "",
+    watermark: str = "",
+    citations: Optional[Sequence[str]] = None,
 ) -> Path:
     """Xây dựng tệp Microsoft Word `.docx` chuẩn OOXML từ `CanonicalDocument`."""
     out = Path(output_path)
@@ -739,6 +743,40 @@ def build_docx(
                         cap = f"Hình {fig_counter}. {cap}"
                     body.append(_text_para(cap, theme, size_pt=10.5, italic=True, color_hex=theme.muted_hex, align="center", space_after_pt=10.0))
 
+    # 4. Tài liệu tham khảo (Bibliography chuẩn treo lề APA/IEEE/TCVN)
+    eff_cits = list(citations or [])
+    if not eff_cits:
+        extra_cits = doc.metadata.extra.get("citations")
+        if isinstance(extra_cits, list):
+            eff_cits = [str(c).strip() for c in extra_cits if str(c).strip()]
+    if eff_cits:
+        body.append(
+            _text_para(
+                "TÀI LIỆU THAM KHẢO",
+                theme,
+                size_pt=15.0,
+                bold=True,
+                color_hex=theme.primary_hex,
+                style_id="Heading1",
+                align="left",
+                space_before_pt=18.0,
+                space_after_pt=8.0,
+                keep_next=True,
+            )
+        )
+        for c_idx, cit in enumerate(eff_cits, 1):
+            body.append(
+                _text_para(
+                    f"[{c_idx}] {cit}",
+                    theme,
+                    size_pt=max(10.5, theme.body_size_pt - 1.0),
+                    align="both",
+                    left_indent_dxa=int(0.8 * DXA_PER_CM),
+                    space_after_pt=4.0,
+                    line_mult=1.2,
+                )
+            )
+
     sect_pr = (
         "<w:sectPr>"
         '<w:headerReference w:type="default" r:id="rIdHeader1"/>'
@@ -757,21 +795,34 @@ def build_docx(
         f"<w:body>{''.join(body)}{sect_pr}</w:body></w:document>"
     )
 
+    hdr_label = header_text.strip() or doc.metadata.title
+    if watermark.strip():
+        hdr_label = f"{hdr_label}   [{watermark.strip()}]"
     header_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        + _text_para(doc.metadata.title, theme, size_pt=9.5, italic=True, color_hex=theme.muted_hex, align="right", space_after_pt=4.0)
+        + _text_para(hdr_label, theme, size_pt=9.5, italic=True, color_hex=theme.muted_hex, align="right", space_after_pt=4.0)
         + "</w:hdr>"
     )
 
-    footer_xml = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
-        f'<w:r>{_rpr_xml(theme.font_body, size_pt=10.0, color_hex=theme.muted_hex)}<w:t xml:space="preserve">Trang </w:t></w:r>'
-        f'<w:fldSimple w:instr="PAGE"><w:r>{_rpr_xml(theme.font_body, size_pt=10.0, color_hex=theme.muted_hex)}<w:t>1</w:t></w:r></w:fldSimple>'
-        "</w:p></w:ftr>"
-    )
+    if footer_text.strip():
+        footer_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+            f'<w:r>{_rpr_xml(theme.font_body, size_pt=9.5, color_hex=theme.muted_hex)}<w:t xml:space="preserve">{escape(footer_text.strip())} — Trang </w:t></w:r>'
+            f'<w:fldSimple w:instr="PAGE"><w:r>{_rpr_xml(theme.font_body, size_pt=9.5, color_hex=theme.muted_hex)}<w:t>1</w:t></w:r></w:fldSimple>'
+            "</w:p></w:ftr>"
+        )
+    else:
+        footer_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+            f'<w:r>{_rpr_xml(theme.font_body, size_pt=10.0, color_hex=theme.muted_hex)}<w:t xml:space="preserve">Trang </w:t></w:r>'
+            f'<w:fldSimple w:instr="PAGE"><w:r>{_rpr_xml(theme.font_body, size_pt=10.0, color_hex=theme.muted_hex)}<w:t>1</w:t></w:r></w:fldSimple>'
+            "</w:p></w:ftr>"
+        )
 
     settings_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

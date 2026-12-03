@@ -1,6 +1,6 @@
-# Hướng Dẫn Sử Dụng Chi Tiết — Karius Academic System (KAS v2.8.0)
+# Hướng Dẫn Sử Dụng Chi Tiết — Karius Academic System (KAS v2.9.0)
 
-> **Phiên bản áp dụng**: KAS `v2.8.0` (`versionCode 20800` · SQLite WAL Schema v8)  
+> **Phiên bản áp dụng**: KAS `v2.9.0` (`versionCode 20900` · SQLite WAL Schema v8)  
 > **Nền tảng hỗ trợ chính thức**: **Windows 10/11** (tương thích Smart App Control) và **Android 8.0+** (API 26–35)  
 > **Trang chủ & Tài liệu trực tuyến**: https://kariusnocr.github.io/karius-academic-system/
 
@@ -27,16 +27,16 @@
 
 **Karius Academic System (KAS)** là bộ công cụ quản trị tri thức học thuật toàn diện, hoạt động **ưu tiên cục bộ (Local-First)** và **không thu thập dữ liệu người dùng (Zero Telemetry)**:
 
-- **Sở hữu 100% dữ liệu**: Mọi tệp tài liệu, chỉ mục SQLite WAL v8 (`kas.db`), vector tìm kiếm Hybrid RAG, mạng lưới tri thức Second Brain và ảnh chụp lịch sử tệp (`file_revisions`) đều nằm trực tiếp trên máy tính hoặc điện thoại của bạn.
-- **Một lõi duy nhất cho mọi bề mặt**: Giao diện Desktop (`kas desktop`), Web Workspace (`kas ui`), dòng lệnh (`kas` với **52 lệnh chuẩn + 16 bí danh**), ứng dụng gốc Android (`kas-android.apk`) và máy chủ **MCP `2026-07-28` (46 công cụ)** dùng chung 100% logic nghiệp vụ.
+- **Sở hữu 100% dữ liệu**: Mọi tệp tài liệu, chỉ mục SQLite WAL v8 (`kas.db`), vector tìm kiếm Hybrid RAG, mạng lưới tri thức Second Brain, từ điển cá nhân Digitizer (`lexicon.json`) và ảnh chụp lịch sử tệp (`file_revisions`) đều nằm trực tiếp trên máy tính hoặc điện thoại của bạn.
+- **Một lõi duy nhất cho mọi bề mặt**: Giao diện Desktop (`kas desktop`), Web Workspace (`kas ui`), dòng lệnh (`kas` với **52 lệnh chuẩn + 16 bí danh**), ứng dụng gốc Android (`kas-android.apk`) và máy chủ **MCP `2026-07-28` (50 công cụ)** dùng chung 100% logic nghiệp vụ.
 - **An toàn mặc định**: Lệnh quét `kas quet` luôn **chỉ đọc (read-only)**; các thao tác di chuyển/đổi tên/xóa đi qua vùng cách ly `.kas_quarantine/` và **Sổ cái Hoàn tác hợp nhất (`kas undo`)**; mọi lần lưu trong **KAS File Studio** đều kiểm tra xung đột `SHA-256` và tự chụp **Revision Snapshot**.
 
 ```mermaid
 flowchart LR
     A["1. Thu thập & Đa kho\n(Local, Drive, WebDAV, S3, rclone)"] --> B["2. Lập chỉ mục & Chuẩn hóa\n(SQLite WAL v8 + FTS5 + V6/V7)"]
-    B --> C["3. Đọc & Chỉnh sửa\n(KAS File Studio + Digitizer Studio)"]
+    B --> C["3. Số hóa & Biên tập\n(Digitizer Studio Workbench + File Studio)"]
     C --> D["4. Second Brain\n(Graph, Canvas 1.0, FSRS v4.5, Dataview)"]
-    D --> E["5. AI & Đồng bộ\n(GraphRAG, 46 MCP Tools, Android LAN Sync)"]
+    D --> E["5. AI & Đồng bộ\n(GraphRAG, 50 MCP Tools, Android LAN Sync)"]
 ```
 
 ---
@@ -72,7 +72,7 @@ kas uninstall --thuc-thi
 1. **Ứng dụng Native Android APK v2 (Khuyên dùng)**:
    - Tải [`kas-android.apk`](https://github.com/kariusnocr/karius-academic-system/releases/latest/download/kas-android.apk) (nhúng sẵn Python 3.11 qua Chaquopy).
    - Chạm để cài đặt trực tiếp. Mọi phiên bản chính thức đều ký bằng **cùng một chứng chỉ phát hành cố định**, giúp cài đè cập nhật không mất dữ liệu kho:
-     - **Package ID**: `io.github.kariusnocr.kas` (`versionCode 20800` cho `v2.8.0`)
+     - **Package ID**: `io.github.kariusnocr.kas` (`versionCode 20900` cho `v2.9.0`)
      - **SHA-1**: `FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC`
      - **SHA-256**: `EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96`
 2. **Android Termux (dành cho người dùng CLI nâng cao)**:
@@ -411,28 +411,38 @@ kas smart-rules run ./inbox/file.pdf --thuc-thi
 
 ## 9. KAS Digitizer Studio — Số hóa OCR, HTR, Whisper & Media
 
-Phân hệ **KAS Digitizer Studio** (`kas studio` / `kas-studio`) và bộ số hóa cuốn chiếu (`kas so-hoa` / `kas-digitizer`) giúp chuyển đổi nguồn scan, chữ viết tay, âm thanh và video bài giảng thành tài liệu học thuật chỉnh chu:
+Phân hệ **KAS Digitizer Studio v2.9.0** (`kas studio` / `kas-studio`, tích hợp trực tiếp thẻ **Digitizer Studio Workbench** ngay trong giao diện Web/Desktop và cầu nối cuốn chiếu `kas so-hoa` / `digitizer/studio_bridge.py`) biến tài liệu scan, chữ viết tay, âm thanh và video bài giảng thành tài liệu học thuật chỉnh chu ở mọi định dạng:
+
+- **Digitizer Studio Workbench (UI 4 khung)**: Kéo-thả tải nguồn hoặc chọn trực tiếp tệp từ kho hiện hành, theo dõi tiến độ **SSE thời gian thực** (`studio-pipeline`, `studio-batch`), đối chiếu song song **Side-by-Side ảnh gốc ↔ khối văn bản**, sửa trực tiếp hàng đợi hậu kiểm **HTR/OCR Review Queue** để **Personal Lexicon** tự học, quản lý dự án **Batch / Rolling Book Checkpoint** và xuất 1 chạm sang **File Studio** hoặc **Second Brain**.
+- **Vision / Audio Core v2**: Tiền xử lý ảnh vector hóa NumPy (fallback thuần Pillow), tự động **Auto-Deskew** căn thẳng trang nghiêng, tách **hình minh họa (`extract_figure_regions`)**, nhận diện **bảng & công thức toán**, xác minh **Hybrid Vision-LLM** cho khối độ tin cậy thấp, và tự động cắt đoạn âm thanh **VAD Chunking** ghép lại mốc thời gian cho bản ghi bài giảng dài.
+- **Document Builders v2**: Xuất đồng thời **Word (`.docx`)**, **PDF** (hỗ trợ header/footer động, watermark chéo, tài liệu tham khảo & chế độ an toàn khi thiếu font TTF), **PowerPoint (`.pptx`)**, **EPUB 3.3 thuần Python (`.epub`)**, **LaTeX học thuật tiếng Việt (`.tex` + `.bib`)**, **Markdown/HTML/SRT** và **KAS Second Brain Bundle** (MOC + ghi chú từng chương `[[Wikilinks]]` + Flashcards FSRS + Obsidian JSON Canvas 1.0 + đăng ký SQLite).
 
 ```bash
 # Kiểm tra động cơ hiện có (Tesseract, OCRmyPDF, RapidOCR, Docling, faster-whisper, FFmpeg)
 kas studio engines
 
-# Chạy OCR đa động cơ (hỗ trợ bố cục 2 cột tiếng Việt + tiếng Anh)
-kas studio ocr sach_scan.pdf --lang vie+eng
+# Chạy OCR đa động cơ (tự động căn thẳng Auto-Deskew, 2 cột, bảng/công thức, xác minh Hybrid VLM)
+kas studio ocr sach_scan.pdf --lang vie+eng --hybrid-verify
 
-# Tạo PDF/A có lớp văn bản tìm kiếm được
-kas ocr bai_giang_scan.pdf -o bai_giang_pdfa.pdf --lang vie+eng
-
-# Nhận dạng chữ viết tay (HTR)
+# Nhận dạng chữ viết tay (HTR) & hậu kiểm với Từ điển cá nhân (Personal Lexicon)
 kas studio htr ghi_chep_viet_tay.jpg
+kas studio review ./outputs/document.json --export-queue queue.json
+kas studio lexicon list && kas studio lexicon add "triet hoc" "triết học"
 
-# Gỡ băng âm thanh/video ngoại tuyến bằng faster-whisper và nạp thẳng vào FTS5/RAG
+# Gỡ băng âm thanh/video dài (tự cắt đoạn VAD & ghép mốc thời gian) và nạp thẳng vào FTS5/RAG
 kas phien-am bai_giang_01.mp3 --lang vi --model small --nap-fts
 
-# Chạy dây chuyền đầu-cuối xuất đồng thời Word (.docx), PDF, PowerPoint (.pptx), Markdown
-kas studio pipeline tai_lieu.md --out-dir ./outputs --formats docx,pdf,pptx,md
+# Chạy dây chuyền đầu-cuối xuất đồng thời DOCX, PDF (watermark), PPTX, EPUB 3.3, LaTeX & Second Brain
+kas studio pipeline tai_lieu.pdf --out-dir ./outputs --formats docx,pdf,pptx,epub,tex,second_brain \
+  --watermark "BẢN THẢO" --header "Giáo trình KAS" --latex-template article_vn
 
-# Số hóa sách dày từng chương có QA hậu kiểm & ghép bản hoàn chỉnh (.docx Times New Roman)
+# Số hóa hàng loạt (Batch) & Sách cuốn chiếu (Rolling Book) có Checkpoint Pause/Resume
+kas studio batch create "GiaoTrinh_TrietHoc" ./scans --formats docx,epub,tex
+kas studio batch run <project_id> --resume --workers 2 --merge
+kas studio book create "Sach_300_Trang" ./sach_scan.pdf --pages-per-unit 25 --formats docx,pdf,epub
+kas studio to-brain ./outputs/document.json --out-dir ./vault/SecondBrain
+
+# Cầu nối kế thừa `kas so-hoa` (100% tương thích ngược)
 kas so-hoa plan --input sach_scan.pdf --work-dir ./work --scan-toc
 kas so-hoa process-rolling --work-dir ./work
 kas so-hoa assemble-master --work-dir ./work
@@ -462,7 +472,7 @@ kas ai study flashcards --topic "Kinh tế vĩ mô" --format tsv
 
 ### 10.2. Kết nối Claude Desktop, Cursor & Antigravity qua MCP `2026-07-28`
 
-Máy chủ MCP tích hợp cung cấp **46 công cụ** (19 lõi + 7 Digitizer Studio + 3 AI Naming + 12 Second Brain + 5 File Studio), **5 tài nguyên tĩnh**, **4 mẫu URI `kas://`** và **5 Prompts**:
+Máy chủ MCP tích hợp cung cấp **50 công cụ** (19 lõi + **11 Digitizer Studio** + 3 AI Naming + 12 Second Brain + 5 File Studio), **5 tài nguyên tĩnh**, **4 mẫu URI `kas://`** và **5 Prompts**:
 
 ```bash
 # Sinh sẵn JSON cấu hình cho ứng dụng AI bạn dùng

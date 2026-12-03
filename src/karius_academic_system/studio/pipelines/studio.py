@@ -1,8 +1,9 @@
 """Bộ điều phối Pipeline Tổng thể của KAS Digitizer Studio (`studio.py`).
 
-Tự động định tuyến mọi định dạng đầu vào → Số hóa (OCR / HTR / ASR / Video Lecture-to-Notes / Office Parser)
-→ Chuẩn hóa (`CanonicalDocument`) → Kiểm định QA → Xuất bản đồng thời sang Word (`.docx`),
-PDF (`.pdf`), PowerPoint (`.pptx`), Markdown (`.md`), HTML (`.html`), Phụ đề (`.srt`/`.vtt`), JSON IR.
+Tự động định tuyến mọi định dạng đầu vào → Số hóa (OCR / HTR / ASR / Video Lecture-to-Notes / Office & HTML Parser)
+→ Chuẩn hóa (`CanonicalDocument` + `PersonalLexicon`) → Kiểm định QA → Xuất bản đồng thời sang Word (`.docx`),
+PDF (`.pdf`), PowerPoint (`.pptx`), EPUB 3 (`.epub`), LaTeX (`.tex`), Markdown (`.md`), HTML (`.html`),
+Phụ đề (`.srt`/`.vtt`), JSON IR & KAS Second Brain (MOC + Wikilinks + FSRS + JSON Canvas 1.0).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import zipfile
 from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system.studio.audio.processor import AUDIO_EXTENSIONS
 from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
@@ -25,6 +26,7 @@ from karius_academic_system.studio.core.ir import (
     CanonicalDocument,
     DocBlock,
     DocumentMetadata,
+    MediaAsset,
     QAReport,
     TableData,
 )
@@ -115,18 +117,67 @@ def _xml_local(tag: str) -> str:
 
 
 class _SimpleHTMLParser(HTMLParser):
-    def __init__(self) -> None:
+    """Phân tích HTML/XHTML bảo toàn tiêu đề, đoạn văn, danh sách, trích dẫn, bảng `<table>` và hình ảnh `<img>`."""
+
+    def __init__(self, base_dir: Optional[Path] = None) -> None:
         super().__init__(convert_charrefs=True)
+        self.base_dir = base_dir
         self.blocks: List[DocBlock] = []
         self._tag: Optional[str] = None
         self._buf: List[str] = []
         self._skip = 0
+        self._in_table = False
+        self._table_rows: List[List[str]] = []
+        self._cur_row: List[str] = []
+        self._in_cell = False
+        self._cell_buf: List[str] = []
+        self._tbl_cnt = 0
+        self._img_cnt = 0
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
         t = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
         if t in {"script", "style"}:
             self._skip += 1
-        elif self._skip == 0 and t in {"h1", "h2", "h3", "h4", "p", "li", "blockquote"}:
+            return
+        if self._skip > 0:
+            return
+        if t == "table":
+            self._flush()
+            self._in_table = True
+            self._table_rows = []
+            return
+        if self._in_table:
+            if t == "tr":
+                self._cur_row = []
+            elif t in {"td", "th"}:
+                self._in_cell = True
+                self._cell_buf = []
+            return
+        if t == "img":
+            src = attr_map.get("src", "").strip()
+            alt = attr_map.get("alt", "").strip()
+            if src:
+                img_path = src
+                if self.base_dir is not None and not Path(src).is_absolute():
+                    cand = (self.base_dir / src).resolve()
+                    if cand.is_file():
+                        img_path = str(cand)
+                self._img_cnt += 1
+                self.blocks.append(
+                    DocBlock(
+                        block_type=BlockType.MEDIA,
+                        media_asset=MediaAsset(
+                            asset_id=f"html_img_{self._img_cnt}",
+                            kind="figure",
+                            image_path=img_path,
+                            caption=alt,
+                            alt_text=alt,
+                        ),
+                    )
+                )
+            return
+        if t in {"h1", "h2", "h3", "h4", "p", "li", "blockquote", "pre"}:
             self._flush()
             self._tag = t
 
@@ -134,27 +185,64 @@ class _SimpleHTMLParser(HTMLParser):
         t = tag.lower()
         if t in {"script", "style"} and self._skip > 0:
             self._skip -= 1
-        elif self._skip == 0 and t == self._tag:
+            return
+        if self._skip > 0:
+            return
+        if self._in_table:
+            if t in {"td", "th"} and self._in_cell:
+                self._cur_row.append(" ".join("".join(self._cell_buf).split()))
+                self._cell_buf = []
+                self._in_cell = False
+            elif t == "tr":
+                if any(c.strip() for c in self._cur_row):
+                    self._table_rows.append(list(self._cur_row))
+                self._cur_row = []
+            elif t == "table":
+                self._in_table = False
+                if self._table_rows:
+                    self._tbl_cnt += 1
+                    self.blocks.append(
+                        DocBlock(
+                            block_type=BlockType.TABLE,
+                            table_data=TableData(table_id=f"html_tbl_{self._tbl_cnt}", rows=list(self._table_rows)),
+                        )
+                    )
+                self._table_rows = []
+            return
+        if t == self._tag:
             self._flush()
 
     def handle_data(self, data: str) -> None:
-        if self._skip == 0 and self._tag:
+        if self._skip > 0:
+            return
+        if self._in_table and self._in_cell:
+            self._cell_buf.append(data)
+        elif self._tag:
             self._buf.append(data)
 
     def _flush(self) -> None:
         if not self._tag:
             return
-        txt = " ".join("".join(self._buf).split())
+        raw = "".join(self._buf)
+        txt = raw.strip() if self._tag == "pre" else " ".join(raw.split())
         t = self._tag
         self._tag = None
         self._buf.clear()
         if not txt:
             return
-        bmap = {"h1": BlockType.HEADING_1, "h2": BlockType.HEADING_2, "h3": BlockType.HEADING_3, "h4": BlockType.HEADING_4, "li": BlockType.LIST_ITEM, "blockquote": BlockType.BLOCKQUOTE}
+        bmap = {
+            "h1": BlockType.HEADING_1,
+            "h2": BlockType.HEADING_2,
+            "h3": BlockType.HEADING_3,
+            "h4": BlockType.HEADING_4,
+            "li": BlockType.LIST_ITEM,
+            "blockquote": BlockType.BLOCKQUOTE,
+            "pre": BlockType.CODE,
+        }
         self.blocks.append(DocBlock(block_type=bmap.get(t, BlockType.PARAGRAPH), text=txt))
 
 
-def _ingest_office_or_text(path: Path, kind: str, title: str) -> CanonicalDocument:
+def _ingest_office_or_text(path: Path, kind: str, title: str, work_dir: Optional[Path] = None) -> CanonicalDocument:
     blocks: List[DocBlock] = []
     if kind == "kas_ir_json":
         doc = CanonicalDocument.load(path)
@@ -166,7 +254,7 @@ def _ingest_office_or_text(path: Path, kind: str, title: str) -> CanonicalDocume
         return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title, source_path=str(path))
 
     if kind == "html":
-        hp = _SimpleHTMLParser()
+        hp = _SimpleHTMLParser(base_dir=path.parent)
         hp.feed(path.read_text(encoding="utf-8", errors="replace"))
         return CanonicalDocument(
             metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="html"),
@@ -183,7 +271,17 @@ def _ingest_office_or_text(path: Path, kind: str, title: str) -> CanonicalDocume
 
     if kind == "docx":
         with zipfile.ZipFile(path, "r") as zf:
-            if "word/document.xml" in zf.namelist():
+            names = set(zf.namelist())
+            media_dir = (work_dir / "docx_media") if work_dir else None
+            extracted_imgs: List[Path] = []
+            if media_dir is not None:
+                for n in sorted(names):
+                    if n.startswith("word/media/") and n.lower().endswith((".png", ".jpg", ".jpeg")):
+                        media_dir.mkdir(parents=True, exist_ok=True)
+                        dest_m = media_dir / Path(n).name
+                        dest_m.write_bytes(zf.read(n))
+                        extracted_imgs.append(dest_m)
+            if "word/document.xml" in names:
                 root = ET.fromstring(zf.read("word/document.xml"))
                 body = next((el for el in root if _xml_local(el.tag) == "body"), root)
                 for child in body:
@@ -224,6 +322,13 @@ def _ingest_office_or_text(path: Path, kind: str, title: str) -> CanonicalDocume
                                     rows_data.append(r_cells)
                         if rows_data:
                             blocks.append(DocBlock(block_type=BlockType.TABLE, table_data=TableData(table_id=f"tbl_{len(blocks) + 1}", rows=rows_data)))
+            for idx_m, img_p in enumerate(extracted_imgs, 1):
+                blocks.append(
+                    DocBlock(
+                        block_type=BlockType.MEDIA,
+                        media_asset=MediaAsset(asset_id=f"docx_img_{idx_m}", kind="figure", image_path=str(img_p), caption=img_p.stem),
+                    )
+                )
         return CanonicalDocument(metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="docx"), blocks=blocks)
 
     if kind == "pptx":
@@ -244,7 +349,7 @@ def _ingest_office_or_text(path: Path, kind: str, title: str) -> CanonicalDocume
 
     if kind == "epub":
         with zipfile.ZipFile(path, "r") as zf:
-            for name in sorted(n for n in zf.namelist() if n.lower().endswith((".xhtml", ".html", ".htm"))):
+            for name in sorted(n for n in zf.namelist() if n.lower().endswith((".xhtml", ".html", ".htm")) and not n.endswith("nav.xhtml")):
                 hp = _SimpleHTMLParser()
                 hp.feed(zf.read(name).decode("utf-8", errors="replace"))
                 blocks.extend(hp.blocks)
@@ -266,7 +371,6 @@ def _ingest_office_or_text(path: Path, kind: str, title: str) -> CanonicalDocume
             blocks.append(DocBlock(block_type=BlockType.PARAGRAPH, text="Cần cài `openpyxl` để đọc tệp Excel .xlsx."))
         return CanonicalDocument(metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="xlsx"), blocks=blocks)
 
-    # Fallback: plain text
     return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title or path.stem, source_path=str(path))
 
 
@@ -278,20 +382,50 @@ def ingest_to_canonical(
     engine: str = "auto",
     subtitle_path: Optional[Path] = None,
     work_dir: Optional[Path] = None,
+    page_from: int = 1,
+    page_to: Optional[int] = None,
+    auto_deskew: bool = True,
+    hybrid_verify: bool = False,
+    extract_figures: bool = False,
+    max_workers: int = 2,
+    progress_callback: Optional[Callable[[int, int, str], None]] = None,
     vision_client: Optional[VisionLLMClient] = None,
 ) -> Tuple[CanonicalDocument, str]:
     """Chuyển đổi bất kỳ tệp nguồn nào sang `CanonicalDocument` và trả về `(doc, detected_kind)`."""
     p = Path(source_path).resolve()
     kind = detect_input_kind(p)
+    figs_dir = (Path(work_dir) / "figures") if (extract_figures and work_dir is not None) else None
 
     if force_mode == "htr":
         doc, _ = recognize_handwriting(p, title=title, engine=engine, work_dir=work_dir, vision_client=vision_client)
         return doc, "handwriting"
     if force_mode == "ocr":
         if kind == "pdf":
-            doc, _ = ocr_pdf_to_document(p, title=title, engine=engine, vision_client=vision_client)
+            doc, _ = ocr_pdf_to_document(
+                p,
+                title=title,
+                engine=engine,
+                page_from=page_from,
+                page_to=page_to,
+                auto_deskew=auto_deskew,
+                extract_figures_dir=figs_dir,
+                hybrid_verify=hybrid_verify,
+                max_workers=max_workers,
+                progress_callback=progress_callback,
+                vision_client=vision_client,
+            )
         else:
-            doc, _ = ocr_image_to_document(p, title=title, engine=engine, vision_client=vision_client)
+            doc, _ = ocr_image_to_document(
+                p,
+                title=title,
+                engine=engine,
+                auto_deskew=auto_deskew,
+                extract_figures_dir=figs_dir,
+                hybrid_verify=hybrid_verify,
+                max_workers=max_workers,
+                progress_callback=progress_callback,
+                vision_client=vision_client,
+            )
         return doc, kind
     if force_mode == "asr":
         doc, _ = transcribe_audio_file(p, title=title, engine=engine, vision_client=vision_client)
@@ -302,17 +436,49 @@ def ingest_to_canonical(
 
     # Auto-route thông minh
     if kind == "pdf":
-        doc, _ = ocr_pdf_to_document(p, title=title, engine=engine, vision_client=vision_client)
+        doc, _ = ocr_pdf_to_document(
+            p,
+            title=title,
+            engine=engine,
+            page_from=page_from,
+            page_to=page_to,
+            auto_deskew=auto_deskew,
+            extract_figures_dir=figs_dir,
+            hybrid_verify=hybrid_verify,
+            max_workers=max_workers,
+            progress_callback=progress_callback,
+            vision_client=vision_client,
+        )
         return doc, kind
     if kind == "image":
         hw_p = estimate_handwriting_probability(p)
         if hw_p >= 0.72:
             doc, _ = recognize_handwriting(p, title=title, engine=engine, work_dir=work_dir, vision_client=vision_client)
             return doc, "handwriting"
-        doc, _ = ocr_image_to_document(p, title=title, engine=engine, vision_client=vision_client)
+        doc, _ = ocr_image_to_document(
+            p,
+            title=title,
+            engine=engine,
+            auto_deskew=auto_deskew,
+            extract_figures_dir=figs_dir,
+            hybrid_verify=hybrid_verify,
+            max_workers=max_workers,
+            progress_callback=progress_callback,
+            vision_client=vision_client,
+        )
         return doc, kind
     if kind == "image_folder":
-        doc, _ = ocr_image_to_document(p, title=title, engine=engine, vision_client=vision_client)
+        doc, _ = ocr_image_to_document(
+            p,
+            title=title,
+            engine=engine,
+            auto_deskew=auto_deskew,
+            extract_figures_dir=figs_dir,
+            hybrid_verify=hybrid_verify,
+            max_workers=max_workers,
+            progress_callback=progress_callback,
+            vision_client=vision_client,
+        )
         return doc, kind
     if kind in {"audio", "subtitle"}:
         doc, _ = transcribe_audio_file(p, title=title, engine=engine, vision_client=vision_client)
@@ -321,7 +487,7 @@ def ingest_to_canonical(
         doc, _ = video_to_lecture_document(p, title=title, work_dir=work_dir, subtitle_path=subtitle_path, asr_engine=engine)
         return doc, kind
 
-    return _ingest_office_or_text(p, kind, title), kind
+    return _ingest_office_or_text(p, kind, title, work_dir=work_dir), kind
 
 
 def run_studio_pipeline(
@@ -335,6 +501,18 @@ def run_studio_pipeline(
     engine: str = "auto",
     docx_preset: str = "academic_vn",
     pptx_theme: str = "academic_navy",
+    latex_template: str = "article_vn",
+    header_text: str = "",
+    footer_text: str = "",
+    watermark: str = "",
+    citations: Optional[Sequence[str]] = None,
+    auto_deskew: bool = True,
+    hybrid_verify: bool = False,
+    extract_figures: bool = False,
+    page_from: int = 1,
+    page_to: Optional[int] = None,
+    max_workers: int = 2,
+    progress_callback: Optional[Callable[[int, int, str], None]] = None,
     subtitle_path: Optional[Path] = None,
     vision_client: Optional[VisionLLMClient] = None,
 ) -> StudioPipelineResult:
@@ -343,6 +521,9 @@ def run_studio_pipeline(
     out_dir = Path(output_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if progress_callback:
+        progress_callback(1, 5, f"Đang số hóa nguồn: {src.name}")
+
     doc, kind = ingest_to_canonical(
         src,
         title=title,
@@ -350,29 +531,57 @@ def run_studio_pipeline(
         engine=engine,
         subtitle_path=subtitle_path,
         work_dir=out_dir / "_work",
+        page_from=page_from,
+        page_to=page_to,
+        auto_deskew=auto_deskew,
+        hybrid_verify=hybrid_verify,
+        extract_figures=extract_figures,
+        max_workers=max_workers,
+        progress_callback=progress_callback,
         vision_client=vision_client,
     )
     if authors:
         doc.metadata.authors = list(authors)
+    if citations:
+        doc.metadata.extra["citations"] = [str(c).strip() for c in citations if str(c).strip()]
+
+    if progress_callback:
+        progress_callback(2, 5, "Đang chuẩn hóa Unicode, chính tả tiếng Việt & Từ điển cá nhân")
 
     doc, norm_rep = normalize_document(doc, mode="auto")
 
     base_name = normalize_v6_filename(doc.metadata.title or src.stem, max_len=80)
     ir_path = doc.save(out_dir / f"{base_name}.kasdoc.json")
 
+    if progress_callback:
+        progress_callback(3, 5, f"Đang xây dựng {len(formats)} định dạng đầu ra")
+
     outputs: Dict[str, str] = {}
     artifact_paths: List[Path] = []
     for fmt in formats:
         f_clean = fmt.lower().lstrip(".")
-        dest = out_dir / f"{base_name}.{f_clean}"
-        opts: Dict[str, Any] = {}
+        if f_clean in {"second_brain", "brain", "obsidian"}:
+            dest = out_dir / f"{base_name}_SecondBrain"
+        else:
+            dest = out_dir / f"{base_name}.{f_clean}"
+        opts: Dict[str, Any] = {
+            "header_text": header_text,
+            "footer_text": footer_text,
+            "watermark": watermark,
+            "citations": citations,
+        }
         if f_clean == "docx":
             opts["preset"] = docx_preset
         elif f_clean == "pptx":
             opts["theme"] = pptx_theme
+        elif f_clean in {"tex", "latex"}:
+            opts["latex_template"] = latex_template
         built = export_document(doc, dest, fmt=f_clean, **opts)
         outputs[f_clean] = str(built)
         artifact_paths.append(built)
+
+    if progress_callback:
+        progress_callback(4, 5, "Đang kiểm định chất lượng QA & toàn vẹn đầu ra")
 
     qa = audit_canonical_document(
         doc,
@@ -381,6 +590,9 @@ def run_studio_pipeline(
         sample_repairs=norm_rep.sample_repairs,
     )
     (out_dir / f"{base_name}.qa.json").write_text(json.dumps(qa.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if progress_callback:
+        progress_callback(5, 5, f"Hoàn tất — Điểm QA {qa.score}/100")
 
     return StudioPipelineResult(
         source_path=str(src),
