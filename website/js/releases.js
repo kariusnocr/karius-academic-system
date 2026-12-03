@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.8.0) — OS Detector, Live GitHub Releases API + Fallback & SHA-256 Verifier
+ * Karius Academic System (KAS v2.9.0) — OS Detector, Live GitHub Releases API + Fallback & SHA-256 Verifier
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -130,7 +130,7 @@ function renderOsBanner(os, release) {
   const banner = document.getElementById("osDetectBanner");
   if (!banner) return;
   const lang = getLang();
-  const tag = release?.tag_name || "v2.8.0";
+  const tag = release?.tag_name || "v2.9.0";
 
   const isUnsupported = os === "macos" || os === "linux";
   banner.classList.toggle("is-warn", isUnsupported);

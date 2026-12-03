@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.8.0) — Live Chuẩn V6 Naming Simulator
+ * Karius Academic System (KAS v2.9.0) — Live Chuẩn V6 Naming Simulator
  * Faithful client-side port of KAS core/naming_rules.py (4 real presets).
  */
 

@@ -7,7 +7,7 @@ from typing import Callable
 import pytest
 
 from .conftest import (
-    EXPECTED_V280_TAG,
+    EXPECTED_V290_TAG,
     PAGES,
     UA_ANDROID,
     UA_LINUX,
@@ -180,16 +180,16 @@ def test_github_api_failures_fallback_gracefully_on_download_and_changelog(
     website_page: Callable[..., PageGuard],
     github_mode: str,
 ) -> None:
-    """HTTP 403, HTTP 500, and network aborts from GitHub API fall back to `v2.8.0` with zero JS errors."""
+    """HTTP 403, HTTP 500, and network aborts from GitHub API fall back to `v2.9.0` with zero JS errors."""
     guard = website_page(github_mode=github_mode)
 
     page = guard.goto("download.html")
-    assert EXPECTED_V280_TAG in page.locator("#releaseVersionBadge").inner_text()
+    assert EXPECTED_V290_TAG in page.locator("#releaseVersionBadge").inner_text()
     assert page.locator("#shaAssetSelect option").count() >= 5
 
     page = guard.goto("changelog.html")
     timeline_text = page.locator("#releaseTimeline").inner_text()
-    assert "v2.8.0" in timeline_text and "v1.9.0" in timeline_text
+    assert "v2.9.0" in timeline_text and "v1.9.0" in timeline_text
 
     guard.assert_clean()
 

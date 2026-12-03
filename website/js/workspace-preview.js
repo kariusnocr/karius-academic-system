@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.8.0) — Homepage Workspace Switcher, 5-Pillar Tabs & OS-Aware Hero CTA
+ * Karius Academic System (KAS v2.9.0) — Homepage Workspace Switcher, 5-Pillar Tabs & OS-Aware Hero CTA
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -11,25 +11,25 @@ registerDict(PAGE_DICT);
 const WORKSPACE_MODES = {
   explorer: {
     vi: {
-      heading: "Vault Explorer v2 & KAS File Studio — Đọc-Sửa Đa Định Dạng",
-      path: "studio://hoc-thuat/01 - Dai Hoc/Triet Hoc · Multi-Tab Editor",
+      heading: "Vault Explorer v2, Digitizer Studio & File Studio — Số hóa & Biên tập",
+      path: "studio://hoc-thuat/digitizer-workbench · Batch Checkpoint + Multi-Tab Editor",
       rows: [
-        { name: "01 - Luan Van Tong Hop.docx", sub: "KAS File Studio · Sửa Markdown→DOCX · Bảo vệ xung đột SHA-256 · Snapshot v4", meta: "DOCX · Diff" },
-        { name: "02 - Bang Du Lieu Khao Sat.xlsx", sub: "Trình sửa bảng tính trực quan CSV/TSV/XLSX · Hoàn tác Undo Journal", meta: "XLSX · Grid" },
-        { name: "03 - Giao Trinh Triet Hoc.pdf", sub: "Trình xem PDF/EPUB/PPTX phân trang · FTS5 · 342 đoạn chỉ mục", meta: "12.4 MB · PDF" },
+        { name: "01 - Giao Trinh Triet Hoc Scan.pdf", sub: "Digitizer Studio · Auto-Deskew + HTR Review + Personal Lexicon → DOCX, EPUB 3.3 & LaTeX", meta: "EPUB · TEX" },
+        { name: "02 - Bai Giang Kinh Te Vi Mo.wav", sub: "VAD Audio Chunking + ghép mốc thời gian → Xuất thẳng Second Brain (MOC + Canvas + FSRS)", meta: "ASR · Brain" },
+        { name: "03 - Bang Du Lieu & Luan Van.docx", sub: "KAS File Studio · Sửa MD/Code/XLSX/DOCX · Diff, SHA-256 Guard & Revision Snapshots", meta: "DOCX · Diff" },
       ],
-      footerLeft: "Diff, Tìm/Thay thế Regex, Revision Snapshots & Terminal tích hợp",
+      footerLeft: "SSE JobQueue (studio-pipeline/batch), Checkpoint Pause/Resume & File Revisions",
       footerRight: "SQLite WAL v8 · 4 ms",
     },
     en: {
-      heading: "Vault Explorer v2 & KAS File Studio — Multi-Format Reader & Editor",
-      path: "studio://academic/01 - University/Philosophy · Multi-Tab Editor",
+      heading: "Vault Explorer v2, Digitizer Studio & File Studio — Digitize & Edit",
+      path: "studio://academic/digitizer-workbench · Batch Checkpoint + Multi-Tab Editor",
       rows: [
-        { name: "01 - Thesis Synthesis.docx", sub: "KAS File Studio · Markdown→DOCX editor · SHA-256 conflict guard · Snapshot v4", meta: "DOCX · Diff" },
-        { name: "02 - Survey Dataset.xlsx", sub: "Visual CSV/TSV/XLSX spreadsheet grid editor · Unified Undo Journal", meta: "XLSX · Grid" },
-        { name: "03 - Core Philosophy Textbook.pdf", sub: "Paginated PDF/EPUB/PPTX viewer · FTS5 · 342 indexed chunks", meta: "12.4 MB · PDF" },
+        { name: "01 - Philosophy Textbook Scan.pdf", sub: "Digitizer Studio · Auto-Deskew + HTR Review + Personal Lexicon → DOCX, EPUB 3.3 & LaTeX", meta: "EPUB · TEX" },
+        { name: "02 - Macroeconomics Lecture.wav", sub: "VAD Audio Chunking + timestamp stitching → 1-click Second Brain (MOC + Canvas + FSRS)", meta: "ASR · Brain" },
+        { name: "03 - Survey Data & Thesis.docx", sub: "KAS File Studio · Edit MD/Code/XLSX/DOCX · Diff, SHA-256 Guard & Revision Snapshots", meta: "DOCX · Diff" },
       ],
-      footerLeft: "Diff, Regex Find/Replace, Revision Snapshots & Embedded Terminal",
+      footerLeft: "SSE JobQueue (studio-pipeline/batch), Checkpoint Pause/Resume & File Revisions",
       footerRight: "SQLite WAL v8 · 4 ms",
     },
   },
@@ -60,49 +60,49 @@ const WORKSPACE_MODES = {
   android: {
     vi: {
       heading: "Native Android APK v2 — Chaquopy Python 3.11 & LAN Sync",
-      path: "android://io.github.kariusnocr.kas · versionCode 20800",
+      path: "android://io.github.kariusnocr.kas · versionCode 20900",
       rows: [
-        { name: "Ghép đôi PC ↔ Android qua mã QR / PIN 6 số", sub: "Tự phát hiện qua Wi-Fi LAN UDP · Đồng bộ delta 2 chiều, Second Brain & File Studio", meta: "LAN Delta" },
+        { name: "Ghép đôi PC ↔ Android qua mã QR / PIN 6 số", sub: "Tự phát hiện qua Wi-Fi LAN UDP · Đồng bộ delta 2 chiều, Digitizer, Second Brain & File Studio", meta: "LAN Delta" },
         { name: "Share-to-KAS & Chọn thư mục SAF", sub: "Chia sẻ PDF/ảnh trực tiếp từ mọi ứng dụng · Quét mã vạch ISBN · Terminal sandbox", meta: "Android 8.0+" },
         { name: "Chữ ký phát hành vĩnh viễn SHA-1 cố định", sub: "Cập nhật đè trực tiếp không mất dữ liệu · JobScheduler chạy nền", meta: "FF:D4:BA…61:BC" },
       ],
       footerLeft: "Hoạt động hoàn toàn ngoại tuyến với Offline Pinning",
-      footerRight: "74.8 MB APK",
+      footerRight: "Android APK v2.9",
     },
     en: {
       heading: "Native Android APK v2 — Chaquopy Python 3.11 & LAN Sync",
-      path: "android://io.github.kariusnocr.kas · versionCode 20800",
+      path: "android://io.github.kariusnocr.kas · versionCode 20900",
       rows: [
-        { name: "PC ↔ Android QR / 6-Digit PIN Pairing", sub: "Wi-Fi LAN UDP discovery · Two-way delta, Second Brain & File Studio sync", meta: "LAN Delta" },
+        { name: "PC ↔ Android QR / 6-Digit PIN Pairing", sub: "Wi-Fi LAN UDP discovery · Two-way delta, Digitizer, Second Brain & File Studio sync", meta: "LAN Delta" },
         { name: "Share-to-KAS & SAF Folder Tree", sub: "Receive PDFs/images from any app · ISBN barcode scanner · Sandboxed Terminal", meta: "Android 8.0+" },
         { name: "Permanent Release Keystore SHA-1", sub: "Seamless in-place upgrades without data loss · JobScheduler sync", meta: "FF:D4:BA…61:BC" },
       ],
       footerLeft: "Works completely offline with Offline Pinning",
-      footerRight: "74.8 MB APK",
+      footerRight: "Android APK v2.9",
     },
   },
   mcp: {
     vi: {
-      heading: "Máy chủ MCP 2026-07-28 — 46 Công cụ & 4 Tài nguyên kas://",
+      heading: "Máy chủ MCP 2026-07-28 — 50 Công cụ & 4 Tài nguyên kas://",
       path: "stdio: kas mcp serve | HTTP: POST http://127.0.0.1:8765/mcp",
       rows: [
-        { name: "kas_file_read/write · kas_brain_graphrag · kas_brain_dataview", sub: "12 công cụ Second Brain + 5 công cụ File Studio + 7 Digitizer Studio + 22 lõi", meta: "46 MCP Tools" },
+        { name: "kas_studio_batch_project · kas_studio_export_second_brain", sub: "11 công cụ Digitizer Studio + 12 Second Brain + 5 File Studio + 22 lõi", meta: "50 MCP Tools" },
         { name: "kas://active/knowledge-graph · kas://vault/{slug}/note/{note_id}", sub: "5 tài nguyên tĩnh + 4 mẫu URI chuẩn hóa + 5 Prompt học thuật", meta: "4 Templates" },
         { name: "Hệ sinh thái Plugin kas.plugins (5 Hooks)", sub: "Mở rộng công cụ MCP, quy tắc Smart Rules, route Web và lệnh CLI cô lập lỗi", meta: "Fault-Isolated" },
       ],
       footerLeft: "Tương thích giao thức 2026-07-28 / 2025-11-25 / 2024-11-05",
-      footerRight: "46 MCP Tools",
+      footerRight: "50 MCP Tools",
     },
     en: {
-      heading: "MCP 2026-07-28 Server — 46 Tools & 4 kas:// Resources",
+      heading: "MCP 2026-07-28 Server — 50 Tools & 4 kas:// Resources",
       path: "stdio: kas mcp serve | HTTP: POST http://127.0.0.1:8765/mcp",
       rows: [
-        { name: "kas_file_read/write · kas_brain_graphrag · kas_brain_dataview", sub: "12 Second Brain + 5 File Studio + 7 Digitizer Studio + 22 core tools", meta: "46 MCP Tools" },
+        { name: "kas_studio_batch_project · kas_studio_export_second_brain", sub: "11 Digitizer Studio + 12 Second Brain + 5 File Studio + 22 core tools", meta: "50 MCP Tools" },
         { name: "kas://active/knowledge-graph · kas://vault/{slug}/note/{note_id}", sub: "5 static resources + 4 URI templates + 5 academic prompts", meta: "4 Templates" },
         { name: "Plugin Ecosystem kas.plugins (5 Hooks)", sub: "Register custom MCP tools, Smart Rules, Web routes & CLI commands safely", meta: "Fault-Isolated" },
       ],
       footerLeft: "Compatible with 2026-07-28 / 2025-11-25 / 2024-11-05 specs",
-      footerRight: "46 MCP Tools",
+      footerRight: "50 MCP Tools",
     },
   },
 };
@@ -121,7 +121,7 @@ const PILLARS = {
         ["Backends hỗ trợ", "5 (Local, Drive, WebDAV, S3/R2, rclone)"],
         ["KAS File Studio", "MD · Code · CSV/XLSX · DOCX · PDF/EPUB"],
         ["Lõi dữ liệu", "SQLite WAL v8 + FTS5 + File Revisions"],
-        ["HTTP Parity", "241 routes (FastAPI ↔ stdlib-http)"],
+        ["HTTP Parity", "251 routes (FastAPI ↔ stdlib-http)"],
       ],
     },
     en: {
@@ -136,39 +136,39 @@ const PILLARS = {
         ["Storage Backends", "5 (Local, Drive, WebDAV, S3/R2, rclone)"],
         ["KAS File Studio", "MD · Code · CSV/XLSX · DOCX · PDF/EPUB"],
         ["Data Plane", "SQLite WAL v8 + FTS5 + File Revisions"],
-        ["HTTP Parity", "241 routes (FastAPI ↔ stdlib-http)"],
+        ["HTTP Parity", "251 routes (FastAPI ↔ stdlib-http)"],
       ],
     },
   },
   "pillar-2": {
     vi: {
-      title: "Second Brain Hoàn chỉnh (Obsidian) & KAS Digitizer Studio",
-      desc: "Kết nối tri thức theo mạng lưới Second Brain chuyên sâu kết hợp dây chuyền số hóa tài liệu học thuật OCR, HTR viết tay, Whisper và trích dẫn tự động.",
+      title: "KAS Digitizer Studio Workbench v2.9 & Second Brain (Obsidian)",
+      desc: "Số hóa tài liệu scan, chữ viết tay, âm thanh/video với Workbench UI 4 khung, Batch Checkpoint, xuất EPUB 3.3 / LaTeX và nối thẳng vào mạng lưới Second Brain.",
       bullets: [
-        "Second Brain v2.7: [[Wikilinks]], liên kết ngữ nghĩa có kiểu, Force Graph, Backlinks, Unlinked Mentions, PageRank Hubs, Daily Notes, Auto-MOC và đồng bộ Obsidian 2 chiều.",
-        "Spatial JSON Canvas 1.0, FSRS v4.5 Spaced Repetition Flashcards (+ Anki TSV), KAS Dataview (TABLE/LIST/TASK), Live Transclusion và Inbox Triage.",
-        "KAS Digitizer Studio & Citations: OCRmyPDF, nhận dạng chữ viết tay HTR, phiên âm faster-whisper, chuyển PDF/EPUB/DJVU → DOCX và trích dẫn DOI/ISBN/arXiv (BibTeX, APA 7, IEEE).",
+        "Digitizer Studio v2.9: Auto-Deskew vector hóa NumPy, tách hình/bảng/công thức, xác minh Hybrid Vision-LLM, hậu kiểm HTR tự học Personal Lexicon và gỡ băng Whisper / chia đoạn âm thanh VAD.",
+        "Batch & Rolling Book Checkpoint tạm dừng/tiếp tục an toàn, cầu nối kế thừa digitizer/studio_bridge.py và bộ dựng DOCX/PDF (watermark)/PPTX/EPUB 3.3/LaTeX/Second Brain.",
+        "Second Brain Hoàn chỉnh: [[Wikilinks]], Force Graph, Spatial JSON Canvas 1.0, FSRS v4.5 Flashcards (+ Anki TSV), KAS Dataview, Auto-MOC và đồng bộ 2 chiều Obsidian Vault.",
       ],
       specs: [
+        ["Digitizer Studio", "Workbench · Batch · HTR Lexicon · Whisper VAD"],
+        ["Định dạng xuất", "DOCX · PDF · PPTX · EPUB 3.3 · LaTeX · Brain"],
         ["Second Brain", "Graph · Canvas 1.0 · FSRS v4.5 · Dataview"],
-        ["Obsidian Sync", "2 chiều Markdown + YAML + [[Wikilinks]]"],
-        ["Digitizer Studio", "OCRmyPDF · HTR · faster-whisper · DOCX"],
-        ["Chuẩn trích dẫn", "DOI/ISBN/arXiv → BibTeX · APA 7 · IEEE"],
+        ["API Studio", "19 routes (100% FastAPI ↔ stdlib-http)"],
       ],
     },
     en: {
-      title: "Complete Second Brain (Obsidian) & KAS Digitizer Studio",
-      desc: "Build a networked Obsidian-style Second Brain paired with an end-to-end academic digitization studio covering OCR, handwriting HTR, Whisper STT, and citations.",
+      title: "KAS Digitizer Studio Workbench v2.9 & Second Brain (Obsidian)",
+      desc: "Digitize scans, handwriting, audio, and lectures with a 4-pane Workbench UI, Batch Checkpoints, pure-Python EPUB 3.3 / LaTeX builders, and 1-click Second Brain export.",
       bullets: [
-        "Second Brain v2.7: [[Wikilinks]], typed semantic edges, Force Graph, Backlinks, Unlinked Mentions, PageRank hubs, Daily Notes, Auto-MOC, and 2-way Obsidian Vault sync.",
-        "Spatial JSON Canvas 1.0, FSRS v4.5 Spaced Repetition Flashcards (+ Anki TSV), KAS Dataview (TABLE/LIST/TASK), Live Transclusion, and Inbox Triage.",
-        "KAS Digitizer Studio & Citations: OCRmyPDF, handwriting HTR, faster-whisper audio/video transcription, PDF/EPUB/DJVU → DOCX, and DOI/ISBN/arXiv (BibTeX, APA 7, IEEE).",
+        "Digitizer Studio v2.9: NumPy-vectorized Auto-Deskew, figure/table/equation extraction, Hybrid Vision-LLM verification, HTR Review Loop with Personal Lexicon, and Whisper / VAD audio chunking.",
+        "Batch & Rolling Book Checkpoints with pause/resume, legacy digitizer/studio_bridge.py, and DOCX/PDF (watermark)/PPTX/EPUB 3.3/LaTeX/Second Brain builders.",
+        "Complete Second Brain: [[Wikilinks]], Force Graph, Spatial JSON Canvas 1.0, FSRS v4.5 Flashcards (+ Anki TSV), KAS Dataview, Auto-MOC, and 2-way Obsidian Vault sync.",
       ],
       specs: [
+        ["Digitizer Studio", "Workbench · Batch · HTR Lexicon · Whisper VAD"],
+        ["Export Formats", "DOCX · PDF · PPTX · EPUB 3.3 · LaTeX · Brain"],
         ["Second Brain", "Graph · Canvas 1.0 · FSRS v4.5 · Dataview"],
-        ["Obsidian Sync", "2-way Markdown + YAML + [[Wikilinks]]"],
-        ["Digitizer Studio", "OCRmyPDF · HTR · faster-whisper · DOCX"],
-        ["Citation Formats", "DOI/ISBN/arXiv → BibTeX · APA 7 · IEEE"],
+        ["Studio APIs", "19 routes (100% FastAPI ↔ stdlib-http)"],
       ],
     },
   },
@@ -206,31 +206,31 @@ const PILLARS = {
   },
   "pillar-4": {
     vi: {
-      title: "Chatbot AI v2 (SSE) & Máy chủ MCP 2026-07-28 (46 Công cụ)",
-      desc: "Kết nối trực tiếp toàn bộ kho tài liệu, Second Brain và KAS File Studio vào Claude Desktop, Cursor, Antigravity qua chuẩn Model Context Protocol.",
+      title: "Chatbot AI v2 (SSE) & Máy chủ MCP 2026-07-28 (50 Công cụ)",
+      desc: "Kết nối trực tiếp toàn bộ kho tài liệu, Digitizer Studio, Second Brain và KAS File Studio vào Claude Desktop, Cursor, Antigravity qua chuẩn Model Context Protocol.",
       bullets: [
-        "46 công cụ MCP chuyên sâu: 19 lõi (tìm kiếm, V7, RAG, Study Studio), 7 Digitizer Studio, 3 AI Naming V8, 12 Second Brain và 5 File Studio.",
+        "50 công cụ MCP chuyên sâu: 19 lõi (tìm kiếm, V7, RAG, Study Studio), 11 Digitizer Studio (Batch, Review, Lexicon, Export Brain), 3 AI Naming V8, 12 Second Brain và 5 File Studio.",
         "5 tài nguyên tĩnh + 4 mẫu URI kas:// (gồm kas://active/knowledge-graph & kas://vault/{slug}/note/{note_id}) qua stdio và Streamable HTTP (/mcp).",
         "Hệ sinh thái Plugin kas.plugins (5 hooks cô lập lỗi) cho phép bổ sung công cụ MCP, quy tắc Smart Rules, route Web và backend lưu trữ tùy biến.",
       ],
       specs: [
         ["Chuẩn giao thức", "MCP 2026-07-28 (tương thích ngược)"],
-        ["Công cụ tích hợp", "46 Tools + 4 kas:// Templates + 5 Prompts"],
+        ["Công cụ tích hợp", "50 Tools + 4 kas:// Templates + 5 Prompts"],
         ["Giao vận", "stdio + Streamable HTTP /mcp"],
         ["Mở rộng", "kas.plugins (5 hooks cô lập lỗi)"],
       ],
     },
     en: {
-      title: "AI Chatbot v2 (SSE) & MCP 2026-07-28 Server (46 Tools)",
-      desc: "Connect your vaults, Second Brain knowledge graph, and KAS File Studio directly to Claude Desktop, Cursor, and Antigravity via Model Context Protocol.",
+      title: "AI Chatbot v2 (SSE) & MCP 2026-07-28 Server (50 Tools)",
+      desc: "Connect your vaults, Digitizer Studio pipelines, Second Brain knowledge graph, and KAS File Studio directly to Claude Desktop, Cursor, and Antigravity via Model Context Protocol.",
       bullets: [
-        "46 dedicated MCP tools: 19 core (search, V7 audit, RAG, Study Studio), 7 Digitizer Studio, 3 AI Naming V8, 12 Second Brain, and 5 File Studio.",
+        "50 dedicated MCP tools: 19 core (search, V7 audit, RAG, Study Studio), 11 Digitizer Studio (Batch, Review, Lexicon, Export Brain), 3 AI Naming V8, 12 Second Brain, and 5 File Studio.",
         "5 static resources + 4 kas:// URI templates (including kas://active/knowledge-graph & kas://vault/{slug}/note/{note_id}) over stdio and Streamable HTTP (/mcp).",
         "Fault-isolated kas.plugins ecosystem (5 hooks) to register custom MCP tools, Smart Rules, Web routes, and storage backends.",
       ],
       specs: [
         ["Protocol Spec", "MCP 2026-07-28 (back-compatible)"],
-        ["Built-in Tools", "46 Tools + 4 kas:// Templates + 5 Prompts"],
+        ["Built-in Tools", "50 Tools + 4 kas:// Templates + 5 Prompts"],
         ["Transports", "stdio + Streamable HTTP /mcp"],
         ["Extensibility", "kas.plugins (5 isolated hooks)"],
       ],
@@ -239,14 +239,14 @@ const PILLARS = {
   "pillar-5": {
     vi: {
       title: "Native Android APK v2 & Đồng bộ 2 Chiều LAN / Cloud",
-      desc: "Mang trọn bộ kho tài liệu, Second Brain & File Studio lên điện thoại Android 8.0+ với ứng dụng gốc nhúng Python 3.11 và động cơ đồng bộ 3 chiều.",
+      desc: "Mang trọn bộ kho tài liệu, Digitizer Studio, Second Brain & File Studio lên điện thoại Android 8.0+ với ứng dụng gốc nhúng Python 3.11 và động cơ đồng bộ 3 chiều.",
       bullets: [
         "Ghép đôi PC ↔ Android qua mã QR hoặc PIN 6 số trên Wi-Fi LAN, tự hợp nhất thay đổi tệp, đồ thị tri thức và ghi chú học thuật.",
         "Hỗ trợ SAF chọn thư mục thiết bị, Share-to-KAS từ ứng dụng khác, quét mã vạch ISBN, bảo vệ sandbox Terminal và đồng bộ nền JobScheduler.",
-        "APK v2.8.0 (versionCode 20800) ký bằng chứng chỉ phát hành vĩnh viễn SHA-1 cố định giúp cập nhật đè an toàn không mất dữ liệu.",
+        "APK v2.9.0 (versionCode 20900) ký bằng chứng chỉ phát hành vĩnh viễn SHA-1 cố định giúp cập nhật đè an toàn không mất dữ liệu.",
       ],
       specs: [
-        ["Gói Android", "io.github.kariusnocr.kas (API 26+ · v20800)"],
+        ["Gói Android", "io.github.kariusnocr.kas (API 26+ · v20900)"],
         ["Động cơ đồng bộ", "3-Way SHA-256 Bisync + LAN Delta"],
         ["Chứng chỉ ký", "Permanent SHA-1 (FF:D4:BA…61:BC)"],
         ["Cài đặt phụ", "Hỗ trợ thêm Termux & Mobile PWA"],
@@ -254,14 +254,14 @@ const PILLARS = {
     },
     en: {
       title: "Native Android APK v2 & Two-Way LAN / Cloud Sync",
-      desc: "Carry your entire academic vault, Second Brain, and File Studio on Android 8.0+ with a native Python 3.11 app and 3-way hash bisync engine.",
+      desc: "Carry your entire academic vault, Digitizer Studio, Second Brain, and File Studio on Android 8.0+ with a native Python 3.11 app and 3-way hash bisync engine.",
       bullets: [
         "Pair PC ↔ Android via QR code or 6-digit PIN over Wi-Fi LAN with two-way file delta, knowledge graph, and academic metadata merge.",
         "SAF folder picker, Share-to-KAS intents, camera ISBN barcode scanner, sandboxed Terminal guard, and JobScheduler background sync.",
-        "APK v2.8.0 (versionCode 20800) signed with permanent SHA-1 release keystore for seamless in-place upgrades.",
+        "APK v2.9.0 (versionCode 20900) signed with permanent SHA-1 release keystore for seamless in-place upgrades.",
       ],
       specs: [
-        ["Android Package", "io.github.kariusnocr.kas (API 26+ · v20800)"],
+        ["Android Package", "io.github.kariusnocr.kas (API 26+ · v20900)"],
         ["Sync Engine", "3-Way SHA-256 Bisync + LAN Delta"],
         ["Release Signing", "Permanent SHA-1 (FF:D4:BA…61:BC)"],
         ["Alternatives", "Termux & Mobile PWA supported"],
@@ -285,11 +285,11 @@ function updateHeroCta() {
   const os = detectOsShort();
   const lang = getLang();
   const labels = {
-    windows: lang === "en" ? "Download for Windows (v2.8.0)" : "Tải cho Windows (v2.8.0)",
-    android: lang === "en" ? "Download Android APK (v2.8.0)" : "Tải APK Android (v2.8.0)",
-    linux: lang === "en" ? "View Downloads (v2.8.0)" : "Xem tùy chọn tải (v2.8.0)",
-    macos: lang === "en" ? "View Downloads (v2.8.0)" : "Xem tùy chọn tải (v2.8.0)",
-    unknown: lang === "en" ? "Download KAS v2.8.0" : "Tải KAS v2.8.0",
+    windows: lang === "en" ? "Download for Windows (v2.9.0)" : "Tải cho Windows (v2.9.0)",
+    android: lang === "en" ? "Download Android APK (v2.9.0)" : "Tải APK Android (v2.9.0)",
+    linux: lang === "en" ? "View Downloads (v2.9.0)" : "Xem tùy chọn tải (v2.9.0)",
+    macos: lang === "en" ? "View Downloads (v2.9.0)" : "Xem tùy chọn tải (v2.9.0)",
+    unknown: lang === "en" ? "Download KAS v2.9.0" : "Tải KAS v2.9.0",
   };
   cta.textContent = labels[os] || labels.unknown;
   cta.setAttribute(

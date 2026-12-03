@@ -19,7 +19,7 @@ from .conftest import (
     VERIFIED_MCP_TEMPLATES,
     VERIFIED_MCP_TOOLS,
     VERIFIED_PLUGIN_HOOKS,
-    VERIFIED_V280_SHA256,
+    VERIFIED_V290_SHA256,
     VIEWPORT_DESKTOP,
     VIEWPORT_MOBILE,
     PageGuard,
@@ -97,7 +97,7 @@ def test_journey_vietnamese_windows11_student_showcase_to_sha256_verify(
 
     # Selects kas-windows-sac-safe.zip in SHA-256 verifier & copies verification command
     select_sha_asset(page, "kas-windows-sac-safe.zip")
-    expected_sha = VERIFIED_V280_SHA256["kas-windows-sac-safe.zip"]
+    expected_sha = VERIFIED_V290_SHA256["kas-windows-sac-safe.zip"]
     assert expected_sha in read_text_or_value(page.locator("#shaExpectedHash")).lower()
 
     cmd_text = read_text_or_value(page.locator("#shaCommandBox"))
@@ -169,7 +169,7 @@ def test_journey_mobile_android_user_apk_and_permanent_cert_verification(
 def test_journey_ai_developer_mcp_2026_setup_and_plugin_sdk(
     website_page: Callable[..., PageGuard],
 ) -> None:
-    """AI dev navigates `docs.html` via `#docsToc`, searches CLI (`mcp`, `plugins`), switches MCP clients & checks 19 tools."""
+    """AI dev navigates `docs.html` via `#docsToc`, searches CLI (`mcp`, `plugins`), switches MCP clients & checks 50 tools."""
     guard = website_page(viewport=VIEWPORT_DESKTOP)
     page = guard.goto("docs.html")
 
@@ -201,7 +201,7 @@ def test_journey_ai_developer_mcp_2026_setup_and_plugin_sdk(
         parsed = json.loads(cfg_raw)
         assert isinstance(parsed, dict)
 
-    # Expand #mcpToolsAccordion and verify 19 tools + key RAG/Studio tools + 3 kas:// templates + 5 KasPlugin hooks
+    # Expand #mcpToolsAccordion and verify 50 tools + key RAG/Studio tools + 4 kas:// templates + 5 KasPlugin hooks
     accordion = page.locator("#mcpToolsAccordion")
     expand_all_accordions(accordion)
     page.wait_for_timeout(100)
@@ -251,7 +251,7 @@ def test_journey_english_researcher_dark_mode_architecture_and_windows_android(
     for term in ("local", "google drive", "webdav", "s3", "rclone", "hybrid rag", "study studio"):
         assert term in joined_pillars, f"English 5-pillar view missing {term!r}"
 
-    # Navigate to changelog.html and verify Architecture SVG + v1.9.0..v2.8.0 timeline in EN + Dark
+    # Navigate to changelog.html and verify Architecture SVG + v1.9.0..v2.9.0 timeline in EN + Dark
     click_nav_link_and_wait(
         page,
         page.locator('#primaryNav a[href*="changelog.html"]').first,
@@ -263,7 +263,7 @@ def test_journey_english_researcher_dark_mode_architecture_and_windows_android(
     svg_box = page.locator("svg#architectureDiagram, #architectureDiagram svg").first.bounding_box()
     assert svg_box is not None and svg_box["width"] > 200 and svg_box["height"] > 100
     timeline_text = page.locator("#releaseTimeline").inner_text()
-    assert "v1.9.0" in timeline_text and "v2.7.0" in timeline_text and "v2.8.0" in timeline_text
+    assert "v1.9.0" in timeline_text and "v2.8.0" in timeline_text and "v2.9.0" in timeline_text
 
     # Navigate to download.html and verify Linux unsupported warning + Windows & Android packages
     click_nav_link_and_wait(

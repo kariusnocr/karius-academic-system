@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.8.0) — Dual-Theme Controller
+ * Karius Academic System (KAS v2.9.0) — Dual-Theme Controller
  * Default: Archival Paper ("light"). Alternate: Obsidian Ink ("dark").
  * Strictly defaults to "light" on first visit (never auto-switches from prefers-color-scheme).
  */

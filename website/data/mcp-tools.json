@@ -8,7 +8,7 @@
   "server_info": {
     "name": "karius-academic-system",
     "title": "Karius Academic System",
-    "version": "2.8.0"
+    "version": "2.9.0"
   },
   "capabilities": {
     "tools": {
@@ -1006,6 +1006,8 @@
               "docx",
               "pdf",
               "pptx",
+              "epub",
+              "tex",
               "md"
             ]
           },
@@ -1022,6 +1024,212 @@
           "source_path",
           "output_dir"
         ]
+      }
+    },
+    {
+      "name": "kas_studio_batch_project",
+      "read_only": false,
+      "title_vi": "Quản lý dự án số hóa hàng loạt & sách cuốn chiếu",
+      "title_en": "Manage Batch & Rolling Book Digitization Projects",
+      "desc_vi": "Tạo, liệt kê, chạy hoặc tiếp tục (resume) dự án số hóa hàng loạt nhiều tệp hoặc sách dài cuốn chiếu có checkpoint.",
+      "desc_en": "Create, list, run, resume from atomic checkpoints, or merge multi-file batch and rolling book digitization projects.",
+      "annotations": {
+        "title": "Quản lý dự án số hóa hàng loạt & sách cuốn chiếu",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create_batch",
+              "create_book",
+              "run",
+              "merge"
+            ],
+            "default": "list"
+          },
+          "project_id": {
+            "type": "string",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_path": {
+            "type": "string",
+            "default": ""
+          },
+          "output_dir": {
+            "type": "string",
+            "default": ""
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "docx",
+              "pdf",
+              "md"
+            ]
+          },
+          "max_pages_per_unit": {
+            "type": "integer",
+            "default": 50
+          },
+          "resume": {
+            "type": "boolean",
+            "default": true
+          },
+          "merge_outputs": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "kas_studio_review_apply",
+      "read_only": false,
+      "title_vi": "Hậu kiểm HTR/OCR & học Từ điển cá nhân",
+      "title_en": "Apply HTR/OCR Review Corrections & Learn Lexicon",
+      "desc_vi": "Xem danh sách hàng đợi hậu kiểm HTR/OCR hoặc áp dụng chỉnh sửa vào `.kasdoc.json`, tự học vào Từ điển cá nhân & tái xuất.",
+      "desc_en": "Inspect the HTR/OCR low-confidence review queue or apply edits to `.kasdoc.json`, auto-learning into PersonalLexicon and re-exporting.",
+      "annotations": {
+        "title": "Hậu kiểm HTR/OCR & học Từ điển cá nhân",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ir_path": {
+            "type": "string",
+            "description": "Đường dẫn tệp `.kasdoc.json` hoặc nguồn"
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "learn_lexicon": {
+            "type": "boolean",
+            "default": true
+          },
+          "reexport_formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ir_path"
+        ]
+      }
+    },
+    {
+      "name": "kas_studio_export_second_brain",
+      "read_only": false,
+      "title_vi": "Xuất tài liệu sang KAS Second Brain",
+      "title_en": "Export Digitized Document to KAS Second Brain",
+      "desc_vi": "Xuất tài liệu số hóa từ Digitizer Studio sang gói KAS Second Brain (MOC + chương [[Wikilinks]] + FSRS Flashcards + JSON Canvas 1.0).",
+      "desc_en": "Export a Digitizer Studio document into a KAS Second Brain bundle (MOC, chapter [[Wikilinks]] notes, FSRS flashcards, Obsidian JSON Canvas 1.0 & SQLite DB registration).",
+      "annotations": {
+        "title": "Xuất tài liệu sang KAS Second Brain",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "output_dir": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "create_canvas": {
+            "type": "boolean",
+            "default": true
+          },
+          "create_flashcards": {
+            "type": "boolean",
+            "default": true
+          },
+          "register_in_db": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "source_path",
+          "output_dir"
+        ]
+      }
+    },
+    {
+      "name": "kas_studio_lexicon",
+      "read_only": false,
+      "title_vi": "Quản lý Từ điển sửa lỗi Studio cá nhân",
+      "title_en": "Manage Studio Personal Lexicon",
+      "desc_vi": "Xem, thêm hoặc xóa quy tắc trong Từ điển sửa lỗi OCR/HTR/ASR cá nhân (PersonalLexicon).",
+      "desc_en": "List, add, or remove persistent OCR/HTR/ASR correction rules in the user's PersonalLexicon.",
+      "annotations": {
+        "title": "Quản lý Từ điển sửa lỗi Studio cá nhân",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "add",
+              "remove"
+            ],
+            "default": "list"
+          },
+          "wrong": {
+            "type": "string",
+            "default": ""
+          },
+          "right": {
+            "type": "string",
+            "default": ""
+          },
+          "is_regex": {
+            "type": "boolean",
+            "default": false
+          }
+        }
       }
     },
     {
