@@ -17,8 +17,9 @@ import json
 import re
 import sys
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import List, Tuple
+from typing import Any, List, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
@@ -45,6 +46,63 @@ def read_pyproject_version(root: Path = REPO_ROOT) -> str:
 
 def _regex_replace_all(text: str, pattern: str, repl: str) -> str:
     return re.sub(pattern, repl, text, flags=re.MULTILINE)
+
+
+def _sync_website_release_fallback_json(text: str, ver: str, vcode: int) -> str:
+    """Cập nhật có cấu trúc `website/data/release-fallback.json` (bảo toàn metadata SHA-256 & định dạng JSON)."""
+    data: Any = json.loads(text)
+    if not isinstance(data, dict):
+        return text
+    data["tag_name"] = f"v{ver}"
+    if isinstance(data.get("name"), str):
+        data["name"] = _regex_replace_all(data["name"], r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}")
+    if isinstance(data.get("html_url"), str):
+        data["html_url"] = _regex_replace_all(data["html_url"], r"/releases/tag/v\d+\.\d+\.\d+", f"/releases/tag/v{ver}")
+    cert = data.get("android_cert")
+    if isinstance(cert, dict) and "version_code" in cert:
+        cert["version_code"] = vcode
+    assets = data.get("assets")
+    if isinstance(assets, list):
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            if isinstance(asset.get("name"), str):
+                asset["name"] = _regex_replace_all(
+                    asset["name"], r"karius_academic_system-\d+\.\d+\.\d+", f"karius_academic_system-{ver}"
+                )
+            if isinstance(asset.get("browser_download_url"), str):
+                url = _regex_replace_all(
+                    asset["browser_download_url"],
+                    r"/releases/download/v\d+\.\d+\.\d+/",
+                    f"/releases/download/v{ver}/",
+                )
+                asset["browser_download_url"] = _regex_replace_all(
+                    url, r"karius_academic_system-\d+\.\d+\.\d+", f"karius_academic_system-{ver}"
+                )
+    eol = "\r\n" if "\r\n" in text else "\n"
+    rendered = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    return rendered.replace("\n", eol) if eol != "\n" else rendered
+
+
+def _sync_website_prose_versions(text: str, ver: str, vcode: int) -> str:
+    """Đồng bộ số phiên bản hiện hành trong HTML/i18n của `website/` mà không làm hỏng mốc lịch sử `v1.9.0`."""
+    s = _regex_replace_all(text, r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}")
+    s = _regex_replace_all(s, r'class="brand-ver">v\d+\.\d+\.\d+<', f'class="brand-ver">v{ver}<')
+    s = _regex_replace_all(
+        s,
+        r'(id="releaseVersionBadge"[^>]*>)v\d+\.\d+\.\d+',
+        rf"\g<1>v{ver}",
+    )
+    s = _regex_replace_all(s, r'"softwareVersion":\s*"\d+\.\d+\.\d+"', f'"softwareVersion": "{ver}"')
+    s = _regex_replace_all(s, r"/releases/(tag|download)/v\d+\.\d+\.\d+", rf"/releases/\1/v{ver}")
+    s = _regex_replace_all(s, r"karius-academic-system\.git@v\d+\.\d+\.\d+", f"karius-academic-system.git@v{ver}")
+    s = _regex_replace_all(s, r"versionCode \d+", f"versionCode {vcode}")
+    s = _regex_replace_all(s, r"\(v\d{5}\)", f"(v{vcode})")
+    s = _regex_replace_all(s, r"(→|đến|through|to) v\d+\.\d+\.\d+", rf"\1 v{ver}")
+    s = _regex_replace_all(s, r"TRỤ CỘT KIẾN TRÚC v\d+\.\d+\.\d+", f"TRỤ CỘT KIẾN TRÚC v{ver}")
+    s = _regex_replace_all(s, r"ARCHITECTURAL PILLARS · v\d+\.\d+\.\d+", f"ARCHITECTURAL PILLARS · v{ver}")
+    s = _regex_replace_all(s, r"(chuẩn|verified) v\d+\.\d+\.\d+", rf"\1 v{ver}")
+    return s
 
 
 def _compute_expected_contents(root: Path, ver: str) -> List[Tuple[Path, bytes, bool]]:
@@ -173,11 +231,104 @@ def _compute_expected_contents(root: Path, ver: str) -> List[Tuple[Path, bytes, 
         "packaging/windows/README_WINDOWS_SAC.txt",
         lambda s: _regex_replace_all(s, r"KAS\) v\d+\.\d+\.\d+", f"KAS) v{ver}"),
     )
+
+    # 7. Official GitHub Pages Website (`website/`) — Single Source of Truth
+    _plan_utf8(
+        "website/data/release-fallback.json",
+        lambda s: _sync_website_release_fallback_json(s, ver, vcode),
+    )
+    _plan_utf8(
+        "website/data/mcp-tools.json",
+        lambda s: _regex_replace_all(s, r'"version":\s*"\d+\.\d+\.\d+"', f'"version": "{ver}"'),
+    )
+    _plan_utf8(
+        "website/data/cli-commands.json",
+        lambda s: _regex_replace_all(
+            _regex_replace_all(
+                _regex_replace_all(s, r'^(\s*"version":\s*")\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>"),
+                r"(hiện hành )\(v\d+\.\d+\.\d+\)",
+                rf"\1(v{ver})",
+            ),
+            r"(installed KAS version )\(v\d+\.\d+\.\d+\)",
+            rf"\1(v{ver})",
+        ),
+    )
+    for html_rel in (
+        "website/index.html",
+        "website/download.html",
+        "website/docs.html",
+        "website/changelog.html",
+    ):
+        _plan_utf8(html_rel, lambda s: _sync_website_prose_versions(s, ver, vcode))
+
+    for i18n_rel in (
+        "website/data/i18n-common.js",
+        "website/data/i18n-home.js",
+        "website/data/i18n-download.js",
+        "website/data/i18n-docs.js",
+        "website/data/i18n-changelog.js",
+    ):
+        _plan_utf8(i18n_rel, lambda s: _sync_website_prose_versions(s, ver, vcode))
+
+    _plan_utf8(
+        "website/js/releases.js",
+        lambda s: _regex_replace_all(
+            _regex_replace_all(s, r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}"),
+            r'(release\?\.tag_name \|\| ")v\d+\.\d+\.\d+(")',
+            rf"\g<1>v{ver}\g<2>",
+        ),
+    )
+    _plan_utf8(
+        "website/js/workspace-preview.js",
+        lambda s: _regex_replace_all(
+            _regex_replace_all(
+                _regex_replace_all(
+                    _regex_replace_all(
+                        _regex_replace_all(s, r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}"),
+                        r"APK v\d+\.\d+\.\d+",
+                        f"APK v{ver}",
+                    ),
+                    r"\(v\d+\.\d+\.\d+\)",
+                    f"(v{ver})",
+                ),
+                r"versionCode \d+",
+                f"versionCode {vcode}",
+            ),
+            r"· v\d{5}\)",
+            f"· v{vcode})",
+        ),
+    )
+    for header_rel in (
+        "website/js/changelog.js",
+        "website/js/cli-explorer.js",
+        "website/js/i18n.js",
+        "website/js/mcp-config.js",
+        "website/js/nav.js",
+        "website/js/theme.js",
+        "website/js/v6-simulator.js",
+        "website/css/base.css",
+        "website/css/changelog.css",
+        "website/css/components.css",
+        "website/css/docs.css",
+        "website/css/download.css",
+        "website/css/home.css",
+        "website/css/tokens.css",
+    ):
+        _plan_utf8(header_rel, lambda s: _regex_replace_all(s, r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}"))
+
+    _plan_utf8(
+        "website/assets/og-card.svg",
+        lambda s: _regex_replace_all(
+            _regex_replace_all(s, r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}"),
+            r"RELEASE v\d+\.\d+\.\d+",
+            f"RELEASE v{ver}",
+        ),
+    )
     return out
 
 
 def verify_guardrails(root: Path = REPO_ROOT) -> List[str]:
-    """Kiểm tra thêm các nguyên tắc bất biến (ASCII+CRLF cho script Windows, không hardcode ID cá nhân)."""
+    """Kiểm tra thêm các nguyên tắc bất biến (ASCII+CRLF cho script Windows, không hardcode ID cá nhân, sitemap website)."""
     errors: List[str] = []
     win_dir = root / "packaging" / "windows"
     if win_dir.is_dir():
@@ -192,6 +343,17 @@ def verify_guardrails(root: Path = REPO_ROOT) -> List[str]:
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         if cfg.get("root_id") or cfg.get("master_sheet_id"):
             errors.append("kas_config.json không được chứa ID cá nhân cứng (`root_id` / `master_sheet_id`).")
+    sitemap_path = root / "website" / "sitemap.xml"
+    if sitemap_path.is_file():
+        try:
+            tree = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
+            locs = [el.text.strip() for el in tree.iter() if el.tag.endswith("loc") and el.text]
+            required_suffixes = ("/", "download.html", "docs.html", "changelog.html")
+            for suf in required_suffixes:
+                if not any(loc.endswith(suf) for loc in locs):
+                    errors.append(f"website/sitemap.xml thiếu trang bắt buộc kết thúc bằng `{suf}`.")
+        except ET.ParseError as exc:
+            errors.append(f"website/sitemap.xml không hợp lệ về cú pháp XML: {exc}")
     return errors
 
 
@@ -201,7 +363,7 @@ def sync_or_check(ver: str, *, check_only: bool = False, root: Path = REPO_ROOT)
     for path, expected, _ in plan:
         cur = path.read_bytes()
         if cur != expected:
-            rel = str(path.relative_to(root))
+            rel = path.relative_to(root).as_posix()
             drifted.append(rel)
             if not check_only:
                 path.write_bytes(expected)

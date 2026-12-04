@@ -78,7 +78,7 @@ class TestKASv12AutoSetupAndDoctor(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_download_ocr_traineddata_and_shared_tessdata_dir(self) -> None:
-        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (1, 0, 0))
         td = sc.shared_tessdata_dir()
         self.assertEqual(td, self.root / "tessdata")
 

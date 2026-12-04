@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "karius-academic-system"
-version = "2.9.0"
+version = "3.0.0"
 description = "Karius Academic System (KAS) — Hệ thống quản trị tri thức, đa kho dữ liệu (Local/Google Drive), Hybrid RAG, Study Studio & kết nối AI/MCP 2026-07-28"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -135,31 +135,4 @@ ignore = ["E501", "E402", "E701", "E741"]
 python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
-
-# Các mô-đun v1.x kế thừa dùng `sc.Drive = GDriveCLIClient` trước khi chuyển sang `DriveProtocol`;
-# toàn bộ lõi & mô-đun v2.0–v2.4 mới đều bắt buộc đạt 0 lỗi `mypy src` trong CI.
-[[tool.mypy.overrides]]
-module = [
-  "karius_academic_system.core.tools_env",
-  "karius_academic_system.media.audio_analyzer",
-  "karius_academic_system.media.content_analyzer",
-  "karius_academic_system.media.file_reader",
-  "karius_academic_system.media.image_analyzer",
-  "karius_academic_system.media.video_analyzer",
-  "karius_academic_system.ops.catalog_engine",
-  "karius_academic_system.ops.dedup",
-  "karius_academic_system.ops.explorer",
-  "karius_academic_system.ops.indexer",
-  "karius_academic_system.ops.ingestor",
-  "karius_academic_system.ops.inspector",
-  "karius_academic_system.ops.normalizer",
-  "karius_academic_system.ops.reporter",
-  "karius_academic_system.ops.setup_tools",
-  "karius_academic_system.ops.transfer",
-  "karius_academic_system.ops.uninstaller",
-  "karius_academic_system.ops.updater",
-  "karius_academic_system.sync.drive_deploy",
-  "karius_academic_system.sync.github_sync",
-  "karius_academic_system.web.app",
-]
-ignore_errors = true
+# 100% mô-đun trong `src/` bắt buộc đạt 0 lỗi `mypy src` trong CI (0 tệp bị bỏ qua).

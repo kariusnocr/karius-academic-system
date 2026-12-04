@@ -44,7 +44,7 @@ class TestKASMultiVaultAndLocalFS(unittest.TestCase):
     def test_default_config_has_no_hardcoded_personal_drive_ids(self):
         self.assertEqual(APP_NAME, "Karius Academic System")
         self.assertEqual(APP_SHORT, "KAS")
-        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (1, 0, 0))
         cfg = sc.load_config()
         self.assertEqual(cfg["root_id"], "")
         self.assertEqual(cfg["known_ids"], {})

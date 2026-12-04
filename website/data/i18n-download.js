@@ -1,11 +1,11 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Download Page Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v3.0.0) — Download Page Bilingual Dictionary (VI / EN)
  */
 export const PAGE_DICT = {
   vi: {
-    "meta.download.title": "Tải xuống KAS v2.9.0 — Windows SAC-Safe & Android APK",
+    "meta.download.title": "Tải xuống KAS v3.0.0 — Windows SAC-Safe & Android APK",
     "meta.download.description":
-      "Tải Karius Academic System (KAS v2.9.0 — Digitizer Studio Complete, File Studio & Second Brain) cho Windows 10/11 và Android 8.0+ kèm kiểm tra toàn vẹn SHA-256 và chứng chỉ ký vĩnh viễn.",
+      "Tải Karius Academic System (KAS v3.0.0 — Digitizer Studio Complete, File Studio & Second Brain) cho Windows 10/11 và Android 8.0+ kèm kiểm tra toàn vẹn SHA-256 và chứng chỉ ký vĩnh viễn.",
 
     "dl.kicker": "TRUNG TÂM TẢI XUỐNG CHÍNH THỨC",
     "dl.h1": "Tải xuống Karius Academic System",
@@ -45,9 +45,9 @@ export const PAGE_DICT = {
     "dl.colAction": "Tải về",
   },
   en: {
-    "meta.download.title": "Download KAS v2.9.0 — Windows SAC-Safe & Android APK",
+    "meta.download.title": "Download KAS v3.0.0 — Windows SAC-Safe & Android APK",
     "meta.download.description":
-      "Download Karius Academic System (KAS v2.9.0 — Digitizer Studio Complete, File Studio & Second Brain) for Windows 10/11 and Android 8.0+ with SHA-256 verification and permanent Android signing.",
+      "Download Karius Academic System (KAS v3.0.0 — Digitizer Studio Complete, File Studio & Second Brain) for Windows 10/11 and Android 8.0+ with SHA-256 verification and permanent Android signing.",
 
     "dl.kicker": "OFFICIAL DOWNLOAD HUB",
     "dl.h1": "Download Karius Academic System",

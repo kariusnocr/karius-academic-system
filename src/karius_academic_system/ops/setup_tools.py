@@ -749,15 +749,15 @@ def build_setup_plan() -> Dict[str, Any]:
 
     missing_tools = []
     platform_unavailable_tools = []
-    for spec in SYSTEM_TOOL_SPECS:
-        missing_bins = [b for b in spec.binaries if not find_cli_tool(b, refresh=False)]
+    for tspec in SYSTEM_TOOL_SPECS:
+        missing_bins = [b for b in tspec.binaries if not find_cli_tool(b, refresh=False)]
         if missing_bins:
             entry = {
-                "id": spec.id,
+                "id": tspec.id,
                 "missing_binaries": missing_bins,
-                "purpose": spec.purpose,
-                "winget_id": spec.winget_id,
-                "termux_pkg": spec.termux_pkg,
+                "purpose": tspec.purpose,
+                "winget_id": tspec.winget_id,
+                "termux_pkg": tspec.termux_pkg,
             }
             if is_android_apk:
                 platform_unavailable_tools.append(entry)

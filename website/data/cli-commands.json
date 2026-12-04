@@ -1,5 +1,5 @@
 {
-  "version": "2.9.0",
+  "version": "3.0.0",
   "total_canonical": 52,
   "total_aliases": 16,
   "entrypoints": [
@@ -776,8 +776,8 @@
       "syntax": "kas version",
       "subcommands": [],
       "example": "kas version",
-      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.9.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
-      "desc_en": "Print the installed KAS version (v2.9.0), active vault, data directory, and active storage backend."
+      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v3.0.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
+      "desc_en": "Print the installed KAS version (v3.0.0), active vault, data directory, and active storage backend."
     },
     {
       "cmd": "file",

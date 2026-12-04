@@ -178,9 +178,9 @@ def find_duplicates(index: dict, branch: Optional[str] = None, min_suspect: int 
                 if len(grp) > 1:
                     suspect.append({"size": size, "items": grp})
 
-    certain.sort(key=lambda g: -g["size"] * len(g["extra"]))
-    version_dups.sort(key=lambda g: -g["size"] * len(g["extra"]))
-    suspect.sort(key=lambda g: -g["size"])
+    certain.sort(key=lambda g: -int(g["size"]) * len(g["extra"]))  # type: ignore[arg-type]
+    version_dups.sort(key=lambda g: -int(g["size"]) * len(g["extra"]))  # type: ignore[arg-type]
+    suspect.sort(key=lambda g: -int(g["size"]))  # type: ignore[arg-type]
     return certain, version_dups, suspect
 
 
@@ -218,7 +218,7 @@ def find_duplicate_tongquan(index: dict, branch: Optional[str] = None) -> List[d
 
 def verify_groups_sha256(
     groups: List[dict],
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
     max_mb: float = 50.0,
     workers: int = 12,
     require_verified: bool = True,
@@ -321,7 +321,7 @@ def check_shortcuts(
     shortcuts: List[Tuple[str, dict]],
     index: dict,
     workers: int = 12,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
 ):
     """
     Kiểm tra đích shortcut, tận dụng `shortcut_cache.json` theo `modifiedTime` và `stream_info`.
@@ -520,7 +520,7 @@ def quarantine_moves(
 
 def check_capabilities(
     moves: List[dict],
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
     workers: int = 12,
 ) -> Tuple[List[dict], List[dict]]:
     """Kiểm tra quyền trước khi di chuyển (`KHONG_CO_QUYEN` tách riêng thay vì lỗi 403 giữa chừng)."""
@@ -558,7 +558,7 @@ def check_capabilities(
     return allowed, blocked
 
 
-def _resolve_quarantine_destinations(drive: sc.Drive, kinds_needed: Set[str]) -> Dict[str, str]:
+def _resolve_quarantine_destinations(drive: sc.DriveProtocol, kinds_needed: Set[str]) -> Dict[str, str]:
     kiem_tra = sc.quarantine_root_id()
     if not kiem_tra and sc.ROOT_ID:
         kiem_tra = drive.ensure_folder(sc.QUARANTINE_FOLDER, sc.ROOT_ID)
@@ -571,7 +571,7 @@ def _resolve_quarantine_destinations(drive: sc.Drive, kinds_needed: Set[str]) ->
     return dest
 
 
-def execute_moves(moves: List[dict], index: dict, workers: int = 8, drive: Optional[sc.Drive] = None) -> List[dict]:
+def execute_moves(moves: List[dict], index: dict, workers: int = 8, drive: Optional[sc.DriveProtocol] = None) -> List[dict]:
     drive = drive or sc.create_drive()
     log_path = sc.data_dir() / "quarantine_log.json"
     qlog = sc.read_json(log_path, []) or []
@@ -660,7 +660,7 @@ def execute_moves(moves: List[dict], index: dict, workers: int = 8, drive: Optio
     return blocked
 
 
-def undo_moves(assume_yes: bool, drive: Optional[sc.Drive] = None) -> None:
+def undo_moves(assume_yes: bool, drive: Optional[sc.DriveProtocol] = None) -> None:
     log_path = sc.data_dir() / "quarantine_log.json"
     qlog = sc.read_json(log_path, []) or []
     todo = [e for e in qlog if not e.get("restored") and e.get("from_id")]
@@ -708,7 +708,7 @@ def build_report(
     n_empty_direct = sum(1 for _, _, nested in empty if not nested)
     n_empty_nested = sum(1 for _, _, nested in empty if nested)
 
-    status_cnt = defaultdict(int)
+    status_cnt: defaultdict[str, int] = defaultdict(int)
     for _, s, _, _ in sc_results or []:
         status_cnt[s] += 1
 

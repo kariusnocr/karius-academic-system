@@ -312,7 +312,7 @@ def normalize_ingested_folder_name(name: str, existing_dest_items: Sequence[dict
 
 
 def _crawl_external_drive_folder(
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     root_folder_id: str,
     root_label: str,
     workers: int = 24,
@@ -343,7 +343,7 @@ def _crawl_external_drive_folder(
 
 def plan_ingest_from_staging(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     explicit_dest: Optional[str] = None,
     flatten_into_dest: bool = False,
 ) -> Dict[str, Any]:
@@ -646,7 +646,7 @@ def plan_ingest_from_local(
     }
 
 
-def _ensure_branch_path_on_drive(drive: sc.Drive, index: dict, branch_path: str) -> str:
+def _ensure_branch_path_on_drive(drive: sc.DriveProtocol, index: dict, branch_path: str) -> str:
     """Đảm bảo đường dẫn `branch_path` tồn tại trên Drive và trả về `folder_id`."""
     if branch_path in index and index[branch_path].get("id"):
         return index[branch_path]["id"]
@@ -669,7 +669,7 @@ def _ensure_branch_path_on_drive(drive: sc.Drive, index: dict, branch_path: str)
 def execute_ingest_plan(
     plan_bundle: Dict[str, Any],
     index: dict,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
     init_tong_quan: bool = True,
 ) -> Dict[str, Any]:
     """Thực thi kế hoạch nhập dữ liệu mới lên Google Drive và cập nhật chỉ mục + `ingest_log.json`."""

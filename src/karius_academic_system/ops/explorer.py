@@ -825,10 +825,11 @@ def preview_item(*, item_id: str = "", path: str = "", fetch_drive: bool = False
                     "modifiedTime": row["modified_time"] or "",
                 },
                 parent_path=row["parent_path"],
+                drive=sc.create_backend(),
+                force_refresh=False,
                 max_mb=15.0,
                 max_pages=10,
                 enable_ocr=False,
-                use_cache=True,
             )
             out["preview_mode"] = "document"
             out["metadata"] = rec.get("metadata", {})

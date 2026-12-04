@@ -83,10 +83,10 @@ def _default_data_root() -> Path:
 
 
 def _windows_uninstall_reg_exists() -> bool:
-    if os.name != "nt":
+    if sys.platform != "win32":
         return False
     try:
-        import winreg  # type: ignore
+        import winreg
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WINDOWS_UNINSTALL_REG_SUBKEY):
             return True
@@ -97,10 +97,10 @@ def _windows_uninstall_reg_exists() -> bool:
 
 
 def _windows_user_path_contains(target_dir: Path) -> bool:
-    if os.name != "nt":
+    if sys.platform != "win32":
         return False
     try:
-        import winreg  # type: ignore
+        import winreg
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment") as key:
             val, _ = winreg.QueryValueEx(key, "Path")
@@ -114,10 +114,10 @@ def _windows_user_path_contains(target_dir: Path) -> bool:
 
 
 def _remove_dir_from_windows_user_path(target_dir: Path) -> bool:
-    if os.name != "nt":
+    if sys.platform != "win32":
         return False
     try:
-        import winreg  # type: ignore
+        import winreg
 
         norm_target = os.path.normcase(os.path.normpath(str(target_dir)))
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment", 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
@@ -133,10 +133,10 @@ def _remove_dir_from_windows_user_path(target_dir: Path) -> bool:
 
 
 def _delete_windows_uninstall_reg() -> bool:
-    if os.name != "nt":
+    if sys.platform != "win32":
         return False
     try:
-        import winreg  # type: ignore
+        import winreg
 
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, WINDOWS_UNINSTALL_REG_SUBKEY)
         return True

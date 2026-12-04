@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Navigation, Copy-to-Clipboard & Accessible UI Utilities
+ * Karius Academic System (KAS v3.0.0) — Navigation, Copy-to-Clipboard & Accessible UI Utilities
  */
 
 let navInitialized = false;

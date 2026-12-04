@@ -189,12 +189,12 @@ def _snapshot_trend(limit: int = 5) -> List[Tuple[str, str, str, str, str, str]]
 
 
 def stats_report(index: dict, recent_days: int, top_n: int) -> str:
-    lvl1 = defaultdict(lambda: [0, 0, 0])
-    lvl2 = defaultdict(lambda: [0, 0, 0])
-    cats = defaultdict(lambda: [0, 0])
-    files = []
-    folder_size = defaultdict(int)
-    recent = []
+    lvl1: defaultdict[str, List[int]] = defaultdict(lambda: [0, 0, 0])
+    lvl2: defaultdict[str, List[int]] = defaultdict(lambda: [0, 0, 0])
+    cats: defaultdict[str, List[int]] = defaultdict(lambda: [0, 0])
+    files: List[Tuple[int, str, dict]] = []
+    folder_size: defaultdict[str, int] = defaultdict(int)
+    recent: List[Tuple[str, str, dict]] = []
     cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=recent_days)).strftime("%Y-%m-%dT%H:%M:%S")
     tot_f = tot_d = tot_b = 0
 

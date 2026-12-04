@@ -1317,8 +1317,8 @@ def read_archive_file(path: Path, ext: str, deep_test: bool = False) -> Dict[str
         flags.append("tep_hong")
 
     ext_counts: Dict[str, int] = {}
-    for e in entries:
-        _, sub_ext = sc.split_ext(Path(e).name)
+    for entry in entries:
+        _, sub_ext = sc.split_ext(Path(entry).name)
         if sub_ext:
             ext_counts[sub_ext.lower()] = ext_counts.get(sub_ext.lower(), 0) + 1
     top_exts = ", ".join(f".{k} ({v})" for k, v in sorted(ext_counts.items(), key=lambda x: -x[1])[:8])
@@ -1561,7 +1561,7 @@ def iter_cached_records(
 def read_drive_item(
     item: dict,
     parent_path: str,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     force_refresh: bool = False,
     max_mb: float = 50.0,
     max_pages: int = 40,
@@ -1743,7 +1743,7 @@ def select_candidate_items(
 
 def batch_extract(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     branch: Optional[str] = None,
     exts: Optional[Set[str]] = None,
     max_mb: float = 50.0,

@@ -219,6 +219,8 @@ class TestV240PluginEcosystem(_IsolatedV24Base):
 # ============================================================================
 class TestV240FullRouteParityFastAPIAndStdlib(_IsolatedV24Base):
     def test_every_declared_v2_route_exists_identically_in_fastapi_and_stdlib_matcher(self) -> None:
+        from karius_academic_system.web import routes_v1_compat
+
         app = create_app()
         fastapi_routes = set()
         for r in app.routes:
@@ -228,23 +230,45 @@ class TestV240FullRouteParityFastAPIAndStdlib(_IsolatedV24Base):
                 for m in methods:
                     fastapi_routes.add((m.upper(), path))
 
-        # 1. 100% tuyến trong routes_v2.ROUTES (60+ tuyến v2.0–v2.4) phải có mặt trong cả FastAPI và matcher của stdlib-http!
-        self.assertGreaterEqual(len(routes_v2.ROUTES), 60)
+        # 1. 100% tuyến trong routes_v2.ROUTES (166 tuyến v2.0–v2.9) phải có mặt trong cả FastAPI và matcher của stdlib-http!
+        self.assertGreaterEqual(len(routes_v2.ROUTES), 160)
         missing_in_fastapi: List[Tuple[str, str]] = []
         unmatched_in_stdlib: List[Tuple[str, str]] = []
+        v2_keys = set()
         for route in routes_v2.ROUTES:
             key = (route.method.upper(), route.fastapi_path)
+            v2_keys.add(key)
             if key not in fastapi_routes:
                 missing_in_fastapi.append(key)
             # Thay placeholder `{id}` bằng giá trị mẫu để kiểm chứng regex khớp trên stdlib-http
             sample_path = route.template
-            for param_name in ("job_id", "conv_id", "ann_id", "note_id", "name"):
+            for param_name in ("job_id", "conv_id", "ann_id", "note_id", "name", "project_id", "item_id", "batch_id", "task_id"):
                 sample_path = sample_path.replace("{" + param_name + "}", "sample123")
             if routes_v2.match(route.method, sample_path) is None:
                 unmatched_in_stdlib.append((route.method, route.template))
 
+        # 2. 100% tuyến trong routes_v1_compat.V1_ROUTES (81 tuyến v1) phải có mặt ở cả 2 engine và không trùng với v2!
+        self.assertEqual(len(routes_v1_compat.V1_ROUTES), 81)
+        v1_collisions: List[Tuple[str, str]] = []
+        for v1_route in routes_v1_compat.V1_ROUTES:
+            key = (v1_route.method.upper(), v1_route.fastapi_path)
+            if key in v2_keys:
+                v1_collisions.append(key)
+            if key not in fastapi_routes:
+                missing_in_fastapi.append(key)
+            sample_path = v1_route.template
+            for param_name in ("job_id", "batch_id", "task_id"):
+                sample_path = sample_path.replace("{" + param_name + "}", "sample123")
+            if routes_v1_compat.match(v1_route.method, sample_path) is None:
+                unmatched_in_stdlib.append((v1_route.method, v1_route.template))
+
+        self.assertEqual(v1_collisions, [], f"Xung đột tuyến giữa v1 và v2: {v1_collisions}")
         self.assertEqual(missing_in_fastapi, [], f"Tuyến thiếu trên FastAPI: {missing_in_fastapi}")
         self.assertEqual(unmatched_in_stdlib, [], f"Tuyến không khớp trên stdlib-http: {unmatched_in_stdlib}")
+
+        # 3. Tổng số tuyến thực (không tính /openapi, /docs, /redoc) phải đạt đúng 251 tuyến (4 static + 81 v1 + 166 v2)
+        non_docs = {k for k in fastapi_routes if not k[1].startswith(("/openapi", "/docs", "/redoc"))}
+        self.assertGreaterEqual(len(non_docs), 251)
 
     def test_live_http_parity_across_core_and_v20_to_v24_endpoints(self) -> None:
         """Kiểm chứng HTTP trực tiếp trên 26 endpoint tiêu biểu của cả 5 giai đoạn trên stdlib-http ↔ FastAPI."""
@@ -324,6 +348,55 @@ class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
         self.assertEqual(mod.compute_android_version_code(ver), maj * 10000 + mn * 100 + pt)
         ok, msgs = mod.sync_or_check(ver, check_only=True, root=REPO_ROOT)
         self.assertTrue(ok, f"Phát hiện lệch phiên bản / vi phạm guardrail: {msgs}")
+
+    def test_ssot_sync_version_detects_website_drift_and_syncs_cleanly(self) -> None:
+        import shutil
+
+        spec = importlib.util.spec_from_file_location("kas_sync_version_web", str(REPO_ROOT / "packaging" / "sync_version.py"))
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp_root = Path(td) / "repo"
+            shutil.copytree(REPO_ROOT / "website", tmp_root / "website")
+            (tmp_root / "pyproject.toml").write_text((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"), encoding="utf-8")
+
+            cur_ver = mod.read_pyproject_version(tmp_root)
+            ok0, msgs0 = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
+            self.assertTrue(ok0, f"Bản sao sạch website bị lệch: {msgs0}")
+
+            # Giả lập checkout CRLF trên Windows cho website/data/release-fallback.json — phải PASS không báo lệch giả
+            rf_path = tmp_root / "website" / "data" / "release-fallback.json"
+            rf_lf = rf_path.read_bytes().replace(b"\r\n", b"\n")
+            rf_path.write_bytes(rf_lf.replace(b"\n", b"\r\n"))
+            ok_crlf, msgs_crlf = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
+            self.assertTrue(ok_crlf, f"Bản sao CRLF kiểu Windows không được báo lệch giả: {msgs_crlf}")
+            rf_path.write_bytes(rf_lf)
+
+            # Giả lập lệch phiên bản trên website/data/release-fallback.json & website/index.html
+            idx_path = tmp_root / "website" / "index.html"
+            rf_path.write_text(rf_path.read_text(encoding="utf-8").replace(f"v{cur_ver}", "v2.0.0"), encoding="utf-8")
+            idx_path.write_text(idx_path.read_text(encoding="utf-8").replace(f"v{cur_ver}", "v2.0.0"), encoding="utf-8")
+
+            ok_drift, msgs_drift = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
+            self.assertFalse(ok_drift)
+            self.assertTrue(any("release-fallback.json" in m for m in msgs_drift))
+            self.assertTrue(any("website/index.html" in m for m in msgs_drift))
+
+            # Đồng bộ lên phiên bản mới và bảo toàn mốc lịch sử v1.9.0 / v2.0.0 & IP 192.168.1
+            ok_sync, _ = mod.sync_or_check("2.9.9", check_only=False, root=tmp_root)
+            self.assertTrue(ok_sync)
+            ok_after, msgs_after = mod.sync_or_check("2.9.9", check_only=True, root=tmp_root)
+            self.assertTrue(ok_after, f"Sau sync website vẫn lệch: {msgs_after}")
+
+            rf_data = json.loads(rf_path.read_text(encoding="utf-8"))
+            self.assertEqual(rf_data["tag_name"], "v2.9.9")
+            self.assertEqual(rf_data["android_cert"]["version_code"], 20909)
+            self.assertIn("v1.9.0", (tmp_root / "website" / "changelog.html").read_text(encoding="utf-8"))
+            self.assertIn("v2.9.9", (tmp_root / "website" / "changelog.html").read_text(encoding="utf-8"))
+            self.assertIn("v2.0.0", (tmp_root / "website" / "js" / "changelog.js").read_text(encoding="utf-8"))
+            self.assertIn("192.168.1", (tmp_root / "website" / "data" / "cli-commands.json").read_text(encoding="utf-8"))
 
     def test_ci_release_workflows_windows_and_android_only(self) -> None:
         ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

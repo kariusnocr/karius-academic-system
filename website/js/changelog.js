@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v3.0.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,31 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
+    tag: "v3.0.0",
+    date: "2026-12-03",
+    badge_vi: "Kiến trúc Lõi v3 · Mới nhất",
+    badge_en: "Core Architecture v3 · Latest",
+    summary_vi:
+      "KAS v3.0.0 — Chuẩn hóa kiến trúc lõi, 100% kiểm tra kiểu tĩnh mypy (0 module bị bỏ qua), hợp nhất toàn bộ 251 tuyến HTTP (FastAPI ↔ stdlib-http) và quy tụ hoàn toàn lõi số hóa & media về Studio IR v2.",
+    summary_en:
+      "KAS v3.0.0 — Architectural hardening: 100% mypy static typing across all 146 source modules (0 ignored), unified 251-route FastAPI ↔ stdlib-http parity (web/app.py cut from 2,946 to 683 LOC), and full digitizer/media consolidation onto Studio IR v2.",
+    bullets_vi: [
+      "Mở rộng packaging/sync_version.py thành Nguồn Chân Lý Duy Nhất (SSOT) cho cả website/ (HTML, JSON, JS, CSS, SVG) và kiểm duyệt XML website/sitemap.xml trong CI.",
+      "Tách web/app.py (2.946 → 683 dòng) thành auth_middleware.py, static_assets.py, routes_v1_compat.py & v1_handlers_{ops,admin}.py; kiểm thử tự động xác nhận đồng nhất 251/251 tuyến FastAPI ↔ stdlib-http.",
+      "Chuyển toàn bộ digitizer/ (docx, normalizer, preprocess, TSV, drive_sync) thành facade mỏng trên studio/ IR v2, hợp nhất thuật toán media/ (image hashing, magic bytes, video/audio/ASR) vào studio/ và sửa 2 lỗi tiềm ẩn trong ops/explorer.py & media/file_reader.py khi đạt 100% mypy src.",
+    ],
+    bullets_en: [
+      "Extended packaging/sync_version.py SSOT to sync all website/ files (HTML, JSON, JS, CSS, SVG) plus website/sitemap.xml XML validation in CI.",
+      "Refactored web/app.py (2,946 → 683 LOC) into auth_middleware.py, static_assets.py, routes_v1_compat.py & v1_handlers_{ops,admin}.py with automated 251/251 FastAPI ↔ stdlib-http route parity enforcement.",
+      "Converted digitizer/ modules into thin facades over studio/ IR v2, consolidated media/ core algorithms into studio/, and fixed 2 latent runtime bugs (ops/explorer.py & media/file_reader.py) while achieving 100% mypy src coverage (0 ignored).",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v3.0.0",
+  },
+  {
     tag: "v2.9.0",
     date: "2026-12-03",
-    badge_vi: "Digitizer Studio · Mới nhất",
-    badge_en: "Digitizer Studio · Latest",
+    badge_vi: "Digitizer Studio Complete",
+    badge_en: "Digitizer Studio Complete",
     summary_vi:
       "KAS Digitizer Studio Complete — Tích hợp Workbench UI 4 khung trực tiếp vào kho lõi KAS: Vision/Audio Core v2 (Auto-Deskew, tách hình/bảng/công thức, Hybrid VLM, HTR Review + Personal Lexicon, VAD Audio Chunking), Batch/Rolling Book Checkpoint, EPUB 3.3, LaTeX tiếng Việt & Second Brain Exporter.",
     summary_en:
