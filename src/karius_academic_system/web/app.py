@@ -859,16 +859,34 @@ def _api_rules_preview_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
 
 
 def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
-    from karius_academic_system.ai import AI_PROVIDERS, ai_config_path, generate_mcp_client_config, load_ai_config
+    from karius_academic_system.ai import (
+        AI_PROVIDERS,
+        FCC_DEFAULT_BASE_URL,
+        FCC_DEFAULT_MODEL,
+        FCC_DEFAULT_ROOT_URL,
+        FCC_REPO_URL,
+        ai_config_path,
+        generate_antigravity_fcc_bundle,
+        generate_mcp_client_config,
+        load_ai_config,
+    )
     from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
     from karius_academic_system.ai.rag import EMBEDDING_PROVIDERS
 
     cfg = load_ai_config()
+    fcc_url = cfg.base_url if cfg.provider == "free_claude_code" else FCC_DEFAULT_ROOT_URL
+    fcc_model = cfg.model if cfg.provider == "free_claude_code" else FCC_DEFAULT_MODEL
     return {
         "config_path": str(ai_config_path()),
         "config": cfg.masked_dict(),
         "providers": AI_PROVIDERS,
         "embed_providers": EMBEDDING_PROVIDERS,
+        "fcc_defaults": {
+            "repo_url": FCC_REPO_URL,
+            "root_url": FCC_DEFAULT_ROOT_URL,
+            "base_url": FCC_DEFAULT_BASE_URL,
+            "model": FCC_DEFAULT_MODEL,
+        },
         "mcp": {
             "protocol_version": MCP_PROTOCOL_VERSION,
             "supported_protocol_versions": list(SUPPORTED_PROTOCOL_VERSIONS),
@@ -877,13 +895,20 @@ def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
             "streamable_http_endpoint": f"http://127.0.0.1:{port}/mcp",
             "claude_desktop": generate_mcp_client_config(client="claude", http_port=port),
             "cursor_antigravity": generate_mcp_client_config(client="cursor", http_port=port),
+            "antigravity": generate_mcp_client_config(client="antigravity", http_port=port),
+            "antigravity_fcc": generate_antigravity_fcc_bundle(
+                fcc_url,
+                fcc_token=cfg.api_key if cfg.provider == "free_claude_code" else "",
+                kas_http_port=port,
+                model=fcc_model,
+            ),
             "http_client": generate_mcp_client_config(client="http", http_port=port),
         },
     }
 
 
 def _api_ai_config_save_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
-    from karius_academic_system.ai import AI_PROVIDERS, load_ai_config, save_ai_config
+    from karius_academic_system.ai import AI_PROVIDERS, load_ai_config, normalize_fcc_urls, save_ai_config
 
     cfg = load_ai_config()
     if body.get("provider"):
@@ -897,6 +922,8 @@ def _api_ai_config_save_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]
             cfg.model = AI_PROVIDERS[prov]["default_model"]
     if "base_url" in body and body["base_url"] is not None:
         cfg.base_url = str(body["base_url"]).strip().rstrip("/")
+    if cfg.provider == "free_claude_code":
+        cfg.base_url = normalize_fcc_urls(cfg.base_url)["openai_base_url"]
     if "model" in body and body["model"] is not None:
         cfg.model = str(body["model"]).strip()
     if "embed_provider" in body and body["embed_provider"] is not None:

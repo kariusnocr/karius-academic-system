@@ -560,6 +560,57 @@ def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple
     return handle_mcp_http(payload, protocol_header=protocol_header)
 
 
+def _h_ai_fcc_status(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.fcc import probe_fcc_server
+
+    cfg = load_ai_config()
+    req_url = str(query.get("base_url") or query.get("url") or "").strip()
+    eff_url = req_url or (cfg.base_url if cfg.provider == "free_claude_code" else "")
+    eff_key = str(query.get("api_key") or "").strip() or (cfg.api_key if cfg.provider == "free_claude_code" else "")
+    probe = probe_fcc_server(eff_url, api_key=eff_key)
+    return 200, {
+        "ok": True,
+        "kas_connected_to_fcc": cfg.provider == "free_claude_code",
+        "kas_config": cfg.masked_dict(),
+        "fcc": probe,
+    }
+
+
+def _h_ai_fcc_connect(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.fcc import connect_fcc_to_kas
+
+    b = body if isinstance(body, dict) else {}
+    res = connect_fcc_to_kas(
+        str(b.get("base_url") or b.get("url") or ""),
+        model=str(b.get("model") or ""),
+        api_key=(str(b["api_key"]) if "api_key" in b and b["api_key"] is not None else None),
+        auto_detect_model=bool(b.get("auto_detect_model", True)),
+        clear_api_key=bool(b.get("clear_api_key", False)),
+        kas_http_port=int(b.get("port") or 8765),
+    )
+    return 200, res
+
+
+def _h_ai_fcc_antigravity(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.fcc import generate_antigravity_fcc_bundle
+
+    cfg = load_ai_config()
+    req_url = str(query.get("base_url") or query.get("url") or "").strip()
+    eff_url = req_url or (cfg.base_url if cfg.provider == "free_claude_code" else "")
+    port = int(query.get("port") or 8765)
+    transport = str(query.get("transport") or "stdio").strip().lower()
+    bundle = generate_antigravity_fcc_bundle(
+        eff_url,
+        fcc_token=cfg.api_key if cfg.provider == "free_claude_code" else "",
+        kas_http_port=port,
+        transport=transport,
+        model=cfg.model if cfg.provider == "free_claude_code" else "",
+    )
+    return 200, {"ok": True, "bundle": bundle}
+
+
 def _h_plugins_list(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     from karius_academic_system.core.plugins import get_plugin_registry, plugins_dir
 
@@ -611,6 +662,9 @@ ROUTES: List[Route] = [
     Route("GET", "/api/ai/conversations/{conv_id}", _h_ai_conv_get, summary="Chi tiết hội thoại AI kèm trích dẫn"),
     Route("DELETE", "/api/ai/conversations/{conv_id}", _h_ai_conv_delete, summary="Xoá một hội thoại AI"),
     Route("POST", "/api/ai/chat/stream", None, stream="ai_sse", summary="Chatbot AI v2 phát token trực tiếp qua SSE"),
+    Route("GET", "/api/ai/fcc/status", _h_ai_fcc_status, summary="Thăm dò máy chủ Free Claude Code (FCC) & danh sách model"),
+    Route("POST", "/api/ai/fcc/connect", _h_ai_fcc_connect, summary="Kết nối nhanh Free Claude Code (FCC) vào KAS"),
+    Route("GET", "/api/ai/fcc/antigravity", _h_ai_fcc_antigravity, summary="Sinh cấu hình hợp nhất Antigravity (`fcc-agy`) + FCC + KAS MCP"),
     Route("POST", "/api/study/generate", _h_study_generate, summary="Study Studio 1 chạm (summary/matrix/mindmap/flashcards)"),
     Route("GET", "/api/annotations", _h_annotations_list, summary="Danh sách highlight/ghi chú của tài liệu"),
     Route("POST", "/api/annotations", _h_annotations_upsert, summary="Thêm hoặc cập nhật highlight/ghi chú"),

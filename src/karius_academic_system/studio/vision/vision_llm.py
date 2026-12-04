@@ -50,7 +50,7 @@ PROMPT_TRANSCRIBE_AUDIO = (
 class VisionLLMConfig:
     """Cấu hình gọi Multimodal LLM (tự động đọc biến môi trường nếu để trống)."""
 
-    provider: str = "auto"  # auto | gemini | openai | ollama
+    provider: str = "auto"  # auto | gemini | openai | ollama | free_claude_code
     model: str = ""
     api_key: str = ""
     base_url: str = ""
@@ -76,8 +76,12 @@ class VisionLLMClient:
 
     def resolve_provider(self) -> Optional[str]:
         prov = (self.config.provider or "auto").lower().strip()
+        if prov in ("fcc", "free_claude_code"):
+            return "free_claude_code"
         if prov != "auto":
             return prov
+        if os.environ.get("KAS_AI_PROVIDER", "").strip().lower() in ("fcc", "free_claude_code") or os.environ.get("KAS_FCC_URL") or os.environ.get("FCC_BASE_URL"):
+            return "free_claude_code"
         if self.config.api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
             return "gemini"
         if os.environ.get("OPENAI_API_KEY"):
@@ -108,7 +112,7 @@ class VisionLLMClient:
         *,
         mime_type: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Gửi ảnh đến Gemini / OpenAI / Ollama và trả về văn bản kết quả."""
+        """Gửi ảnh đến Gemini / OpenAI / Ollama / Free Claude Code (FCC) và trả về văn bản kết quả."""
         p = Path(image_path)
         if not p.is_file():
             return {"ok": False, "provider": "", "text": "", "error": f"Không tìm thấy tệp ảnh: {p}"}
@@ -119,7 +123,7 @@ class VisionLLMClient:
                 "ok": False,
                 "provider": "",
                 "text": "",
-                "error": "Chưa cấu hình Vision-LLM (đặt GEMINI_API_KEY, OPENAI_API_KEY hoặc OLLAMA_HOST).",
+                "error": "Chưa cấu hình Vision-LLM (đặt GEMINI_API_KEY, OPENAI_API_KEY, OLLAMA_HOST hoặc KAS_FCC_URL).",
             }
 
         b64 = base64.b64encode(p.read_bytes()).decode("ascii")
@@ -148,11 +152,23 @@ class VisionLLMClient:
                 text = "\n".join(str(pt.get("text") or "") for pt in parts if isinstance(pt, dict)).strip()
                 return {"ok": bool(text), "provider": "gemini", "model": model, "text": text, "raw": data}
 
-            if provider == "openai":
-                api_key = self.config.api_key or os.environ.get("OPENAI_API_KEY") or ""
-                model = self.config.model or os.environ.get("KAS_OPENAI_VISION_MODEL", "gpt-4o-mini")
-                base = (self.config.base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")).rstrip("/")
-                url = f"{base}/chat/completions"
+            if provider in ("openai", "free_claude_code"):
+                if provider == "free_claude_code":
+                    from karius_academic_system.ai.fcc import FCC_DEFAULT_MODEL, normalize_fcc_urls
+
+                    api_key = self.config.api_key or os.environ.get("KAS_AI_API_KEY") or os.environ.get("FCC_API_KEY") or ""
+                    model = (
+                        self.config.model
+                        or os.environ.get("KAS_FCC_VISION_MODEL")
+                        or os.environ.get("KAS_AI_MODEL")
+                        or FCC_DEFAULT_MODEL
+                    )
+                    url = normalize_fcc_urls(self.config.base_url)["chat_url"]
+                else:
+                    api_key = self.config.api_key or os.environ.get("OPENAI_API_KEY") or ""
+                    model = self.config.model or os.environ.get("KAS_OPENAI_VISION_MODEL", "gpt-4o-mini")
+                    base = (self.config.base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")).rstrip("/")
+                    url = f"{base}/chat/completions"
                 payload = {
                     "model": model,
                     "messages": [
@@ -165,11 +181,13 @@ class VisionLLMClient:
                         }
                     ],
                 }
-                headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+                headers = {"Content-Type": "application/json"}
+                if api_key:
+                    headers["Authorization"] = f"Bearer {api_key}"
                 data = self._transport(url, headers, payload, self.config.timeout_sec)
                 choices = data.get("choices") or []
                 text = str(((choices[0].get("message") or {}).get("content") or "")).strip() if choices else ""
-                return {"ok": bool(text), "provider": "openai", "model": model, "text": text, "raw": data}
+                return {"ok": bool(text), "provider": provider, "model": model, "text": text, "raw": data}
 
             if provider == "ollama":
                 host = (self.config.base_url or os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434").rstrip("/")
