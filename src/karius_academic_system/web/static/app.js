@@ -2432,6 +2432,11 @@ async function loadAiPanel() {
   document.getElementById('aiApiKey').value = '';
   document.getElementById('aiKeyStatus').textContent = c.has_api_key ? `(Đã lưu: ${c.api_key_masked})` : '(Chưa đặt)';
   document.getElementById('aiActiveBadge').textContent = `Provider: ${c.provider} · Model: ${c.model}`;
+  const fccBadge = document.getElementById('fccStatusBadge');
+  if (fccBadge && c.provider === 'free_claude_code') {
+    fccBadge.className = 'pill ok';
+    fccBadge.textContent = 'KAS đang dùng FCC';
+  }
   renderMcpSnippet();
   if (_chatHistory.length === 0 && !document.getElementById('chatBox').children.length) {
     appendChat('bot', 'Xin chào! Tôi là Trợ Lý AI & Agent của Karius Academic System (KAS). Hãy bấm một gợi ý phía trên hoặc nhập câu hỏi bất kỳ để thao tác trên kho dữ liệu của bạn.');
@@ -2465,6 +2470,109 @@ async function saveAiConfig(clearKey) {
   document.getElementById('aiCfgMsg').textContent = ok ? 'Đã lưu!' : ('Lỗi: ' + r.detail);
   showToast(ok ? 'Đã lưu cấu hình AI Provider.' : ('Lỗi: ' + r.detail), ok ? 'ok' : 'err');
   await loadAiPanel();
+}
+
+function _renderFccProbeResult(fcc) {
+  const badge = document.getElementById('fccStatusBadge');
+  const msg = document.getElementById('fccProbeMsg');
+  const picker = document.getElementById('fccModelPicker');
+  if (!fcc) return;
+  if (badge) {
+    if (fcc.ok) {
+      badge.className = 'pill ok';
+      badge.textContent = `FCC Online · ${fcc.models_count || 0} model (${fcc.latency_ms || 0}ms)`;
+    } else if (fcc.auth_required) {
+      badge.className = 'pill warn';
+      badge.textContent = 'Cần FCC Token';
+    } else {
+      badge.className = 'pill err';
+      badge.textContent = 'FCC chưa chạy';
+    }
+  }
+  if (picker && Array.isArray(fcc.models) && fcc.models.length) {
+    picker.innerHTML = fcc.models
+      .map((m) => `<option value="${esc(m.id)}">${esc(m.display_name || m.id)} (${esc(m.provider || 'fcc')})</option>`)
+      .join('');
+    if (fcc.recommended_model) {
+      picker.value = fcc.recommended_model;
+    }
+  }
+  if (msg) {
+    if (fcc.ok) {
+      msg.style.color = 'var(--ok)';
+      msg.textContent = `Đã kết nối ${fcc.root_url} · Model hoạt động: ${fcc.active_model || fcc.recommended_model || '—'}`;
+    } else {
+      msg.style.color = 'var(--warn)';
+      msg.textContent = fcc.error || `Không kết nối được FCC tại ${fcc.root_url || 'http://127.0.0.1:8082'}.`;
+    }
+  }
+}
+
+async function probeFccServer() {
+  const baseUrl = (document.getElementById('aiBaseUrl')?.value || '').trim();
+  const apiKey = (document.getElementById('aiApiKey')?.value || '').trim();
+  const prov = document.getElementById('aiProvider')?.value;
+  const params = new URLSearchParams();
+  if (prov === 'free_claude_code' && baseUrl) params.set('base_url', baseUrl);
+  if (apiKey) params.set('api_key', apiKey);
+  const q = params.toString() ? `?${params.toString()}` : '';
+  const { ok, data } = await apiFetch(`/api/ai/fcc/status${q}`);
+  if (!ok) {
+    showToast('Không kiểm tra được máy chủ FCC.', 'err');
+    return;
+  }
+  const fcc = data.fcc || {};
+  _renderFccProbeResult(fcc);
+  if (fcc.ok && fcc.recommended_model) {
+    document.getElementById('aiProvider').value = 'free_claude_code';
+    document.getElementById('aiBaseUrl').value = fcc.openai_base_url || 'http://127.0.0.1:8082/v1';
+    if (!document.getElementById('aiModel').value.trim() || prov !== 'free_claude_code') {
+      document.getElementById('aiModel').value = fcc.recommended_model;
+    }
+    showToast(`Đã tìm thấy ${fcc.models_count || 0} model trên Free Claude Code!`, 'ok');
+  } else {
+    showToast(fcc.error || 'Máy chủ FCC chưa khởi động.', 'warn');
+  }
+}
+
+function selectFccModel() {
+  const picker = document.getElementById('fccModelPicker');
+  if (!picker || !picker.value) return;
+  document.getElementById('aiProvider').value = 'free_claude_code';
+  if (!document.getElementById('aiBaseUrl').value.trim()) {
+    document.getElementById('aiBaseUrl').value = 'http://127.0.0.1:8082/v1';
+  }
+  document.getElementById('aiModel').value = picker.value;
+}
+
+async function connectFccQuick() {
+  const prov = document.getElementById('aiProvider')?.value;
+  const rawBase = (document.getElementById('aiBaseUrl')?.value || '').trim();
+  const model = (document.getElementById('fccModelPicker')?.value || (prov === 'free_claude_code' ? document.getElementById('aiModel')?.value : '') || '').trim();
+  const apiKey = (document.getElementById('aiApiKey')?.value || '').trim();
+  const payload = {
+    base_url: prov === 'free_claude_code' && rawBase ? rawBase : 'http://127.0.0.1:8082',
+    model,
+    auto_detect_model: true,
+  };
+  if (apiKey) payload.api_key = apiKey;
+  const { ok, data } = await apiFetch('/api/ai/fcc/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!ok) {
+    showToast('Kết nối FCC thất bại: ' + (data.detail || 'Lỗi không xác định'), 'err');
+    return;
+  }
+  _renderFccProbeResult(data.probe);
+  showToast(`Đã kết nối KAS với Free Claude Code (${data.config?.model || ''})!`, 'ok');
+  await loadAiPanel();
+  const mcpSel = document.getElementById('mcpClientSel');
+  if (mcpSel) {
+    mcpSel.value = 'antigravity_fcc';
+    renderMcpSnippet();
+  }
 }
 
 function renderMcpSnippet() {

@@ -235,4 +235,6 @@ QUICK_COMMANDS: List[Dict[str, str]] = [
     {"label": "Trạng thái Google Drive", "cmd": "auth status", "group": "Kết nối"},
     {"label": "Lịch sử Hoàn tác (Undo)", "cmd": "undo list", "group": "An toàn"},
     {"label": "Cấu hình MCP Agent", "cmd": "mcp config --client claude", "group": "AI & Agent"},
+    {"label": "Kiểm tra Free Claude Code (FCC)", "cmd": "ai fcc status", "group": "AI & Agent"},
+    {"label": "Cấu hình Antigravity + FCC + KAS", "cmd": "ai fcc antigravity", "group": "AI & Agent"},
 ]

@@ -496,6 +496,29 @@ Ví dụ cấu hình `stdio` dán thẳng vào Claude Desktop / Cursor / Antigra
 }
 ```
 
+### 10.3. Kết nối Free Claude Code (FCC) + Antigravity CLI (`fcc-agy`) + KAS
+
+KAS tích hợp trực tiếp máy chủ proxy cục bộ [**Free Claude Code (FCC)**](https://github.com/Alishahryar1/free-claude-code) (`http://127.0.0.1:8082`) để dùng chung 30+ nhà cung cấp AI miễn phí/fallback (NVIDIA NIM, OpenRouter, Groq, Gemini, DeepSeek, Ollama, ChatGPT/Copilot OAuth...) cho **KAS Chat/RAG, Đặt tên AI V8, Digitizer Studio Vision-LLM** và **Antigravity CLI (`fcc-agy`)**:
+
+```powershell
+# 1. Cài đặt & khởi động Free Claude Code trên Windows (mở app Free Claude Code hoặc chạy fcc-server)
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.ps1")))
+
+# 2. Kiểm tra máy chủ FCC, tự khám phá danh sách model & kết nối thẳng vào KAS
+kas ai fcc status
+kas ai fcc connect --url http://127.0.0.1:8082
+
+# 3. Xuất gói cấu hình hợp nhất Antigravity (`fcc-agy`) + FCC + KAS MCP
+kas ai fcc antigravity
+kas mcp config --client antigravity-fcc
+
+# 4. Chạy Antigravity CLI thông qua proxy FCC (yêu cầu Antigravity CLI >= 1.5.9)
+fcc-agy
+```
+
+- **Trong Web/Desktop Workspace**: mở tab **Trợ Lý AI & MCP** → bấm **Kiểm tra FCC & Tải Model** để tải tự động toàn bộ model đang chạy trên `127.0.0.1:8082` → bấm **Kết nối nhanh FCC → KAS** → sao chép cấu hình **Antigravity + Free Claude Code (FCC + KAS MCP)**.
+- **Trong KAS Digitizer Studio (Vision-LLM)**: thiết lập biến môi trường `KAS_AI_PROVIDER=free_claude_code` (hoặc `KAS_FCC_URL=http://127.0.0.1:8082`) để gửi tác vụ OCR/HTR/Phân tích ảnh qua FCC.
+
 ---
 
 ## 11. Android APK v2, Ghép đôi Wi-Fi LAN & Đồng bộ 2 Chiều

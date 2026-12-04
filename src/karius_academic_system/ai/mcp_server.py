@@ -422,6 +422,10 @@ def handle_mcp_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, 
 
 def generate_mcp_client_config(client: str = "generic", http_port: int = 8765) -> Dict[str, Any]:
     """Sinh đoạn cấu hình JSON sẵn sàng dán vào Claude Desktop, Cursor, Windsurf, Antigravity hoặc client MCP bất kỳ."""
+    if client == "antigravity-fcc":
+        from karius_academic_system.ai.fcc import generate_antigravity_fcc_bundle
+
+        return generate_antigravity_fcc_bundle(kas_http_port=http_port)
     py_exe = sys.executable or "python3"
     stdio_entry = {
         "command": py_exe,
@@ -497,8 +501,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Máy chủ MCP 2026-07-28 (Model Context Protocol) cho Karius Academic System (KAS).")
     sub = ap.add_subparsers(dest="sub", required=True)
     sub.add_parser("serve", help="Khởi động MCP Server (JSON-RPC 2.0 qua stdio)")
-    p_cfg = sub.add_parser("config", help="In cấu hình JSON kết nối Claude Desktop / Cursor / Antigravity / AI Agent")
-    p_cfg.add_argument("--client", choices=["generic", "claude", "cursor", "antigravity", "http"], default="generic")
+    p_cfg = sub.add_parser("config", help="In cấu hình JSON kết nối Claude Desktop / Cursor / Antigravity / FCC / AI Agent")
+    p_cfg.add_argument("--client", choices=["generic", "claude", "cursor", "antigravity", "antigravity-fcc", "http"], default="generic")
     p_cfg.add_argument("--port", type=int, default=8765)
     sub.add_parser("tools", help="Liệt kê các công cụ MCP mà KAS cung cấp cho Agent")
     sub.add_parser("templates", help="Liệt kê các Resource Templates chuẩn MCP 2026-07-28")
