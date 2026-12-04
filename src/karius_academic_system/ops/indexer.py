@@ -283,7 +283,7 @@ def incremental_crawl(
             unknown_pids = [pid for pid in cur_parents if pid not in info_cache]
             if unknown_pids:
                 info_cache.update(_batch_info(drive, unknown_pids, workers=workers))
-            next_p = []
+            next_p: List[str] = []
             for pid in cur_parents:
                 pinfo = get_info(pid)
                 next_p.extend(pinfo.get("parents") or [])
@@ -372,11 +372,11 @@ def refresh_shortcut_cache(drive, index: dict, workers: int = 32) -> int:
 
     for _, it in todo:
         sid = it["id"]
-        info = sc_infos.get(sid)
-        if not info:
+        info_opt = sc_infos.get(sid)
+        if not info_opt:
             cache[sid] = {"modifiedTime": it.get("modifiedTime"), "error": "info_failed"}
             continue
-        det = info.get("shortcutDetails") or {}
+        det = info_opt.get("shortcutDetails") or {}
         tid = det.get("targetId", "")
         rec = {
             "modifiedTime": it.get("modifiedTime"),

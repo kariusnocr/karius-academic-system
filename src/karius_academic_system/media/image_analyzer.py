@@ -56,127 +56,34 @@ _TESSERACT_LANG_CACHE: Optional[Tuple[str, Optional[str]]] = None
 # 1. TIỆN ÍCH ĐỊNH DẠNG, MÃ HÓA & PERCEPTUAL HASH (dHash / pHash)
 # ---------------------------------------------------------------------------
 
+from karius_academic_system.studio.media.image_analyzer import (
+    _aspect_label,
+    detect_image_magic,
+    hamming_distance64,
+)
+from karius_academic_system.studio.media.image_analyzer import (
+    compute_dhash64 as compute_dhash64_from_pil,
+)
+from karius_academic_system.studio.media.image_analyzer import (
+    compute_phash64 as compute_phash64_from_pil,
+)
+
+
 def _pil_resample_lanczos():
     from PIL import Image  # type: ignore
+
     res = getattr(Image, "Resampling", None)
     return res.LANCZOS if res is not None else Image.LANCZOS
 
 
-def detect_image_magic(path: Path) -> str:
-    """Nhận diện định dạng ảnh thực tế từ magic bytes đầu tệp."""
-    try:
-        with open(path, "rb") as f:
-            head = f.read(64)
-    except OSError:
-        return "missing"
-    if not head:
-        return "empty"
-    if head.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if head.startswith((b"GIF87a", b"GIF89a")):
-        return "gif"
-    if head.startswith(b"RIFF") and len(head) >= 12:
-        if head[8:12] == b"WEBP":
-            return "webp"
-        if head[8:12].startswith(b"CDR"):
-            return "cdr"
-    if head.startswith(b"BM"):
-        return "bmp"
-    if head.startswith((b"II*\x00", b"MM\x00*")):
-        return "tiff"
-    if head.startswith(b"8BPS"):
-        return "psd"
-    if len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in {b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif"}:
-        return "heic"
-    return "unknown"
-
-
-def hamming_distance64(hex_a: str, hex_b: str) -> int:
-    """Tính khoảng cách Hamming giữa hai mã hash 64-bit dạng hex."""
-    if not hex_a or not hex_b:
-        return 64
-    return (int(hex_a, 16) ^ int(hex_b, 16)).bit_count()
-
-
-def compute_dhash64_from_pil(img) -> str:
-    """Tính dHash 64-bit (gradient ngang 9x8) trên đối tượng `PIL.Image.Image`."""
-    import numpy as np  # type: ignore
-    gray = img.convert("L").resize((9, 8), _pil_resample_lanczos())
-    arr = np.asarray(gray, dtype=np.int16)
-    diff = arr[:, :-1] > arr[:, 1:]
-    val = 0
-    for bit in diff.flatten():
-        val = (val << 1) | (1 if bit else 0)
-    return f"{val:016x}"
-
-
-def _dct_matrix(n: int):
-    import numpy as np  # type: ignore
-    k = np.arange(n, dtype=np.float64)[:, None]
-    x = np.arange(n, dtype=np.float64)[None, :]
-    c = np.cos(math.pi * (2.0 * x + 1.0) * k / (2.0 * n))
-    c[0, :] *= math.sqrt(1.0 / n)
-    c[1:, :] *= math.sqrt(2.0 / n)
-    return c
-
-
-_DCT32_CACHE = None
-
-
-def compute_phash64_from_pil(img) -> str:
-    """Tính pHash 64-bit (DCT-2D 32x32, giữ tần số thấp 8x8) bất biến trước nén & co giãn."""
-    global _DCT32_CACHE
-    import numpy as np  # type: ignore
-    if _DCT32_CACHE is None:
-        _DCT32_CACHE = _dct_matrix(32)
-    c = _DCT32_CACHE
-    gray = img.convert("L").resize((32, 32), _pil_resample_lanczos())
-    arr = np.asarray(gray, dtype=np.float64)
-    dct = (c @ arr) @ c.T
-    low = dct[:8, :8].flatten()
-    # Bỏ qua thành phần DC [0] khi tính trung vị để kháng biến đổi độ sáng đồng đều
-    med = float(np.median(low[1:]))
-    bits = low >= med
-    bits[0] = False
-    val = 0
-    for b in bits:
-        val = (val << 1) | (1 if b else 0)
-    return f"{val:016x}"
-
-
 def compute_image_hashes_from_pil(img) -> Tuple[str, str]:
-    """Trả về `(dhash_hex, phash_hex)` cho một khung ảnh `PIL.Image.Image`."""
+    """Trả về `(dhash_hex, phash_hex)` cho một khung ảnh `PIL.Image.Image` qua lõi `studio/media/image_analyzer.py`."""
     return compute_dhash64_from_pil(img), compute_phash64_from_pil(img)
 
 
 # ---------------------------------------------------------------------------
 # 2. SIÊU DỮ LIỆU EXIF/GPS, CHẤT LƯỢNG THỊ GIÁC & OCR
 # ---------------------------------------------------------------------------
-
-def _aspect_label(w: int, h: int) -> str:
-    if w <= 0 or h <= 0:
-        return "khac"
-    ratio = w / float(h)
-    presets = [
-        (16 / 9, "16:9"),
-        (9 / 16, "9:16"),
-        (4 / 3, "4:3"),
-        (3 / 4, "3:4"),
-        (3 / 2, "3:2"),
-        (2 / 3, "2:3"),
-        (1.0, "1:1"),
-    ]
-    best_lbl = "khac"
-    best_diff = 0.08
-    for target, lbl in presets:
-        diff = abs(ratio - target) / target
-        if diff < best_diff:
-            best_diff = diff
-            best_lbl = lbl
-    return best_lbl
-
 
 def _extract_exif_metadata(img) -> Tuple[Dict[str, Any], bool]:
     from PIL import ExifTags  # type: ignore
@@ -587,7 +494,7 @@ def iter_cached_images(branch: Optional[str] = None, index: Optional[dict] = Non
 def analyze_drive_image(
     item: dict,
     parent_path: str,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     force_refresh: bool = False,
     max_mb: float = 25.0,
     enable_ocr: bool = False,
@@ -685,7 +592,7 @@ def select_image_candidates(
 
 def batch_analyze_images(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     branch: Optional[str] = None,
     max_mb: float = 25.0,
     limit: int = 30,
@@ -798,7 +705,7 @@ def find_visual_duplicates(
 
 def quarantine_visual_duplicates(
     dup_result: Dict[str, Any],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -968,7 +875,7 @@ def suggest_image_v6_name(rec: Dict[str, Any]) -> Optional[Dict[str, str]]:
 
 def apply_image_rename_suggestions(
     suggestions: Sequence[Dict[str, str]],
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     index: Optional[dict] = None,
     execute: bool = False,
 ) -> Dict[str, Any]:
@@ -1004,7 +911,7 @@ def apply_image_rename_suggestions(
     return {"batch_id": batch_id, "dry_run": False, "planned": len(suggestions), "renamed": len(ops), "items": ops}
 
 
-def undo_image_rename_batch(batch_id: Optional[str], drive: sc.Drive, index: Optional[dict] = None) -> int:
+def undo_image_rename_batch(batch_id: Optional[str], drive: sc.DriveProtocol, index: Optional[dict] = None) -> int:
     log_data = sc.read_json(sc.media_rename_log_path(), default={"batches": []}) or {"batches": []}
     batches = log_data.get("batches", [])
     target = None

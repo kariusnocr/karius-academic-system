@@ -60,7 +60,9 @@ UA_MACOS = (
 # Verified KAS v2.9.0 Ground-Truth Constants (from Release v2.9.0 & KAS Source)
 # ---------------------------------------------------------------------------
 
-EXPECTED_V290_TAG = "v2.9.0"
+from karius_academic_system import __version__ as KAS_VERSION
+
+EXPECTED_V290_TAG = f"v{KAS_VERSION}"
 
 ANDROID_PACKAGE_ID = "io.github.kariusnocr.kas"
 ANDROID_CERT_SHA1 = "FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC"
@@ -72,10 +74,10 @@ VERIFIED_V290_SHA256: dict[str, str] = {
     "kas-windows-sac-safe.zip": "1e0a849c91e7f79816ac0092e7ed777d9e6380de88969d63e8b794556c020ffc",
     "kas-windows-x64.exe": "cdb7c142f4f9796e4d3b1676e879be143ae8482d12dba58b8202c7d7851c5e7f",
     "kas-android.apk": "d0e6cfcffd2bc476f2adf74e256c17ee46732d83036086fbda39405028997eab",
-    "karius_academic_system-2.9.0-py3-none-any.whl": (
+    f"karius_academic_system-{KAS_VERSION}-py3-none-any.whl": (
         "eee3c96d2d3ed6d58ef95ad121d014037f28caffd856623ff051b5b2b63c5636"
     ),
-    "karius_academic_system-2.9.0.tar.gz": (
+    f"karius_academic_system-{KAS_VERSION}.tar.gz": (
         "3984cfdb19cdbf8d6f4e8d947cd948206b5c9c3c5265564de55c894639fc2d54"
     ),
 }

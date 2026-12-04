@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Homepage Workspace Switcher, 5-Pillar Tabs & OS-Aware Hero CTA
+ * Karius Academic System (KAS v3.0.0) — Homepage Workspace Switcher, 5-Pillar Tabs & OS-Aware Hero CTA
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -60,7 +60,7 @@ const WORKSPACE_MODES = {
   android: {
     vi: {
       heading: "Native Android APK v2 — Chaquopy Python 3.11 & LAN Sync",
-      path: "android://io.github.kariusnocr.kas · versionCode 20900",
+      path: "android://io.github.kariusnocr.kas · versionCode 30000",
       rows: [
         { name: "Ghép đôi PC ↔ Android qua mã QR / PIN 6 số", sub: "Tự phát hiện qua Wi-Fi LAN UDP · Đồng bộ delta 2 chiều, Digitizer, Second Brain & File Studio", meta: "LAN Delta" },
         { name: "Share-to-KAS & Chọn thư mục SAF", sub: "Chia sẻ PDF/ảnh trực tiếp từ mọi ứng dụng · Quét mã vạch ISBN · Terminal sandbox", meta: "Android 8.0+" },
@@ -71,7 +71,7 @@ const WORKSPACE_MODES = {
     },
     en: {
       heading: "Native Android APK v2 — Chaquopy Python 3.11 & LAN Sync",
-      path: "android://io.github.kariusnocr.kas · versionCode 20900",
+      path: "android://io.github.kariusnocr.kas · versionCode 30000",
       rows: [
         { name: "PC ↔ Android QR / 6-Digit PIN Pairing", sub: "Wi-Fi LAN UDP discovery · Two-way delta, Digitizer, Second Brain & File Studio sync", meta: "LAN Delta" },
         { name: "Share-to-KAS & SAF Folder Tree", sub: "Receive PDFs/images from any app · ISBN barcode scanner · Sandboxed Terminal", meta: "Android 8.0+" },
@@ -243,10 +243,10 @@ const PILLARS = {
       bullets: [
         "Ghép đôi PC ↔ Android qua mã QR hoặc PIN 6 số trên Wi-Fi LAN, tự hợp nhất thay đổi tệp, đồ thị tri thức và ghi chú học thuật.",
         "Hỗ trợ SAF chọn thư mục thiết bị, Share-to-KAS từ ứng dụng khác, quét mã vạch ISBN, bảo vệ sandbox Terminal và đồng bộ nền JobScheduler.",
-        "APK v2.9.0 (versionCode 20900) ký bằng chứng chỉ phát hành vĩnh viễn SHA-1 cố định giúp cập nhật đè an toàn không mất dữ liệu.",
+        "APK v3.0.0 (versionCode 30000) ký bằng chứng chỉ phát hành vĩnh viễn SHA-1 cố định giúp cập nhật đè an toàn không mất dữ liệu.",
       ],
       specs: [
-        ["Gói Android", "io.github.kariusnocr.kas (API 26+ · v20900)"],
+        ["Gói Android", "io.github.kariusnocr.kas (API 26+ · v30000)"],
         ["Động cơ đồng bộ", "3-Way SHA-256 Bisync + LAN Delta"],
         ["Chứng chỉ ký", "Permanent SHA-1 (FF:D4:BA…61:BC)"],
         ["Cài đặt phụ", "Hỗ trợ thêm Termux & Mobile PWA"],
@@ -258,10 +258,10 @@ const PILLARS = {
       bullets: [
         "Pair PC ↔ Android via QR code or 6-digit PIN over Wi-Fi LAN with two-way file delta, knowledge graph, and academic metadata merge.",
         "SAF folder picker, Share-to-KAS intents, camera ISBN barcode scanner, sandboxed Terminal guard, and JobScheduler background sync.",
-        "APK v2.9.0 (versionCode 20900) signed with permanent SHA-1 release keystore for seamless in-place upgrades.",
+        "APK v3.0.0 (versionCode 30000) signed with permanent SHA-1 release keystore for seamless in-place upgrades.",
       ],
       specs: [
-        ["Android Package", "io.github.kariusnocr.kas (API 26+ · v20900)"],
+        ["Android Package", "io.github.kariusnocr.kas (API 26+ · v30000)"],
         ["Sync Engine", "3-Way SHA-256 Bisync + LAN Delta"],
         ["Release Signing", "Permanent SHA-1 (FF:D4:BA…61:BC)"],
         ["Alternatives", "Termux & Mobile PWA supported"],
@@ -285,11 +285,11 @@ function updateHeroCta() {
   const os = detectOsShort();
   const lang = getLang();
   const labels = {
-    windows: lang === "en" ? "Download for Windows (v2.9.0)" : "Tải cho Windows (v2.9.0)",
-    android: lang === "en" ? "Download Android APK (v2.9.0)" : "Tải APK Android (v2.9.0)",
-    linux: lang === "en" ? "View Downloads (v2.9.0)" : "Xem tùy chọn tải (v2.9.0)",
-    macos: lang === "en" ? "View Downloads (v2.9.0)" : "Xem tùy chọn tải (v2.9.0)",
-    unknown: lang === "en" ? "Download KAS v2.9.0" : "Tải KAS v2.9.0",
+    windows: lang === "en" ? "Download for Windows (v3.0.0)" : "Tải cho Windows (v3.0.0)",
+    android: lang === "en" ? "Download Android APK (v3.0.0)" : "Tải APK Android (v3.0.0)",
+    linux: lang === "en" ? "View Downloads (v3.0.0)" : "Xem tùy chọn tải (v3.0.0)",
+    macos: lang === "en" ? "View Downloads (v3.0.0)" : "Xem tùy chọn tải (v3.0.0)",
+    unknown: lang === "en" ? "Download KAS v3.0.0" : "Tải KAS v3.0.0",
   };
   cta.textContent = labels[os] || labels.unknown;
   cta.setAttribute(

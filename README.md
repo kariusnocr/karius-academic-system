@@ -1,6 +1,6 @@
 # KAS — Karius Academic System
 
-[![Release](https://img.shields.io/badge/release-v2.9.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
+[![Release](https://img.shields.io/badge/release-v3.0.0-0ea5e9?style=flat-square)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
 [![Website](https://img.shields.io/badge/website-kariusnocr.github.io-0d9488?style=flat-square)](https://kariusnocr.github.io/karius-academic-system/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-10b981?style=flat-square)](#cài-đặt-nhanh)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)](pyproject.toml)
@@ -61,7 +61,7 @@ irm https://raw.githubusercontent.com/kariusnocr/karius-academic-system/main/pac
 kas vault add "Tài Liệu" "E:\SÁCH"
 kas quet && kas duyet && kas db search "triet hoc"
 
-# 2. Số hóa đa phương thức, Batch Checkpoint & Xuất sang Second Brain (KAS Digitizer Studio v2.9)
+# 2. Số hóa đa phương thức, Batch Checkpoint & Xuất sang Second Brain (KAS Digitizer Studio v3.0)
 kas studio pipeline tai_lieu.pdf --out-dir ./outputs --formats docx,pdf,pptx,epub,tex,second_brain
 kas studio batch create "GiaoTrinh" ./scans --formats docx,epub,tex && kas studio batch run <id> --merge
 
@@ -100,8 +100,8 @@ kas desktop --browser --stdlib && kas mcp config --client claude
 - **SHA-256**: `EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96`
 
 ### Tài liệu tham khảo
-- [**Hướng dẫn Sử dụng chi tiết (User Guide — KAS v2.9.0)**](docs/USER_GUIDE.md)
-- [**Hướng dẫn Nhà phát triển & Kiến trúc hệ thống (Developer Guide — KAS v2.9.0)**](docs/DEVELOPER_GUIDE.md)
+- [**Hướng dẫn Sử dụng chi tiết (User Guide — KAS v3.0.0)**](docs/USER_GUIDE.md)
+- [**Hướng dẫn Nhà phát triển & Kiến trúc hệ thống (Developer Guide — KAS v3.0.0)**](docs/DEVELOPER_GUIDE.md)
 - [Hướng dẫn cài đặt & sử dụng](docs/H%C6%B0%E1%BB%9Bng%20D%E1%BA%ABn%20C%C3%A0i%20%C4%90%E1%BA%B7t%20Ph%E1%BA%A7n%20M%E1%BB%81m%20-%20Storage.md)
 - [Tổng quan kiến trúc hệ thống](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Qu%E1%BA%A3n%20L%C3%BD.md)
 - [Quy ước Danh Mục V7](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Quy%20%C6%AF%E1%BB%9Bc%20Danh%20M%E1%BB%A5c%20V7.md)

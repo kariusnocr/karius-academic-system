@@ -152,53 +152,28 @@ def _is_running_header_or_footer(line: OCRLine, img_h: int, running_title: str) 
 
 
 def _parse_tesseract_tsv(tsv_text: str) -> List[OCRLine]:
-    grouped: Dict[Tuple[int, int, int], List[Tuple[int, int, int, int, float, str]]] = {}
-    for idx, raw in enumerate(tsv_text.splitlines()):
-        if idx == 0 or not raw.strip():
-            continue
-        parts = raw.split("\t")
-        if len(parts) < 12:
-            continue
-        try:
-            level = int(parts[0])
-            block_num = int(parts[2])
-            par_num = int(parts[3])
-            line_num = int(parts[4])
-            left = int(parts[6])
-            top = int(parts[7])
-            width = int(parts[8])
-            height = int(parts[9])
-            conf = float(parts[10])
-            word = parts[11].strip()
-        except ValueError:
-            continue
-        if level != 5 or not word:
-            continue
-        if conf < 18 and len(word) <= 2 and re.match(r"^[\|\_\~\=\-\.\,\'\`]+$", word):
-            continue
-        grouped.setdefault((block_num, par_num, line_num), []).append((left, top, width, height, conf, word))
+    """Phân tích đầu ra Tesseract TSV qua bộ phân tích trung tâm `studio.vision.ocr.parse_tesseract_tsv`."""
+    from karius_academic_system.studio.vision.ocr import parse_tesseract_tsv as _studio_parse_tsv
 
-    lines: List[OCRLine] = []
-    for key in sorted(grouped.keys(), key=lambda k: (min(w[1] for w in grouped[k]), min(w[0] for w in grouped[k]))):
-        words = sorted(grouped[key], key=lambda w: w[0])
-        x0 = min(w[0] for w in words)
-        y0 = min(w[1] for w in words)
-        x1 = max(w[0] + w[2] for w in words)
-        y1 = max(w[1] + w[3] for w in words)
-        confs = [w[4] for w in words if w[4] >= 0]
-        low_cnt = sum(1 for c in confs if c < 65)
-        txt = " ".join(w[5] for w in words)
-        lines.append(
-            OCRLine(
-                text=txt,
-                left=x0,
-                top=y0,
-                width=x1 - x0,
-                height=y1 - y0,
-                conf_avg=sum(confs) / len(confs) if confs else 85.0,
-                low_conf_words=low_cnt,
-            )
+    word_boxes, line_boxes = _studio_parse_tsv(tsv_text)
+    low_by_line: Dict[Tuple[int, int], int] = {}
+    for wb in word_boxes:
+        if wb.confidence < 65.0:
+            key = (wb.block_num, wb.line_num)
+            low_by_line[key] = low_by_line.get(key, 0) + 1
+
+    lines = [
+        OCRLine(
+            text=lb.text,
+            left=lb.left,
+            top=lb.top,
+            width=lb.width,
+            height=lb.height,
+            conf_avg=lb.confidence,
+            low_conf_words=low_by_line.get((lb.block_num, lb.line_num), 0),
         )
+        for lb in line_boxes
+    ]
     lines.sort(key=lambda ln: (ln.top, ln.left))
     return lines
 

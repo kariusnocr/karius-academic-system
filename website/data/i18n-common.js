@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Shared Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v3.0.0) — Shared Bilingual Dictionary (VI / EN)
  * 100% key parity maintained between `vi` and `en`.
  */
 
@@ -56,7 +56,7 @@ export const COMMON_DICT = {
     "status.loading": "Đang tải dữ liệu...",
     "status.verified": "Đã xác minh SHA-256",
     "status.offlineFallback":
-      "Đang hiển thị dữ liệu chuẩn v2.9.0 (ngoại tuyến)",
+      "Đang hiển thị dữ liệu chuẩn v3.0.0 (ngoại tuyến)",
 
     // Footer Columns, Links & Legal
     "footer.colProduct": "Sản phẩm",
@@ -74,7 +74,7 @@ export const COMMON_DICT = {
     "footer.platformAndroid": "Android 8.0+ (APK ký vĩnh viễn · Termux)",
     "footer.platformNote": "Chỉ hỗ trợ chính thức Windows 10/11 và Android 8.0+.",
     "footer.copyright":
-      "© 2026 kariusnocr · Karius Academic System (KAS v2.9.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.",
+      "© 2026 kariusnocr · Karius Academic System (KAS v3.0.0). Phần mềm cục bộ, không thu thập dữ liệu người dùng.",
   },
 
   en: {
@@ -128,7 +128,7 @@ export const COMMON_DICT = {
     "os.unknown": "Your device",
     "status.loading": "Loading data...",
     "status.verified": "SHA-256 Verified",
-    "status.offlineFallback": "Showing verified v2.9.0 fallback data (offline)",
+    "status.offlineFallback": "Showing verified v3.0.0 fallback data (offline)",
 
     // Footer Columns, Links & Legal
     "footer.colProduct": "Product",
@@ -146,6 +146,6 @@ export const COMMON_DICT = {
     "footer.platformAndroid": "Android 8.0+ (Permanent APK · Termux)",
     "footer.platformNote": "Officially supported on Windows 10/11 and Android 8.0+ only.",
     "footer.copyright":
-      "© 2026 kariusnocr · Karius Academic System (KAS v2.9.0). Local-first software with zero telemetry.",
+      "© 2026 kariusnocr · Karius Academic System (KAS v3.0.0). Local-first software with zero telemetry.",
   },
 };

@@ -259,7 +259,7 @@ def generate_overview_markdown(folder_path: str, index: dict) -> str:
 def heal_tong_quan_coverage(
     gaps: Sequence[Dict[str, Any]],
     index: dict,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
 ) -> Dict[str, int]:
     """
     Tự động tạo thư mục `[00] TỔNG QUAN` và tệp `Tổng Quan Hệ Thống - <Tên Thư Mục>.md`
@@ -321,7 +321,7 @@ def heal_tong_quan_coverage(
 
 def audit_permissions(
     index: dict,
-    drive: sc.Drive,
+    drive: sc.DriveProtocol,
     branch: Optional[str] = None,
     limit: int = 500,
     workers: int = 32,
@@ -412,7 +412,7 @@ def find_empty_folders_bottom_up(index: dict, branch: Optional[str] = None) -> L
 def quarantine_empty_folders(
     empty_list: Sequence[Dict[str, Any]],
     index: dict,
-    drive: Optional[sc.Drive] = None,
+    drive: Optional[sc.DriveProtocol] = None,
 ) -> int:
     """Di chuyển các thư mục rỗng cấp cao nhất (`is_top_empty=True`) vào `[07] KIỂM TRA/[05] THƯ MỤC RỖNG`."""
     drive = drive or sc.create_drive()
