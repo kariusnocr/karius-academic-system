@@ -14,7 +14,6 @@ from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from unittest import mock
 
 from karius_academic_system import core as sc
 from karius_academic_system.ai import (
@@ -22,7 +21,7 @@ from karius_academic_system.ai import (
     FCC_DEFAULT_BASE_URL,
     FCC_DEFAULT_MODEL,
     FCC_REPO_URL,
-    AIConfig,
+    NamingContext,
     chat_with_agent,
     connect_fcc_to_kas,
     generate_antigravity_fcc_bundle,
@@ -293,8 +292,6 @@ class TestFCCAndAntigravityIntegration(unittest.TestCase):
             self.assertIn("Free Claude Code Proxy", chat_res["reply"])
 
             # 4. Naming AI V8 via FCC proxy
-            from karius_academic_system.ai import NamingContext
-
             naming_res = suggest_name_with_ai(
                 NamingContext(original_name="01_giao_trinh_triet_hoc_2025.PDF"),
                 ai_config=loaded,
