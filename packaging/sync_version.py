@@ -79,7 +79,9 @@ def _sync_website_release_fallback_json(text: str, ver: str, vcode: int) -> str:
                 asset["browser_download_url"] = _regex_replace_all(
                     url, r"karius_academic_system-\d+\.\d+\.\d+", f"karius_academic_system-{ver}"
                 )
-    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    eol = "\r\n" if "\r\n" in text else "\n"
+    rendered = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    return rendered.replace("\n", eol) if eol != "\n" else rendered
 
 
 def _sync_website_prose_versions(text: str, ver: str, vcode: int) -> str:
@@ -361,7 +363,7 @@ def sync_or_check(ver: str, *, check_only: bool = False, root: Path = REPO_ROOT)
     for path, expected, _ in plan:
         cur = path.read_bytes()
         if cur != expected:
-            rel = str(path.relative_to(root))
+            rel = path.relative_to(root).as_posix()
             drifted.append(rel)
             if not check_only:
                 path.write_bytes(expected)

@@ -366,8 +366,15 @@ class TestV240SsotVersionAndCiCdGuardrails(unittest.TestCase):
             ok0, msgs0 = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
             self.assertTrue(ok0, f"Bản sao sạch website bị lệch: {msgs0}")
 
-            # Giả lập lệch phiên bản trên website/data/release-fallback.json & website/index.html
+            # Giả lập checkout CRLF trên Windows cho website/data/release-fallback.json — phải PASS không báo lệch giả
             rf_path = tmp_root / "website" / "data" / "release-fallback.json"
+            rf_lf = rf_path.read_bytes().replace(b"\r\n", b"\n")
+            rf_path.write_bytes(rf_lf.replace(b"\n", b"\r\n"))
+            ok_crlf, msgs_crlf = mod.sync_or_check(cur_ver, check_only=True, root=tmp_root)
+            self.assertTrue(ok_crlf, f"Bản sao CRLF kiểu Windows không được báo lệch giả: {msgs_crlf}")
+            rf_path.write_bytes(rf_lf)
+
+            # Giả lập lệch phiên bản trên website/data/release-fallback.json & website/index.html
             idx_path = tmp_root / "website" / "index.html"
             rf_path.write_text(rf_path.read_text(encoding="utf-8").replace(f"v{cur_ver}", "v2.0.0"), encoding="utf-8")
             idx_path.write_text(idx_path.read_text(encoding="utf-8").replace(f"v{cur_ver}", "v2.0.0"), encoding="utf-8")
