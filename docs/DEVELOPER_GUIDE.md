@@ -1,6 +1,6 @@
-# Hướng Dẫn Nhà Phát Triển & Kiến Trúc Hệ Thống — Karius Academic System (KAS v2.9.0)
+# Hướng Dẫn Nhà Phát Triển & Kiến Trúc Hệ Thống — Karius Academic System (KAS v3.0.0)
 
-> **Phiên bản mã nguồn**: KAS `v2.9.0` (`versionCode 20900` · SQLite WAL Schema v8 · Python 3.11+)  
+> **Phiên bản mã nguồn**: KAS `v3.0.0` (`versionCode 30000` · SQLite WAL Schema v8 · Python 3.11+)  
 > **Kho mã nguồn**: https://github.com/kariusnocr/karius-academic-system  
 > **Tài liệu người dùng**: [`docs/USER_GUIDE.md`](USER_GUIDE.md)
 

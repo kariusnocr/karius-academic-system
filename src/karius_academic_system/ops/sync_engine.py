@@ -929,7 +929,7 @@ def resolve_conflict(
 # 5. PC <-> ANDROID LAN DELTA SYNC (TỆP + SIÊU DỮ LIỆU HỌC THUẬT)
 # ============================================================================
 def export_metadata_bundle(db: Optional[StorageDB] = None) -> Dict[str, Any]:
-    """Xuất gói siêu dữ liệu học thuật (highlights, ghi chú Wikilinks, thẻ, bộ sưu tập, trích dẫn, tiến độ đọc) để đồng bộ LAN."""
+    """Xuất gói siêu dữ liệu học thuật đầy đủ (Schema v1–v8: highlights, ghi chú 16 cột, thẻ, bộ sưu tập, đồ thị tri thức, Canvas, FSRS & lịch sử tệp) để đồng bộ LAN."""
     owns = db is None
     conn_db = db if db is not None else StorageDB()
     try:
@@ -952,25 +952,75 @@ def export_metadata_bundle(db: Optional[StorageDB] = None) -> Dict[str, Any]:
                     "FROM documents WHERE is_starred = 1 OR reading_status != 'unread' OR reading_progress > 0"
                 ).fetchall()
             ]
+            collections = [dict(r) for r in conn_db._conn.execute("SELECT * FROM collections").fetchall()]
+            collection_items = [dict(r) for r in conn_db._conn.execute("SELECT * FROM collection_items").fetchall()]
+            knowledge_links = [dict(r) for r in conn_db._conn.execute("SELECT * FROM knowledge_links").fetchall()]
+            canvas_boards = [dict(r) for r in conn_db._conn.execute("SELECT * FROM canvas_boards").fetchall()]
+            flashcards = [dict(r) for r in conn_db._conn.execute("SELECT * FROM flashcards").fetchall()]
+            flashcard_reviews = [dict(r) for r in conn_db._conn.execute("SELECT * FROM flashcard_reviews").fetchall()]
+            file_revisions = [dict(r) for r in conn_db._conn.execute("SELECT * FROM file_revisions").fetchall()]
         return {
             "exported_at": now_utc_iso(),
+            "schema_version": 8,
             "annotations": anns,
             "notes": notes,
             "tags": tags,
             "document_tags": doc_tags,
             "citations": citations,
             "reading_states": reading,
+            "collections": collections,
+            "collection_items": collection_items,
+            "knowledge_links": knowledge_links,
+            "canvas_boards": canvas_boards,
+            "flashcards": flashcards,
+            "flashcard_reviews": flashcard_reviews,
+            "file_revisions": file_revisions,
         }
     finally:
         if owns:
             conn_db.close()
 
 
+def _sync_merged_note_fts(conn_db: StorageDB, note_id: str, title: str, aliases_json: str, tags_json: str, body_md: str) -> None:
+    """Đồng bộ chỉ mục toàn văn `notes_fts` sau khi hợp nhất ghi chú từ thiết bị khác."""
+    try:
+        aliases = json.loads(aliases_json or "[]")
+        aliases_txt = " ".join(str(x) for x in aliases if x) if isinstance(aliases, list) else ""
+    except Exception:
+        aliases_txt = ""
+    try:
+        tags = json.loads(tags_json or "[]")
+        tags_txt = " ".join(str(x) for x in tags if x) if isinstance(tags, list) else ""
+    except Exception:
+        tags_txt = ""
+    title_ascii = sc.strip_accents(title).lower()
+    body_ascii = sc.strip_accents(body_md).lower()
+    conn_db._conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (note_id,))
+    conn_db._conn.execute(
+        "INSERT INTO notes_fts(note_id, title, title_ascii, aliases, tags, body_ascii) VALUES (?, ?, ?, ?, ?, ?)",
+        (note_id, title, title_ascii, aliases_txt, tags_txt, body_ascii),
+    )
+
+
 def merge_metadata_bundle(bundle: Dict[str, Any], db: Optional[StorageDB] = None) -> Dict[str, Any]:
-    """Hợp nhất 2 chiều gói siêu dữ liệu học thuật từ thiết bị LAN (LWW theo `updated_at` + union không mất dữ liệu)."""
+    """Hợp nhất 2 chiều gói siêu dữ liệu học thuật từ thiết bị LAN (LWW theo `updated_at` + G-Set union không mất dữ liệu, phủ đầy đủ Schema v1–v8)."""
     owns = db is None
     conn_db = db if db is not None else StorageDB()
-    merged = {"annotations": 0, "notes": 0, "tags": 0, "document_tags": 0, "citations": 0, "reading_states": 0}
+    merged: Dict[str, int] = {
+        "annotations": 0,
+        "notes": 0,
+        "tags": 0,
+        "document_tags": 0,
+        "citations": 0,
+        "reading_states": 0,
+        "collections": 0,
+        "collection_items": 0,
+        "knowledge_links": 0,
+        "canvas_boards": 0,
+        "flashcards": 0,
+        "flashcard_reviews": 0,
+        "file_revisions": 0,
+    }
     try:
         with conn_db._lock:
             # 1. Tags (union theo tên)
@@ -1000,7 +1050,7 @@ def merge_metadata_bundle(bundle: Dict[str, Any], db: Optional[StorageDB] = None
                     )
                     merged["document_tags"] += 1
 
-            # 3. Annotations (LWW theo updated_at)
+            # 3. Annotations (ADR-01: khớp chính xác Schema v8 `locator`/`note_md`, tương thích ngược `page_no`/`note_text`)
             for ann in bundle.get("annotations") or []:
                 aid = str(ann.get("ann_id") or "").strip()
                 if not aid:
@@ -1008,28 +1058,31 @@ def merge_metadata_bundle(bundle: Dict[str, Any], db: Optional[StorageDB] = None
                 cur = conn_db._conn.execute("SELECT updated_at FROM annotations WHERE ann_id = ?", (aid,)).fetchone()
                 inc_upd = str(ann.get("updated_at") or "")
                 if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+                    locator = str(ann.get("locator") or "").strip()
+                    if not locator and ann.get("page_no"):
+                        locator = f"page:{int(ann['page_no'])}"
+                    note_md = str(ann.get("note_md") if ann.get("note_md") is not None else (ann.get("note_text") or ""))
                     conn_db._conn.execute(
-                        "INSERT INTO annotations(ann_id, doc_uid, item_id, page_no, locator, quote_text, note_text, color, tags_json, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(ann_id) DO UPDATE SET quote_text=excluded.quote_text, note_text=excluded.note_text, "
-                        "color=excluded.color, tags_json=excluded.tags_json, updated_at=excluded.updated_at",
+                        "INSERT INTO annotations(ann_id, doc_uid, item_id, locator, quote_text, note_md, color, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(ann_id) DO UPDATE SET doc_uid=excluded.doc_uid, item_id=excluded.item_id, "
+                        "locator=excluded.locator, quote_text=excluded.quote_text, note_md=excluded.note_md, "
+                        "color=excluded.color, updated_at=excluded.updated_at",
                         (
                             aid,
                             str(ann.get("doc_uid") or ""),
                             str(ann.get("item_id") or ""),
-                            int(ann.get("page_no") or 0),
-                            str(ann.get("locator") or ""),
+                            locator,
                             str(ann.get("quote_text") or ""),
-                            str(ann.get("note_text") or ""),
+                            note_md,
                             str(ann.get("color") or "yellow"),
-                            str(ann.get("tags_json") or "[]"),
                             str(ann.get("created_at") or now_utc_iso()),
                             inc_upd or now_utc_iso(),
                         ),
                     )
                     merged["annotations"] += 1
 
-            # 4. Notes (LWW theo updated_at)
+            # 4. Notes (ADR-01: bảo toàn đủ 16 cột Schema v8 + đồng bộ `notes_fts`)
             for nt in bundle.get("notes") or []:
                 nid = str(nt.get("note_id") or "").strip()
                 if not nid:
@@ -1037,22 +1090,42 @@ def merge_metadata_bundle(bundle: Dict[str, Any], db: Optional[StorageDB] = None
                 cur = conn_db._conn.execute("SELECT updated_at FROM notes WHERE note_id = ?", (nid,)).fetchone()
                 inc_upd = str(nt.get("updated_at") or "")
                 if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+                    title = str(nt.get("title") or "")
+                    body_md = str(nt.get("body_md") or "")
+                    aliases_json = str(nt.get("aliases_json") or "[]")
+                    tags_json = str(nt.get("tags_json") or "[]")
+                    properties_json = str(nt.get("properties_json") or "{}")
+                    word_count = int(nt.get("word_count") if nt.get("word_count") is not None else len(body_md.split()))
                     conn_db._conn.execute(
-                        "INSERT INTO notes(note_id, doc_uid, title, body_md, links_json, obsidian_rel_path, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(note_id) DO UPDATE SET title=excluded.title, body_md=excluded.body_md, "
-                        "links_json=excluded.links_json, obsidian_rel_path=excluded.obsidian_rel_path, updated_at=excluded.updated_at",
+                        "INSERT INTO notes("
+                        "note_id, doc_uid, title, body_md, links_json, obsidian_rel_path, created_at, updated_at, "
+                        "note_type, aliases_json, tags_json, properties_json, folder_path, word_count, is_pinned, daily_date"
+                        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(note_id) DO UPDATE SET doc_uid=excluded.doc_uid, title=excluded.title, "
+                        "body_md=excluded.body_md, links_json=excluded.links_json, obsidian_rel_path=excluded.obsidian_rel_path, "
+                        "updated_at=excluded.updated_at, note_type=excluded.note_type, aliases_json=excluded.aliases_json, "
+                        "tags_json=excluded.tags_json, properties_json=excluded.properties_json, folder_path=excluded.folder_path, "
+                        "word_count=excluded.word_count, is_pinned=excluded.is_pinned, daily_date=excluded.daily_date",
                         (
                             nid,
                             str(nt.get("doc_uid") or ""),
-                            str(nt.get("title") or ""),
-                            str(nt.get("body_md") or ""),
+                            title,
+                            body_md,
                             str(nt.get("links_json") or "[]"),
                             str(nt.get("obsidian_rel_path") or ""),
                             str(nt.get("created_at") or now_utc_iso()),
                             inc_upd or now_utc_iso(),
+                            str(nt.get("note_type") or "permanent"),
+                            aliases_json,
+                            tags_json,
+                            properties_json,
+                            str(nt.get("folder_path") or ""),
+                            word_count,
+                            int(nt.get("is_pinned") or 0),
+                            str(nt.get("daily_date") or ""),
                         ),
                     )
+                    _sync_merged_note_fts(conn_db, nid, title, aliases_json, tags_json, body_md)
                     merged["notes"] += 1
 
             # 5. Citations (LWW theo updated_at)
@@ -1106,6 +1179,228 @@ def merge_metadata_bundle(bundle: Dict[str, Any], db: Optional[StorageDB] = None
                         (new_star, str(rs.get("reading_status") or "reading"), str(rs.get("reading_locator") or ""), new_prog, now_utc_iso(), duid),
                     )
                     merged["reading_states"] += 1
+
+            # 7. Collections & Collection Items (Schema v4 — LWW + union)
+            for col in bundle.get("collections") or []:
+                col_name = str(col.get("name") or "").strip()
+                cid = str(col.get("col_id") or "").strip()
+                if not cid:
+                    if not col_name:
+                        continue
+                    cid = "col_" + hashlib.sha1(col_name.lower().encode("utf-8")).hexdigest()[:12]
+                cur = conn_db._conn.execute("SELECT updated_at FROM collections WHERE col_id = ?", (cid,)).fetchone()
+                inc_upd = str(col.get("updated_at") or "")
+                if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+                    conn_db._conn.execute(
+                        "INSERT INTO collections(col_id, name, description, filter_json, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(col_id) DO UPDATE SET name=excluded.name, description=excluded.description, "
+                        "filter_json=excluded.filter_json, updated_at=excluded.updated_at",
+                        (
+                            cid,
+                            col_name,
+                            str(col.get("description") or ""),
+                            str(col.get("filter_json") or "{}"),
+                            str(col.get("created_at") or now_utc_iso()),
+                            inc_upd or now_utc_iso(),
+                        ),
+                    )
+                    merged["collections"] += 1
+
+            for ci in bundle.get("collection_items") or []:
+                cid = str(ci.get("col_id") or "").strip()
+                duid = str(ci.get("doc_uid") or "").strip()
+                if cid and duid:
+                    exists_col = conn_db._conn.execute("SELECT 1 FROM collections WHERE col_id = ?", (cid,)).fetchone()
+                    if exists_col is not None:
+                        conn_db._conn.execute(
+                            "INSERT OR IGNORE INTO collection_items(col_id, doc_uid, added_at) VALUES (?, ?, ?)",
+                            (cid, duid, str(ci.get("added_at") or now_utc_iso())),
+                        )
+                        merged["collection_items"] += 1
+
+            # 8. Knowledge Links (Schema v6 — khử trùng theo bộ khóa ngữ nghĩa + LWW)
+            for kl in bundle.get("knowledge_links") or []:
+                sk = str(kl.get("source_kind") or "").strip()
+                sid = str(kl.get("source_id") or "").strip()
+                tk = str(kl.get("target_kind") or "").strip()
+                tgt_id = str(kl.get("target_id") or "").strip()
+                traw = str(kl.get("target_raw") or "")
+                rel = str(kl.get("relation") or "wikilink")
+                if not (sk and sid and tk):
+                    continue
+                cur = conn_db._conn.execute(
+                    "SELECT link_id, updated_at FROM knowledge_links "
+                    "WHERE source_kind = ? AND source_id = ? AND target_kind = ? AND target_id = ? AND target_raw = ? AND relation = ?",
+                    (sk, sid, tk, tgt_id, traw, rel),
+                ).fetchone()
+                inc_upd = str(kl.get("updated_at") or "")
+                if cur is None:
+                    conn_db._conn.execute(
+                        "INSERT INTO knowledge_links("
+                        "source_kind, source_id, target_kind, target_id, target_raw, target_heading, alias_text, "
+                        "relation, context_snippet, weight, is_manual, created_at, updated_at"
+                        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            sk,
+                            sid,
+                            tk,
+                            tgt_id,
+                            traw,
+                            str(kl.get("target_heading") or ""),
+                            str(kl.get("alias_text") or ""),
+                            rel,
+                            str(kl.get("context_snippet") or ""),
+                            float(kl.get("weight") if kl.get("weight") is not None else 1.0),
+                            int(kl.get("is_manual") or 0),
+                            str(kl.get("created_at") or now_utc_iso()),
+                            inc_upd or now_utc_iso(),
+                        ),
+                    )
+                    merged["knowledge_links"] += 1
+                elif inc_upd >= str(cur["updated_at"] or ""):
+                    conn_db._conn.execute(
+                        "UPDATE knowledge_links SET target_heading = ?, alias_text = ?, context_snippet = ?, "
+                        "weight = ?, is_manual = ?, updated_at = ? WHERE link_id = ?",
+                        (
+                            str(kl.get("target_heading") or ""),
+                            str(kl.get("alias_text") or ""),
+                            str(kl.get("context_snippet") or ""),
+                            float(kl.get("weight") if kl.get("weight") is not None else 1.0),
+                            int(kl.get("is_manual") or 0),
+                            inc_upd or now_utc_iso(),
+                            int(cur["link_id"]),
+                        ),
+                    )
+                    merged["knowledge_links"] += 1
+
+            # 9. Canvas Boards (Schema v7 — LWW theo updated_at)
+            for cv in bundle.get("canvas_boards") or []:
+                cvid = str(cv.get("canvas_id") or "").strip()
+                if not cvid:
+                    continue
+                cur = conn_db._conn.execute("SELECT updated_at FROM canvas_boards WHERE canvas_id = ?", (cvid,)).fetchone()
+                inc_upd = str(cv.get("updated_at") or "")
+                if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+                    conn_db._conn.execute(
+                        "INSERT INTO canvas_boards(canvas_id, title, description, nodes_json, edges_json, viewport_json, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(canvas_id) DO UPDATE SET title=excluded.title, description=excluded.description, "
+                        "nodes_json=excluded.nodes_json, edges_json=excluded.edges_json, viewport_json=excluded.viewport_json, "
+                        "updated_at=excluded.updated_at",
+                        (
+                            cvid,
+                            str(cv.get("title") or ""),
+                            str(cv.get("description") or ""),
+                            str(cv.get("nodes_json") or "[]"),
+                            str(cv.get("edges_json") or "[]"),
+                            str(cv.get("viewport_json") or "{}"),
+                            str(cv.get("created_at") or now_utc_iso()),
+                            inc_upd or now_utc_iso(),
+                        ),
+                    )
+                    merged["canvas_boards"] += 1
+
+            # 10. Flashcards (Schema v7 — LWW theo updated_at / bảo toàn tiến độ reps cao hơn khi hòa)
+            for fc in bundle.get("flashcards") or []:
+                fcid = str(fc.get("card_id") or "").strip()
+                if not fcid:
+                    continue
+                cur = conn_db._conn.execute("SELECT updated_at, reps FROM flashcards WHERE card_id = ?", (fcid,)).fetchone()
+                inc_upd = str(fc.get("updated_at") or "")
+                inc_reps = int(fc.get("reps") or 0)
+                if cur is None or inc_upd > str(cur["updated_at"] or "") or (inc_upd == str(cur["updated_at"] or "") and inc_reps >= int(cur["reps"] or 0)):
+                    conn_db._conn.execute(
+                        "INSERT INTO flashcards("
+                        "card_id, source_kind, source_id, deck, card_type, front_md, back_md, tags_json, "
+                        "stability, difficulty, elapsed_days, scheduled_days, reps, lapses, state, due_at, "
+                        "last_review_at, suspended, created_at, updated_at"
+                        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(card_id) DO UPDATE SET source_kind=excluded.source_kind, source_id=excluded.source_id, "
+                        "deck=excluded.deck, card_type=excluded.card_type, front_md=excluded.front_md, back_md=excluded.back_md, "
+                        "tags_json=excluded.tags_json, stability=excluded.stability, difficulty=excluded.difficulty, "
+                        "elapsed_days=excluded.elapsed_days, scheduled_days=excluded.scheduled_days, reps=excluded.reps, "
+                        "lapses=excluded.lapses, state=excluded.state, due_at=excluded.due_at, last_review_at=excluded.last_review_at, "
+                        "suspended=excluded.suspended, updated_at=excluded.updated_at",
+                        (
+                            fcid,
+                            str(fc.get("source_kind") or "manual"),
+                            str(fc.get("source_id") or ""),
+                            str(fc.get("deck") or "Mặc định"),
+                            str(fc.get("card_type") or "qa"),
+                            str(fc.get("front_md") or ""),
+                            str(fc.get("back_md") or ""),
+                            str(fc.get("tags_json") or "[]"),
+                            float(fc.get("stability") or 0.0),
+                            float(fc.get("difficulty") if fc.get("difficulty") is not None else 5.0),
+                            float(fc.get("elapsed_days") or 0.0),
+                            float(fc.get("scheduled_days") or 0.0),
+                            inc_reps,
+                            int(fc.get("lapses") or 0),
+                            str(fc.get("state") or "new"),
+                            str(fc.get("due_at") or ""),
+                            str(fc.get("last_review_at") or ""),
+                            int(fc.get("suspended") or 0),
+                            str(fc.get("created_at") or now_utc_iso()),
+                            inc_upd or now_utc_iso(),
+                        ),
+                    )
+                    merged["flashcards"] += 1
+
+            # 11. Flashcard Reviews (Schema v7 — G-Set append-only bất biến khử trùng lũy đẳng)
+            for rv in bundle.get("flashcard_reviews") or []:
+                fcid = str(rv.get("card_id") or "").strip()
+                rev_at = str(rv.get("reviewed_at") or "")
+                rating = int(rv.get("rating") or 0)
+                if not (fcid and rev_at and rating > 0):
+                    continue
+                exists_card = conn_db._conn.execute("SELECT 1 FROM flashcards WHERE card_id = ?", (fcid,)).fetchone()
+                if exists_card is None:
+                    continue
+                dup = conn_db._conn.execute(
+                    "SELECT 1 FROM flashcard_reviews WHERE card_id = ? AND rating = ? AND reviewed_at = ?",
+                    (fcid, rating, rev_at),
+                ).fetchone()
+                if dup is None:
+                    conn_db._conn.execute(
+                        "INSERT INTO flashcard_reviews(card_id, rating, prev_state, next_state, scheduled_days, reviewed_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            fcid,
+                            rating,
+                            str(rv.get("prev_state") or ""),
+                            str(rv.get("next_state") or ""),
+                            float(rv.get("scheduled_days") or 0.0),
+                            rev_at,
+                        ),
+                    )
+                    merged["flashcard_reviews"] += 1
+
+            # 12. File Revisions (Schema v8 — append-only khử trùng theo rev_id)
+            for fr in bundle.get("file_revisions") or []:
+                rvid = str(fr.get("rev_id") or "").strip()
+                if not rvid:
+                    continue
+                cur_rv = conn_db._conn.execute(
+                    "INSERT OR IGNORE INTO file_revisions("
+                    "rev_id, item_id, rel_path, sha256, size_bytes, mime_type, encoding, snapshot_path, summary, diff_preview, created_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        rvid,
+                        str(fr.get("item_id") or ""),
+                        str(fr.get("rel_path") or ""),
+                        str(fr.get("sha256") or ""),
+                        int(fr.get("size_bytes") or 0),
+                        str(fr.get("mime_type") or ""),
+                        str(fr.get("encoding") or "utf-8"),
+                        str(fr.get("snapshot_path") or ""),
+                        str(fr.get("summary") or ""),
+                        str(fr.get("diff_preview") or ""),
+                        str(fr.get("created_at") or now_utc_iso()),
+                    ),
+                )
+                if cur_rv.rowcount > 0:
+                    merged["file_revisions"] += 1
 
             conn_db._conn.commit()
         return {"ok": True, "merged": merged}

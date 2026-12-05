@@ -680,14 +680,24 @@ def graph_rag_retrieve(
             doc_hits = []
 
         # 2. Tìm ghi chú Second Brain bằng FTS5 + chấm điểm TF-IDF Cosine ngoại tuyến
+        #    (ADR-01: luôn nạp đủ mọi ghi chú khớp FTS5 kể cả khi nằm ngoài 250 ghi chú mới nhất)
         q_vec = local_tfidf_embed(q)
-        fts_hits = kg.search_entities(q, limit=lim * 2, include_docs=False, include_notes=True)
-        fts_ids = {h["id"] for h in fts_hits}
-        note_scores: List[Tuple[float, Dict[str, Any]]] = []
+        fts_hits = kg.search_entities(q, limit=max(lim * 4, 24), include_docs=False, include_notes=True)
+        fts_ids = {str(h["id"]) for h in fts_hits if h.get("id")}
+        candidate_notes: Dict[str, Dict[str, Any]] = {}
         for n in kg.list_notes(limit=250):
+            candidate_notes[str(n["note_id"])] = n
+        for fid in fts_ids:
+            if fid not in candidate_notes:
+                hydrated = kg.get_note(fid)
+                if hydrated is not None:
+                    candidate_notes[fid] = hydrated
+
+        note_scores: List[Tuple[float, Dict[str, Any]]] = []
+        for n in candidate_notes.values():
             txt = f"{n['title']} {' '.join(n.get('aliases', []))} {' '.join(n.get('tags', []))} {str(n.get('body_md') or '')[:2500]}"
             sim = cosine_similarity(q_vec, local_tfidf_embed(txt))
-            boost = 0.35 if n["note_id"] in fts_ids else 0.0
+            boost = 0.35 if str(n["note_id"]) in fts_ids else 0.0
             total_s = sim + boost
             if total_s >= 0.10:
                 note_scores.append((total_s, n))
@@ -715,12 +725,53 @@ def graph_rag_retrieve(
 
         seeds: List[str] = []
         for tn in top_notes:
-            if tn["canonical_id"] in node_map:
-                seeds.append(tn["canonical_id"])
+            cid = str(tn["canonical_id"])
+            if cid not in node_map:
+                node_map[cid] = {
+                    "id": cid,
+                    "kind": "note",
+                    "raw_id": str(tn["note_id"]),
+                    "label": str(tn["title"]),
+                    "note_type": str(tn.get("note_type", "permanent")),
+                    "tags": list(tn.get("tags") or []),
+                }
+            if cid not in seeds:
+                seeds.append(cid)
         for dh in doc_hits:
             duid = str(dh.get("doc_uid") or "")
             if duid and f"doc:{duid}" in node_map and f"doc:{duid}" not in seeds:
                 seeds.append(f"doc:{duid}")
+
+        # Nạp bổ sung cạnh trực tiếp từ bảng `knowledge_links` cho các hạt giống ghi chú ngoài cụm 600 nút
+        missing_note_ids = [
+            str(tn["note_id"]) for tn in top_notes if not adj.get(str(tn["canonical_id"]))
+        ]
+        if missing_note_ids:
+            ph = ",".join("?" for _ in missing_note_ids)
+            with eff_db._lock:
+                extra_links = eff_db._conn.execute(
+                    f"SELECT link_id, source_kind, source_id, target_kind, target_id, target_raw, relation, context_snippet "
+                    f"FROM knowledge_links "
+                    f"WHERE (source_kind = 'note' AND source_id IN ({ph})) "
+                    f"   OR (target_kind = 'note' AND target_id IN ({ph})) LIMIT 200",
+                    (*missing_note_ids, *missing_note_ids),
+                ).fetchall()
+            for r in extra_links:
+                sk, sid = str(r["source_kind"]), str(r["source_id"])
+                tk, tid = str(r["target_kind"]), str(r["target_id"])
+                src_cid = f"{sk}:{sid}"
+                tgt_cid = f"{tk}:{tid}" if tid else f"ghost:{r['target_raw']}"
+                node_map.setdefault(src_cid, {"id": src_cid, "kind": sk, "raw_id": sid, "label": sid})
+                node_map.setdefault(tgt_cid, {"id": tgt_cid, "kind": tk, "raw_id": tid or str(r["target_raw"]), "label": str(r["target_raw"] or tid)})
+                edge_obj = {
+                    "id": f"kl:{r['link_id']}",
+                    "source": src_cid,
+                    "target": tgt_cid,
+                    "relation": str(r["relation"] or "wikilink"),
+                    "context_snippet": str(r["context_snippet"] or ""),
+                }
+                adj[src_cid].append((tgt_cid, edge_obj))
+                adj[tgt_cid].append((src_cid, edge_obj))
 
         visited: Dict[str, int] = {s: 0 for s in seeds}
         dq: deque[str] = deque(seeds)
