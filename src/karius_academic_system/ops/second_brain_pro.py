@@ -16,13 +16,14 @@ Gồm 5 phân hệ lõi chạy 100% ngoại tuyến bằng Python stdlib trên S
 from __future__ import annotations
 
 import re
-from collections import defaultdict, deque
+from collections import deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from karius_academic_system.ai.rag import cosine_similarity, hybrid_search, local_tfidf_embed
 from karius_academic_system.core.utils import nfc
 from karius_academic_system.ops.citations import format_apa7
+from karius_academic_system.ops.graph_ppr import compute_personalized_pagerank, get_incremental_graph_cache
 from karius_academic_system.ops.knowledge_graph import (
     VALID_NOTE_TYPES,
     KnowledgeGraphEngine,
@@ -715,13 +716,10 @@ def graph_rag_retrieve(
             for s, n in note_scores[:lim]
         ]
 
-        # 3. Mở rộng Đồ thị Tri thức (2-hop BFS từ hạt giống ghi chú & tài liệu khớp)
-        g = kg.build_graph(include_docs=True, include_notes=True, include_unresolved=True, max_nodes=600)
-        node_map = {nd["id"]: nd for nd in g["nodes"]}
-        adj: Dict[str, List[Tuple[str, Dict[str, Any]]]] = defaultdict(list)
-        for e in g["edges"]:
-            adj[e["source"]].append((e["target"], e))
-            adj[e["target"]].append((e["source"], e))
+        # 3. Mở rộng Đồ thị Tri thức bằng Edge-Typed Personalized PageRank (ADR-04) trên bộ đệm kề gia tăng
+        snap = get_incremental_graph_cache(eff_db)
+        node_map = dict(snap.node_map)
+        adj = snap.adj
 
         seeds: List[str] = []
         for tn in top_notes:
@@ -742,66 +740,51 @@ def graph_rag_retrieve(
             if duid and f"doc:{duid}" in node_map and f"doc:{duid}" not in seeds:
                 seeds.append(f"doc:{duid}")
 
-        # Nạp bổ sung cạnh trực tiếp từ bảng `knowledge_links` cho các hạt giống ghi chú ngoài cụm 600 nút
-        missing_note_ids = [
-            str(tn["note_id"]) for tn in top_notes if not adj.get(str(tn["canonical_id"]))
-        ]
-        if missing_note_ids:
-            ph = ",".join("?" for _ in missing_note_ids)
-            with eff_db._lock:
-                extra_links = eff_db._conn.execute(
-                    f"SELECT link_id, source_kind, source_id, target_kind, target_id, target_raw, relation, context_snippet "
-                    f"FROM knowledge_links "
-                    f"WHERE (source_kind = 'note' AND source_id IN ({ph})) "
-                    f"   OR (target_kind = 'note' AND target_id IN ({ph})) LIMIT 200",
-                    (*missing_note_ids, *missing_note_ids),
-                ).fetchall()
-            for r in extra_links:
-                sk, sid = str(r["source_kind"]), str(r["source_id"])
-                tk, tid = str(r["target_kind"]), str(r["target_id"])
-                src_cid = f"{sk}:{sid}"
-                tgt_cid = f"{tk}:{tid}" if tid else f"ghost:{r['target_raw']}"
-                node_map.setdefault(src_cid, {"id": src_cid, "kind": sk, "raw_id": sid, "label": sid})
-                node_map.setdefault(tgt_cid, {"id": tgt_cid, "kind": tk, "raw_id": tid or str(r["target_raw"]), "label": str(r["target_raw"] or tid)})
-                edge_obj = {
-                    "id": f"kl:{r['link_id']}",
-                    "source": src_cid,
-                    "target": tgt_cid,
-                    "relation": str(r["relation"] or "wikilink"),
-                    "context_snippet": str(r["context_snippet"] or ""),
-                }
-                adj[src_cid].append((tgt_cid, edge_obj))
-                adj[tgt_cid].append((src_cid, edge_obj))
-
-        visited: Dict[str, int] = {s: 0 for s in seeds}
+        # Tính khoảng cách bước ngắn nhất cục bộ quanh tập hạt giống để giữ nguyên trường `hop` cho ứng viên mở rộng
+        hop_dist: Dict[str, int] = {s: 0 for s in seeds}
         dq: deque[str] = deque(seeds)
-        expanded_nodes: List[Dict[str, Any]] = []
-        reasoning_edges: List[Dict[str, Any]] = []
-        contradictions: List[Dict[str, Any]] = []
-        seen_edge_ids: Set[str] = set()
-
-        while dq and len(expanded_nodes) < 24:
+        while dq:
             cur = dq.popleft()
-            d_cur = visited[cur]
+            d_cur = hop_dist[cur]
             if d_cur >= max_hops:
                 continue
-            for nb, edge in adj.get(cur, []):
-                if edge["id"] not in seen_edge_ids:
-                    seen_edge_ids.add(edge["id"])
-                    e_info = {
-                        "source_label": node_map.get(edge["source"], {}).get("label", edge["source"]),
-                        "target_label": node_map.get(edge["target"], {}).get("label", edge["target"]),
-                        "relation": edge["relation"],
-                        "context_snippet": edge.get("context_snippet", ""),
-                    }
-                    reasoning_edges.append(e_info)
-                    if edge["relation"] == "contradicts":
-                        contradictions.append(e_info)
-                if nb not in visited:
-                    visited[nb] = d_cur + 1
-                    if nb in node_map:
-                        expanded_nodes.append({**node_map[nb], "hop": d_cur + 1})
+            for nb, _ in adj.get(cur, ()):
+                if nb not in hop_dist:
+                    hop_dist[nb] = d_cur + 1
                     dq.append(nb)
+
+        ppr_scores = compute_personalized_pagerank(adj, seeds, max_hops=max_hops, top_k=24)
+        expanded_nodes: List[Dict[str, Any]] = []
+        selected_nodes: Set[str] = set(seeds)
+        for nid, score in ppr_scores.items():
+            selected_nodes.add(nid)
+            if nid in node_map:
+                expanded_nodes.append({**node_map[nid], "hop": hop_dist.get(nid, 1), "ppr_score": score})
+
+        scored_edges: List[Tuple[float, Dict[str, Any]]] = []
+        contradictions: List[Dict[str, Any]] = []
+        seen_edge_ids: Set[str] = set()
+        for u in list(seeds) + [nd["id"] for nd in expanded_nodes]:
+            for nb, edge in adj.get(u, ()):
+                if nb not in selected_nodes:
+                    continue
+                eid = str(edge["id"])
+                if eid in seen_edge_ids:
+                    continue
+                seen_edge_ids.add(eid)
+                e_info = {
+                    "source_label": node_map.get(edge["source"], {}).get("label", edge["source"]),
+                    "target_label": node_map.get(edge["target"], {}).get("label", edge["target"]),
+                    "relation": edge["relation"],
+                    "context_snippet": edge.get("context_snippet", ""),
+                    "weight": float(edge.get("weight") or 1.0),
+                }
+                priority = float(edge.get("weight") or 1.0) + ppr_scores.get(u, 0.25) + ppr_scores.get(nb, 0.25)
+                scored_edges.append((priority, e_info))
+                if edge["relation"] == "contradicts":
+                    contradictions.append(e_info)
+        scored_edges.sort(key=lambda item: item[0], reverse=True)
+        reasoning_edges: List[Dict[str, Any]] = [item[1] for item in scored_edges]
 
         # 4. Tổng hợp ngữ cảnh có trích dẫn `[1]`, `[2]` + chuỗi lập luận đồ thị
         citations: List[Dict[str, Any]] = []
@@ -835,7 +818,7 @@ def graph_rag_retrieve(
                 md_lines.append(f"- **[{c['index']}] {c['label']}**: {c['snippet'][:220]}")
             md_lines.append("")
         if reasoning_edges:
-            md_lines.append(f"**Chuỗi suy luận trên Mạng Tri Thức ({len(reasoning_edges)} liên kết mở rộng {max_hops}-hop):**")
+            md_lines.append(f"**Chuỗi suy luận trên Mạng Tri Thức ({len(reasoning_edges)} liên kết mở rộng {max_hops}-hop PPR):**")
             for re_item in reasoning_edges[:10]:
                 md_lines.append(f"- **{re_item['source_label']}** —`{re_item['relation']}`→ **{re_item['target_label']}**")
             md_lines.append("")
@@ -851,6 +834,7 @@ def graph_rag_retrieve(
             "ok": True,
             "query": q,
             "hops": max_hops,
+            "ranking_algorithm": "edge_typed_ppr",
             "note_hits": top_notes,
             "doc_hits": doc_hits,
             "expanded_nodes": expanded_nodes[:20],

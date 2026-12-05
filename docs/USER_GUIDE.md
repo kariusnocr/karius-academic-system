@@ -1,6 +1,6 @@
 # Hướng Dẫn Sử Dụng Chi Tiết — Karius Academic System (KAS v3.0.0)
 
-> **Phiên bản áp dụng**: KAS `v3.0.0` (`versionCode 30000` · SQLite WAL Schema v8)  
+> **Phiên bản áp dụng**: KAS `v3.0.0` (`versionCode 30000` · SQLite WAL Schema v9)  
 > **Nền tảng hỗ trợ chính thức**: **Windows 10/11** (tương thích Smart App Control) và **Android 8.0+** (API 26–35)  
 > **Trang chủ & Tài liệu trực tuyến**: https://kariusnocr.github.io/karius-academic-system/
 

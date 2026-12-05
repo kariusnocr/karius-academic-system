@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import array
 import hashlib
+import heapq
 import json
 import math
 import re
@@ -446,57 +447,74 @@ def hybrid_search(
             bm25_ranks[cid] = rank
             chunk_meta[cid] = row
 
-        # 2. Kênh Vector KNN (ưu tiên vector đã lưu cùng mô hình; tự tính nhanh bằng local_tfidf nếu chưa nạp)
-        all_chunks = handle.iter_chunks(branch=branch, item_ids=item_ids)
+        # 2. Kênh Vector KNN (ưu tiên native `sqlite-vec` `vec0`; fallback quét nhẹ `iter_chunk_vectors` + nạp lười top ứng viên)
         used_model = LOCAL_EMBED_MODEL
         query_vec: List[float] = []
-        if all_chunks:
-            stored_models = Counter(str(c.get("embed_model") or "") for c in all_chunks if c.get("vector_f32"))
-            dominant_model = stored_models.most_common(1)[0][0] if stored_models else ""
-            if provider != "local_tfidf":
-                used_model, vecs = embed_texts([q], provider=provider, model=model, base_url=base_url, api_key=api_key, allow_fallback=True)
-                query_vec = vecs[0] if vecs else local_tfidf_embed(q)
-            elif dominant_model and dominant_model != LOCAL_EMBED_MODEL:
-                query_vec = local_tfidf_embed(q)
-                used_model = LOCAL_EMBED_MODEL
-            else:
-                query_vec = local_tfidf_embed(q)
-                used_model = LOCAL_EMBED_MODEL
+        if provider != "local_tfidf":
+            used_model, vecs = embed_texts([q], provider=provider, model=model, base_url=base_url, api_key=api_key, allow_fallback=True)
+            query_vec = vecs[0] if vecs else local_tfidf_embed(q)
+        else:
+            query_vec = local_tfidf_embed(q)
+            used_model = LOCAL_EMBED_MODEL
 
-        vec_scored: List[Tuple[float, int, Dict[str, Any]]] = []
+        vec_scored_ids: List[Tuple[float, int]] = []
         q_len = len(query_vec)
         q_norm = math.sqrt(_SUMPROD(query_vec, query_vec) if _SUMPROD is not None else sum(v * v for v in query_vec)) if q_len else 0.0
         sumprod = _SUMPROD
         if q_len and q_norm > 1e-12:
-            for c in all_chunks:
-                cid = int(c["chunk_id"])
-                blob = c.get("vector_f32")
-                if blob and c.get("embed_model") == used_model:
-                    cvec_view: Sequence[float]
-                    try:
-                        cvec_view = memoryview(blob).cast("f")
-                    except (TypeError, ValueError):
-                        cvec_view = unpack_vector(blob)
-                    if len(cvec_view) != q_len:
-                        continue
-                    # Mọi vector lưu bởi `embed_texts` / `local_tfidf_embed` đều đã chuẩn hóa L2 (||v|| = 1)
-                    if sumprod is not None:
-                        sim = float(sumprod(query_vec, cvec_view)) / q_norm
+            vec0_hits: Optional[List[Tuple[int, float]]] = None
+            if handle.has_sqlite_vec and not branch and not item_ids:
+                vec0_hits = handle.search_vec0_knn(pack_vector(query_vec), dim=q_len, embed_model=used_model, k=pool_limit)
+            if vec0_hits is not None:
+                for cid, sim in vec0_hits:
+                    if sim > 0.01:
+                        vec_scored_ids.append((sim, cid))
+            else:
+                raw_vecs = handle.iter_chunk_vectors(branch=branch, item_ids=item_ids)
+                unindexed_ids: List[int] = []
+                inv_q_norm = 1.0 / q_norm
+                for cid, emodel, blob in raw_vecs:
+                    if blob and emodel == used_model:
+                        cvec_view: Sequence[float]
+                        try:
+                            cvec_view = memoryview(blob).cast("f")
+                        except (TypeError, ValueError):
+                            cvec_view = unpack_vector(blob)
+                        if len(cvec_view) != q_len:
+                            continue
+                        # Mọi vector lưu bởi `embed_texts` / `local_tfidf_embed` đều đã chuẩn hóa L2 (||v|| = 1)
+                        if sumprod is not None:
+                            sim = float(sumprod(query_vec, cvec_view)) * inv_q_norm
+                        else:
+                            sim = cosine_similarity(query_vec, cvec_view)
+                        if sim > 0.01:
+                            vec_scored_ids.append((sim, cid))
                     else:
-                        sim = cosine_similarity(query_vec, cvec_view)
-                else:
-                    cvec = local_tfidf_embed(f"{c.get('name', '')}\n{c.get('heading', '')}\n{c.get('text_content', '')}")
-                    sim = float(sumprod(query_vec, cvec)) / q_norm if (sumprod is not None and len(cvec) == q_len) else cosine_similarity(query_vec, cvec)
-                if sim > 0.01:
-                    vec_scored.append((sim, cid, c))
-        vec_scored.sort(key=lambda x: x[0], reverse=True)
+                        unindexed_ids.append(cid)
+                if unindexed_ids:
+                    unindexed_meta = handle.get_chunks_by_ids(unindexed_ids)
+                    for cid, c in unindexed_meta.items():
+                        cvec = local_tfidf_embed(f"{c.get('name', '')}\n{c.get('heading', '')}\n{c.get('text_content', '')}")
+                        sim = (
+                            float(sumprod(query_vec, cvec)) * inv_q_norm
+                            if (sumprod is not None and len(cvec) == q_len)
+                            else cosine_similarity(query_vec, cvec)
+                        )
+                        if sim > 0.01:
+                            vec_scored_ids.append((sim, cid))
+                            chunk_meta.setdefault(cid, c)
+
+        top_vec = heapq.nlargest(pool_limit, vec_scored_ids, key=lambda x: x[0])
+        missing_meta_ids = [cid for _, cid in top_vec if cid not in chunk_meta]
+        if missing_meta_ids:
+            chunk_meta.update(handle.get_chunks_by_ids(missing_meta_ids))
 
         vec_ranks: Dict[int, int] = {}
         vec_sims: Dict[int, float] = {}
-        for rank, (sim, cid, c) in enumerate(vec_scored[:pool_limit], start=1):
-            vec_ranks[cid] = rank
-            vec_sims[cid] = sim
-            chunk_meta.setdefault(cid, c)
+        for rank, (sim, cid) in enumerate(top_vec, start=1):
+            if cid in chunk_meta:
+                vec_ranks[cid] = rank
+                vec_sims[cid] = sim
 
         # 2b. Kênh đối khớp từ vựng bảo toàn thanh điệu NFC (ADR-02: phá thế đồng hạng ASCII khi truy vấn có dấu tiếng Việt)
         nfc_query_tokens = _tokenize_nfc(q)
