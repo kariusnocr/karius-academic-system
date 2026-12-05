@@ -473,8 +473,13 @@ def _h_media_transcribe(params: Dict[str, str], query: Dict[str, str], body: Dic
 
 def _h_mcp_info(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     from karius_academic_system import APP_NAME, __version__
-    from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
+    from karius_academic_system.ai.mcp_server import (
+        MCP_PROTOCOL_VERSION,
+        SUPPORTED_PROTOCOL_VERSIONS,
+        get_mcp_security_status,
+    )
 
+    sec = get_mcp_security_status()
     return 200, {
         "name": "karius-academic-system",
         "title": APP_NAME,
@@ -484,7 +489,34 @@ def _h_mcp_info(params: Dict[str, str], query: Dict[str, str], body: Dict[str, A
         "protocolVersion": MCP_PROTOCOL_VERSION,
         "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
         "endpoint": "/mcp",
+        "security": {
+            "activePolicy": sec["active_http_policy"],
+            "supportedPolicies": sec["supported_policies"],
+            "discoveryMode": sec["discovery_mode"],
+            "contentFencing": True,
+            "ipiScanner": True,
+        },
     }
+
+
+def _h_mcp_audit(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import list_mcp_audit_log
+
+    raw_lim = query.get("limit") or "100"
+    try:
+        limit = max(1, min(1000, int(raw_lim)))
+    except ValueError:
+        limit = 100
+    decision = str(query.get("decision") or "").strip()
+    method = str(query.get("method") or "").strip()
+    ipi_only = str(query.get("ipi_only") or "").strip().lower() in {"1", "true", "yes"}
+    return 200, list_mcp_audit_log(limit=limit, decision=decision, ipi_only=ipi_only, method=method)
+
+
+def _h_mcp_security(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import get_mcp_security_status
+
+    return 200, get_mcp_security_status()
 
 
 def handle_upload(read: Callable[[int], bytes], content_type: str, content_length: int) -> Tuple[int, Any]:
@@ -553,11 +585,18 @@ def handle_lan_file_put(query: Dict[str, str], raw_bytes: bytes) -> Tuple[int, A
     return _put(query, raw_bytes)
 
 
-def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, Dict[str, str]]:
+def handle_mcp_streamable_http(
+    payload: Any,
+    protocol_header: str = "",
+    *,
+    discovery_mode: Optional[str] = None,
+) -> Tuple[int, Any, Dict[str, str]]:
     """Điểm xử lý Stateless Streamable HTTP chuẩn MCP 2026-07-28 cho `/mcp` (dùng chung cho cả hai engine)."""
     from karius_academic_system.ai.mcp_server import handle_mcp_http
 
-    return handle_mcp_http(payload, protocol_header=protocol_header)
+    # Chính sách năng lực (`policy`) luôn do phía máy chủ kiểm soát (Secure-by-Default `read_only` hoặc `KAS_MCP_POLICY`);
+    # chỉ cho phép máy khách tùy chọn chế độ khám phá phân tầng (`progressive` | `flat`) nhằm giảm token ngữ cảnh.
+    return handle_mcp_http(payload, protocol_header=protocol_header, discovery_mode=discovery_mode or None)
 
 
 def _h_ai_fcc_status(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
@@ -674,6 +713,8 @@ ROUTES: List[Route] = [
     Route("GET", "/mcp", _h_mcp_info, summary="Thông tin máy chủ MCP 2026-07-28 Stateless Streamable HTTP"),
     Route("POST", "/mcp", None, stream="mcp", summary="Điểm cuối MCP 2026-07-28 Stateless Streamable HTTP"),
     Route("DELETE", "/mcp", lambda p, q, b: (204, {"ok": True}), summary="Kết thúc phiên MCP Stateless Streamable HTTP"),
+    Route("GET", "/api/mcp/audit", _h_mcp_audit, summary="Truy vấn nhật ký kiểm toán bất biến mcp_audit_log (ADR-02)"),
+    Route("GET", "/api/mcp/security", _h_mcp_security, summary="Tổng quan phòng thủ 3 lớp MCP (Policy, Progressive Discovery & IPI Audit)"),
     # Không gian Học thuật v2.2.0 (Explorer đọc-ghi, Reader/Notes, Citations, Tags/Bases, Smart Rules)
     *_build_academic_routes(Route),
     # Đồng bộ 2 Chiều, Đa Kho Đám mây & Android APK v2 (v2.3.0)

@@ -198,6 +198,93 @@ def _record_mcp_audit(
         pass
 
 
+def list_mcp_audit_log(
+    *,
+    limit: int = 100,
+    decision: str = "",
+    ipi_only: bool = False,
+    method: str = "",
+    db: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Truy vấn nhật ký kiểm toán bất biến `mcp_audit_log` kèm thống kê chặn quyền & cảnh báo IPI."""
+    owns = db is None
+    conn_db = db if db is not None else sc.StorageDB()
+    try:
+        lim = max(1, min(1000, int(limit or 100)))
+        sql = (
+            "SELECT audit_id, ts_utc, method, target, args_sha256, policy, decision, ipi_flagged, detail "
+            "FROM mcp_audit_log WHERE 1=1"
+        )
+        params: List[Any] = []
+        if decision.strip():
+            sql += " AND decision = ?"
+            params.append(decision.strip())
+        if ipi_only:
+            sql += " AND ipi_flagged = 1"
+        if method.strip():
+            sql += " AND method = ?"
+            params.append(method.strip())
+        sql += " ORDER BY audit_id DESC LIMIT ?"
+        params.append(lim)
+        with conn_db._lock:
+            conn_db._conn.executescript(_MCP_AUDIT_SQL)
+            rows = conn_db._conn.execute(sql, params).fetchall()
+            total = int(conn_db._conn.execute("SELECT COUNT(*) FROM mcp_audit_log").fetchone()[0] or 0)
+            denied_cnt = int(
+                conn_db._conn.execute("SELECT COUNT(*) FROM mcp_audit_log WHERE decision = 'denied'").fetchone()[0] or 0
+            )
+            ipi_cnt = int(
+                conn_db._conn.execute("SELECT COUNT(*) FROM mcp_audit_log WHERE ipi_flagged = 1").fetchone()[0] or 0
+            )
+        return {
+            "ok": True,
+            "total": total,
+            "denied_count": denied_cnt,
+            "ipi_flagged_count": ipi_cnt,
+            "count": len(rows),
+            "entries": [dict(r) for r in rows],
+        }
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def get_mcp_security_status(
+    *,
+    policy: Optional[str] = None,
+    discovery_mode: Optional[str] = None,
+    db: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Tổng quan trạng thái phòng thủ 3 lớp MCP (Progressive Discovery, Capability Policy & IPI Audit)."""
+    eff_http_policy = _resolve_mcp_policy(policy, default_policy="read_only")
+    eff_mode = _resolve_discovery_mode(discovery_mode)
+    full_tools = get_agent_tool_schemas()
+    boot_tools = get_progressive_bootstrap_tools()
+    full_chars = len(json.dumps(full_tools, ensure_ascii=False))
+    boot_chars = len(json.dumps(boot_tools, ensure_ascii=False))
+    reduction_pct = round(100.0 * (1.0 - (boot_chars / max(1, full_chars))), 2)
+    audit_summary = list_mcp_audit_log(limit=10, db=db)
+    return {
+        "ok": True,
+        "protocol_version": MCP_PROTOCOL_VERSION,
+        "active_http_policy": eff_http_policy,
+        "supported_policies": list(MCP_CAPABILITY_POLICIES),
+        "discovery_mode": eff_mode,
+        "supported_discovery_modes": ["flat", "progressive"],
+        "domains": list(MCP_DOMAINS),
+        "full_tool_count": len(full_tools),
+        "bootstrap_tool_count": len(boot_tools),
+        "progressive_token_reduction_pct": reduction_pct,
+        "content_fencing_enabled": True,
+        "ipi_scanner_enabled": True,
+        "audit": {
+            "total": audit_summary["total"],
+            "denied_count": audit_summary["denied_count"],
+            "ipi_flagged_count": audit_summary["ipi_flagged_count"],
+        },
+    }
+
+
 def negotiate_protocol_version(requested: Optional[str]) -> str:
     """Thương lượng phiên bản MCP: khớp `2026-07-28`, `2025-11-25`, `2024-11-05`; mặc định mới nhất `2026-07-28`."""
     req = str(requested or "").strip()
@@ -236,6 +323,12 @@ def _mcp_resources() -> List[Dict[str, Any]]:
             "uri": "kas://active/knowledge-graph",
             "name": "Mạng lưới Tri thức Second Brain (Knowledge Graph)",
             "description": "Phân tích sức khỏe Second Brain, PageRank Hubs, Nút cô lập (Orphans), Chủ đề mờ & Cụm cộng đồng tri thức.",
+            "mimeType": "application/json",
+        },
+        {
+            "uri": "kas://active/mcp-audit",
+            "name": "Nhật ký kiểm toán & bảo mật MCP (ADR-02)",
+            "description": "Trạng thái phòng thủ 3 lớp MCP và 25 sự kiện kiểm toán gần nhất trong `mcp_audit_log`.",
             "mimeType": "application/json",
         },
     ]
@@ -305,6 +398,13 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
         text = json.dumps(payload, ensure_ascii=False, indent=2)
     elif uri == "kas://active/knowledge-graph":
         payload = execute_agent_tool("kas_brain_analytics", {})
+        mime = "application/json"
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+    elif uri == "kas://active/mcp-audit":
+        payload = {
+            "security": get_mcp_security_status(),
+            "recent_audit": list_mcp_audit_log(limit=25),
+        }
         mime = "application/json"
         text = json.dumps(payload, ensure_ascii=False, indent=2)
     else:
@@ -814,6 +914,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cfg.add_argument("--port", type=int, default=8765)
     sub.add_parser("tools", help="Liệt kê các công cụ MCP mà KAS cung cấp cho Agent")
     sub.add_parser("templates", help="Liệt kê các Resource Templates chuẩn MCP 2026-07-28")
+    p_aud = sub.add_parser("audit", help="Truy vấn nhật ký kiểm toán bất biến `mcp_audit_log` (ADR-02)")
+    p_aud.add_argument("--limit", type=int, default=50, help="Số bản ghi gần nhất (mặc định 50)")
+    p_aud.add_argument("--decision", default="", help="Lọc theo quyết định (`allowed` | `denied` | `flagged_ipi`)")
+    p_aud.add_argument("--ipi-only", action="store_true", help="Chỉ hiển thị các sự kiện nghi ngờ IPI")
+    p_aud.add_argument("--method", default="", help="Lọc theo phương thức MCP (`tools/call`, `resources/read`)")
+    p_aud.add_argument("--json", action="store_true", help="Xuất kết quả định dạng JSON")
+    p_sec = sub.add_parser("security", help="Xem cấu hình phòng thủ 3 lớp MCP (Policy, Progressive Discovery, IPI Audit)")
+    p_sec.add_argument("--json", action="store_true", help="Xuất kết quả định dạng JSON")
     args = ap.parse_args(argv)
 
     if args.sub == "serve":
@@ -833,5 +941,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.sub == "templates":
         for tpl in _mcp_resource_templates():
             sc.log(f"• {tpl['uriTemplate']:42s} — {tpl['description']}")
+        return 0
+    if args.sub == "audit":
+        res = list_mcp_audit_log(limit=args.limit, decision=args.decision, ipi_only=args.ipi_only, method=args.method)
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            sc.log(
+                f"MCP Audit Log: {res['total']} bản ghi (bị chặn: {res['denied_count']}, nghi ngờ IPI: {res['ipi_flagged_count']})"
+            )
+            for row in res["entries"]:
+                flag = " [IPI]" if row.get("ipi_flagged") else ""
+                sc.log(f"• #{row['audit_id']} {row['ts_utc']} [{row['policy']}/{row['decision']}{flag}] {row['method']} -> {row['target']}")
+        return 0
+    if args.sub == "security":
+        res = get_mcp_security_status()
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            sc.log(
+                f"MCP Security ({res['protocol_version']}): policy={res['active_http_policy']}, "
+                f"discovery={res['discovery_mode']}, tools={res['bootstrap_tool_count']}/{res['full_tool_count']} "
+                f"(-{res['progressive_token_reduction_pct']}% tokens), fencing=ON, ipi_scanner=ON"
+            )
         return 0
     return 0

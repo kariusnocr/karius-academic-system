@@ -1492,6 +1492,98 @@ def apply_hlc_oplog_delta(
             conn_db.close()
 
 
+def append_hlc_oplog_op(
+    entity_type: str,
+    entity_id: str,
+    payload: Optional[Dict[str, Any]] = None,
+    *,
+    merge_strategy: str = "lww_register",
+    is_deleted: bool = False,
+    device_id: str = "kas-local",
+    apply_materialized: bool = True,
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Ghi một thao tác cục bộ gắn nhãn HLC vào `sync_oplog` (Schema v9 / ADR-03)."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        op = SyncOplogEngine(conn_db, device_id=device_id).append_op(
+            entity_type,
+            entity_id,
+            payload,
+            merge_strategy=merge_strategy,
+            is_deleted=is_deleted,
+            apply_materialized=apply_materialized,
+        )
+        return {"ok": True, "op": op}
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def hlc_oplog_status(
+    peer_id: str = "",
+    *,
+    device_id: str = "kas-local",
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Thống kê trạng thái nhật ký thao tác HLC/CRDT (`sync_oplog`) và mốc đồng bộ ngang hàng (`sync_peer_watermarks`)."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        eng = SyncOplogEngine(conn_db, device_id=device_id)
+        with conn_db._lock:
+            total_ops = int(conn_db._conn.execute("SELECT COUNT(*) FROM sync_oplog").fetchone()[0] or 0)
+            tombstones = int(conn_db._conn.execute("SELECT COUNT(*) FROM sync_oplog WHERE is_deleted = 1").fetchone()[0] or 0)
+            by_type = {
+                str(r["entity_type"]): int(r["cnt"])
+                for r in conn_db._conn.execute(
+                    "SELECT entity_type, COUNT(*) AS cnt FROM sync_oplog GROUP BY entity_type ORDER BY entity_type"
+                ).fetchall()
+            }
+            if peer_id.strip():
+                wm_rows = conn_db._conn.execute(
+                    "SELECT peer_id, last_hlc_wall_ms, last_hlc_logical, last_device_id, updated_at "
+                    "FROM sync_peer_watermarks WHERE peer_id = ?",
+                    (peer_id.strip(),),
+                ).fetchall()
+            else:
+                wm_rows = conn_db._conn.execute(
+                    "SELECT peer_id, last_hlc_wall_ms, last_hlc_logical, last_device_id, updated_at "
+                    "FROM sync_peer_watermarks ORDER BY updated_at DESC"
+                ).fetchall()
+        return {
+            "ok": True,
+            "schema_version": conn_db.schema_version(),
+            "device_id": eng.device_id,
+            "clock": {"wall_ms": eng.clock.wall_ms, "logical": eng.clock.logical, "device_id": eng.device_id},
+            "total_ops": total_ops,
+            "tombstone_ops": tombstones,
+            "by_entity_type": by_type,
+            "watermarks": [dict(r) for r in wm_rows],
+        }
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def compact_hlc_oplog(
+    *,
+    keep_tombstone_days: int = 90,
+    device_id: str = "kas-local",
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Nén an toàn nhật ký `sync_oplog`, giữ nguyên trạng thái thắng cuộc và bia mộ trong cửa sổ an toàn."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        res = SyncOplogEngine(conn_db, device_id=device_id).compact_oplog(keep_tombstone_days=keep_tombstone_days)
+        return {"ok": True, **res}
+    finally:
+        if owns:
+            conn_db.close()
+
+
 def build_lan_manifest(local_root: Optional[Path] = None, *, peer_id: str = "lan-default") -> Dict[str, Any]:
     """Sinh manifest đồng bộ delta cho kho cục bộ hiện tại (PC ↔ Android)."""
     root = local_root.resolve() if local_root else _active_local_root()
@@ -1686,7 +1778,8 @@ def run_lan_delta_sync(
                         base_remote_mtime=str(rem.get("mtime") or loc["mtime"]),
                     )
 
-            # 5. Two-way academic metadata sync (annotations, notes, tags, citations, reading states)
+            # 5. Two-way academic metadata sync (annotations, notes, tags, citations, reading states + HLC/CRDT oplog delta)
+            oplog_sync_res: Dict[str, Any] = {}
             if sync_metadata:
                 try:
                     remote_meta = _lan_http_json(f"{base}/api/sync/lan/metadata", method="GET", lan_token=lan_token)
@@ -1702,6 +1795,26 @@ def run_lan_delta_sync(
                 except Exception as exc:
                     errors.append(f"metadata_sync: {exc}")
 
+                # 5b. Schema v9 HLC/CRDT Oplog delta exchange (tương thích ngược: bỏ qua êm nếu peer cũ chưa có endpoint)
+                try:
+                    q_oplog = urllib.parse.urlencode({"peer_id": peer_id})
+                    remote_delta = _lan_http_json(f"{base}/api/sync/oplog/delta?{q_oplog}", method="GET", lan_token=lan_token)
+                    in_op_res = apply_hlc_oplog_delta(remote_delta, peer_id=peer_id, db=db)
+                    local_delta = export_hlc_oplog_delta(peer_id=peer_id, db=db)
+                    out_op_res = _lan_http_json(
+                        f"{base}/api/sync/oplog/apply",
+                        method="POST",
+                        payload={**local_delta, "peer_id": peer_id},
+                        lan_token=lan_token,
+                    )
+                    oplog_sync_res = {
+                        "pulled_ops": int(in_op_res.get("inserted_ops") or 0),
+                        "pushed_ops": int(out_op_res.get("inserted_ops") or 0),
+                        "materialized_entities": int(in_op_res.get("materialized_entities") or 0),
+                    }
+                except Exception:
+                    oplog_sync_res = {"skipped": True, "reason": "remote_peer_legacy_or_unavailable"}
+
             store.upsert_peer(peer_id, peer_name=base, peer_kind="lan_pc", endpoint_url=base, last_sync_at=now_utc_iso())
 
         summary = {
@@ -1715,6 +1828,7 @@ def run_lan_delta_sync(
             "conflicts": recorded_conflicts if execute else plan["conflicts"],
             "skipped_unpinned": [x["rel_path"] for x in plan["skipped_unpinned"]],
             "metadata_sync": meta_sync_res,
+            "oplog_sync": oplog_sync_res if execute else {},
             "errors": errors,
         }
         run_id = store.record_run(
@@ -1749,8 +1863,34 @@ def sync_overview() -> Dict[str, Any]:
 # ============================================================================
 # 6. CLI `kas sync` (`kas dong-bo`)
 # ============================================================================
+def _run_oplog_cli(args: argparse.Namespace) -> int:
+    action = str(args.oplog_cmd)
+    if action == "status":
+        print(json.dumps(hlc_oplog_status(peer_id=args.peer, device_id=args.device), ensure_ascii=False, indent=2))
+        return 0
+    if action == "export":
+        delta = export_hlc_oplog_delta(peer_id=args.peer, device_id=args.device, limit=args.limit)
+        raw = json.dumps(delta, ensure_ascii=False, indent=2)
+        if args.out:
+            Path(args.out).write_text(raw, encoding="utf-8")
+            print(json.dumps({"ok": True, "written": str(args.out), "count": delta["count"]}, ensure_ascii=False, indent=2))
+        else:
+            print(raw)
+        return 0
+    if action == "apply":
+        bundle = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        res = apply_hlc_oplog_delta(bundle, peer_id=args.peer, device_id=args.device)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if action == "compact":
+        res = compact_hlc_oplog(keep_tombstone_days=args.keep_days, device_id=args.device)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    return 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="kas sync", description="Đồng bộ 2 chiều PC ↔ Android LAN & Local ↔ Đám mây (KAS v2.3.0).")
+    ap = argparse.ArgumentParser(prog="kas sync", description="Đồng bộ 2 chiều PC ↔ Android LAN & Local ↔ Đám mây (KAS v3.0+ HLC/CRDT).")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="Xem trạng thái thiết bị đồng bộ, tệp ghim và xung đột")
@@ -1772,6 +1912,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_res = sub.add_parser("resolve", help="Giải quyết 1 xung đột đồng bộ")
     p_res.add_argument("conflict_id", help="Mã xung đột (`conf-...`)")
     p_res.add_argument("--strategy", choices=["keep_local", "keep_remote", "keep_both"], required=True)
+
+    p_op = sub.add_parser("oplog", help="Quản trị nhật ký thao tác HLC/CRDT Schema v9 (status/export/apply/compact)")
+    op_sub = p_op.add_subparsers(dest="oplog_cmd", required=True)
+    p_op_st = op_sub.add_parser("status", help="Xem đồng hồ HLC, tổng số op, bia mộ và mốc peer")
+    p_op_st.add_argument("--peer", default="", help="Lọc theo mã peer")
+    p_op_st.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
+    p_op_ex = op_sub.add_parser("export", help="Xuất delta thao tác HLC/CRDT mới hơn mốc peer")
+    p_op_ex.add_argument("--peer", default="", help="Mã peer nhận delta")
+    p_op_ex.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
+    p_op_ex.add_argument("--limit", type=int, default=5000, help="Giới hạn số thao tác tối đa")
+    p_op_ex.add_argument("--out", default="", help="Ghi gói JSON ra tệp (mặc định in stdout)")
+    p_op_ap = op_sub.add_parser("apply", help="Áp dụng gói delta JSON từ thiết bị ngang hàng (hội tụ SEC)")
+    p_op_ap.add_argument("file", help="Đường dẫn tệp gói delta JSON")
+    p_op_ap.add_argument("--peer", default="", help="Mã peer nguồn để cập nhật watermark")
+    p_op_ap.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
+    p_op_cp = op_sub.add_parser("compact", help="Nén các bản ghi LWW cũ đã bị ghi đè trong sync_oplog")
+    p_op_cp.add_argument("--keep-days", type=int, default=90, help="Số ngày giữ lại bia mộ (mặc định 90)")
+    p_op_cp.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
 
     args = ap.parse_args(argv)
     if args.cmd == "status":
@@ -1795,4 +1953,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         res = resolve_conflict(args.conflict_id, args.strategy)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
+    if args.cmd == "oplog":
+        return _run_oplog_cli(args)
     return 0

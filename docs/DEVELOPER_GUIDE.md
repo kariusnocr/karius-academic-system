@@ -29,7 +29,7 @@ KAS được thiết kế theo kiến trúc **5 tầng tách biệt chặt chẽ
 ```mermaid
 flowchart TD
     L5["L5 · Clients & Surfaces\nDesktop Workspace · Digitizer Workbench · File Studio · Web PWA · Android APK v2 (v30000) · CLI · MCP Clients"]
-    L4["L4 · Unified Transport & Plugin Bus\n251 HTTP Routes (100% FastAPI ↔ stdlib-http) · SSE JobQueue (6 kinds) · Terminal Shell · MCP 2026-07-28 (50 tools) · kas.plugins"]
+    L4["L4 · Unified Transport & Plugin Bus\n261 HTTP Routes (100% FastAPI ↔ stdlib-http) · HLC Oplog & MCP Audit APIs · SSE JobQueue (6 kinds) · Terminal Shell · MCP 2026-07-28 (50 tools) · kas.plugins"]
     L3["L3 · Domain Services & AI Engines\nExplorer v2 · Digitizer Studio v2 (OCR/HTR/VAD/Batch/Builders) · File Studio · Second Brain · Hybrid GraphRAG PPR · HLC/CRDT Bisync"]
     L2["L2 · Local-First SQLite Data Plane (WAL Schema v9)\n36 Tables · doc_uid · 3 FTS5 Indexes · Vector Embeddings/vec0 · HLC Oplog · MCP Audit Log · File Revisions · Undo Journal · PBKDF2 Auth"]
     L1["L1 · Multi-Vault Storage Backends (5 Adapters)\nLocal FS/NAS · Google Drive API · WebDAV (RFC 4918) · S3 / R2 / MinIO (SigV4) · rclone"]
@@ -70,7 +70,7 @@ karius-academic-system/
 │   ├── ai/            # rag.py (BM25 + Vector RRF/vec0), study_studio.py, bridge.py (LLM/SSE),
 │   │                  # naming_ai.py, tools.py (50 tool schemas + executors), mcp_server.py
 │   ├── web/           # app.py (85 core routes + FastAPI/stdlib dispatcher),
-│   │                  # 9 module routes_*.py (166 routes_v2), streaming.py, desktop.py,
+│   │                  # 9 module routes_*.py (176 routes_v2), streaming.py, desktop.py,
 │   │                  # lifecycle.py, android_bridge.py, static/ (SPA ES Modules + PWA)
 │   ├── cli/           # main.py (52 lệnh + 16 bí danh), pipelines.py, terminal.py, console.py
 │   └── sync/          # hlc_crdt.py (HLC + CRDT Oplog), drive_deploy.py, github_sync.py
