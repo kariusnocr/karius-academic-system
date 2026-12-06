@@ -1,7 +1,7 @@
 {
   "tag_name": "v3.0.0",
-  "name": "KAS v3.0.0 — Architectural Hardening (Unified 251-Route Parity, Studio IR v2 Consolidation & 100% Mypy)",
-  "published_at": "2026-12-03T06:29:58Z",
+  "name": "KAS v3.0.0 — Architectural Hardening, Schema v9 HLC/CRDT, MCP 3-Layer Defense, FCC & Antigravity 1-Click MCP",
+  "published_at": "2026-12-06T09:56:39Z",
   "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v3.0.0",
   "android_cert": {
     "package": "io.github.kariusnocr.kas",
@@ -15,38 +15,38 @@
   "assets": [
     {
       "name": "kas-windows-sac-safe.zip",
-      "size": 1113505,
-      "sha256": "1e0a849c91e7f79816ac0092e7ed777d9e6380de88969d63e8b794556c020ffc",
+      "size": 1157977,
+      "sha256": "4d02261e4f7a020acbdc7de96de7118e5cfbc1d3cb9da32cade9e91ce954baa7",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v3.0.0/kas-windows-sac-safe.zip"
     },
     {
       "name": "kas-windows-x64.exe",
-      "size": 59350185,
-      "sha256": "cdb7c142f4f9796e4d3b1676e879be143ae8482d12dba58b8202c7d7851c5e7f",
+      "size": 59465633,
+      "sha256": "ba994b4eb7238ae47f1422d2270d550dc2f61af17a30838bff8337ba6c39f4e1",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v3.0.0/kas-windows-x64.exe"
     },
     {
       "name": "kas-android.apk",
-      "size": 78492509,
-      "sha256": "d0e6cfcffd2bc476f2adf74e256c17ee46732d83036086fbda39405028997eab",
+      "size": 78552485,
+      "sha256": "bcff66a1cdcf2852290a636c5cd9fb97afd09c1fee13c7a4050eee326acf45ff",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v3.0.0/kas-android.apk"
     },
     {
       "name": "karius_academic_system-3.0.0-py3-none-any.whl",
-      "size": 1116758,
-      "sha256": "eee3c96d2d3ed6d58ef95ad121d014037f28caffd856623ff051b5b2b63c5636",
+      "size": 1162087,
+      "sha256": "710fa0ccf80c604f6861dff6014df029fbe81181530f520d7c167e4fe34f4a42",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v3.0.0/karius_academic_system-3.0.0-py3-none-any.whl"
     },
     {
       "name": "karius_academic_system-3.0.0.tar.gz",
-      "size": 1172004,
-      "sha256": "3984cfdb19cdbf8d6f4e8d947cd948206b5c9c3c5265564de55c894639fc2d54",
+      "size": 1240243,
+      "sha256": "6f070f0c15be03fae7914bce94183c04d7edd47566d02e9d3cb4e85c5927bd2b",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v3.0.0/karius_academic_system-3.0.0.tar.gz"
     },
     {
       "name": "SHA256SUMS.txt",
       "size": 473,
-      "sha256": "038267c58a7d1c6a97890a423a157938d9a0c014e42b67db04456959e404ccd5",
+      "sha256": "b49d05c1c5f3babe580a0a2431af80d2c6f16f79c8d97ecece21fda3fa819c4d",
       "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v3.0.0/SHA256SUMS.txt"
     }
   ]

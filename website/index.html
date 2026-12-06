@@ -6,7 +6,7 @@
   <meta name="kas-page" content="home" />
   <meta name="theme-color" content="#f6f5f1" />
   <title>Karius Academic System (KAS v3.0.0) — Số hóa Học thuật, Second Brain &amp; File Studio</title>
-  <meta name="description" content="Hệ thống quản trị tri thức học thuật cục bộ cho Windows và Android: KAS Digitizer Studio Workbench (OCR/HTR/VAD/Batch/EPUB/LaTeX), Second Brain, File Studio, SQLite WAL v8, Hybrid GraphRAG &amp; 50 công cụ MCP 2026-07-28." />
+  <meta name="description" content="Hệ thống quản trị tri thức học thuật cục bộ cho Windows và Android: KAS Digitizer Studio Workbench (OCR/HTR/VAD/Batch/EPUB/LaTeX), Second Brain, File Studio, SQLite WAL v9 (HLC/CRDT), Hybrid GraphRAG &amp; 50 công cụ MCP 2026-07-28 bảo mật 3 lớp." />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Karius Academic System (KAS v3.0.0)" />
   <meta property="og:description" content="Hệ thống quản trị tri thức học thuật đa kho, KAS Digitizer Studio Workbench, Second Brain &amp; File Studio ưu tiên cục bộ cho Windows và Android." />
@@ -75,7 +75,7 @@
           <p class="hero-eyebrow" data-i18n="home.eyebrow">KAS v3.0.0 · DIGITIZER STUDIO · SECOND BRAIN · FILE STUDIO</p>
           <h1 class="hero-title" data-i18n="home.h1">Số hóa học thuật, Second Brain &amp; File Studio — hoàn toàn cục bộ.</h1>
           <p class="hero-lead" data-i18n="home.lead">
-            Hợp nhất đa kho (Local, Drive, WebDAV, S3/R2, Android) trên lõi SQLite WAL v8 — tích hợp KAS Digitizer Studio Workbench (OCR/HTR/VAD, Batch Checkpoint, EPUB 3.3, LaTeX, xuất Second Brain), mạng lưới tri thức Obsidian, File Studio đa định dạng và 50 công cụ MCP 2026-07-28.
+            Hợp nhất đa kho (Local, Drive, WebDAV, S3/R2, Android) trên lõi SQLite WAL v9 (HLC/CRDT) — tích hợp KAS Digitizer Studio Workbench (OCR/HTR/VAD, Batch Checkpoint, EPUB 3.3, LaTeX, xuất Second Brain), mạng lưới tri thức Obsidian, File Studio đa định dạng và 50 công cụ MCP 2026-07-28 bảo mật 3 lớp.
           </p>
           <div class="hero-cta-row">
             <a id="heroPrimaryCta" class="btn btn-primary btn-lg" href="download.html" data-i18n="home.ctaPrimary">Tải KAS v3.0.0</a>
@@ -115,12 +115,12 @@
           <div class="proof-label" data-i18n="home.proof2Lbl">Công cụ MCP 2026-07-28 + 4 kas:// URIs</div>
         </div>
         <div class="proof-item">
-          <div class="proof-value" data-i18n="home.proof3Val">251 API</div>
+          <div class="proof-value" data-i18n="home.proof3Val">261 API</div>
           <div class="proof-label" data-i18n="home.proof3Lbl">Đồng nhất 100% FastAPI ↔ stdlib-http</div>
         </div>
         <div class="proof-item">
-          <div class="proof-value" data-i18n="home.proof4Val">SQLite v8</div>
-          <div class="proof-label" data-i18n="home.proof4Lbl">FTS5 · GraphRAG · Canvas · File Revisions</div>
+          <div class="proof-value" data-i18n="home.proof4Val">SQLite v9</div>
+          <div class="proof-label" data-i18n="home.proof4Lbl">HLC/CRDT · NFC FTS5 · GraphRAG · MCP Audit</div>
         </div>
         <div class="proof-item">
           <div class="proof-value" data-i18n="home.proof5Val">52 CLI</div>
@@ -247,7 +247,7 @@
         <div class="security-grid">
           <div class="security-item">
             <h3 data-i18n="home.sec1Title">Không Telemetry &amp; Không ID cứng</h3>
-            <p data-i18n="home.sec1Desc">Mọi chỉ mục SQLite v8, Knowledge Graph, bản lưu File Revisions và ghi chú nằm trên thiết bị của bạn.</p>
+            <p data-i18n="home.sec1Desc">Mọi chỉ mục SQLite v9, Knowledge Graph, HLC Oplog, nhật ký kiểm toán MCP, File Revisions và ghi chú nằm trên thiết bị của bạn.</p>
           </div>
           <div class="security-item">
             <h3 data-i18n="home.sec2Title">App Lock PBKDF2 200.000 vòng</h3>

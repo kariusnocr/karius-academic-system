@@ -5,12 +5,12 @@ export const PAGE_DICT = {
   vi: {
     "meta.home.title": "Karius Academic System (KAS v3.0.0) — Số hóa Học thuật, Second Brain & File Studio",
     "meta.home.description":
-      "Hệ thống quản trị tri thức học thuật cục bộ cho Windows và Android: KAS Digitizer Studio Workbench (OCR/HTR/VAD/Batch/EPUB/LaTeX), Second Brain, File Studio, SQLite WAL v8, Hybrid GraphRAG & 50 công cụ MCP 2026-07-28.",
+      "Hệ thống quản trị tri thức học thuật cục bộ cho Windows và Android: KAS Digitizer Studio Workbench (OCR/HTR/VAD/Batch/EPUB/LaTeX), Second Brain, File Studio, SQLite WAL v9 (HLC/CRDT), Hybrid GraphRAG & 50 công cụ MCP 2026-07-28 bảo mật 3 lớp.",
 
     "home.eyebrow": "KAS v3.0.0 · DIGITIZER STUDIO · SECOND BRAIN · FILE STUDIO",
     "home.h1": "Số hóa học thuật, Second Brain & File Studio — hoàn toàn cục bộ.",
     "home.lead":
-      "Hợp nhất đa kho (Local, Drive, WebDAV, S3/R2, Android) trên lõi SQLite WAL v8 — tích hợp KAS Digitizer Studio Workbench (OCR/HTR/VAD, Batch Checkpoint, EPUB 3.3, LaTeX, xuất Second Brain), mạng lưới tri thức Obsidian, File Studio đa định dạng và 50 công cụ MCP 2026-07-28.",
+      "Hợp nhất đa kho (Local, Drive, WebDAV, S3/R2, Android) trên lõi SQLite WAL v9 (HLC/CRDT) — tích hợp KAS Digitizer Studio Workbench (OCR/HTR/VAD, Batch Checkpoint, EPUB 3.3, LaTeX, xuất Second Brain), mạng lưới tri thức Obsidian, File Studio đa định dạng và 50 công cụ MCP 2026-07-28 bảo mật 3 lớp.",
     "home.ctaPrimary": "Tải KAS v3.0.0",
     "home.ctaDocs": "Đọc tài liệu & CLI",
     "home.osNote1": "Miễn phí & mã nguồn mở",
@@ -27,10 +27,10 @@ export const PAGE_DICT = {
     "home.proof1Lbl": "Local · Drive · WebDAV · S3/R2 · rclone",
     "home.proof2Val": "50 MCP",
     "home.proof2Lbl": "Công cụ MCP 2026-07-28 + 4 kas:// URIs",
-    "home.proof3Val": "251 API",
+    "home.proof3Val": "261 API",
     "home.proof3Lbl": "Đồng nhất 100% FastAPI ↔ stdlib-http",
-    "home.proof4Val": "SQLite v8",
-    "home.proof4Lbl": "FTS5 · GraphRAG · Canvas · File Revisions",
+    "home.proof4Val": "SQLite v9",
+    "home.proof4Lbl": "HLC/CRDT · NFC FTS5 · GraphRAG · MCP Audit",
     "home.proof5Val": "52 CLI",
     "home.proof5Lbl": "CI xanh cho Windows 11 SAC & Android APK v2",
 
@@ -77,7 +77,7 @@ export const PAGE_DICT = {
     "home.platAndCta": "Tải APK Android",
 
     "home.sec1Title": "Không Telemetry & Không ID cứng",
-    "home.sec1Desc": "Mọi chỉ mục SQLite v8, Knowledge Graph, Từ điển cá nhân Digitizer, File Revisions và ghi chú nằm trên thiết bị của bạn.",
+    "home.sec1Desc": "Mọi chỉ mục SQLite v9, Knowledge Graph, HLC Oplog, nhật ký kiểm toán MCP, File Revisions và ghi chú nằm trên thiết bị của bạn.",
     "home.sec2Title": "App Lock PBKDF2 200.000 vòng",
     "home.sec2Desc": "Khóa ứng dụng cục bộ, ghép đôi LAN bằng mã PIN 6 số/QR và kiểm tra CSRF/Origin nghiêm ngặt.",
     "home.sec3Title": "Cách ly An toàn, Snapshots & Hoàn tác",
@@ -86,12 +86,12 @@ export const PAGE_DICT = {
   en: {
     "meta.home.title": "Karius Academic System (KAS v3.0.0) — Digitizer Studio, Second Brain & File Studio",
     "meta.home.description":
-      "Local-first multi-vault academic knowledge suite for Windows and Android: KAS Digitizer Studio Workbench (OCR/HTR/VAD/Batch/EPUB/LaTeX), Second Brain, File Studio, SQLite WAL v8, Hybrid GraphRAG & 50 MCP 2026-07-28 tools.",
+      "Local-first multi-vault academic knowledge suite for Windows and Android: KAS Digitizer Studio Workbench (OCR/HTR/VAD/Batch/EPUB/LaTeX), Second Brain, File Studio, SQLite WAL v9 (HLC/CRDT), Hybrid GraphRAG & 50 3-layer defended MCP 2026-07-28 tools.",
 
     "home.eyebrow": "KAS v3.0.0 · DIGITIZER STUDIO · SECOND BRAIN · FILE STUDIO",
     "home.h1": "Scholarly digitization, Second Brain & File Studio — engineered locally.",
     "home.lead":
-      "Unify local folders, Google Drive, WebDAV, S3/R2, and Android on SQLite WAL v8 — featuring KAS Digitizer Studio Workbench (OCR/HTR/VAD, Batch Checkpoints, EPUB 3.3, LaTeX, Second Brain Export), an Obsidian-style Second Brain, multi-format File Studio, and 50 MCP 2026-07-28 tools.",
+      "Unify local folders, Google Drive, WebDAV, S3/R2, and Android on SQLite WAL v9 (HLC/CRDT) — featuring KAS Digitizer Studio Workbench (OCR/HTR/VAD, Batch Checkpoints, EPUB 3.3, LaTeX, Second Brain Export), an Obsidian-style Second Brain, multi-format File Studio, and 50 3-layer defended MCP 2026-07-28 tools.",
     "home.ctaPrimary": "Download KAS v3.0.0",
     "home.ctaDocs": "Read Docs & CLI",
     "home.osNote1": "Free & open source",
@@ -108,10 +108,10 @@ export const PAGE_DICT = {
     "home.proof1Lbl": "Local · Drive · WebDAV · S3/R2 · rclone",
     "home.proof2Val": "50 MCP",
     "home.proof2Lbl": "MCP 2026-07-28 tools + 4 kas:// URIs",
-    "home.proof3Val": "251 APIs",
+    "home.proof3Val": "261 APIs",
     "home.proof3Lbl": "100% FastAPI ↔ stdlib-http parity",
-    "home.proof4Val": "SQLite v8",
-    "home.proof4Lbl": "FTS5 · GraphRAG · Canvas · File Revisions",
+    "home.proof4Val": "SQLite v9",
+    "home.proof4Lbl": "HLC/CRDT · NFC FTS5 · GraphRAG · MCP Audit",
     "home.proof5Val": "52 CLI",
     "home.proof5Lbl": "Green CI for Windows 11 SAC & Android APK v2",
 
@@ -158,7 +158,7 @@ export const PAGE_DICT = {
     "home.platAndCta": "Download Android APK",
 
     "home.sec1Title": "Zero Telemetry & No Hardcoded IDs",
-    "home.sec1Desc": "Every SQLite v8 index, Knowledge Graph, Digitizer Personal Lexicon, File Revision snapshot, and note stays on your device.",
+    "home.sec1Desc": "Every SQLite v9 index, Knowledge Graph, HLC Oplog, MCP audit log, File Revision snapshot, and note stays on your device.",
     "home.sec2Title": "PBKDF2 200k-Round App Lock",
     "home.sec2Desc": "Local app lock, 6-digit PIN/QR LAN pairing, and strict CSRF/Origin enforcement.",
     "home.sec3Title": "Safe Quarantine, Snapshots & Undo",

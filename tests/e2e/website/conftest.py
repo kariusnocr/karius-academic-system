@@ -71,14 +71,14 @@ ANDROID_CERT_SHA256 = (
 )
 
 VERIFIED_V290_SHA256: dict[str, str] = {
-    "kas-windows-sac-safe.zip": "1e0a849c91e7f79816ac0092e7ed777d9e6380de88969d63e8b794556c020ffc",
-    "kas-windows-x64.exe": "cdb7c142f4f9796e4d3b1676e879be143ae8482d12dba58b8202c7d7851c5e7f",
-    "kas-android.apk": "d0e6cfcffd2bc476f2adf74e256c17ee46732d83036086fbda39405028997eab",
+    "kas-windows-sac-safe.zip": "4d02261e4f7a020acbdc7de96de7118e5cfbc1d3cb9da32cade9e91ce954baa7",
+    "kas-windows-x64.exe": "ba994b4eb7238ae47f1422d2270d550dc2f61af17a30838bff8337ba6c39f4e1",
+    "kas-android.apk": "bcff66a1cdcf2852290a636c5cd9fb97afd09c1fee13c7a4050eee326acf45ff",
     f"karius_academic_system-{KAS_VERSION}-py3-none-any.whl": (
-        "eee3c96d2d3ed6d58ef95ad121d014037f28caffd856623ff051b5b2b63c5636"
+        "710fa0ccf80c604f6861dff6014df029fbe81181530f520d7c167e4fe34f4a42"
     ),
     f"karius_academic_system-{KAS_VERSION}.tar.gz": (
-        "3984cfdb19cdbf8d6f4e8d947cd948206b5c9c3c5265564de55c894639fc2d54"
+        "6f070f0c15be03fae7914bce94183c04d7edd47566d02e9d3cb4e85c5927bd2b"
     ),
 }
 

@@ -14,22 +14,22 @@ const GITHUB_RELEASES_URL =
 const STATIC_RELEASES = [
   {
     tag: "v3.0.0",
-    date: "2026-12-03",
+    date: "2026-12-06",
     badge_vi: "Kiến trúc Lõi v3 · Mới nhất",
     badge_en: "Core Architecture v3 · Latest",
     summary_vi:
-      "KAS v3.0.0 — Chuẩn hóa kiến trúc lõi, 100% kiểm tra kiểu tĩnh mypy (0 module bị bỏ qua), hợp nhất toàn bộ 251 tuyến HTTP (FastAPI ↔ stdlib-http) và quy tụ hoàn toàn lõi số hóa & media về Studio IR v2.",
+      "KAS v3.0.0 — Chuẩn hóa kiến trúc lõi (100% mypy trên 149 module, 261 tuyến HTTP FastAPI ↔ stdlib-http, Studio IR v2), SQLite WAL Schema v9 với HLC/CRDT Oplog, Truy hồi NFC tiếng Việt + Edge-Typed PPR, Phòng thủ 3 lớp MCP (ADR-02), Free Claude Code (FCC) và tích hợp 1 chạm Antigravity MCP 2026-07-28.",
     summary_en:
-      "KAS v3.0.0 — Architectural hardening: 100% mypy static typing across all 146 source modules (0 ignored), unified 251-route FastAPI ↔ stdlib-http parity (web/app.py cut from 2,946 to 683 LOC), and full digitizer/media consolidation onto Studio IR v2.",
+      "KAS v3.0.0 — Architectural hardening (100% mypy across all 149 source modules, 261-route FastAPI ↔ stdlib-http parity, Studio IR v2 consolidation), SQLite WAL Schema v9 with HLC/CRDT Oplog, Vietnamese NFC RAG + Edge-Typed PPR, 3-Layer MCP Defense Gateway (ADR-02), Free Claude Code (FCC), and 1-click Antigravity MCP 2026-07-28 integration.",
     bullets_vi: [
-      "Mở rộng packaging/sync_version.py thành Nguồn Chân Lý Duy Nhất (SSOT) cho cả website/ (HTML, JSON, JS, CSS, SVG) và kiểm duyệt XML website/sitemap.xml trong CI.",
-      "Tách web/app.py (2.946 → 683 dòng) thành auth_middleware.py, static_assets.py, routes_v1_compat.py & v1_handlers_{ops,admin}.py; kiểm thử tự động xác nhận đồng nhất 251/251 tuyến FastAPI ↔ stdlib-http.",
-      "Chuyển toàn bộ digitizer/ (docx, normalizer, preprocess, TSV, drive_sync) thành facade mỏng trên studio/ IR v2, hợp nhất thuật toán media/ (image hashing, magic bytes, video/audio/ASR) vào studio/ và sửa 2 lỗi tiềm ẩn trong ops/explorer.py & media/file_reader.py khi đạt 100% mypy src.",
+      "Chuẩn hóa kiến trúc & 261/261 tuyến HTTP Parity: tách web/app.py thành auth_middleware, static_assets, routes_v1_compat & v1_handlers_{ops,admin}; quy tụ digitizer/ & media/ về Studio IR v2; đạt 100% mypy src (149/149 tệp, 0 bỏ qua) và mở rộng SSOT sync_version.py cho website/ & docs/.",
+      "SQLite WAL Schema v9, HLC/CRDT & Truy hồi Tiếng Việt: vá lỗi nhập vòng tròn store↔core & đồng bộ không mất dữ liệu (annotations + 16 cột notes), thêm sync_oplog/entity_tombstones (HLC + CRDT hội tụ), chuẩn hóa thanh điệu NFC cho FTS5 BM25 + Lightweight Vector Scan và đồ thị Edge-Typed PPR.",
+      "Bảo mật 3 lớp MCP (ADR-02), FCC & Antigravity 1 chạm: áp dụng mặc định read_only, Progressive Tool Discovery (-91,4% token), cô lập nội dung chống IPI + nhật ký bất biến mcp_audit_log; tích hợp Free Claude Code (fcc-agy) và kết nối tự động 1 lệnh kas mcp install/status/doctor/uninstall vào Antigravity/Cursor/Claude.",
     ],
     bullets_en: [
-      "Extended packaging/sync_version.py SSOT to sync all website/ files (HTML, JSON, JS, CSS, SVG) plus website/sitemap.xml XML validation in CI.",
-      "Refactored web/app.py (2,946 → 683 LOC) into auth_middleware.py, static_assets.py, routes_v1_compat.py & v1_handlers_{ops,admin}.py with automated 251/251 FastAPI ↔ stdlib-http route parity enforcement.",
-      "Converted digitizer/ modules into thin facades over studio/ IR v2, consolidated media/ core algorithms into studio/, and fixed 2 latent runtime bugs (ops/explorer.py & media/file_reader.py) while achieving 100% mypy src coverage (0 ignored).",
+      "Architectural hardening & 261/261 HTTP Parity: modularized web/app.py into auth_middleware, static_assets, routes_v1_compat & v1_handlers_{ops,admin}; consolidated digitizer/ & media/ onto Studio IR v2; achieved 100% mypy src coverage (149/149 modules, 0 ignored) and extended SSOT sync_version.py to website/ & docs/.",
+      "SQLite WAL Schema v9, HLC/CRDT & Vietnamese NFC Retrieval: fixed circular store↔core imports & lossless sync roundtrips (annotations + 16-col notes), added sync_oplog/entity_tombstones (convergent HLC/CRDT), Vietnamese NFC diacritic-preserving FTS5 + Lightweight Vector Scan, and Edge-Typed PPR graph retrieval.",
+      "3-Layer MCP Defense (ADR-02), FCC & 1-Click Antigravity MCP: default read_only capability policy, Progressive Tool Discovery (-91.4% token overhead), IPI fencing + immutable mcp_audit_log; native Free Claude Code (fcc-agy) proxy integration and 1-click kas mcp install/status/doctor/uninstall for Antigravity, Cursor & Claude.",
     ],
     url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v3.0.0",
   },
