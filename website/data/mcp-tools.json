@@ -79,7 +79,7 @@
       }
     },
     "antigravity": {
-      "label": "Antigravity",
+      "label": "Antigravity (stdio)",
       "config": {
         "mcpServers": {
           "karius-academic-system": {
@@ -91,8 +91,19 @@
               "serve"
             ],
             "env": {
-              "PYTHONUTF8": "1"
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8"
             }
+          }
+        }
+      }
+    },
+    "antigravity_http": {
+      "label": "Antigravity (HTTP)",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "serverUrl": "http://127.0.0.1:8765/mcp"
           }
         }
       }
@@ -693,7 +704,7 @@
       "title_vi": "Báo cáo chẩn đoán hệ thống & động cơ v2.8",
       "title_en": "System & Engine Diagnostic Report",
       "desc_vi": "Chẩn đoán nhanh hệ thống KAS: thống kê kho, trạng thái chỉ mục RAG/FTS5/`sqlite-vec` và động cơ tùy chọn (`ocrmypdf`, `docling`, `markitdown`, `faster_whisper`).",
-      "desc_en": "Rapid system diagnostic returning KAS version, SQLite WAL Schema v8, vault stats, RAG/FTS5/Graph status, and optional engine availability.",
+      "desc_en": "Rapid system diagnostic returning KAS version, SQLite WAL Schema v9, vault stats, RAG/FTS5/Graph status, and optional engine availability.",
       "annotations": {
         "title": "Báo cáo chẩn đoán hệ thống & động cơ v2.1",
         "readOnlyHint": true,

@@ -22,7 +22,7 @@ export const PAGE_DICT = {
 
     "docs.qsTitle": "1. Bắt đầu nhanh trong 5 phút",
     "docs.qsDesc":
-      "Khởi tạo kho học thuật đầu tiên, quét chỉ mục SQLite WAL v8, số hóa tài liệu đa định dạng bằng Digitizer Studio, đồng bộ Second Brain hoặc khởi chạy Desktop Workspace trên Windows / Android.",
+      "Khởi tạo kho học thuật đầu tiên, quét chỉ mục SQLite WAL v9, số hóa tài liệu đa định dạng bằng Digitizer Studio, đồng bộ Second Brain hoặc khởi chạy Desktop Workspace trên Windows / Android.",
 
     "docs.cliTitle": "2. Trình khám phá lệnh CLI (52 lệnh + 16 bí danh)",
     "docs.cliDesc":
@@ -78,7 +78,7 @@ export const PAGE_DICT = {
 
     "docs.qsTitle": "1. 5-Minute Quickstart",
     "docs.qsDesc":
-      "Connect your first academic vault, build the SQLite WAL v8 index, digitize scans to DOCX/EPUB/LaTeX/Second Brain with Digitizer Studio, or launch the Desktop Workspace on Windows / Android.",
+      "Connect your first academic vault, build the SQLite WAL v9 index, digitize scans to DOCX/EPUB/LaTeX/Second Brain with Digitizer Studio, or launch the Desktop Workspace on Windows / Android.",
 
     "docs.cliTitle": "2. CLI Command Explorer (52 Commands + 16 Aliases)",
     "docs.cliDesc":

@@ -65,7 +65,7 @@
       <div class="container">
         <p class="section-kicker" data-i18n="chg.kicker">KIẾN TRÚC HỆ THỐNG &amp; LỘ TRÌNH PHÁT HÀNH</p>
         <h1 class="section-title" style="font-size:clamp(1.9rem,3.6vw,2.65rem)" data-i18n="chg.h1">Kiến trúc 5 tầng &amp; Lịch sử Phiên bản</h1>
-        <p class="section-lead" data-i18n="chg.lead">Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v8, KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 251 HTTP routes (FastAPI ↔ stdlib), 50 công cụ MCP 2026-07-28 và ứng dụng Android APK v2.</p>
+        <p class="section-lead" data-i18n="chg.lead">Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v9 (HLC/CRDT + MCP Audit), KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 261 HTTP routes (FastAPI ↔ stdlib), 50 công cụ MCP 2026-07-28 bảo mật 3 lớp và ứng dụng Android APK v2.</p>
 
         <h2 class="card-title" style="margin-top:2rem" data-i18n="chg.archTitle">Sơ đồ Kiến trúc 5 Tầng (KAS v3.0.0)</h2>
         <p class="section-lead" style="margin-top:0.35rem" data-i18n="chg.archDesc">Thiết kế tách biệt tầng lưu trữ, chỉ mục cục bộ và giao vận giúp Windows SAC-Safe (stdlib-http), FastAPI Desktop và Android Chaquopy dùng chung 100% logic lõi.</p>
@@ -75,28 +75,28 @@
             <!-- Layer 5: Clients & Interfaces -->
             <rect class="svg-layer-accent" x="20" y="16" width="840" height="62" rx="8" />
             <text x="40" y="42" font-size="14" font-weight="700">L5 · Clients &amp; Surfaces</text>
-            <text class="svg-mono" x="40" y="63" font-size="12">Desktop · Digitizer Workbench · File Studio · Web PWA · Android APK v2 (v30000) · CLI (52 cmds) · MCP Clients</text>
+            <text class="svg-mono" x="40" y="63" font-size="12">Desktop · Digitizer Workbench · File Studio · Web PWA · Android APK v2 (v30000) · CLI (52 cmds) · Antigravity/MCP</text>
 
             <path class="svg-arrow" d="M440 78 L440 98" />
 
             <!-- Layer 4: Unified Transport & Extensibility -->
             <rect class="svg-layer" x="20" y="98" width="840" height="62" rx="8" />
-            <text x="40" y="124" font-size="14" font-weight="700">L4 · Unified Transport &amp; Plugin Bus</text>
-            <text class="svg-mono" x="40" y="145" font-size="12">251 HTTP Routes (100% FastAPI ↔ stdlib-http) · SSE JobQueue (6 kinds) · Terminal · MCP 2026-07-28 (50 tools) · kas.plugins</text>
+            <text x="40" y="124" font-size="14" font-weight="700">L4 · Unified Transport, 3-Layer MCP Gateway &amp; Plugin Bus</text>
+            <text class="svg-mono" x="40" y="145" font-size="12">261 HTTP Routes (100% FastAPI ↔ stdlib-http) · SSE JobQueue · Terminal · MCP 2026-07-28 (50 tools, ADR-02) · kas.plugins</text>
 
             <path class="svg-arrow" d="M440 160 L440 180" />
 
             <!-- Layer 3: Domain Services -->
             <rect class="svg-layer-teal" x="20" y="180" width="840" height="62" rx="8" />
-            <text x="40" y="206" font-size="14" font-weight="700">L3 · Digitizer Studio v2, Second Brain, File Studio, AI &amp; Sync Engines</text>
-            <text class="svg-mono" x="40" y="227" font-size="12">Digitizer Studio (OCR/HTR/VAD/Batch/EPUB/LaTeX) · File Studio · Second Brain (Graph/Canvas/FSRS) · GraphRAG · 3-Way Bisync</text>
+            <text x="40" y="206" font-size="14" font-weight="700">L3 · Digitizer Studio v2, Second Brain, File Studio, AI (FCC) &amp; HLC/CRDT Sync</text>
+            <text class="svg-mono" x="40" y="227" font-size="12">Digitizer Studio (OCR/HTR/VAD/Batch/EPUB/LaTeX) · File Studio · Edge-Typed PPR GraphRAG · NFC RAG · HLC/CRDT Bisync</text>
 
             <path class="svg-arrow" d="M440 242 L440 262" />
 
             <!-- Layer 2: Local-First Index -->
             <rect class="svg-layer" x="20" y="262" width="840" height="62" rx="8" />
-            <text x="40" y="288" font-size="14" font-weight="700">L2 · Local-First SQLite Data Plane (WAL Schema v8)</text>
-            <text class="svg-mono" x="40" y="309" font-size="12">SQLite WAL v8 · doc_uid · FTS5 + Vector RAG · Knowledge Graph · Canvas/FSRS · File Revisions · Personal Lexicon · PBKDF2</text>
+            <text x="40" y="288" font-size="14" font-weight="700">L2 · Local-First SQLite Data Plane (WAL Schema v9)</text>
+            <text class="svg-mono" x="40" y="309" font-size="12">SQLite WAL v9 · NFC FTS5 + Vector · Knowledge Graph · HLC sync_oplog · mcp_audit_log · File Revisions · PBKDF2</text>
 
             <path class="svg-arrow" d="M440 324 L440 344" />
 

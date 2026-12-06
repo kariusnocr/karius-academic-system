@@ -19,7 +19,7 @@ const WORKSPACE_MODES = {
         { name: "03 - Bang Du Lieu & Luan Van.docx", sub: "KAS File Studio · Sửa MD/Code/XLSX/DOCX · Diff, SHA-256 Guard & Revision Snapshots", meta: "DOCX · Diff" },
       ],
       footerLeft: "SSE JobQueue (studio-pipeline/batch), Checkpoint Pause/Resume & File Revisions",
-      footerRight: "SQLite WAL v8 · 4 ms",
+      footerRight: "SQLite WAL v9 · 4 ms",
     },
     en: {
       heading: "Vault Explorer v2, Digitizer Studio & File Studio — Digitize & Edit",
@@ -30,7 +30,7 @@ const WORKSPACE_MODES = {
         { name: "03 - Survey Data & Thesis.docx", sub: "KAS File Studio · Edit MD/Code/XLSX/DOCX · Diff, SHA-256 Guard & Revision Snapshots", meta: "DOCX · Diff" },
       ],
       footerLeft: "SSE JobQueue (studio-pipeline/batch), Checkpoint Pause/Resume & File Revisions",
-      footerRight: "SQLite WAL v8 · 4 ms",
+      footerRight: "SQLite WAL v9 · 4 ms",
     },
   },
   rag: {
@@ -111,7 +111,7 @@ const PILLARS = {
   "pillar-1": {
     vi: {
       title: "Đa kho Lưu trữ (5 Backends), Explorer v2 & KAS File Studio",
-      desc: "Quản lý đa kho (Local, Google Drive, WebDAV, S3/R2, rclone) trên lõi SQLite WAL v8 và đọc/chỉnh sửa trực tiếp mọi định dạng tệp trong KAS File Studio đa tab.",
+      desc: "Quản lý đa kho (Local, Google Drive, WebDAV, S3/R2, rclone) trên lõi SQLite WAL v9 và đọc/chỉnh sửa trực tiếp mọi định dạng tệp trong KAS File Studio đa tab.",
       bullets: [
         "KAS File Studio đa tab: sửa Markdown/Code/JSON/YAML/XML, bảng tính CSV/TSV/XLSX, tài liệu Word (.docx) và xem phân trang PDF/EPUB/PPTX, ảnh, ZIP, Hex.",
         "Bảo vệ xung đột SHA-256, Diff trực quan, Tìm/Thay thế Regex, tự động chụp Revision Snapshots để khôi phục 1 chạm & ghi Undo Journal.",
@@ -120,13 +120,13 @@ const PILLARS = {
       specs: [
         ["Backends hỗ trợ", "5 (Local, Drive, WebDAV, S3/R2, rclone)"],
         ["KAS File Studio", "MD · Code · CSV/XLSX · DOCX · PDF/EPUB"],
-        ["Lõi dữ liệu", "SQLite WAL v8 + FTS5 + File Revisions"],
-        ["HTTP Parity", "251 routes (FastAPI ↔ stdlib-http)"],
+        ["Lõi dữ liệu", "SQLite WAL v9 + NFC FTS5 + HLC/CRDT"],
+        ["HTTP Parity", "261 routes (FastAPI ↔ stdlib-http)"],
       ],
     },
     en: {
       title: "Multi-Vault (5 Backends), Explorer v2 & KAS File Studio",
-      desc: "Manage unlimited vaults across Local, Google Drive, WebDAV, S3/R2, and rclone on SQLite WAL v8, and read/edit any format directly inside the multi-tab KAS File Studio.",
+      desc: "Manage unlimited vaults across Local, Google Drive, WebDAV, S3/R2, and rclone on SQLite WAL v9, and read/edit any format directly inside the multi-tab KAS File Studio.",
       bullets: [
         "Multi-tab KAS File Studio: edit Markdown/Code/JSON/YAML/XML, CSV/TSV/XLSX grids, Word (.docx), and inspect paginated PDF/EPUB/PPTX, media, ZIP, and Hex.",
         "SHA-256 conflict guards, visual unified Diff, Regex Find/Replace, automatic Revision Snapshots with 1-click Restore, and Unified Undo Journal.",
@@ -135,8 +135,8 @@ const PILLARS = {
       specs: [
         ["Storage Backends", "5 (Local, Drive, WebDAV, S3/R2, rclone)"],
         ["KAS File Studio", "MD · Code · CSV/XLSX · DOCX · PDF/EPUB"],
-        ["Data Plane", "SQLite WAL v8 + FTS5 + File Revisions"],
-        ["HTTP Parity", "251 routes (FastAPI ↔ stdlib-http)"],
+        ["Data Plane", "SQLite WAL v9 + NFC FTS5 + HLC/CRDT"],
+        ["HTTP Parity", "261 routes (FastAPI ↔ stdlib-http)"],
       ],
     },
   },

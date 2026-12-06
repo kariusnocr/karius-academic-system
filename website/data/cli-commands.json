@@ -520,10 +520,11 @@
       "aliases": [],
       "category": "rag_mcp",
       "read_only": false,
-      "syntax": "kas ai {status,config,ask,chat,rag-index,rag-search,related,study} [options]",
+      "syntax": "kas ai {status,config,fcc,ask,chat,rag-index,rag-search,related,study} [options]",
       "subcommands": [
         "status",
         "config",
+        "fcc",
         "ask",
         "chat",
         "rag-index",
@@ -531,25 +532,31 @@
         "related",
         "study"
       ],
-      "example": "kas ai rag-index && kas ai study flashcards --topic \"Kinh tế vĩ mô\" --format tsv",
-      "desc_vi": "Trợ lý AI Agent đa nhà cung cấp (hỗ trợ ngoại tuyến không cần API Key), lập chỉ mục & tìm kiếm lai Hybrid RAG, See Also và Study Studio 1 chạm (tóm tắt, ma trận CSV, Mermaid mindmap, Anki TSV).",
-      "desc_en": "Multi-provider AI Agent (including zero-key offline mode), Hybrid RAG vector indexing/search, See Also discovery, and 1-click Study Studio (summaries, CSV matrices, Mermaid mindmaps, Anki TSV flashcards)."
+      "example": "kas ai fcc connect && kas ai rag-index && kas ai study flashcards --topic \"Kinh tế vĩ mô\" --format tsv",
+      "desc_vi": "Trợ lý AI Agent đa nhà cung cấp (hỗ trợ ngoại tuyến & Free Claude Code proxy `fcc-agy`), lập chỉ mục & tìm kiếm lai Hybrid RAG NFC tiếng Việt, See Also và Study Studio 1 chạm (tóm tắt, ma trận CSV, Mermaid mindmap, Anki TSV).",
+      "desc_en": "Multi-provider AI Agent (including zero-key offline mode & Free Claude Code proxy `fcc-agy`), Vietnamese NFC Hybrid RAG vector indexing/search, See Also discovery, and 1-click Study Studio (summaries, CSV matrices, Mermaid mindmaps, Anki TSV flashcards)."
     },
     {
       "cmd": "mcp",
       "aliases": [],
       "category": "rag_mcp",
-      "read_only": true,
-      "syntax": "kas mcp {serve,config,tools,templates} [--client generic|claude|cursor|antigravity|http] [--port 8765]",
+      "read_only": false,
+      "syntax": "kas mcp {serve,config,install,uninstall,status,doctor,tools,templates,audit,security} [--client antigravity|antigravity-http|antigravity-fcc|claude|cursor|http] [--policy read_only|scoped_write|full_local] [--progressive] [--port 8765]",
       "subcommands": [
         "serve",
         "config",
+        "install",
+        "uninstall",
+        "status",
+        "doctor",
         "tools",
-        "templates"
+        "templates",
+        "audit",
+        "security"
       ],
-      "example": "kas mcp config --client claude",
-      "desc_vi": "Khởi chạy máy chủ Model Context Protocol (MCP 2026-07-28 / 2025-11-25 / 2024-11-05), xuất JSON cấu hình cho Claude Desktop, Cursor, Antigravity hoặc Streamable HTTP và tra cứu danh mục công cụ/template.",
-      "desc_en": "Run the MCP (2026-07-28 / 2025-11-25 / 2024-11-05) stdio server, generate ready-to-paste client configs (Claude Desktop, Cursor, Antigravity, HTTP), and list tools/resource templates."
+      "example": "kas mcp install --client antigravity && kas mcp doctor --transport stdio && kas mcp security",
+      "desc_vi": "Máy chủ MCP 2026-07-28 với phòng thủ 3 lớp (ADR-02: chính sách read_only, Progressive Discovery, cô lập IPI & nhật ký mcp_audit_log) cùng bộ lệnh kết nối tự động 1 chạm vào Antigravity, Cursor và Claude Desktop.",
+      "desc_en": "MCP 2026-07-28 server with 3-layer defense (ADR-02: read_only default policy, Progressive Tool Discovery, IPI fencing & immutable mcp_audit_log) plus 1-click auto-install, doctor, and uninstall for Antigravity, Cursor, and Claude Desktop."
     },
     {
       "cmd": "sync",
@@ -558,17 +565,18 @@
       ],
       "category": "sync_android",
       "read_only": false,
-      "syntax": "kas sync {status,pin,lan,conflicts,resolve} [options]",
+      "syntax": "kas sync {status,pin,lan,conflicts,resolve,oplog} [options]",
       "subcommands": [
         "status",
         "pin",
         "lan",
         "conflicts",
-        "resolve"
+        "resolve",
+        "oplog"
       ],
-      "example": "kas sync lan http://192.168.1.10:8765 --token <TOKEN> --thuc-thi",
-      "desc_vi": "Động cơ đồng bộ 2 chiều 3-way SHA-256 merge (PC ↔ Android Wi-Fi LAN & Local ↔ Cloud), hỗ trợ ghim tệp ngoại tuyến, đồng bộ ghi chú/trích dẫn và giải quyết xung đột an toàn.",
-      "desc_en": "Two-way 3-way SHA-256 merge sync engine (PC <-> Android Wi-Fi LAN & Local <-> Cloud) with offline pinning, academic metadata sync, and conflict resolution."
+      "example": "kas sync lan http://192.168.1.10:8765 --token <TOKEN> --thuc-thi && kas sync oplog --limit 50",
+      "desc_vi": "Động cơ đồng bộ 2 chiều 3-way SHA-256 + HLC/CRDT Oplog (SQLite Schema v9) cho PC ↔ Android Wi-Fi LAN & Local ↔ Cloud, hỗ trợ ghim tệp ngoại tuyến, đồng bộ ghi chú/trích dẫn không mất dữ liệu và giải quyết xung đột an toàn.",
+      "desc_en": "Two-way 3-way SHA-256 + HLC/CRDT Oplog sync engine (SQLite Schema v9) for PC <-> Android Wi-Fi LAN & Local <-> Cloud with offline pinning, lossless academic metadata sync, and deterministic conflict resolution."
     },
     {
       "cmd": "android",

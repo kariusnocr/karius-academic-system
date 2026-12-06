@@ -10,7 +10,7 @@ export const PAGE_DICT = {
     "chg.kicker": "KIẾN TRÚC HỆ THỐNG & LỘ TRÌNH PHÁT HÀNH",
     "chg.h1": "Kiến trúc 5 tầng & Lịch sử Phiên bản",
     "chg.lead":
-      "Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v8, KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 251 HTTP routes (FastAPI ↔ stdlib), 50 công cụ MCP 2026-07-28 và ứng dụng Android APK v2.",
+      "Toàn cảnh cách KAS hợp nhất 5 backend lưu trữ, SQLite WAL Schema v9 (HLC/CRDT + MCP Audit), KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 261 HTTP routes (FastAPI ↔ stdlib), 50 công cụ MCP 2026-07-28 bảo mật 3 lớp và ứng dụng Android APK v2.",
 
     "chg.archTitle": "Sơ đồ Kiến trúc 5 Tầng (KAS v3.0.0)",
     "chg.archDesc":
@@ -24,12 +24,12 @@ export const PAGE_DICT = {
   en: {
     "meta.changelog.title": "KAS Architecture & Release Changelog (v1.9.0 → v3.0.0)",
     "meta.changelog.description":
-      "5-layer architecture diagram of Karius Academic System (KAS v3.0.0) and full release timeline from v1.9.0 through v3.0.0 (Digitizer Studio Complete, Second Brain & File Studio).",
+      "5-layer architecture diagram of Karius Academic System (KAS v3.0.0) and full release timeline from v1.9.0 through v3.0.0 (Digitizer Studio Complete, Second Brain, HLC/CRDT & 3-Layer MCP Defense).",
 
     "chg.kicker": "SYSTEM ARCHITECTURE & RELEASE TIMELINE",
     "chg.h1": "5-Layer Architecture & Release History",
     "chg.lead":
-      "How KAS unifies 5 storage backends, SQLite WAL Schema v8, KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 251 HTTP routes (FastAPI ↔ stdlib), 50 MCP 2026-07-28 tools, and Native Android APK v2.",
+      "How KAS unifies 5 storage backends, SQLite WAL Schema v9 (HLC/CRDT + MCP Audit), KAS Digitizer Studio v2 (OCR/HTR/VAD/Batch/EPUB/LaTeX), 261 HTTP routes (FastAPI ↔ stdlib), 50 3-layer defended MCP 2026-07-28 tools, and Native Android APK v2.",
 
     "chg.archTitle": "5-Layer System Architecture (KAS v3.0.0)",
     "chg.archDesc":
