@@ -4,6 +4,7 @@ import { initDigitizerStudioUi } from './digitizer_studio.js';
 import { connectEvents, onJobUpdate } from './events.js';
 import { initFileStudioUi } from './file_studio.js';
 import { initKnowledgeGraphUi } from './knowledge_graph.js';
+import { initMcpSecurityUi, refreshMcpSecurityAudit } from './mcp_security.js';
 import { initRagStudioUi, refreshConversations, refreshRagStatus } from './rag_studio.js';
 import { initSearchUi } from './search.js';
 import { initSecondBrainProUi } from './second_brain_pro.js';
@@ -14,6 +15,7 @@ globalThis.KASVirtual = { mountVirtualTable, computeWindow, chunkedSlice };
 globalThis.KASEvents = { connectEvents, onJobUpdate };
 globalThis.KASRagStudio = { refreshRagStatus, refreshConversations };
 globalThis.KASSyncCenter = { openSyncCenterModal };
+globalThis.KASMcpSecurity = { refreshMcpSecurityAudit };
 
 function boot() {
   initSearchUi();
@@ -24,6 +26,7 @@ function boot() {
   initSecondBrainProUi();
   initFileStudioUi();
   initDigitizerStudioUi();
+  initMcpSecurityUi();
   connectEvents();
   onJobUpdate((job) => {
     const badge = document.getElementById('consoleStatusBadge');

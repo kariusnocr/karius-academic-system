@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 from karius_academic_system import APP_NAME, APP_SHORT, __version__
 from karius_academic_system.core import config as _cfg
 from karius_academic_system.core.accounts import (
@@ -262,7 +264,21 @@ from karius_academic_system.core.vaults import (
     extract_drive_folder_id,
     slugify_vault,
 )
-from karius_academic_system.store import Index, StorageDB, build_id_map, iter_items, load_index, save_index
+
+_LAZY_STORE_EXPORTS = frozenset({"Index", "StorageDB", "build_id_map", "iter_items", "load_index", "save_index"})
+
+if TYPE_CHECKING:
+    from karius_academic_system.store import Index, StorageDB, build_id_map, iter_items, load_index, save_index
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_STORE_EXPORTS:
+        from karius_academic_system import store as _store
+
+        val = getattr(_store, name)
+        globals()[name] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def describe() -> str:
@@ -280,4 +296,8 @@ def describe() -> str:
     )
 
 
-__all__ = [name for name in globals() if not name.startswith("__")] + ["__version__"]
+__all__ = sorted(
+    set(name for name in globals() if not name.startswith("__") and name not in {"TYPE_CHECKING", "Any", "_LAZY_STORE_EXPORTS"})
+    | _LAZY_STORE_EXPORTS
+    | {"__version__"}
+)

@@ -1765,71 +1765,72 @@ class KnowledgeGraphEngine:
         remap = {old_c: idx for idx, (old_c, _) in enumerate(cluster_sizes.most_common())}
         return {u: remap[label[u]] for u in sorted_nodes}
 
-    def build_graph(
-        self,
+    @staticmethod
+    def _bg_add_node(nodes: Dict[str, Dict[str, Any]], cid: str, data: Dict[str, Any]) -> None:
+        if cid not in nodes:
+            x, y = _seeded_xy(cid)
+            nodes[cid] = {
+                "id": cid,
+                "degree": 0,
+                "in_degree": 0,
+                "out_degree": 0,
+                "pagerank": 0.0,
+                "community": 0,
+                "x": x,
+                "y": y,
+                **data,
+            }
+
+    @staticmethod
+    def _bg_add_edge(
+        nodes: Dict[str, Dict[str, Any]],
+        edges_raw: List[Dict[str, Any]],
+        seen_edges: Set[Tuple[str, str, str]],
+        src: str,
+        dst: str,
+        relation: str,
         *,
-        center: str = "",
-        depth: int = 2,
-        include_docs: bool = True,
-        include_notes: bool = True,
-        include_tags: bool = False,
-        include_unresolved: bool = True,
-        include_semantic: bool = False,
-        note_type: str = "",
-        tag: str = "",
-        q: str = "",
-        max_nodes: int = 350,
-    ) -> Dict[str, Any]:
-        """Xây dựng đồ thị mạng lưới tri thức (Toàn cục hoặc Cục bộ quanh 1 nút ở độ sâu `depth`)."""
-        maps = self._build_resolution_maps()
+        weight: float = 1.0,
+        is_manual: bool = False,
+        is_semantic: bool = False,
+        snippet: str = "",
+        link_id: int = 0,
+    ) -> None:
+        if src == dst or src not in nodes or dst not in nodes:
+            return
+        key = (src, dst, relation)
+        if key in seen_edges:
+            return
+        seen_edges.add(key)
+        edges_raw.append(
+            {
+                "id": f"e_{link_id}" if link_id else f"e_{len(edges_raw) + 1}",
+                "link_id": link_id,
+                "source": src,
+                "target": dst,
+                "relation": relation,
+                "weight": round(float(weight), 3),
+                "is_manual": is_manual,
+                "is_semantic": is_semantic,
+                "context_snippet": snippet[:200],
+            }
+        )
+
+    def _bg_collect_entities(
+        self,
+        maps: Dict[str, Any],
+        *,
+        include_docs: bool,
+        include_notes: bool,
+        max_nodes: int,
+    ) -> Tuple[Dict[str, Dict[str, Any]], List[Any], Dict[str, str]]:
         nodes: Dict[str, Dict[str, Any]] = {}
-        edges_raw: List[Dict[str, Any]] = []
-        seen_edges: Set[Tuple[str, str, str]] = set()
-
-        def _add_node(cid: str, data: Dict[str, Any]) -> None:
-            if cid not in nodes:
-                x, y = _seeded_xy(cid)
-                nodes[cid] = {
-                    "id": cid,
-                    "degree": 0,
-                    "in_degree": 0,
-                    "out_degree": 0,
-                    "pagerank": 0.0,
-                    "community": 0,
-                    "x": x,
-                    "y": y,
-                    **data,
-                }
-
-        def _add_edge(src: str, dst: str, relation: str, *, weight: float = 1.0, is_manual: bool = False, is_semantic: bool = False, snippet: str = "", link_id: int = 0) -> None:
-            if src == dst or src not in nodes or dst not in nodes:
-                return
-            key = (src, dst, relation)
-            if key in seen_edges:
-                return
-            seen_edges.add(key)
-            edges_raw.append(
-                {
-                    "id": f"e_{link_id}" if link_id else f"e_{len(edges_raw) + 1}",
-                    "link_id": link_id,
-                    "source": src,
-                    "target": dst,
-                    "relation": relation,
-                    "weight": round(float(weight), 3),
-                    "is_manual": is_manual,
-                    "is_semantic": is_semantic,
-                    "context_snippet": snippet[:200],
-                }
-            )
-
-        # 1. Nạp nút Ghi chú
-        note_tags_map: Dict[str, List[str]] = {}
         if include_notes:
             for nid, nd in maps["note_by_id"].items():
                 cid = _node_canonical_id("note", nid)
                 ntags = json.loads(nd.get("tags_json") or "[]")
-                note_tags_map[cid] = ntags
-                _add_node(
+                self._bg_add_node(
+                    nodes,
                     cid,
                     {
                         "kind": "note",
@@ -1846,7 +1847,6 @@ class KnowledgeGraphEngine:
                     },
                 )
 
-        # 2. Đọc các cạnh từ `knowledge_links` (ánh xạ annotation về doc cha)
         with self.db._lock:
             kl_rows = self.db._conn.execute("SELECT * FROM knowledge_links").fetchall()
             ann_doc_map = {
@@ -1872,7 +1872,6 @@ class KnowledgeGraphEngine:
             if tk == "doc":
                 linked_doc_uids.add(tid)
 
-        # 3. Nạp nút Tài liệu kho (ưu tiên tài liệu đã liên kết, có thẻ, yêu thích hoặc mới nhất)
         if include_docs:
             ordered_docs = sorted(
                 maps["doc_by_uid"].values(),
@@ -1886,9 +1885,9 @@ class KnowledgeGraphEngine:
             doc_budget = max(80, max_nodes // 2)
             for dd in ordered_docs[:doc_budget]:
                 uid = str(dd["doc_uid"])
-                cid = _node_canonical_id("doc", uid)
-                _add_node(
-                    cid,
+                self._bg_add_node(
+                    nodes,
+                    _node_canonical_id("doc", uid),
                     {
                         "kind": "doc",
                         "raw_id": uid,
@@ -1902,22 +1901,68 @@ class KnowledgeGraphEngine:
                         "cite_key": str(dd.get("cite_key") or ""),
                     },
                 )
+        return nodes, kl_rows, ann_doc_map
 
-        # 4. Nạp nút mờ (Ghost/Unresolved) & gắn cạnh từ `knowledge_links`
+    def _bg_attach_semantic_edges(
+        self,
+        nodes: Dict[str, Dict[str, Any]],
+        edges_raw: List[Dict[str, Any]],
+        seen_edges: Set[Tuple[str, str, str]],
+    ) -> None:
+        content_nodes = [cid for cid, nd in nodes.items() if nd["kind"] in {"note", "doc"}][:120]
+        if len(content_nodes) < 2:
+            return
+        ent_map = self._entity_text_and_tags()
+        vecs = {cid: local_tfidf_embed(ent_map[cid]["text"]) for cid in content_nodes if cid in ent_map}
+        vec_ids = list(vecs.keys())
+        for i, u in enumerate(vec_ids):
+            best_pairs: List[Tuple[float, str]] = []
+            for v in vec_ids[i + 1 :]:
+                if (u, v, "wikilink") in seen_edges or (v, u, "wikilink") in seen_edges:
+                    continue
+                sim = cosine_similarity(vecs[u], vecs[v])
+                if sim >= 0.30:
+                    best_pairs.append((sim, v))
+            best_pairs.sort(reverse=True)
+            for sim, v in best_pairs[:2]:
+                self._bg_add_edge(
+                    nodes,
+                    edges_raw,
+                    seen_edges,
+                    u,
+                    v,
+                    "semantic",
+                    weight=round(sim, 3),
+                    is_semantic=True,
+                    snippet=f"Gợi ý AI: tương đồng {round(sim * 100)}%",
+                )
+
+    def _bg_collect_edges(
+        self,
+        nodes: Dict[str, Dict[str, Any]],
+        kl_rows: Sequence[Any],
+        ann_doc_map: Dict[str, str],
+        *,
+        include_unresolved: bool,
+        include_tags: bool,
+        include_semantic: bool,
+    ) -> List[Dict[str, Any]]:
+        edges_raw: List[Dict[str, Any]] = []
+        seen_edges: Set[Tuple[str, str, str]] = set()
         for r in kl_rows:
             sk, sid = str(r["source_kind"]), str(r["source_id"])
             tk, tid = str(r["target_kind"]), str(r["target_id"])
             if sk == "annotation":
-                if sid in ann_doc_map:
-                    sk, sid = "doc", ann_doc_map[sid]
-                else:
+                if sid not in ann_doc_map:
                     continue
+                sk, sid = "doc", ann_doc_map[sid]
             src_cid = _node_canonical_id(sk, sid)
             dst_cid = _node_canonical_id(tk, tid)
             if tk == "unresolved":
                 if not include_unresolved:
                     continue
-                _add_node(
+                self._bg_add_node(
+                    nodes,
                     dst_cid,
                     {
                         "kind": "unresolved",
@@ -1927,7 +1972,10 @@ class KnowledgeGraphEngine:
                         "tags": [],
                     },
                 )
-            _add_edge(
+            self._bg_add_edge(
+                nodes,
+                edges_raw,
+                seen_edges,
                 src_cid,
                 dst_cid,
                 str(r["relation"] or "wikilink"),
@@ -1937,45 +1985,78 @@ class KnowledgeGraphEngine:
                 link_id=int(r["link_id"]),
             )
 
-        # 5. Tùy chọn thêm nút Thẻ `#tag` (như nút bật/tắt Tags trong Obsidian Graph!)
         if include_tags:
             for cid, nd in list(nodes.items()):
                 if nd["kind"] not in {"note", "doc"}:
                     continue
                 for tg in nd.get("tags", []):
                     tcid = _node_canonical_id("tag", tg)
-                    _add_node(
+                    self._bg_add_node(
+                        nodes,
                         tcid,
-                        {
-                            "kind": "tag",
-                            "raw_id": tg,
-                            "label": f"#{tg}",
-                            "note_type": "tag",
-                            "tags": [tg],
-                        },
+                        {"kind": "tag", "raw_id": tg, "label": f"#{tg}", "note_type": "tag", "tags": [tg]},
                     )
-                    _add_edge(cid, tcid, "tagged", weight=0.6)
+                    self._bg_add_edge(nodes, edges_raw, seen_edges, cid, tcid, "tagged", weight=0.6)
 
-        # 6. Tùy chọn thêm cạnh gợi ý ngữ nghĩa AI (TF-IDF Cosine)
         if include_semantic:
-            content_nodes = [cid for cid, nd in nodes.items() if nd["kind"] in {"note", "doc"}][:120]
-            if len(content_nodes) >= 2:
-                ent_map = self._entity_text_and_tags()
-                vecs = {cid: local_tfidf_embed(ent_map[cid]["text"]) for cid in content_nodes if cid in ent_map}
-                vec_ids = list(vecs.keys())
-                for i, u in enumerate(vec_ids):
-                    best_pairs: List[Tuple[float, str]] = []
-                    for v in vec_ids[i + 1 :]:
-                        if (u, v, "wikilink") in seen_edges or (v, u, "wikilink") in seen_edges:
-                            continue
-                        sim = cosine_similarity(vecs[u], vecs[v])
-                        if sim >= 0.30:
-                            best_pairs.append((sim, v))
-                    best_pairs.sort(reverse=True)
-                    for sim, v in best_pairs[:2]:
-                        _add_edge(u, v, "semantic", weight=round(sim, 3), is_semantic=True, snippet=f"Gợi ý AI: tương đồng {round(sim * 100)}%")
+            self._bg_attach_semantic_edges(nodes, edges_raw, seen_edges)
+        return edges_raw
 
-        # 7. Lọc theo `note_type`, `tag`, `q`
+    def _bg_resolve_center_ego(
+        self,
+        nodes: Dict[str, Dict[str, Any]],
+        edges_raw: Sequence[Dict[str, Any]],
+        maps: Dict[str, Any],
+        center: str,
+        depth: int,
+    ) -> Tuple[str, Optional[Set[str]]]:
+        c_clean = center.strip()
+        if not c_clean:
+            return "", None
+        center_cid = c_clean if c_clean in nodes else ""
+        if not center_cid:
+            for prefix in ("note:", "doc:", "unresolved:", "tag:"):
+                if prefix + c_clean in nodes:
+                    center_cid = prefix + c_clean
+                    break
+        if not center_cid:
+            tk, tid, _ = self.resolve_target(c_clean, maps=maps)
+            cand_cid = _node_canonical_id(tk, tid)
+            if cand_cid in nodes:
+                center_cid = cand_cid
+        if not center_cid:
+            return "", None
+
+        max_d = max(1, min(4, int(depth)))
+        u_adj: Dict[str, Set[str]] = defaultdict(set)
+        for e in edges_raw:
+            u_adj[e["source"]].add(e["target"])
+            u_adj[e["target"]].add(e["source"])
+        visited: Dict[str, int] = {center_cid: 0}
+        dq: deque[str] = deque([center_cid])
+        while dq:
+            cur = dq.popleft()
+            if visited[cur] >= max_d:
+                continue
+            for nb in u_adj.get(cur, set()):
+                if nb not in visited:
+                    visited[nb] = visited[cur] + 1
+                    dq.append(nb)
+        return center_cid, set(visited.keys())
+
+    def _bg_apply_filters_and_ego(
+        self,
+        nodes: Dict[str, Dict[str, Any]],
+        edges_raw: List[Dict[str, Any]],
+        maps: Dict[str, Any],
+        *,
+        center: str,
+        depth: int,
+        note_type: str,
+        tag: str,
+        q: str,
+        max_nodes: int,
+    ) -> Tuple[Set[str], List[Dict[str, Any]], str]:
         keep_ids: Set[str] = set(nodes.keys())
         if note_type.strip():
             nt = note_type.strip().lower()
@@ -1997,7 +2078,6 @@ class KnowledgeGraphEngine:
                 or any(qn in normalize_key(t) for t in nodes[cid].get("tags", []))
                 or any(qn in normalize_key(a) for a in nodes[cid].get("aliases", []))
             }
-            # Giữ thêm lân cận 1 bước của nút khớp tìm kiếm
             nbr_boost: Set[str] = set(matched)
             for e in edges_raw:
                 if e["source"] in matched:
@@ -2006,42 +2086,10 @@ class KnowledgeGraphEngine:
                     nbr_boost.add(e["source"])
             keep_ids &= nbr_boost
 
-        # 8. Lọc Đồ thị Cục bộ (Local Graph theo `center` và `depth`)
-        center_cid = ""
-        if center.strip():
-            c_clean = center.strip()
-            if c_clean in nodes:
-                center_cid = c_clean
-            else:
-                # Thử phân giải `note:<id>`, `doc:<id>`, hoặc tiêu đề
-                for prefix in ("note:", "doc:", "unresolved:", "tag:"):
-                    if prefix + c_clean in nodes:
-                        center_cid = prefix + c_clean
-                        break
-                if not center_cid:
-                    tk, tid, _ = self.resolve_target(c_clean, maps=maps)
-                    cand_cid = _node_canonical_id(tk, tid)
-                    if cand_cid in nodes:
-                        center_cid = cand_cid
-            if center_cid:
-                max_d = max(1, min(4, int(depth)))
-                u_adj: Dict[str, Set[str]] = defaultdict(set)
-                for e in edges_raw:
-                    u_adj[e["source"]].add(e["target"])
-                    u_adj[e["target"]].add(e["source"])
-                visited: Dict[str, int] = {center_cid: 0}
-                dq: deque[str] = deque([center_cid])
-                while dq:
-                    cur = dq.popleft()
-                    if visited[cur] >= max_d:
-                        continue
-                    for nb in u_adj.get(cur, set()):
-                        if nb not in visited:
-                            visited[nb] = visited[cur] + 1
-                            dq.append(nb)
-                keep_ids &= set(visited.keys())
+        center_cid, ego_ids = self._bg_resolve_center_ego(nodes, edges_raw, maps, center, depth)
+        if ego_ids is not None:
+            keep_ids &= ego_ids
 
-        # Cắt giới hạn `max_nodes` ưu tiên nút có bậc cao và trung tâm
         filtered_edges = [e for e in edges_raw if e["source"] in keep_ids and e["target"] in keep_ids]
         deg_cnt: Counter[str] = Counter()
         for e in filtered_edges:
@@ -2055,8 +2103,17 @@ class KnowledgeGraphEngine:
             )[:max_nodes]
             keep_ids = set(ranked_ids)
             filtered_edges = [e for e in filtered_edges if e["source"] in keep_ids and e["target"] in keep_ids]
+        return keep_ids, filtered_edges, center_cid
 
-        # 9. Tính Bậc (Degree), PageRank & Cụm cộng đồng (Communities)
+    def _bg_finalize_metrics(
+        self,
+        nodes: Dict[str, Dict[str, Any]],
+        keep_ids: Set[str],
+        filtered_edges: List[Dict[str, Any]],
+        *,
+        center_cid: str,
+        depth: int,
+    ) -> Dict[str, Any]:
         final_node_ids = sorted(keep_ids)
         edge_pairs = [(e["source"], e["target"]) for e in filtered_edges]
         pr_map = self._compute_pagerank(final_node_ids, edge_pairs)
@@ -2079,7 +2136,6 @@ class KnowledgeGraphEngine:
             nd["is_center"] = cid == center_cid
             final_nodes.append(nd)
 
-        # Thống kê cụm
         comm_groups: Dict[int, List[str]] = defaultdict(list)
         for nd in final_nodes:
             comm_groups[int(nd["community"])].append(nd["label"])
@@ -2087,7 +2143,6 @@ class KnowledgeGraphEngine:
             {"community": cid, "size": len(lbls), "sample_labels": lbls[:4]}
             for cid, lbls in sorted(comm_groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:12]
         ]
-
         return {
             "ok": True,
             "mode": "local" if center_cid else "global",
@@ -2106,6 +2161,56 @@ class KnowledgeGraphEngine:
                 "community_count": len(comm_groups),
             },
         }
+
+    def build_graph(
+        self,
+        *,
+        center: str = "",
+        depth: int = 2,
+        include_docs: bool = True,
+        include_notes: bool = True,
+        include_tags: bool = False,
+        include_unresolved: bool = True,
+        include_semantic: bool = False,
+        note_type: str = "",
+        tag: str = "",
+        q: str = "",
+        max_nodes: int = 350,
+    ) -> Dict[str, Any]:
+        """Xây dựng đồ thị mạng lưới tri thức (Toàn cục hoặc Cục bộ quanh 1 nút ở độ sâu `depth`)."""
+        maps = self._build_resolution_maps()
+        nodes, kl_rows, ann_doc_map = self._bg_collect_entities(
+            maps,
+            include_docs=include_docs,
+            include_notes=include_notes,
+            max_nodes=max_nodes,
+        )
+        edges_raw = self._bg_collect_edges(
+            nodes,
+            kl_rows,
+            ann_doc_map,
+            include_unresolved=include_unresolved,
+            include_tags=include_tags,
+            include_semantic=include_semantic,
+        )
+        keep_ids, filtered_edges, center_cid = self._bg_apply_filters_and_ego(
+            nodes,
+            edges_raw,
+            maps,
+            center=center,
+            depth=depth,
+            note_type=note_type,
+            tag=tag,
+            q=q,
+            max_nodes=max_nodes,
+        )
+        return self._bg_finalize_metrics(
+            nodes,
+            keep_ids,
+            filtered_edges,
+            center_cid=center_cid,
+            depth=depth,
+        )
 
     # -- Phân tích Sức khỏe Second Brain (Analytics) ------------------------
     def analyze_graph(self) -> Dict[str, Any]:

@@ -324,6 +324,27 @@ def _compute_expected_contents(root: Path, ver: str) -> List[Tuple[Path, bytes, 
             f"RELEASE v{ver}",
         ),
     )
+
+    # 8. Tài liệu kỹ thuật & hướng dẫn chính thức (`docs/*.md` — ADR-01 chống trôi dạt phiên bản tài liệu)
+    def _sync_doc_header_version(s: str) -> str:
+        # Chỉ đồng bộ 8 dòng đầu tiêu đề/siêu dữ liệu để không làm thay đổi bảng lịch sử phiên bản cũ trong nội dung
+        lines = s.splitlines(keepends=True)
+        head = "".join(lines[:8])
+        tail = "".join(lines[8:])
+        head = _regex_replace_all(head, r"KAS `v\d+\.\d+\.\d+`", f"KAS `v{ver}`")
+        head = _regex_replace_all(head, r"KAS v\d+\.\d+\.\d+", f"KAS v{ver}")
+        head = _regex_replace_all(head, r"versionCode \d+", f"versionCode {vcode}")
+        return head + tail
+
+    for doc_rel in (
+        "docs/DEVELOPER_GUIDE.md",
+        "docs/USER_GUIDE.md",
+        "docs/Tổng Quan Hệ Thống - Quản Lý.md",
+        "docs/Hướng Dẫn Cài Đặt Phần Mềm - Storage.md",
+        "docs/Tổng Quan Hệ Thống - Quy Ước Danh Mục V7.md",
+    ):
+        _plan_utf8(doc_rel, _sync_doc_header_version)
+
     return out
 
 

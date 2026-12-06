@@ -211,7 +211,12 @@ def create_stdlib_server(host: str = "127.0.0.1", port: int = 8765) -> http.serv
                 return True
             if route.stream == "mcp":
                 proto = str(self.headers.get("MCP-Protocol-Version") or "")
-                code, data, extra_hdrs = _rv2.handle_mcp_streamable_http(body, protocol_header=proto)
+                disc = str(self.headers.get("X-KAS-MCP-Discovery") or flat.get("discovery") or "").strip()
+                code, data, extra_hdrs = _rv2.handle_mcp_streamable_http(
+                    body,
+                    protocol_header=proto,
+                    discovery_mode=disc or None,
+                )
                 self._send_json(code, data, extra_headers=list(extra_hdrs.items()))
                 return True
             if route.stream == "thumb":
@@ -523,7 +528,10 @@ def create_app() -> Any:
                 except Exception:
                     raw_payload = {}
                 proto = request.headers.get("mcp-protocol-version", "")
-                code, data, extra_hdrs = await run_in_threadpool(_rv2.handle_mcp_streamable_http, raw_payload, proto)
+                disc = (request.headers.get("x-kas-mcp-discovery", "") or flat.get("discovery", "")).strip()
+                code, data, extra_hdrs = await run_in_threadpool(
+                    lambda: _rv2.handle_mcp_streamable_http(raw_payload, proto, discovery_mode=disc or None)
+                )
                 return JSONResponse(data, status_code=code, headers=extra_hdrs)
             if route.stream == "thumb":
                 code, raw_bytes, ctype = await run_in_threadpool(_rv2.handle_thumb, flat)
