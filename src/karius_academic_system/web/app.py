@@ -859,7 +859,14 @@ def _api_rules_preview_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
 
 
 def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
-    from karius_academic_system.ai import AI_PROVIDERS, ai_config_path, generate_mcp_client_config, load_ai_config
+    from karius_academic_system.ai import (
+        AI_PROVIDERS,
+        ai_config_path,
+        generate_mcp_client_config,
+        get_agent_tool_schemas,
+        get_mcp_client_status,
+        load_ai_config,
+    )
     from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
     from karius_academic_system.ai.rag import EMBEDDING_PROVIDERS
 
@@ -872,12 +879,16 @@ def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
         "mcp": {
             "protocol_version": MCP_PROTOCOL_VERSION,
             "supported_protocol_versions": list(SUPPORTED_PROTOCOL_VERSIONS),
+            "tools_count": len(get_agent_tool_schemas()),
             "stdio_command": "kas mcp serve",
             "http_endpoint": f"http://127.0.0.1:{port}/api/mcp",
             "streamable_http_endpoint": f"http://127.0.0.1:{port}/mcp",
+            "antigravity_stdio": generate_mcp_client_config(client="antigravity", http_port=port),
+            "antigravity_http": generate_mcp_client_config(client="antigravity-http", http_port=port),
             "claude_desktop": generate_mcp_client_config(client="claude", http_port=port),
             "cursor_antigravity": generate_mcp_client_config(client="cursor", http_port=port),
             "http_client": generate_mcp_client_config(client="http", http_port=port),
+            "client_status": get_mcp_client_status(http_port=port),
         },
     }
 

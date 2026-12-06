@@ -2467,11 +2467,151 @@ async function saveAiConfig(clearKey) {
   await loadAiPanel();
 }
 
+function _mcpSelectionTarget(key) {
+  if (key === 'antigravity_stdio') return { client: 'antigravity', transport: 'stdio', statusKey: 'antigravity', label: 'Antigravity (stdio)' };
+  if (key === 'antigravity_http') return { client: 'antigravity', transport: 'http', statusKey: 'antigravity', label: 'Antigravity (HTTP)' };
+  if (key === 'claude_desktop') return { client: 'claude', transport: 'stdio', statusKey: 'claude', label: 'Claude Desktop' };
+  if (key === 'cursor_antigravity') return { client: 'cursor', transport: 'stdio', statusKey: 'cursor', label: 'Cursor / Windsurf' };
+  return { client: 'antigravity', transport: 'http', statusKey: 'antigravity', label: 'Antigravity (HTTP)' };
+}
+
+function renderMcpClientStatus(statusObj) {
+  const st = statusObj || (_aiPayload && _aiPayload.mcp && _aiPayload.mcp.client_status);
+  if (!st) return;
+  const sel = document.getElementById('mcpClientSel');
+  const key = sel ? sel.value : 'antigravity_stdio';
+  const target = _mcpSelectionTarget(key);
+  const badge = document.getElementById('mcpAntigravityBadge');
+  const metaEl = document.getElementById('mcpMetaSummary');
+  const pathEl = document.getElementById('mcpConfigPathLine');
+  const btnInst = document.getElementById('btnMcpInstall');
+  const btnUninst = document.getElementById('btnMcpUninstall');
+
+  const toolsCnt = st.tools_count || (_aiPayload && _aiPayload.mcp && _aiPayload.mcp.tools_count) || 50;
+  if (metaEl) {
+    metaEl.innerHTML = `Tự động ghi <code>mcp_config.json</code> (sao lưu <code>.bak</code>) để AI Agent dùng <strong>${esc(String(toolsCnt))} công cụ MCP ${esc(st.protocol_version || '2026-07-28')}</strong> &amp; <strong>Resource Templates</strong>.`;
+  }
+
+  const clientInfo = (st.clients && st.clients[target.statusKey]) || null;
+  const isAg = target.statusKey === 'antigravity';
+  const connected = isAg ? !!st.antigravity_connected : !!(clientInfo && clientInfo.installed);
+  const activeTr = isAg ? (st.antigravity_transport || 'none') : (clientInfo ? clientInfo.transport : 'none');
+
+  if (badge) {
+    badge.className = 'pill ' + (connected ? 'ok' : 'warn');
+    badge.textContent = connected
+      ? `${isAg ? 'Antigravity' : target.label}: Đã kết nối (${activeTr})`
+      : `${isAg ? 'Antigravity' : target.label}: Chưa kết nối`;
+  }
+  if (pathEl && clientInfo) {
+    pathEl.innerHTML = `Tệp cấu hình đích: <code>${esc(clientInfo.path || '')}</code>`;
+  }
+  if (btnInst) {
+    btnInst.textContent = connected
+      ? `Cập nhật cấu hình ${target.label}`
+      : `Kết nối tự động vào ${target.label}`;
+  }
+  if (btnUninst) {
+    btnUninst.style.display = connected ? '' : 'none';
+  }
+}
+
 function renderMcpSnippet() {
   if (!_aiPayload || !_aiPayload.mcp) return;
   const key = document.getElementById('mcpClientSel').value;
-  const cfgObj = _aiPayload.mcp[key] || _aiPayload.mcp.claude_desktop;
+  const cfgObj = _aiPayload.mcp[key] || _aiPayload.mcp.antigravity_stdio || _aiPayload.mcp.claude_desktop;
   document.getElementById('mcpJsonBox').textContent = JSON.stringify(cfgObj, null, 2);
+  renderMcpClientStatus();
+}
+
+async function installMcpForSelected() {
+  const key = document.getElementById('mcpClientSel').value;
+  const target = _mcpSelectionTarget(key);
+  const msgEl = document.getElementById('mcpActionMsg');
+  if (msgEl) msgEl.textContent = `Đang ghi cấu hình ${target.label}...`;
+  const { ok, data: r } = await apiFetch('/api/mcp/install', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client: target.client,
+      transport: target.transport,
+      sync_legacy: true,
+      backup: true,
+    }),
+  });
+  if (!ok || !r || !r.ok) {
+    const err = (r && r.detail) || 'Không thể ghi cấu hình MCP.';
+    if (msgEl) msgEl.innerHTML = `<span style="color:var(--err);">Lỗi: ${esc(err)}</span>`;
+    showToast('Lỗi kết nối MCP: ' + err, 'err');
+    return;
+  }
+  if (_aiPayload && _aiPayload.mcp && r.status) {
+    _aiPayload.mcp.client_status = r.status;
+    renderMcpClientStatus(r.status);
+  }
+  const pathsTxt = (r.written_paths || []).map((p) => `<code>${esc(p)}</code>`).join(', ');
+  if (msgEl) {
+    msgEl.innerHTML = `<span style="color:var(--ok);">Đã kết nối ${esc(target.label)}!</span> Đã ghi: ${pathsTxt}. ${esc(r.restart_hint || '')}`;
+  }
+  showToast(`Đã ghi cấu hình KAS MCP vào ${target.label}.`, 'ok', 3500);
+}
+
+async function uninstallMcpForSelected() {
+  const key = document.getElementById('mcpClientSel').value;
+  const target = _mcpSelectionTarget(key);
+  const msgEl = document.getElementById('mcpActionMsg');
+  const { ok, data: r } = await apiFetch('/api/mcp/uninstall', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client: target.client, include_legacy: true, backup: true }),
+  });
+  if (!ok || !r || !r.ok) {
+    const err = (r && r.detail) || 'Không thể gỡ cấu hình MCP.';
+    if (msgEl) msgEl.innerHTML = `<span style="color:var(--err);">Lỗi: ${esc(err)}</span>`;
+    showToast('Lỗi gỡ MCP: ' + err, 'err');
+    return;
+  }
+  if (_aiPayload && _aiPayload.mcp && r.status) {
+    _aiPayload.mcp.client_status = r.status;
+    renderMcpClientStatus(r.status);
+  }
+  if (msgEl) {
+    msgEl.innerHTML = `<span style="color:var(--muted);">Đã gỡ mục <code>karius-academic-system</code> khỏi ${esc(target.label)} (các MCP server khác vẫn được giữ nguyên).</span>`;
+  }
+  showToast(`Đã ngắt kết nối KAS khỏi ${target.label}.`, 'ok', 2800);
+}
+
+async function verifyMcpNow() {
+  const key = document.getElementById('mcpClientSel').value;
+  const target = _mcpSelectionTarget(key);
+  const msgEl = document.getElementById('mcpActionMsg');
+  if (msgEl) msgEl.textContent = 'Đang kiểm chứng bắt tay MCP 2026-07-28...';
+  const { ok, data: r } = await apiFetch('/api/mcp/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transport: target.transport === 'http' ? 'both' : 'stdio' }),
+  });
+  if (!ok || !r) {
+    if (msgEl) msgEl.innerHTML = '<span style="color:var(--err);">Không thể gọi /api/mcp/verify.</span>';
+    return;
+  }
+  const stChk = r.checks && r.checks.stdio;
+  const httpChk = r.checks && r.checks.http;
+  const parts = [];
+  if (stChk) {
+    parts.push(stChk.ok
+      ? `stdio ĐẠT (${stChk.protocol_version}, ${stChk.tools_count} công cụ, ${stChk.latency_ms} ms)`
+      : `stdio LỖI (${stChk.error || 'thất bại'})`);
+  }
+  if (httpChk) {
+    parts.push(httpChk.ok
+      ? `HTTP ĐẠT (${httpChk.endpoint}, ${httpChk.latency_ms} ms)`
+      : `HTTP LỖI (${httpChk.error || 'thất bại'})`);
+  }
+  if (msgEl) {
+    msgEl.innerHTML = `<span style="color:${r.ok ? 'var(--ok)' : 'var(--err)'};">${esc(parts.join(' · '))}</span>`;
+  }
+  showToast(r.ok ? 'Kiểm chứng MCP 2026-07-28 thành công!' : 'Kiểm chứng MCP phát hiện lỗi.', r.ok ? 'ok' : 'err', 3200);
 }
 
 async function copyMcpJson() {

@@ -487,6 +487,86 @@ def _h_mcp_info(params: Dict[str, str], query: Dict[str, str], body: Dict[str, A
     }
 
 
+def _active_http_port(raw_port: Any = None) -> int:
+    if raw_port not in (None, ""):
+        try:
+            p = int(raw_port)
+            if 1 <= p <= 65535:
+                return p
+        except (TypeError, ValueError):
+            pass
+    try:
+        from karius_academic_system.web import android_bridge
+
+        _, cur_port = android_bridge.get_active_server_binding()
+        if cur_port:
+            return int(cur_port)
+    except Exception:
+        pass
+    return 8765
+
+
+def _h_mcp_clients(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import get_mcp_client_status
+
+    port = _active_http_port(query.get("port"))
+    return 200, get_mcp_client_status(http_port=port)
+
+
+def _h_mcp_install(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import install_mcp_client
+
+    client = str(body.get("client") or "antigravity").strip()
+    transport = str(body.get("transport") or "stdio").strip()
+    port = _active_http_port(body.get("port"))
+    vault = str(body.get("vault") or "").strip()
+    config_path = str(body.get("path") or "").strip() or None
+    sync_legacy = bool(body.get("sync_legacy", True))
+    force_legacy = bool(body.get("force_legacy", False))
+    backup = bool(body.get("backup", True))
+    dry_run = bool(body.get("dry_run", False))
+    res = install_mcp_client(
+        client=client,
+        transport=transport,
+        http_port=port,
+        vault=vault,
+        config_path=config_path,
+        sync_legacy=sync_legacy,
+        force_legacy=force_legacy,
+        backup=backup,
+        dry_run=dry_run,
+    )
+    return (200 if res.get("ok") else 400), res
+
+
+def _h_mcp_uninstall(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import uninstall_mcp_client
+
+    client = str(body.get("client") or "antigravity").strip()
+    config_path = str(body.get("path") or "").strip() or None
+    include_legacy = bool(body.get("include_legacy", True))
+    backup = bool(body.get("backup", True))
+    dry_run = bool(body.get("dry_run", False))
+    res = uninstall_mcp_client(
+        client=client,
+        config_path=config_path,
+        include_legacy=include_legacy,
+        backup=backup,
+        dry_run=dry_run,
+    )
+    return (200 if res.get("ok") else 400), res
+
+
+def _h_mcp_verify(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import verify_mcp_connection
+
+    transport = str(body.get("transport") or "stdio").strip().lower()
+    if transport not in {"stdio", "http", "both"}:
+        return 400, {"ok": False, "detail": f"Transport không hỗ trợ: `{transport}` (dùng stdio, http hoặc both)."}
+    port = _active_http_port(body.get("port"))
+    return 200, verify_mcp_connection(transport=transport, http_port=port)
+
+
 def handle_upload(read: Callable[[int], bytes], content_type: str, content_length: int) -> Tuple[int, Any]:
     """Nhận tệp `multipart/form-data` vào `<data_dir>/inbox/` (dùng chung cho cả hai engine)."""
     dest = sc.data_dir() / "inbox"
@@ -620,6 +700,10 @@ ROUTES: List[Route] = [
     Route("GET", "/mcp", _h_mcp_info, summary="Thông tin máy chủ MCP 2026-07-28 Stateless Streamable HTTP"),
     Route("POST", "/mcp", None, stream="mcp", summary="Điểm cuối MCP 2026-07-28 Stateless Streamable HTTP"),
     Route("DELETE", "/mcp", lambda p, q, b: (204, {"ok": True}), summary="Kết thúc phiên MCP Stateless Streamable HTTP"),
+    Route("GET", "/api/mcp/clients", _h_mcp_clients, summary="Trạng thái cấu hình MCP trên Antigravity, Cursor và Claude Desktop"),
+    Route("POST", "/api/mcp/install", _h_mcp_install, summary="Tự động ghi/gộp cấu hình KAS MCP vào Antigravity / Cursor / Claude"),
+    Route("POST", "/api/mcp/uninstall", _h_mcp_uninstall, summary="Gỡ cấu hình KAS MCP khỏi Antigravity / Cursor / Claude"),
+    Route("POST", "/api/mcp/verify", _h_mcp_verify, summary="Kiểm chứng bắt tay MCP 2026-07-28 (stdio / Streamable HTTP)"),
     # Không gian Học thuật v2.2.0 (Explorer đọc-ghi, Reader/Notes, Citations, Tags/Bases, Smart Rules)
     *_build_academic_routes(Route),
     # Đồng bộ 2 Chiều, Đa Kho Đám mây & Android APK v2 (v2.3.0)

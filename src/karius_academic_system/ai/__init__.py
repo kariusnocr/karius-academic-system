@@ -10,8 +10,13 @@ from karius_academic_system.ai.bridge import (
 )
 from karius_academic_system.ai.mcp_server import (
     generate_mcp_client_config,
+    get_mcp_client_paths,
+    get_mcp_client_status,
     handle_mcp_jsonrpc,
+    install_mcp_client,
     serve_mcp_stdio,
+    uninstall_mcp_client,
+    verify_mcp_connection,
 )
 from karius_academic_system.ai.naming_ai import (
     AINamingResult,
@@ -35,6 +40,11 @@ __all__ = [
     "chat_with_agent",
     "suggest_name_with_ai",
     "generate_mcp_client_config",
+    "get_mcp_client_paths",
+    "get_mcp_client_status",
+    "install_mcp_client",
+    "uninstall_mcp_client",
+    "verify_mcp_connection",
     "handle_mcp_jsonrpc",
     "serve_mcp_stdio",
     "execute_agent_tool",
