@@ -15,7 +15,8 @@ param(
     [string]$Repo = "kariusnocr/karius-academic-system",
     [switch]$SkipExtras,
     [switch]$SkipTools,
-    [switch]$NoLaunch
+    [switch]$NoLaunch,
+    [switch]$ConnectAntigravity
 )
 
 $ErrorActionPreference = "Stop"
@@ -339,10 +340,17 @@ $env:PYTHONUTF8 = "1"
 & $pythonExe -m karius_academic_system version
 & $pythonExe -m karius_academic_system doctor
 
+if ($ConnectAntigravity) {
+    Write-Host ""
+    Write-Host "=== KET NOI TU DONG ANTIGRAVITY (MCP 2026-07-28) ===" -ForegroundColor Cyan
+    & $pythonExe -m karius_academic_system mcp install --client antigravity
+}
+
 Write-Host ""
 Write-Host "HOAN TAT! Ban co the:" -ForegroundColor Green
 Write-Host "  1. Nhap dup bieu tuong 'KAS' tren Desktop (hoac mo tab Chan doan de kiem tra / cai them)." -ForegroundColor White
 Write-Host "  2. Mo PowerShell moi va go: kas doctor  |  kas setup  |  kas logs  |  kas android serve" -ForegroundColor Cyan
+Write-Host "  3. Ket noi 1 lenh voi Antigravity: kas mcp install --client antigravity" -ForegroundColor Cyan
 Write-Host ""
 
 if (-not $NoLaunch) {

@@ -226,6 +226,8 @@ def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
         ai_config_path,
         generate_antigravity_fcc_bundle,
         generate_mcp_client_config,
+        get_agent_tool_schemas,
+        get_mcp_client_status,
         load_ai_config,
     )
     from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
@@ -248,11 +250,12 @@ def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
         "mcp": {
             "protocol_version": MCP_PROTOCOL_VERSION,
             "supported_protocol_versions": list(SUPPORTED_PROTOCOL_VERSIONS),
+            "tools_count": len(get_agent_tool_schemas()),
             "stdio_command": "kas mcp serve",
             "http_endpoint": f"http://127.0.0.1:{port}/api/mcp",
             "streamable_http_endpoint": f"http://127.0.0.1:{port}/mcp",
-            "claude_desktop": generate_mcp_client_config(client="claude", http_port=port),
-            "cursor_antigravity": generate_mcp_client_config(client="cursor", http_port=port),
+            "antigravity_stdio": generate_mcp_client_config(client="antigravity", http_port=port),
+            "antigravity_http": generate_mcp_client_config(client="antigravity-http", http_port=port),
             "antigravity": generate_mcp_client_config(client="antigravity", http_port=port),
             "antigravity_fcc": generate_antigravity_fcc_bundle(
                 fcc_url,
@@ -260,7 +263,10 @@ def _api_ai_config_get_data(port: int = 8765) -> Dict[str, Any]:
                 kas_http_port=port,
                 model=fcc_model,
             ),
+            "claude_desktop": generate_mcp_client_config(client="claude", http_port=port),
+            "cursor_antigravity": generate_mcp_client_config(client="cursor", http_port=port),
             "http_client": generate_mcp_client_config(client="http", http_port=port),
+            "client_status": get_mcp_client_status(http_port=port),
         },
     }
 

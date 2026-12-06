@@ -470,19 +470,32 @@ kas ai study mindmap --topic "Triết học"
 kas ai study flashcards --topic "Kinh tế vĩ mô" --format tsv
 ```
 
-### 10.2. Kết nối Claude Desktop, Cursor & Antigravity qua MCP `2026-07-28`
+### 10.2. Kết nối Antigravity, Claude Desktop & Cursor qua MCP `2026-07-28`
 
 Máy chủ MCP tích hợp cung cấp **50 công cụ** (19 lõi + **11 Digitizer Studio** + 3 AI Naming + 12 Second Brain + 5 File Studio), **5 tài nguyên tĩnh**, **4 mẫu URI `kas://`** và **5 Prompts**:
 
 ```bash
-# Sinh sẵn JSON cấu hình cho ứng dụng AI bạn dùng
+# Kết nối tự động 1 lệnh vào Antigravity (tự ghi & sao lưu .bak cho ~/.gemini/config/mcp_config.json)
+kas mcp install --client antigravity                 # Chế độ stdio (khuyên dùng, Antigravity tự bật KAS)
+kas mcp install --client antigravity-http            # Chế độ Streamable HTTP dùng serverUrl (/mcp)
+kas mcp install --client antigravity --vault my-lib  # Gắn cố định 1 kho KAS (KAS_VAULT)
+
+# Kiểm tra trạng thái kết nối, tự kiểm chứng bắt tay MCP & gỡ kết nối an toàn
+kas mcp status
+kas mcp doctor --transport stdio                     # Hoặc --transport both khi KAS Web/Desktop đang mở
+kas mcp uninstall --client antigravity
+
+# Hoặc in JSON thủ công cho từng ứng dụng AI
+kas mcp config --client antigravity
+kas mcp config --client antigravity-http             # Chuẩn serverUrl cho Antigravity 2.0 / IDE / CLI
 kas mcp config --client claude
 kas mcp config --client cursor
-kas mcp config --client antigravity
-kas mcp config --client http      # Streamable HTTP tại POST http://127.0.0.1:8765/mcp
+kas mcp config --client http                         # Streamable HTTP tại POST http://127.0.0.1:8765/mcp
 ```
 
-Ví dụ cấu hình `stdio` dán thẳng vào Claude Desktop / Cursor / Antigravity:
+> **Mẹo giao diện Desktop / Web**: Mở tab **Trợ lý AI** → thẻ **Kết nối Antigravity & AI Agent (MCP 2026-07-28)** → bấm **Kết nối tự động vào Antigravity** (hỗ trợ cả Antigravity 2.0 `~/.gemini/config/mcp_config.json` lẫn bản cũ `~/.gemini/antigravity/mcp_config.json`), sau đó bấm **Kiểm tra kết nối MCP**.
+
+Ví dụ cấu hình `stdio` dán thẳng vào Antigravity / Claude Desktop / Cursor:
 
 ```json
 {
@@ -490,7 +503,19 @@ Ví dụ cấu hình `stdio` dán thẳng vào Claude Desktop / Cursor / Antigra
     "karius-academic-system": {
       "command": "python3",
       "args": ["-m", "karius_academic_system", "mcp", "serve"],
-      "env": { "PYTHONUTF8": "1" }
+      "env": { "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8" }
+    }
+  }
+}
+```
+
+Ví dụ cấu hình Streamable HTTP dành riêng cho Antigravity (dùng khóa `serverUrl`):
+
+```json
+{
+  "mcpServers": {
+    "karius-academic-system": {
+      "serverUrl": "http://127.0.0.1:8765/mcp"
     }
   }
 }

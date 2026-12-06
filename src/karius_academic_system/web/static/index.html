@@ -1630,22 +1630,32 @@ LIMIT 25</textarea>
 
               <div class="card">
                 <div class="card-head">
-                  <div class="card-title">Kết nối AI Agent bên ngoài (MCP)</div>
+                  <div class="card-title">Kết nối Antigravity &amp; AI Agent (MCP 2026-07-28)</div>
+                  <span id="mcpAntigravityBadge" class="pill warn">Chưa kiểm tra</span>
+                </div>
+                <div class="row-actions" style="margin-bottom:8px; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                  <span id="mcpMetaSummary" style="font-size:12px; color:var(--muted);">
+                    Tự động ghi <code>mcp_config.json</code> (có sao lưu <code>.bak</code>) để Antigravity dùng <strong>50 công cụ MCP 2026-07-28</strong> và <strong>Resource Templates</strong>.
+                  </span>
                   <select id="mcpClientSel" style="padding:4px 8px; font-size:12px;" onchange="renderMcpSnippet()">
+                    <option value="antigravity_stdio">Antigravity (stdio — Khuyên dùng)</option>
+                    <option value="antigravity_http">Antigravity (HTTP — serverUrl)</option>
                     <option value="antigravity_fcc">Antigravity + Free Claude Code (FCC + KAS MCP)</option>
-                    <option value="claude_desktop">Claude Desktop / Antigravity (stdio)</option>
+                    <option value="claude_desktop">Claude Desktop (stdio)</option>
                     <option value="cursor_antigravity">Cursor / Windsurf (stdio)</option>
-                    <option value="http_client">Streamable HTTP MCP 2026-07-28 (/mcp)</option>
+                    <option value="http_client">Streamable HTTP chuẩn (/mcp)</option>
                   </select>
                 </div>
-                <p style="font-size:12px; color:var(--muted);">
-                  Dán cấu hình JSON bên dưới vào Antigravity (<code>fcc-agy</code>), Claude Desktop hoặc Cursor để Agent thao tác trực tiếp mọi kho KAS qua <strong>50 công cụ MCP 2026-07-28 an toàn</strong> và <strong>Resource Templates</strong>.
-                </p>
+                <div id="mcpConfigPathLine" style="font-size:11px; color:var(--muted); margin-bottom:6px; word-break:break-all;"></div>
                 <pre class="console" id="mcpJsonBox" style="max-height:190px;"></pre>
-                <div class="row-actions" style="margin-top:8px;">
+                <div class="row-actions" style="margin-top:8px; flex-wrap:wrap; gap:6px;">
+                  <button class="btn sm" id="btnMcpInstall" onclick="installMcpForSelected()">Kết nối tự động vào Antigravity</button>
+                  <button class="btn secondary sm" onclick="verifyMcpNow()">Kiểm tra kết nối MCP</button>
                   <button class="btn secondary sm" onclick="copyMcpJson()">Sao chép JSON MCP</button>
+                  <button class="btn secondary sm" id="btnMcpUninstall" onclick="uninstallMcpForSelected()" style="display:none;">Ngắt kết nối</button>
                   <span id="mcpCopyMsg" style="font-size:12px; color:var(--ok);"></span>
                 </div>
+                <div id="mcpActionMsg" style="font-size:12px; color:var(--muted); margin-top:6px;"></div>
               </div>
 
               <div class="card" id="mcpSecurityAuditCard">

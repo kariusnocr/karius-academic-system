@@ -220,6 +220,11 @@ Máy chủ Model Context Protocol nằm tại [`src/karius_academic_system/ai/mc
   - **4 Resource Templates**: `kas://vault/{slug}/file/{doc_uid}`, `kas://vault/{slug}/content/{doc_uid}`, `kas://vault/{slug}/annotations/{doc_uid}`, `kas://vault/{slug}/note/{note_id}`.
   - **5 Prompts**: `kas_audit_advisor`, `kas_organize_vault`, `kas_study_guide`, `kas_research_synthesis`, `kas_second_brain_synthesis`.
 
+- **Tích hợp tự động với Antigravity (2.0 / IDE / CLI), Cursor & Claude Desktop**:
+  - Hàm lõi trong `ai/mcp_server.py`: `get_mcp_client_paths()`, `generate_mcp_client_config()` (hỗ trợ `serverUrl` cho `antigravity-http`), `get_mcp_client_status()`, `install_mcp_client()` (gộp JSON nguyên tử + sao lưu `.bak` + đồng bộ bản cũ `~/.gemini/antigravity/mcp_config.json` nếu có), `uninstall_mcp_client()` và `verify_mcp_connection()`.
+  - CLI: `kas mcp install --client antigravity`, `kas mcp uninstall`, `kas mcp status`, `kas mcp doctor`.
+  - HTTP API (100% parity FastAPI ↔ `stdlib-http` trong `web/routes_v2.py`): `GET /api/mcp/clients`, `POST /api/mcp/install`, `POST /api/mcp/uninstall`, `POST /api/mcp/verify`.
+
 ### Quy ước thêm công cụ MCP mới
 
 1. Khai báo schema trong `ai/tools.py` với đầy đủ `name`, `description`, `inputSchema` (JSON Schema rõ ràng) và `annotations` (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
