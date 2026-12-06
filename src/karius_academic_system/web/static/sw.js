@@ -10,6 +10,7 @@ const SHELL_ASSETS = [
   '/static/js/events.js',
   '/static/js/file_studio.js',
   '/static/js/knowledge_graph.js',
+  '/static/js/mcp_security.js',
   '/static/js/rag_studio.js',
   '/static/js/search.js',
   '/static/js/second_brain_pro.js',

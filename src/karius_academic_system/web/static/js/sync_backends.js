@@ -49,11 +49,12 @@ function ensureSyncModal() {
   modal.innerHTML = `
     <div style="background:var(--bg-card,#151922);color:var(--text,#eef2f6);border:1px solid var(--border,#2d3648);border-radius:14px;width:min(920px,96vw);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5);">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border,#2d3648);">
-        <strong>🔄 Trung tâm Đồng bộ 2 Chiều, Android APK v2 &amp; Đa Kho Đám mây (v2.3.0)</strong>
+        <strong>🔄 Trung tâm Đồng bộ 2 Chiều, HLC/CRDT (v9) &amp; Đa Kho Đám mây</strong>
         <button id="kasSyncModalClose" class="btn btn-sm">✕ Đóng</button>
       </div>
       <div id="kasSyncTabs" style="display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border,#2d3648);flex-wrap:wrap;">
         <button class="btn btn-sm" data-synctab="lan">📶 Đồng bộ 2 chiều LAN / Cloud</button>
+        <button class="btn btn-sm" data-synctab="oplog">🕒 Nhật ký HLC/CRDT (v9)</button>
         <button class="btn btn-sm" data-synctab="conflicts">⚠️ Xung đột &amp; Ghim ngoại tuyến</button>
         <button class="btn btn-sm" data-synctab="qr">📷 Ghép nối QR &amp; Quét ISBN</button>
         <button class="btn btn-sm" data-synctab="backends">☁️ WebDAV / S3 / R2 / rclone</button>
@@ -87,7 +88,10 @@ async function renderSyncTab(tab) {
   body.innerHTML = '<div style="opacity:.7;">Đang tải trạng thái đồng bộ...</div>';
 
   if (tab === 'lan') {
-    const overview = await apiJson('/api/sync/status').catch(() => ({ peers: [], pinned: [], open_conflicts: [], recent_runs: [] }));
+    const [overview, opSt] = await Promise.all([
+      apiJson('/api/sync/status').catch(() => ({ peers: [], pinned: [], open_conflicts: [], recent_runs: [] })),
+      apiJson('/api/sync/oplog/status').catch(() => ({ total_ops: 0, tombstone_ops: 0 })),
+    ]);
     const isApk = Boolean(globalThis.KASAndroid);
     body.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
@@ -119,7 +123,7 @@ async function renderSyncTab(tab) {
           </div>
         </div>
       </div>
-      <div id="kasSyncResultBox" style="margin-top:12px;font-family:monospace;font-size:12px;white-space:pre-wrap;background:rgba(0,0,0,.22);padding:10px;border-radius:8px;max-height:240px;overflow:auto;">Tệp ghim ngoại tuyến: ${(overview.pinned || []).length} | Xung đột đang mở: ${(overview.open_conflicts || []).length} | Lần đồng bộ gần nhất: ${(overview.recent_runs || []).length}</div>
+      <div id="kasSyncResultBox" style="margin-top:12px;font-family:monospace;font-size:12px;white-space:pre-wrap;background:rgba(0,0,0,.22);padding:10px;border-radius:8px;max-height:240px;overflow:auto;">Tệp ghim ngoại tuyến: ${(overview.pinned || []).length} | Xung đột đang mở: ${(overview.open_conflicts || []).length} | HLC Oplog: ${opSt.total_ops || 0} ops (${opSt.tombstone_ops || 0} bia mộ) | Lần đồng bộ gần nhất: ${(overview.recent_runs || []).length}</div>
     `;
     const outBox = body.querySelector('#kasSyncResultBox');
     const runLan = async (execute) => {
@@ -164,6 +168,191 @@ async function renderSyncTab(tab) {
     };
     body.querySelector('#btnBisyncDry').onclick = () => runBi(false);
     body.querySelector('#btnBisyncExec').onclick = () => runBi(true);
+    return;
+  }
+
+  if (tab === 'oplog') {
+    const st = await apiJson('/api/sync/oplog/status').catch(() => ({
+      ok: false,
+      schema_version: 9,
+      device_id: 'kas-local',
+      clock: { wall_ms: 0, logical: 0, device_id: 'kas-local' },
+      total_ops: 0,
+      tombstone_ops: 0,
+      by_entity_type: {},
+      watermarks: [],
+    }));
+    const clk = st.clock || {};
+    const typeEntries = Object.entries(st.by_entity_type || {});
+    const wms = Array.isArray(st.watermarks) ? st.watermarks : [];
+    let lastDeltaJson = '';
+
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
+        <div style="border:1px solid var(--border,#2d3648);border-radius:8px;padding:10px;">
+          <div style="font-size:11px;opacity:.75;">Lược đồ SQLite WAL</div>
+          <div style="font-size:15px;font-weight:600;margin-top:2px;">Schema v${escHtml(st.schema_version || 9)}</div>
+        </div>
+        <div style="border:1px solid var(--border,#2d3648);border-radius:8px;padding:10px;">
+          <div style="font-size:11px;opacity:.75;">Đồng hồ HLC cục bộ</div>
+          <div style="font-size:12px;font-family:monospace;margin-top:2px;">(${escHtml(clk.wall_ms || 0)}, ${escHtml(clk.logical || 0)}) · ${escHtml(clk.device_id || st.device_id || 'kas-local')}</div>
+        </div>
+        <div style="border:1px solid var(--border,#2d3648);border-radius:8px;padding:10px;">
+          <div style="font-size:11px;opacity:.75;">Tổng thao tác / Bia mộ</div>
+          <div style="font-size:15px;font-weight:600;margin-top:2px;">${escHtml(st.total_ops || 0)} ops · ${escHtml(st.tombstone_ops || 0)} tombstones</div>
+        </div>
+      </div>
+
+      <div style="font-size:12px;margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <span style="opacity:.75;">Phân bố thực thể:</span>
+        ${
+          typeEntries.length === 0
+            ? '<span style="opacity:.65;">Chưa có thao tác nào trong sync_oplog.</span>'
+            : typeEntries
+                .map(
+                  ([k, v]) =>
+                    `<span style="border:1px solid var(--border,#2d3648);border-radius:999px;padding:2px 8px;font-size:11px;">${escHtml(k)}: <strong>${escHtml(v)}</strong></span>`
+                )
+                .join('')
+        }
+      </div>
+
+      <div style="border:1px solid var(--border,#2d3648);border-radius:10px;padding:10px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <strong>📍 Mốc đồng bộ ngang hàng (Peer Watermarks · ${wms.length})</strong>
+          <button id="btnOplogRefresh" class="btn btn-sm">🔄 Làm mới</button>
+        </div>
+        ${
+          wms.length === 0
+            ? '<div style="font-size:12px;opacity:.7;">Chưa ghi nhận peer ngang hàng nào.</div>'
+            : `<table style="width:100%;border-collapse:collapse;font-size:12px;">
+                <thead>
+                  <tr style="text-align:left;border-bottom:1px solid var(--border,#2d3648);opacity:.75;">
+                    <th style="padding:4px 6px;">Peer ID</th>
+                    <th style="padding:4px 6px;">Mốc HLC cuối</th>
+                    <th style="padding:4px 6px;">Cập nhật lúc</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${wms
+                    .map(
+                      (w) => `
+                    <tr style="border-bottom:1px solid rgba(255,255,255,.06);">
+                      <td style="padding:4px 6px;"><strong>${escHtml(w.peer_id)}</strong></td>
+                      <td style="padding:4px 6px;font-family:monospace;">(${escHtml(w.last_hlc_wall_ms)}, ${escHtml(w.last_hlc_logical)}, ${escHtml(w.last_device_id)})</td>
+                      <td style="padding:4px 6px;opacity:.8;">${escHtml(w.updated_at || '')}</td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>`
+        }
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">
+        <div style="border:1px solid var(--border,#2d3648);border-radius:10px;padding:12px;">
+          <h4 style="margin:0 0 8px;">📤 Xuất Delta &amp; Nén nhật ký an toàn</h4>
+          <input id="kasOplogPeerInput" placeholder="Mã peer đích (vd: android-pixel; để trống = xuất tất cả)" style="width:100%;margin-bottom:8px;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#2d3648);background:var(--bg,#0c0e12);color:inherit;" />
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <button id="btnOplogExport" class="btn btn-sm btn-primary">📤 Xuất Delta JSON</button>
+            <button id="btnOplogDownload" class="btn btn-sm" disabled>💾 Tải tệp JSON</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <label style="font-size:12px;">Giữ bia mộ (ngày):</label>
+            <input id="kasOplogKeepDays" type="number" min="1" value="90" style="width:76px;padding:4px 6px;border-radius:6px;border:1px solid var(--border,#2d3648);background:var(--bg,#0c0e12);color:inherit;" />
+            <button id="btnOplogCompact" class="btn btn-sm">🗜️ Nén nhật ký</button>
+          </div>
+        </div>
+
+        <div style="border:1px solid var(--border,#2d3648);border-radius:10px;padding:12px;">
+          <h4 style="margin:0 0 8px;">📥 Áp dụng Delta từ Thiết bị khác (Hội tụ SEC)</h4>
+          <textarea id="kasOplogApplyInput" rows="4" placeholder='Dán gói JSON delta {"ops": [...], "peer_id": "..."}' style="width:100%;margin-bottom:8px;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#2d3648);background:var(--bg,#0c0e12);color:inherit;font-family:monospace;font-size:11.5px;"></textarea>
+          <button id="btnOplogApply" class="btn btn-sm btn-primary">📥 Áp dụng Delta (Lũy đẳng)</button>
+        </div>
+      </div>
+
+      <pre id="kasOplogOutput" style="margin-top:12px;font-family:monospace;font-size:12px;white-space:pre-wrap;background:rgba(0,0,0,.22);padding:10px;border-radius:8px;max-height:200px;overflow:auto;">Sẵn sàng thao tác trên nhật ký HLC/CRDT Schema v9.</pre>
+    `;
+
+    const out = body.querySelector('#kasOplogOutput');
+    const dlBtn = body.querySelector('#btnOplogDownload');
+
+    body.querySelector('#btnOplogRefresh').onclick = () => renderSyncTab('oplog');
+
+    body.querySelector('#btnOplogExport').onclick = async () => {
+      const peer = body.querySelector('#kasOplogPeerInput').value.trim();
+      const qs = new URLSearchParams();
+      if (peer) qs.set('peer_id', peer);
+      out.textContent = 'Đang xuất lô delta HLC/CRDT...';
+      try {
+        const delta = await apiJson(`/api/sync/oplog/delta${qs.toString() ? `?${qs.toString()}` : ''}`);
+        lastDeltaJson = JSON.stringify(delta, null, 2);
+        out.textContent = lastDeltaJson;
+        if (dlBtn) dlBtn.disabled = false;
+        toastMsg(`Đã xuất ${delta.count || 0} thao tác HLC/CRDT!`);
+      } catch (err) {
+        out.textContent = `Lỗi xuất delta: ${err.message}`;
+      }
+    };
+
+    if (dlBtn) {
+      dlBtn.onclick = () => {
+        if (!lastDeltaJson) return;
+        const peer = (body.querySelector('#kasOplogPeerInput').value.trim() || 'all').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const blob = new Blob([lastDeltaJson], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kas_oplog_delta_${peer}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+
+    body.querySelector('#btnOplogCompact').onclick = async () => {
+      const days = Math.max(1, Number(body.querySelector('#kasOplogKeepDays').value || 90));
+      out.textContent = 'Đang nén các bản ghi LWW cũ...';
+      try {
+        const res = await apiJson('/api/sync/oplog/compact', {
+          method: 'POST',
+          body: JSON.stringify({ keep_tombstone_days: days }),
+        });
+        out.textContent = JSON.stringify(res, null, 2);
+        toastMsg(`Đã nén xong: xóa ${res.removed_superseded || 0} op cũ.`);
+        setTimeout(() => renderSyncTab('oplog'), 450);
+      } catch (err) {
+        out.textContent = `Lỗi nén nhật ký: ${err.message}`;
+      }
+    };
+
+    body.querySelector('#btnOplogApply').onclick = async () => {
+      const raw = body.querySelector('#kasOplogApplyInput').value.trim();
+      if (!raw) {
+        out.textContent = 'Vui lòng dán gói delta JSON hợp lệ trước khi áp dụng.';
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        out.textContent = `JSON không hợp lệ: ${err.message}`;
+        return;
+      }
+      out.textContent = 'Đang áp dụng delta HLC/CRDT...';
+      try {
+        const res = await apiJson('/api/sync/oplog/apply', {
+          method: 'POST',
+          body: JSON.stringify(parsed),
+        });
+        out.textContent = JSON.stringify(res, null, 2);
+        toastMsg(`Đã áp dụng ${res.inserted_ops || 0} op mới (trùng: ${res.duplicate_ops || 0}).`);
+        setTimeout(() => renderSyncTab('oplog'), 450);
+      } catch (err) {
+        out.textContent = `Lỗi áp dụng delta: ${err.message}`;
+      }
+    };
     return;
   }
 

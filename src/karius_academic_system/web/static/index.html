@@ -1647,6 +1647,35 @@ LIMIT 25</textarea>
                   <span id="mcpCopyMsg" style="font-size:12px; color:var(--ok);"></span>
                 </div>
               </div>
+
+              <div class="card" id="mcpSecurityAuditCard">
+                <div class="card-head">
+                  <div class="card-title">Bảo mật 3 Lớp MCP &amp; Nhật ký Kiểm toán (ADR-02)</div>
+                  <span id="mcpSecurityBadge" class="pill">Đang tải...</span>
+                </div>
+                <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">
+                  Giám sát chính sách năng lực MCP, tỷ lệ nén token Progressive Tool Discovery, cô lập dữ liệu không tin cậy và nhật ký bất biến <code>mcp_audit_log</code>.
+                </p>
+                <div id="mcpSecurityGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; margin-bottom:10px;"></div>
+                <div class="row-actions" style="margin-bottom:8px; flex-wrap:wrap;">
+                  <select id="mcpAuditDecisionSel" style="padding:4px 8px; font-size:12px;">
+                    <option value="">Tất cả quyết định</option>
+                    <option value="allowed">Cho phép (allowed)</option>
+                    <option value="denied">Bị chặn (denied)</option>
+                    <option value="flagged_ipi">Cảnh báo IPI (flagged_ipi)</option>
+                  </select>
+                  <select id="mcpAuditLimitSel" style="padding:4px 8px; font-size:12px;">
+                    <option value="25">25 bản ghi</option>
+                    <option value="50">50 bản ghi</option>
+                    <option value="100">100 bản ghi</option>
+                  </select>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
+                    <input type="checkbox" id="mcpAuditIpiOnly" /> Chỉ cảnh báo IPI
+                  </label>
+                  <button type="button" id="btnMcpAuditRefresh" class="btn secondary sm">Làm mới</button>
+                </div>
+                <div id="mcpAuditTableWrap" style="max-height:220px; overflow:auto;"></div>
+              </div>
             </div>
           </div>
         </section>
