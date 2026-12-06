@@ -30,6 +30,7 @@ from karius_academic_system.core.local_fs import make_local_id
 from karius_academic_system.core.models import UndoAction
 from karius_academic_system.core.utils import now_utc_iso
 from karius_academic_system.store.sqlite_store import StorageDB, new_doc_uid
+from karius_academic_system.sync.hlc_crdt import SyncOplogEngine
 
 _IGNORED_DIR_NAMES = {".git", ".kas_quarantine", "__pycache__", ".DS_Store", ".Trash"}
 
@@ -929,7 +930,7 @@ def resolve_conflict(
 # 5. PC <-> ANDROID LAN DELTA SYNC (TỆP + SIÊU DỮ LIỆU HỌC THUẬT)
 # ============================================================================
 def export_metadata_bundle(db: Optional[StorageDB] = None) -> Dict[str, Any]:
-    """Xuất gói siêu dữ liệu học thuật (highlights, ghi chú Wikilinks, thẻ, bộ sưu tập, trích dẫn, tiến độ đọc) để đồng bộ LAN."""
+    """Xuất gói siêu dữ liệu học thuật đầy đủ (Schema v1–v8: highlights, ghi chú 16 cột, thẻ, bộ sưu tập, đồ thị tri thức, Canvas, FSRS & lịch sử tệp) để đồng bộ LAN."""
     owns = db is None
     conn_db = db if db is not None else StorageDB()
     try:
@@ -952,163 +953,632 @@ def export_metadata_bundle(db: Optional[StorageDB] = None) -> Dict[str, Any]:
                     "FROM documents WHERE is_starred = 1 OR reading_status != 'unread' OR reading_progress > 0"
                 ).fetchall()
             ]
+            collections = [dict(r) for r in conn_db._conn.execute("SELECT * FROM collections").fetchall()]
+            collection_items = [dict(r) for r in conn_db._conn.execute("SELECT * FROM collection_items").fetchall()]
+            knowledge_links = [dict(r) for r in conn_db._conn.execute("SELECT * FROM knowledge_links").fetchall()]
+            canvas_boards = [dict(r) for r in conn_db._conn.execute("SELECT * FROM canvas_boards").fetchall()]
+            flashcards = [dict(r) for r in conn_db._conn.execute("SELECT * FROM flashcards").fetchall()]
+            flashcard_reviews = [dict(r) for r in conn_db._conn.execute("SELECT * FROM flashcard_reviews").fetchall()]
+            file_revisions = [dict(r) for r in conn_db._conn.execute("SELECT * FROM file_revisions").fetchall()]
         return {
             "exported_at": now_utc_iso(),
+            "schema_version": 8,
             "annotations": anns,
             "notes": notes,
             "tags": tags,
             "document_tags": doc_tags,
             "citations": citations,
             "reading_states": reading,
+            "collections": collections,
+            "collection_items": collection_items,
+            "knowledge_links": knowledge_links,
+            "canvas_boards": canvas_boards,
+            "flashcards": flashcards,
+            "flashcard_reviews": flashcard_reviews,
+            "file_revisions": file_revisions,
         }
     finally:
         if owns:
             conn_db.close()
 
 
+def _sync_merged_note_fts(conn_db: StorageDB, note_id: str, title: str, aliases_json: str, tags_json: str, body_md: str) -> None:
+    """Đồng bộ chỉ mục toàn văn `notes_fts` sau khi hợp nhất ghi chú từ thiết bị khác."""
+    try:
+        aliases = json.loads(aliases_json or "[]")
+        aliases_txt = " ".join(str(x) for x in aliases if x) if isinstance(aliases, list) else ""
+    except Exception:
+        aliases_txt = ""
+    try:
+        tags = json.loads(tags_json or "[]")
+        tags_txt = " ".join(str(x) for x in tags if x) if isinstance(tags, list) else ""
+    except Exception:
+        tags_txt = ""
+    title_ascii = sc.strip_accents(title).lower()
+    body_ascii = sc.strip_accents(body_md).lower()
+    conn_db._conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (note_id,))
+    conn_db._conn.execute(
+        "INSERT INTO notes_fts(note_id, title, title_ascii, aliases, tags, body_ascii) VALUES (?, ?, ?, ?, ?, ?)",
+        (note_id, title, title_ascii, aliases_txt, tags_txt, body_ascii),
+    )
+
+
+def _merge_tags_and_doc_tags(conn_db: StorageDB, bundle: Dict[str, Any]) -> Tuple[int, int]:
+    tags_merged = 0
+    for t in bundle.get("tags") or []:
+        nm = str(t.get("name") or "").strip().lower()
+        if not nm:
+            continue
+        conn_db._conn.execute(
+            "INSERT INTO tags(name, color, parent_tag, created_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(name) DO NOTHING",
+            (nm, str(t.get("color") or "#6366f1"), str(t.get("parent_tag") or ""), str(t.get("created_at") or now_utc_iso())),
+        )
+        tags_merged += 1
+    tag_id_by_name: Dict[str, int] = {
+        str(row["name"]): int(row["tag_id"])
+        for row in conn_db._conn.execute("SELECT tag_id, name FROM tags").fetchall()
+    }
+    doc_tags_merged = 0
+    for dt in bundle.get("document_tags") or []:
+        duid = str(dt.get("doc_uid") or "").strip()
+        tnm = str(dt.get("tag_name") or "").strip().lower()
+        tid = tag_id_by_name.get(tnm)
+        if duid and tid:
+            conn_db._conn.execute(
+                "INSERT OR IGNORE INTO document_tags(doc_uid, tag_id, created_at) VALUES (?, ?, ?)",
+                (duid, tid, str(dt.get("created_at") or now_utc_iso())),
+            )
+            doc_tags_merged += 1
+    return tags_merged, doc_tags_merged
+
+
+def _merge_annotations(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for ann in rows:
+        aid = str(ann.get("ann_id") or "").strip()
+        if not aid:
+            continue
+        cur = conn_db._conn.execute("SELECT updated_at FROM annotations WHERE ann_id = ?", (aid,)).fetchone()
+        inc_upd = str(ann.get("updated_at") or "")
+        if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+            locator = str(ann.get("locator") or "").strip()
+            if not locator and ann.get("page_no"):
+                locator = f"page:{int(ann['page_no'])}"
+            note_md = str(ann.get("note_md") if ann.get("note_md") is not None else (ann.get("note_text") or ""))
+            conn_db._conn.execute(
+                "INSERT INTO annotations(ann_id, doc_uid, item_id, locator, quote_text, note_md, color, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(ann_id) DO UPDATE SET doc_uid=excluded.doc_uid, item_id=excluded.item_id, "
+                "locator=excluded.locator, quote_text=excluded.quote_text, note_md=excluded.note_md, "
+                "color=excluded.color, updated_at=excluded.updated_at",
+                (
+                    aid,
+                    str(ann.get("doc_uid") or ""),
+                    str(ann.get("item_id") or ""),
+                    locator,
+                    str(ann.get("quote_text") or ""),
+                    note_md,
+                    str(ann.get("color") or "yellow"),
+                    str(ann.get("created_at") or now_utc_iso()),
+                    inc_upd or now_utc_iso(),
+                ),
+            )
+            count += 1
+    return count
+
+
+def _merge_notes(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for nt in rows:
+        nid = str(nt.get("note_id") or "").strip()
+        if not nid:
+            continue
+        cur = conn_db._conn.execute("SELECT updated_at FROM notes WHERE note_id = ?", (nid,)).fetchone()
+        inc_upd = str(nt.get("updated_at") or "")
+        if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+            title = str(nt.get("title") or "")
+            body_md = str(nt.get("body_md") or "")
+            aliases_json = str(nt.get("aliases_json") or "[]")
+            tags_json = str(nt.get("tags_json") or "[]")
+            properties_json = str(nt.get("properties_json") or "{}")
+            raw_wc = nt.get("word_count")
+            word_count = int(raw_wc) if raw_wc is not None else len(body_md.split())
+            conn_db._conn.execute(
+                "INSERT INTO notes("
+                "note_id, doc_uid, title, body_md, links_json, obsidian_rel_path, created_at, updated_at, "
+                "note_type, aliases_json, tags_json, properties_json, folder_path, word_count, is_pinned, daily_date"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(note_id) DO UPDATE SET doc_uid=excluded.doc_uid, title=excluded.title, "
+                "body_md=excluded.body_md, links_json=excluded.links_json, obsidian_rel_path=excluded.obsidian_rel_path, "
+                "updated_at=excluded.updated_at, note_type=excluded.note_type, aliases_json=excluded.aliases_json, "
+                "tags_json=excluded.tags_json, properties_json=excluded.properties_json, folder_path=excluded.folder_path, "
+                "word_count=excluded.word_count, is_pinned=excluded.is_pinned, daily_date=excluded.daily_date",
+                (
+                    nid,
+                    str(nt.get("doc_uid") or ""),
+                    title,
+                    body_md,
+                    str(nt.get("links_json") or "[]"),
+                    str(nt.get("obsidian_rel_path") or ""),
+                    str(nt.get("created_at") or now_utc_iso()),
+                    inc_upd or now_utc_iso(),
+                    str(nt.get("note_type") or "permanent"),
+                    aliases_json,
+                    tags_json,
+                    properties_json,
+                    str(nt.get("folder_path") or ""),
+                    word_count,
+                    int(nt.get("is_pinned") or 0),
+                    str(nt.get("daily_date") or ""),
+                ),
+            )
+            _sync_merged_note_fts(conn_db, nid, title, aliases_json, tags_json, body_md)
+            count += 1
+    return count
+
+
+def _merge_citations(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for cit in rows:
+        duid = str(cit.get("doc_uid") or "").strip()
+        if not duid:
+            continue
+        cur = conn_db._conn.execute("SELECT updated_at FROM citations WHERE doc_uid = ?", (duid,)).fetchone()
+        inc_upd = str(cit.get("updated_at") or "")
+        if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+            conn_db._conn.execute(
+                "INSERT INTO citations(doc_uid, cite_key, doi, isbn, arxiv_id, title, authors_json, year, venue, publisher, url, bibtex_raw, source_api, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(doc_uid) DO UPDATE SET cite_key=excluded.cite_key, doi=excluded.doi, isbn=excluded.isbn, "
+                "arxiv_id=excluded.arxiv_id, title=excluded.title, authors_json=excluded.authors_json, year=excluded.year, "
+                "venue=excluded.venue, publisher=excluded.publisher, url=excluded.url, bibtex_raw=excluded.bibtex_raw, "
+                "source_api=excluded.source_api, updated_at=excluded.updated_at",
+                (
+                    duid,
+                    str(cit.get("cite_key") or ""),
+                    str(cit.get("doi") or ""),
+                    str(cit.get("isbn") or ""),
+                    str(cit.get("arxiv_id") or ""),
+                    str(cit.get("title") or ""),
+                    str(cit.get("authors_json") or "[]"),
+                    int(cit.get("year") or 0),
+                    str(cit.get("venue") or ""),
+                    str(cit.get("publisher") or ""),
+                    str(cit.get("url") or ""),
+                    str(cit.get("bibtex_raw") or ""),
+                    str(cit.get("source_api") or ""),
+                    inc_upd or now_utc_iso(),
+                ),
+            )
+            count += 1
+    return count
+
+
+def _merge_reading_states(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for rs in rows:
+        duid = str(rs.get("doc_uid") or "").strip()
+        if not duid:
+            continue
+        cur = conn_db._conn.execute(
+            "SELECT is_starred, reading_progress FROM documents WHERE doc_uid = ?",
+            (duid,),
+        ).fetchone()
+        if cur is not None:
+            new_star = max(int(cur["is_starred"] or 0), int(rs.get("is_starred") or rs.get("starred") or 0))
+            new_prog = max(float(cur["reading_progress"] or 0.0), float(rs.get("reading_progress") or 0.0))
+            conn_db._conn.execute(
+                "UPDATE documents SET is_starred = ?, reading_status = ?, reading_locator = ?, reading_progress = ?, updated_at = ? WHERE doc_uid = ?",
+                (new_star, str(rs.get("reading_status") or "reading"), str(rs.get("reading_locator") or ""), new_prog, now_utc_iso(), duid),
+            )
+            count += 1
+    return count
+
+
+def _merge_collections(conn_db: StorageDB, col_rows: List[Dict[str, Any]], item_rows: List[Dict[str, Any]]) -> Tuple[int, int]:
+    cols_merged = 0
+    for col in col_rows:
+        col_name = str(col.get("name") or "").strip()
+        cid = str(col.get("col_id") or "").strip()
+        if not cid:
+            if not col_name:
+                continue
+            cid = "col_" + hashlib.sha1(col_name.lower().encode("utf-8")).hexdigest()[:12]
+        cur = conn_db._conn.execute("SELECT updated_at FROM collections WHERE col_id = ?", (cid,)).fetchone()
+        inc_upd = str(col.get("updated_at") or "")
+        if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+            conn_db._conn.execute(
+                "INSERT INTO collections(col_id, name, description, filter_json, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(col_id) DO UPDATE SET name=excluded.name, description=excluded.description, "
+                "filter_json=excluded.filter_json, updated_at=excluded.updated_at",
+                (
+                    cid,
+                    col_name,
+                    str(col.get("description") or ""),
+                    str(col.get("filter_json") or "{}"),
+                    str(col.get("created_at") or now_utc_iso()),
+                    inc_upd or now_utc_iso(),
+                ),
+            )
+            cols_merged += 1
+
+    items_merged = 0
+    for ci in item_rows:
+        cid = str(ci.get("col_id") or "").strip()
+        duid = str(ci.get("doc_uid") or "").strip()
+        if cid and duid:
+            exists_col = conn_db._conn.execute("SELECT 1 FROM collections WHERE col_id = ?", (cid,)).fetchone()
+            if exists_col is not None:
+                conn_db._conn.execute(
+                    "INSERT OR IGNORE INTO collection_items(col_id, doc_uid, added_at) VALUES (?, ?, ?)",
+                    (cid, duid, str(ci.get("added_at") or now_utc_iso())),
+                )
+                items_merged += 1
+    return cols_merged, items_merged
+
+
+def _merge_knowledge_links(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for kl in rows:
+        sk = str(kl.get("source_kind") or "").strip()
+        sid = str(kl.get("source_id") or "").strip()
+        tk = str(kl.get("target_kind") or "").strip()
+        tgt_id = str(kl.get("target_id") or "").strip()
+        traw = str(kl.get("target_raw") or "")
+        rel = str(kl.get("relation") or "wikilink")
+        if not (sk and sid and tk):
+            continue
+        cur = conn_db._conn.execute(
+            "SELECT link_id, updated_at FROM knowledge_links "
+            "WHERE source_kind = ? AND source_id = ? AND target_kind = ? AND target_id = ? AND target_raw = ? AND relation = ?",
+            (sk, sid, tk, tgt_id, traw, rel),
+        ).fetchone()
+        inc_upd = str(kl.get("updated_at") or "")
+        raw_weight = kl.get("weight")
+        weight_val = float(raw_weight) if raw_weight is not None else 1.0
+        if cur is None:
+            conn_db._conn.execute(
+                "INSERT INTO knowledge_links("
+                "source_kind, source_id, target_kind, target_id, target_raw, target_heading, alias_text, "
+                "relation, context_snippet, weight, is_manual, created_at, updated_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    sk,
+                    sid,
+                    tk,
+                    tgt_id,
+                    traw,
+                    str(kl.get("target_heading") or ""),
+                    str(kl.get("alias_text") or ""),
+                    rel,
+                    str(kl.get("context_snippet") or ""),
+                    weight_val,
+                    int(kl.get("is_manual") or 0),
+                    str(kl.get("created_at") or now_utc_iso()),
+                    inc_upd or now_utc_iso(),
+                ),
+            )
+            count += 1
+        elif inc_upd >= str(cur["updated_at"] or ""):
+            conn_db._conn.execute(
+                "UPDATE knowledge_links SET target_heading = ?, alias_text = ?, context_snippet = ?, "
+                "weight = ?, is_manual = ?, updated_at = ? WHERE link_id = ?",
+                (
+                    str(kl.get("target_heading") or ""),
+                    str(kl.get("alias_text") or ""),
+                    str(kl.get("context_snippet") or ""),
+                    weight_val,
+                    int(kl.get("is_manual") or 0),
+                    inc_upd or now_utc_iso(),
+                    int(cur["link_id"]),
+                ),
+            )
+            count += 1
+    return count
+
+
+def _merge_canvas_boards(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for cv in rows:
+        cvid = str(cv.get("canvas_id") or "").strip()
+        if not cvid:
+            continue
+        cur = conn_db._conn.execute("SELECT updated_at FROM canvas_boards WHERE canvas_id = ?", (cvid,)).fetchone()
+        inc_upd = str(cv.get("updated_at") or "")
+        if cur is None or inc_upd >= str(cur["updated_at"] or ""):
+            conn_db._conn.execute(
+                "INSERT INTO canvas_boards(canvas_id, title, description, nodes_json, edges_json, viewport_json, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(canvas_id) DO UPDATE SET title=excluded.title, description=excluded.description, "
+                "nodes_json=excluded.nodes_json, edges_json=excluded.edges_json, viewport_json=excluded.viewport_json, "
+                "updated_at=excluded.updated_at",
+                (
+                    cvid,
+                    str(cv.get("title") or ""),
+                    str(cv.get("description") or ""),
+                    str(cv.get("nodes_json") or "[]"),
+                    str(cv.get("edges_json") or "[]"),
+                    str(cv.get("viewport_json") or "{}"),
+                    str(cv.get("created_at") or now_utc_iso()),
+                    inc_upd or now_utc_iso(),
+                ),
+            )
+            count += 1
+    return count
+
+
+def _merge_flashcards_and_reviews(
+    conn_db: StorageDB,
+    card_rows: List[Dict[str, Any]],
+    review_rows: List[Dict[str, Any]],
+) -> Tuple[int, int]:
+    cards_merged = 0
+    for fc in card_rows:
+        fcid = str(fc.get("card_id") or "").strip()
+        if not fcid:
+            continue
+        cur = conn_db._conn.execute("SELECT updated_at, reps FROM flashcards WHERE card_id = ?", (fcid,)).fetchone()
+        inc_upd = str(fc.get("updated_at") or "")
+        inc_reps = int(fc.get("reps") or 0)
+        if cur is None or inc_upd > str(cur["updated_at"] or "") or (inc_upd == str(cur["updated_at"] or "") and inc_reps >= int(cur["reps"] or 0)):
+            conn_db._conn.execute(
+                "INSERT INTO flashcards("
+                "card_id, source_kind, source_id, deck, card_type, front_md, back_md, tags_json, "
+                "stability, difficulty, elapsed_days, scheduled_days, reps, lapses, state, due_at, "
+                "last_review_at, suspended, created_at, updated_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(card_id) DO UPDATE SET source_kind=excluded.source_kind, source_id=excluded.source_id, "
+                "deck=excluded.deck, card_type=excluded.card_type, front_md=excluded.front_md, back_md=excluded.back_md, "
+                "tags_json=excluded.tags_json, stability=excluded.stability, difficulty=excluded.difficulty, "
+                "elapsed_days=excluded.elapsed_days, scheduled_days=excluded.scheduled_days, reps=excluded.reps, "
+                "lapses=excluded.lapses, state=excluded.state, due_at=excluded.due_at, last_review_at=excluded.last_review_at, "
+                "suspended=excluded.suspended, updated_at=excluded.updated_at",
+                (
+                    fcid,
+                    str(fc.get("source_kind") or "manual"),
+                    str(fc.get("source_id") or ""),
+                    str(fc.get("deck") or "Mặc định"),
+                    str(fc.get("card_type") or "qa"),
+                    str(fc.get("front_md") or ""),
+                    str(fc.get("back_md") or ""),
+                    str(fc.get("tags_json") or "[]"),
+                    float(fc.get("stability") or 0.0),
+                    float(raw_diff) if (raw_diff := fc.get("difficulty")) is not None else 5.0,
+                    float(fc.get("elapsed_days") or 0.0),
+                    float(fc.get("scheduled_days") or 0.0),
+                    inc_reps,
+                    int(fc.get("lapses") or 0),
+                    str(fc.get("state") or "new"),
+                    str(fc.get("due_at") or ""),
+                    str(fc.get("last_review_at") or ""),
+                    int(fc.get("suspended") or 0),
+                    str(fc.get("created_at") or now_utc_iso()),
+                    inc_upd or now_utc_iso(),
+                ),
+            )
+            cards_merged += 1
+
+    reviews_merged = 0
+    for rv in review_rows:
+        fcid = str(rv.get("card_id") or "").strip()
+        rev_at = str(rv.get("reviewed_at") or "")
+        rating = int(rv.get("rating") or 0)
+        if not (fcid and rev_at and rating > 0):
+            continue
+        exists_card = conn_db._conn.execute("SELECT 1 FROM flashcards WHERE card_id = ?", (fcid,)).fetchone()
+        if exists_card is None:
+            continue
+        dup = conn_db._conn.execute(
+            "SELECT 1 FROM flashcard_reviews WHERE card_id = ? AND rating = ? AND reviewed_at = ?",
+            (fcid, rating, rev_at),
+        ).fetchone()
+        if dup is None:
+            conn_db._conn.execute(
+                "INSERT INTO flashcard_reviews(card_id, rating, prev_state, next_state, scheduled_days, reviewed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    fcid,
+                    rating,
+                    str(rv.get("prev_state") or ""),
+                    str(rv.get("next_state") or ""),
+                    float(rv.get("scheduled_days") or 0.0),
+                    rev_at,
+                ),
+            )
+            reviews_merged += 1
+    return cards_merged, reviews_merged
+
+
+def _merge_file_revisions(conn_db: StorageDB, rows: List[Dict[str, Any]]) -> int:
+    count = 0
+    for fr in rows:
+        rvid = str(fr.get("rev_id") or "").strip()
+        if not rvid:
+            continue
+        cur_rv = conn_db._conn.execute(
+            "INSERT OR IGNORE INTO file_revisions("
+            "rev_id, item_id, rel_path, sha256, size_bytes, mime_type, encoding, snapshot_path, summary, diff_preview, created_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                rvid,
+                str(fr.get("item_id") or ""),
+                str(fr.get("rel_path") or ""),
+                str(fr.get("sha256") or ""),
+                int(fr.get("size_bytes") or 0),
+                str(fr.get("mime_type") or ""),
+                str(fr.get("encoding") or "utf-8"),
+                str(fr.get("snapshot_path") or ""),
+                str(fr.get("summary") or ""),
+                str(fr.get("diff_preview") or ""),
+                str(fr.get("created_at") or now_utc_iso()),
+            ),
+        )
+        if cur_rv.rowcount > 0:
+            count += 1
+    return count
+
+
+def _bundle_list(bundle: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
+    raw = bundle.get(key)
+    return list(raw) if isinstance(raw, list) else []
+
+
 def merge_metadata_bundle(bundle: Dict[str, Any], db: Optional[StorageDB] = None) -> Dict[str, Any]:
-    """Hợp nhất 2 chiều gói siêu dữ liệu học thuật từ thiết bị LAN (LWW theo `updated_at` + union không mất dữ liệu)."""
+    """Hợp nhất 2 chiều gói siêu dữ liệu học thuật từ thiết bị LAN (LWW theo `updated_at` + G-Set union không mất dữ liệu, phủ đầy đủ Schema v1–v9)."""
     owns = db is None
     conn_db = db if db is not None else StorageDB()
-    merged = {"annotations": 0, "notes": 0, "tags": 0, "document_tags": 0, "citations": 0, "reading_states": 0}
     try:
         with conn_db._lock:
-            # 1. Tags (union theo tên)
-            tag_id_by_name: Dict[str, int] = {}
-            for t in bundle.get("tags") or []:
-                nm = str(t.get("name") or "").strip().lower()
-                if not nm:
-                    continue
-                conn_db._conn.execute(
-                    "INSERT INTO tags(name, color, parent_tag, created_at) VALUES (?, ?, ?, ?) "
-                    "ON CONFLICT(name) DO NOTHING",
-                    (nm, str(t.get("color") or "#6366f1"), str(t.get("parent_tag") or ""), str(t.get("created_at") or now_utc_iso())),
-                )
-                merged["tags"] += 1
-            for row in conn_db._conn.execute("SELECT tag_id, name FROM tags").fetchall():
-                tag_id_by_name[str(row["name"])] = int(row["tag_id"])
-
-            # 2. Document Tags (union)
-            for dt in bundle.get("document_tags") or []:
-                duid = str(dt.get("doc_uid") or "").strip()
-                tnm = str(dt.get("tag_name") or "").strip().lower()
-                tid = tag_id_by_name.get(tnm)
-                if duid and tid:
-                    conn_db._conn.execute(
-                        "INSERT OR IGNORE INTO document_tags(doc_uid, tag_id, created_at) VALUES (?, ?, ?)",
-                        (duid, tid, str(dt.get("created_at") or now_utc_iso())),
-                    )
-                    merged["document_tags"] += 1
-
-            # 3. Annotations (LWW theo updated_at)
-            for ann in bundle.get("annotations") or []:
-                aid = str(ann.get("ann_id") or "").strip()
-                if not aid:
-                    continue
-                cur = conn_db._conn.execute("SELECT updated_at FROM annotations WHERE ann_id = ?", (aid,)).fetchone()
-                inc_upd = str(ann.get("updated_at") or "")
-                if cur is None or inc_upd >= str(cur["updated_at"] or ""):
-                    conn_db._conn.execute(
-                        "INSERT INTO annotations(ann_id, doc_uid, item_id, page_no, locator, quote_text, note_text, color, tags_json, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(ann_id) DO UPDATE SET quote_text=excluded.quote_text, note_text=excluded.note_text, "
-                        "color=excluded.color, tags_json=excluded.tags_json, updated_at=excluded.updated_at",
-                        (
-                            aid,
-                            str(ann.get("doc_uid") or ""),
-                            str(ann.get("item_id") or ""),
-                            int(ann.get("page_no") or 0),
-                            str(ann.get("locator") or ""),
-                            str(ann.get("quote_text") or ""),
-                            str(ann.get("note_text") or ""),
-                            str(ann.get("color") or "yellow"),
-                            str(ann.get("tags_json") or "[]"),
-                            str(ann.get("created_at") or now_utc_iso()),
-                            inc_upd or now_utc_iso(),
-                        ),
-                    )
-                    merged["annotations"] += 1
-
-            # 4. Notes (LWW theo updated_at)
-            for nt in bundle.get("notes") or []:
-                nid = str(nt.get("note_id") or "").strip()
-                if not nid:
-                    continue
-                cur = conn_db._conn.execute("SELECT updated_at FROM notes WHERE note_id = ?", (nid,)).fetchone()
-                inc_upd = str(nt.get("updated_at") or "")
-                if cur is None or inc_upd >= str(cur["updated_at"] or ""):
-                    conn_db._conn.execute(
-                        "INSERT INTO notes(note_id, doc_uid, title, body_md, links_json, obsidian_rel_path, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(note_id) DO UPDATE SET title=excluded.title, body_md=excluded.body_md, "
-                        "links_json=excluded.links_json, obsidian_rel_path=excluded.obsidian_rel_path, updated_at=excluded.updated_at",
-                        (
-                            nid,
-                            str(nt.get("doc_uid") or ""),
-                            str(nt.get("title") or ""),
-                            str(nt.get("body_md") or ""),
-                            str(nt.get("links_json") or "[]"),
-                            str(nt.get("obsidian_rel_path") or ""),
-                            str(nt.get("created_at") or now_utc_iso()),
-                            inc_upd or now_utc_iso(),
-                        ),
-                    )
-                    merged["notes"] += 1
-
-            # 5. Citations (LWW theo updated_at)
-            for cit in bundle.get("citations") or []:
-                duid = str(cit.get("doc_uid") or "").strip()
-                if not duid:
-                    continue
-                cur = conn_db._conn.execute("SELECT updated_at FROM citations WHERE doc_uid = ?", (duid,)).fetchone()
-                inc_upd = str(cit.get("updated_at") or "")
-                if cur is None or inc_upd >= str(cur["updated_at"] or ""):
-                    conn_db._conn.execute(
-                        "INSERT INTO citations(doc_uid, cite_key, doi, isbn, arxiv_id, title, authors_json, year, venue, publisher, url, bibtex_raw, source_api, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(doc_uid) DO UPDATE SET cite_key=excluded.cite_key, doi=excluded.doi, isbn=excluded.isbn, "
-                        "arxiv_id=excluded.arxiv_id, title=excluded.title, authors_json=excluded.authors_json, year=excluded.year, "
-                        "venue=excluded.venue, publisher=excluded.publisher, url=excluded.url, bibtex_raw=excluded.bibtex_raw, "
-                        "source_api=excluded.source_api, updated_at=excluded.updated_at",
-                        (
-                            duid,
-                            str(cit.get("cite_key") or ""),
-                            str(cit.get("doi") or ""),
-                            str(cit.get("isbn") or ""),
-                            str(cit.get("arxiv_id") or ""),
-                            str(cit.get("title") or ""),
-                            str(cit.get("authors_json") or "[]"),
-                            int(cit.get("year") or 0),
-                            str(cit.get("venue") or ""),
-                            str(cit.get("publisher") or ""),
-                            str(cit.get("url") or ""),
-                            str(cit.get("bibtex_raw") or ""),
-                            str(cit.get("source_api") or ""),
-                            inc_upd or now_utc_iso(),
-                        ),
-                    )
-                    merged["citations"] += 1
-
-            # 6. Reading states (giữ tiến độ đọc cao hơn hoặc gắn sao)
-            for rs in bundle.get("reading_states") or []:
-                duid = str(rs.get("doc_uid") or "").strip()
-                if not duid:
-                    continue
-                cur = conn_db._conn.execute(
-                    "SELECT is_starred, reading_progress FROM documents WHERE doc_uid = ?",
-                    (duid,),
-                ).fetchone()
-                if cur is not None:
-                    new_star = max(int(cur["is_starred"] or 0), int(rs.get("is_starred") or rs.get("starred") or 0))
-                    new_prog = max(float(cur["reading_progress"] or 0.0), float(rs.get("reading_progress") or 0.0))
-                    conn_db._conn.execute(
-                        "UPDATE documents SET is_starred = ?, reading_status = ?, reading_locator = ?, reading_progress = ?, updated_at = ? WHERE doc_uid = ?",
-                        (new_star, str(rs.get("reading_status") or "reading"), str(rs.get("reading_locator") or ""), new_prog, now_utc_iso(), duid),
-                    )
-                    merged["reading_states"] += 1
-
+            tags_n, doc_tags_n = _merge_tags_and_doc_tags(conn_db, bundle)
+            cols_n, col_items_n = _merge_collections(conn_db, _bundle_list(bundle, "collections"), _bundle_list(bundle, "collection_items"))
+            cards_n, reviews_n = _merge_flashcards_and_reviews(conn_db, _bundle_list(bundle, "flashcards"), _bundle_list(bundle, "flashcard_reviews"))
+            merged: Dict[str, int] = {
+                "annotations": _merge_annotations(conn_db, _bundle_list(bundle, "annotations")),
+                "notes": _merge_notes(conn_db, _bundle_list(bundle, "notes")),
+                "tags": tags_n,
+                "document_tags": doc_tags_n,
+                "citations": _merge_citations(conn_db, _bundle_list(bundle, "citations")),
+                "reading_states": _merge_reading_states(conn_db, _bundle_list(bundle, "reading_states")),
+                "collections": cols_n,
+                "collection_items": col_items_n,
+                "knowledge_links": _merge_knowledge_links(conn_db, _bundle_list(bundle, "knowledge_links")),
+                "canvas_boards": _merge_canvas_boards(conn_db, _bundle_list(bundle, "canvas_boards")),
+                "flashcards": cards_n,
+                "flashcard_reviews": reviews_n,
+                "file_revisions": _merge_file_revisions(conn_db, _bundle_list(bundle, "file_revisions")),
+            }
             conn_db._conn.commit()
         return {"ok": True, "merged": merged}
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def export_hlc_oplog_delta(
+    peer_id: str = "",
+    *,
+    device_id: str = "kas-local",
+    limit: int = 5000,
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Xuất lô delta thao tác HLC/CRDT mới hơn mốc ngang hàng `sync_peer_watermarks` (Schema v9 / ADR-03)."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        return SyncOplogEngine(conn_db, device_id=device_id).export_delta_since(peer_id=peer_id, limit=limit)
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def apply_hlc_oplog_delta(
+    bundle: Dict[str, Any],
+    *,
+    peer_id: str = "",
+    device_id: str = "kas-local",
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Áp dụng lô delta thao tác HLC/CRDT từ thiết bị ngang hàng bảo đảm Tính hội tụ mạnh cuối cùng (SEC)."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        ops = bundle.get("ops") if isinstance(bundle, dict) else []
+        eff_peer = peer_id or str(bundle.get("source_device_id") or "") if isinstance(bundle, dict) else peer_id
+        return SyncOplogEngine(conn_db, device_id=device_id).apply_remote_ops(ops or [], peer_id=eff_peer)
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def append_hlc_oplog_op(
+    entity_type: str,
+    entity_id: str,
+    payload: Optional[Dict[str, Any]] = None,
+    *,
+    merge_strategy: str = "lww_register",
+    is_deleted: bool = False,
+    device_id: str = "kas-local",
+    apply_materialized: bool = True,
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Ghi một thao tác cục bộ gắn nhãn HLC vào `sync_oplog` (Schema v9 / ADR-03)."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        op = SyncOplogEngine(conn_db, device_id=device_id).append_op(
+            entity_type,
+            entity_id,
+            payload,
+            merge_strategy=merge_strategy,
+            is_deleted=is_deleted,
+            apply_materialized=apply_materialized,
+        )
+        return {"ok": True, "op": op}
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def hlc_oplog_status(
+    peer_id: str = "",
+    *,
+    device_id: str = "kas-local",
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Thống kê trạng thái nhật ký thao tác HLC/CRDT (`sync_oplog`) và mốc đồng bộ ngang hàng (`sync_peer_watermarks`)."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        eng = SyncOplogEngine(conn_db, device_id=device_id)
+        with conn_db._lock:
+            total_ops = int(conn_db._conn.execute("SELECT COUNT(*) FROM sync_oplog").fetchone()[0] or 0)
+            tombstones = int(conn_db._conn.execute("SELECT COUNT(*) FROM sync_oplog WHERE is_deleted = 1").fetchone()[0] or 0)
+            by_type = {
+                str(r["entity_type"]): int(r["cnt"])
+                for r in conn_db._conn.execute(
+                    "SELECT entity_type, COUNT(*) AS cnt FROM sync_oplog GROUP BY entity_type ORDER BY entity_type"
+                ).fetchall()
+            }
+            if peer_id.strip():
+                wm_rows = conn_db._conn.execute(
+                    "SELECT peer_id, last_hlc_wall_ms, last_hlc_logical, last_device_id, updated_at "
+                    "FROM sync_peer_watermarks WHERE peer_id = ?",
+                    (peer_id.strip(),),
+                ).fetchall()
+            else:
+                wm_rows = conn_db._conn.execute(
+                    "SELECT peer_id, last_hlc_wall_ms, last_hlc_logical, last_device_id, updated_at "
+                    "FROM sync_peer_watermarks ORDER BY updated_at DESC"
+                ).fetchall()
+        return {
+            "ok": True,
+            "schema_version": conn_db.schema_version(),
+            "device_id": eng.device_id,
+            "clock": {"wall_ms": eng.clock.wall_ms, "logical": eng.clock.logical, "device_id": eng.device_id},
+            "total_ops": total_ops,
+            "tombstone_ops": tombstones,
+            "by_entity_type": by_type,
+            "watermarks": [dict(r) for r in wm_rows],
+        }
+    finally:
+        if owns:
+            conn_db.close()
+
+
+def compact_hlc_oplog(
+    *,
+    keep_tombstone_days: int = 90,
+    device_id: str = "kas-local",
+    db: Optional[StorageDB] = None,
+) -> Dict[str, Any]:
+    """Nén an toàn nhật ký `sync_oplog`, giữ nguyên trạng thái thắng cuộc và bia mộ trong cửa sổ an toàn."""
+    owns = db is None
+    conn_db = db if db is not None else StorageDB()
+    try:
+        res = SyncOplogEngine(conn_db, device_id=device_id).compact_oplog(keep_tombstone_days=keep_tombstone_days)
+        return {"ok": True, **res}
     finally:
         if owns:
             conn_db.close()
@@ -1308,7 +1778,8 @@ def run_lan_delta_sync(
                         base_remote_mtime=str(rem.get("mtime") or loc["mtime"]),
                     )
 
-            # 5. Two-way academic metadata sync (annotations, notes, tags, citations, reading states)
+            # 5. Two-way academic metadata sync (annotations, notes, tags, citations, reading states + HLC/CRDT oplog delta)
+            oplog_sync_res: Dict[str, Any] = {}
             if sync_metadata:
                 try:
                     remote_meta = _lan_http_json(f"{base}/api/sync/lan/metadata", method="GET", lan_token=lan_token)
@@ -1324,6 +1795,26 @@ def run_lan_delta_sync(
                 except Exception as exc:
                     errors.append(f"metadata_sync: {exc}")
 
+                # 5b. Schema v9 HLC/CRDT Oplog delta exchange (tương thích ngược: bỏ qua êm nếu peer cũ chưa có endpoint)
+                try:
+                    q_oplog = urllib.parse.urlencode({"peer_id": peer_id})
+                    remote_delta = _lan_http_json(f"{base}/api/sync/oplog/delta?{q_oplog}", method="GET", lan_token=lan_token)
+                    in_op_res = apply_hlc_oplog_delta(remote_delta, peer_id=peer_id, db=db)
+                    local_delta = export_hlc_oplog_delta(peer_id=peer_id, db=db)
+                    out_op_res = _lan_http_json(
+                        f"{base}/api/sync/oplog/apply",
+                        method="POST",
+                        payload={**local_delta, "peer_id": peer_id},
+                        lan_token=lan_token,
+                    )
+                    oplog_sync_res = {
+                        "pulled_ops": int(in_op_res.get("inserted_ops") or 0),
+                        "pushed_ops": int(out_op_res.get("inserted_ops") or 0),
+                        "materialized_entities": int(in_op_res.get("materialized_entities") or 0),
+                    }
+                except Exception:
+                    oplog_sync_res = {"skipped": True, "reason": "remote_peer_legacy_or_unavailable"}
+
             store.upsert_peer(peer_id, peer_name=base, peer_kind="lan_pc", endpoint_url=base, last_sync_at=now_utc_iso())
 
         summary = {
@@ -1337,6 +1828,7 @@ def run_lan_delta_sync(
             "conflicts": recorded_conflicts if execute else plan["conflicts"],
             "skipped_unpinned": [x["rel_path"] for x in plan["skipped_unpinned"]],
             "metadata_sync": meta_sync_res,
+            "oplog_sync": oplog_sync_res if execute else {},
             "errors": errors,
         }
         run_id = store.record_run(
@@ -1371,8 +1863,34 @@ def sync_overview() -> Dict[str, Any]:
 # ============================================================================
 # 6. CLI `kas sync` (`kas dong-bo`)
 # ============================================================================
+def _run_oplog_cli(args: argparse.Namespace) -> int:
+    action = str(args.oplog_cmd)
+    if action == "status":
+        print(json.dumps(hlc_oplog_status(peer_id=args.peer, device_id=args.device), ensure_ascii=False, indent=2))
+        return 0
+    if action == "export":
+        delta = export_hlc_oplog_delta(peer_id=args.peer, device_id=args.device, limit=args.limit)
+        raw = json.dumps(delta, ensure_ascii=False, indent=2)
+        if args.out:
+            Path(args.out).write_text(raw, encoding="utf-8")
+            print(json.dumps({"ok": True, "written": str(args.out), "count": delta["count"]}, ensure_ascii=False, indent=2))
+        else:
+            print(raw)
+        return 0
+    if action == "apply":
+        bundle = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        res = apply_hlc_oplog_delta(bundle, peer_id=args.peer, device_id=args.device)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if action == "compact":
+        res = compact_hlc_oplog(keep_tombstone_days=args.keep_days, device_id=args.device)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    return 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="kas sync", description="Đồng bộ 2 chiều PC ↔ Android LAN & Local ↔ Đám mây (KAS v2.3.0).")
+    ap = argparse.ArgumentParser(prog="kas sync", description="Đồng bộ 2 chiều PC ↔ Android LAN & Local ↔ Đám mây (KAS v3.0+ HLC/CRDT).")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="Xem trạng thái thiết bị đồng bộ, tệp ghim và xung đột")
@@ -1394,6 +1912,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_res = sub.add_parser("resolve", help="Giải quyết 1 xung đột đồng bộ")
     p_res.add_argument("conflict_id", help="Mã xung đột (`conf-...`)")
     p_res.add_argument("--strategy", choices=["keep_local", "keep_remote", "keep_both"], required=True)
+
+    p_op = sub.add_parser("oplog", help="Quản trị nhật ký thao tác HLC/CRDT Schema v9 (status/export/apply/compact)")
+    op_sub = p_op.add_subparsers(dest="oplog_cmd", required=True)
+    p_op_st = op_sub.add_parser("status", help="Xem đồng hồ HLC, tổng số op, bia mộ và mốc peer")
+    p_op_st.add_argument("--peer", default="", help="Lọc theo mã peer")
+    p_op_st.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
+    p_op_ex = op_sub.add_parser("export", help="Xuất delta thao tác HLC/CRDT mới hơn mốc peer")
+    p_op_ex.add_argument("--peer", default="", help="Mã peer nhận delta")
+    p_op_ex.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
+    p_op_ex.add_argument("--limit", type=int, default=5000, help="Giới hạn số thao tác tối đa")
+    p_op_ex.add_argument("--out", default="", help="Ghi gói JSON ra tệp (mặc định in stdout)")
+    p_op_ap = op_sub.add_parser("apply", help="Áp dụng gói delta JSON từ thiết bị ngang hàng (hội tụ SEC)")
+    p_op_ap.add_argument("file", help="Đường dẫn tệp gói delta JSON")
+    p_op_ap.add_argument("--peer", default="", help="Mã peer nguồn để cập nhật watermark")
+    p_op_ap.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
+    p_op_cp = op_sub.add_parser("compact", help="Nén các bản ghi LWW cũ đã bị ghi đè trong sync_oplog")
+    p_op_cp.add_argument("--keep-days", type=int, default=90, help="Số ngày giữ lại bia mộ (mặc định 90)")
+    p_op_cp.add_argument("--device", default="kas-local", help="Mã thiết bị cục bộ")
 
     args = ap.parse_args(argv)
     if args.cmd == "status":
@@ -1417,4 +1953,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         res = resolve_conflict(args.conflict_id, args.strategy)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
+    if args.cmd == "oplog":
+        return _run_oplog_cli(args)
     return 0

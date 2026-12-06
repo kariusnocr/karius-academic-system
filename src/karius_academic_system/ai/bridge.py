@@ -44,6 +44,14 @@ AI_PROVIDERS: Dict[str, Dict[str, Any]] = {
         "requires_api_key": True,
         "description": "Kết nối trực tiếp Anthropic Messages API kèm Tool Use.",
     },
+    "free_claude_code": {
+        "name": "Free Claude Code (FCC Proxy — 30+ Model Miễn Phí & Fallback)",
+        "default_base_url": "http://127.0.0.1:8082/v1",
+        "default_model": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+        "requires_api_key": False,
+        "repo_url": "https://github.com/Alishahryar1/free-claude-code",
+        "description": "Kết nối máy chủ proxy cục bộ Free Claude Code (http://127.0.0.1:8082/v1) hỗ trợ NVIDIA NIM, OpenRouter, Groq, Gemini, DeepSeek, Ollama, ChatGPT/Copilot OAuth & tự động fallback; dùng chung với Antigravity CLI (`fcc-agy`).",
+    },
 }
 
 DEFAULT_SYSTEM_PROMPT = (
@@ -100,6 +108,10 @@ def load_ai_config() -> AIConfig:
         data["provider"] = os.environ["KAS_AI_PROVIDER"].strip()
     if os.environ.get("KAS_AI_BASE_URL"):
         data["base_url"] = os.environ["KAS_AI_BASE_URL"].strip()
+    elif str(data.get("provider") or "") == "free_claude_code" and (os.environ.get("KAS_FCC_URL") or os.environ.get("FCC_BASE_URL")):
+        from karius_academic_system.ai.fcc import normalize_fcc_urls
+
+        data["base_url"] = normalize_fcc_urls(os.environ.get("KAS_FCC_URL") or os.environ.get("FCC_BASE_URL") or "")["openai_base_url"]
     if os.environ.get("KAS_AI_MODEL"):
         data["model"] = os.environ["KAS_AI_MODEL"].strip()
     if os.environ.get("KAS_AI_API_KEY"):
@@ -115,9 +127,14 @@ def load_ai_config() -> AIConfig:
     if prov not in AI_PROVIDERS:
         prov = "builtin_offline"
     meta = AI_PROVIDERS[prov]
+    resolved_base = str(data.get("base_url") or meta["default_base_url"]).rstrip("/")
+    if prov == "free_claude_code":
+        from karius_academic_system.ai.fcc import normalize_fcc_urls
+
+        resolved_base = normalize_fcc_urls(resolved_base)["openai_base_url"]
     return AIConfig(
         provider=prov,
-        base_url=str(data.get("base_url") or meta["default_base_url"]).rstrip("/"),
+        base_url=resolved_base,
         model=str(data.get("model") or meta["default_model"]),
         api_key=str(data.get("api_key") or ""),
         system_prompt=str(data.get("system_prompt") or DEFAULT_SYSTEM_PROMPT),
@@ -454,7 +471,12 @@ def _augment_system_prompt_with_rag(base_prompt: str, citations: List[Dict[str, 
 
 
 def _chat_openai_compat(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
-    url = f"{cfg.base_url or AI_PROVIDERS['openai_compat']['default_base_url']}/chat/completions"
+    if cfg.provider == "free_claude_code":
+        from karius_academic_system.ai.fcc import normalize_fcc_urls
+
+        url = normalize_fcc_urls(cfg.base_url)["chat_url"]
+    else:
+        url = f"{cfg.base_url or AI_PROVIDERS['openai_compat']['default_base_url']}/chat/completions"
     headers = {"Authorization": f"Bearer {cfg.api_key}"} if cfg.api_key else {}
     conv: List[Dict[str, Any]] = [{"role": "system", "content": cfg.system_prompt}]
     for m in messages:
@@ -640,7 +662,7 @@ def chat_with_agent(
         if use_rag:
             citations = _retrieve_rag_citations(message, scope=scope, cfg=cfg)
         eff_cfg = AIConfig(**{**asdict(cfg), "system_prompt": _augment_system_prompt_with_rag(cfg.system_prompt, citations)})
-        if cfg.provider == "openai_compat":
+        if cfg.provider in ("openai_compat", "free_claude_code"):
             reply, trace = _chat_openai_compat(eff_cfg, msgs)
         elif cfg.provider == "gemini":
             reply, trace = _chat_gemini(eff_cfg, msgs)
@@ -762,7 +784,77 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_st.add_argument("--nhanh", "--branch", dest="branch", default="")
     p_st.add_argument("--count", type=int, default=12)
     p_st.add_argument("--format", choices=["md", "json", "csv", "tsv"], default="md")
+
+    p_fcc = sub.add_parser("fcc", help="Kết nối Free Claude Code (FCC) & Antigravity CLI (`fcc-agy`) với KAS")
+    fcc_sub = p_fcc.add_subparsers(dest="fcc_action", required=True)
+    p_fcc_st = fcc_sub.add_parser("status", help="Kiểm tra máy chủ FCC và danh sách model khả dụng")
+    p_fcc_st.add_argument("--url", default="", help="URL máy chủ FCC (mặc định http://127.0.0.1:8082)")
+    p_fcc_st.add_argument("--api-key", default="", help="FCC Proxy Bearer Token (nếu bật Proxy Auth)")
+
+    p_fcc_conn = fcc_sub.add_parser("connect", help="Kết nối nhanh FCC vào KAS (`ai_config.json`)")
+    p_fcc_conn.add_argument("--url", default="", help="URL máy chủ FCC (mặc định http://127.0.0.1:8082)")
+    p_fcc_conn.add_argument("--model", default="", help="Mã model FCC (bỏ trống để tự nhận model đang kích hoạt)")
+    p_fcc_conn.add_argument("--api-key", default=None, help="FCC Proxy Bearer Token (tuỳ chọn)")
+    p_fcc_conn.add_argument("--clear-key", action="store_true", help="Xóa API key đã lưu")
+    p_fcc_conn.add_argument("--no-auto-model", action="store_true", help="Không tự lấy model từ máy chủ FCC")
+
+    p_fcc_mod = fcc_sub.add_parser("models", help="Liệt kê các model đang có trên máy chủ FCC")
+    p_fcc_mod.add_argument("--url", default="")
+    p_fcc_mod.add_argument("--api-key", default="")
+
+    p_fcc_agy = fcc_sub.add_parser("antigravity", help="In cấu hình hợp nhất Antigravity (`fcc-agy`) + FCC + KAS MCP")
+    p_fcc_agy.add_argument("--url", default="", help="URL máy chủ FCC (mặc định http://127.0.0.1:8082)")
+    p_fcc_agy.add_argument("--port", type=int, default=8765, help="Cổng HTTP KAS cho chế độ Streamable HTTP MCP")
+    p_fcc_agy.add_argument("--transport", choices=["stdio", "http"], default="stdio")
     args = ap.parse_args(argv)
+
+    if args.sub == "fcc":
+        from karius_academic_system.ai.fcc import (
+            connect_fcc_to_kas,
+            generate_antigravity_fcc_bundle,
+            probe_fcc_server,
+        )
+
+        cfg = load_ai_config()
+        eff_url = args.url or (cfg.base_url if cfg.provider == "free_claude_code" else "")
+        if args.fcc_action == "status":
+            probe = probe_fcc_server(eff_url, api_key=args.api_key or (cfg.api_key if cfg.provider == "free_claude_code" else ""))
+            print(
+                json.dumps(
+                    {
+                        "kas_connected_to_fcc": cfg.provider == "free_claude_code",
+                        "kas_config": cfg.masked_dict(),
+                        "fcc": probe,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0 if probe.get("ok") else 1
+        if args.fcc_action == "models":
+            probe = probe_fcc_server(eff_url, api_key=args.api_key or (cfg.api_key if cfg.provider == "free_claude_code" else ""))
+            print(json.dumps({"ok": probe.get("ok"), "root_url": probe.get("root_url"), "active_model": probe.get("active_model"), "models": probe.get("models", []), "error": probe.get("error", "")}, ensure_ascii=False, indent=2))
+            return 0 if probe.get("ok") else 1
+        if args.fcc_action == "connect":
+            res = connect_fcc_to_kas(
+                args.url,
+                model=args.model,
+                api_key=args.api_key,
+                auto_detect_model=not args.no_auto_model,
+                clear_api_key=args.clear_key,
+            )
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        if args.fcc_action == "antigravity":
+            bundle = generate_antigravity_fcc_bundle(
+                eff_url,
+                fcc_token=cfg.api_key if cfg.provider == "free_claude_code" else "",
+                kas_http_port=args.port,
+                transport=args.transport,
+                model=cfg.model if cfg.provider == "free_claude_code" else "",
+            )
+            print(json.dumps(bundle, ensure_ascii=False, indent=2))
+            return 0
 
     if args.sub == "status":
         cfg = load_ai_config()

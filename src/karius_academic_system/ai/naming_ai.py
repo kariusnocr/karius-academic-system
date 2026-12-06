@@ -232,8 +232,13 @@ def _call_llm_for_naming(
     """Gọi LLM đã cấu hình trong `ai_config.json` (OpenAI-compat/Ollama, Gemini, Anthropic) để lấy đề xuất JSON."""
     sys_prompt, user_prompt = _build_llm_prompts(ctx, rules, catalog_profile)
 
-    if cfg.provider == "openai_compat":
-        url = f"{cfg.base_url.rstrip('/')}/chat/completions"
+    if cfg.provider in ("openai_compat", "free_claude_code"):
+        if cfg.provider == "free_claude_code":
+            from karius_academic_system.ai.fcc import normalize_fcc_urls
+
+            url = normalize_fcc_urls(cfg.base_url)["chat_url"]
+        else:
+            url = f"{cfg.base_url.rstrip('/')}/chat/completions"
         headers: Dict[str, str] = {}
         if cfg.api_key:
             headers["Authorization"] = f"Bearer {cfg.api_key}"

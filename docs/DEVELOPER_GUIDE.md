@@ -1,6 +1,6 @@
-# Hướng Dẫn Nhà Phát Triển & Kiến Trúc Hệ Thống — Karius Academic System (KAS v2.9.0)
+# Hướng Dẫn Nhà Phát Triển & Kiến Trúc Hệ Thống — Karius Academic System (KAS v3.0.0)
 
-> **Phiên bản mã nguồn**: KAS `v2.9.0` (`versionCode 20900` · SQLite WAL Schema v8 · Python 3.11+)  
+> **Phiên bản mã nguồn**: KAS `v3.0.0` (`versionCode 30000` · SQLite WAL Schema v9 · Python 3.11+)  
 > **Kho mã nguồn**: https://github.com/kariusnocr/karius-academic-system  
 > **Tài liệu người dùng**: [`docs/USER_GUIDE.md`](USER_GUIDE.md)
 
@@ -11,7 +11,7 @@
 1. [Kiến trúc 5 Tầng & Nguyên tắc Thiết kế](#1-kiến-trúc-5-tầng--nguyên-tắc-thiết-kế)
 2. [Bản đồ Cấu trúc Mã nguồn](#2-bản-đồ-cấu-trúc-mã-nguồn)
 3. [Thiết lập Môi trường Phát triển](#3-thiết-lập-môi-trường-phát-triển)
-4. [Tầng Dữ liệu SQLite WAL Schema v8 & Migration](#4-tầng-dữ-liệu-sqlite-wal-schema-v8--migration)
+4. [Tầng Dữ liệu SQLite WAL Schema v9 & Migration](#4-tầng-dữ-liệu-sqlite-wal-schema-v9--migration)
 5. [Tầng Backend Lưu trữ (5 Adapters)](#5-tầng-backend-lưu-trữ-5-adapters)
 6. [Máy chủ Web Thống nhất (`routes_v2` ↔ FastAPI ↔ `stdlib-http`)](#6-máy-chủ-web-thống-nhất-routes_v2--fastapi--stdlib-http)
 7. [Giao diện SPA, Virtual Scrolling & Android Bridge](#7-giao-diện-spa-virtual-scrolling--android-bridge)
@@ -28,10 +28,10 @@ KAS được thiết kế theo kiến trúc **5 tầng tách biệt chặt chẽ
 
 ```mermaid
 flowchart TD
-    L5["L5 · Clients & Surfaces\nDesktop Workspace · Digitizer Workbench · File Studio · Web PWA · Android APK v2 (v20900) · CLI · MCP Clients"]
-    L4["L4 · Unified Transport & Plugin Bus\n251 HTTP Routes (100% FastAPI ↔ stdlib-http) · SSE JobQueue (6 kinds) · Terminal Shell · MCP 2026-07-28 (50 tools) · kas.plugins"]
-    L3["L3 · Domain Services & AI Engines\nExplorer v2 · Digitizer Studio v2 (OCR/HTR/VAD/Batch/Builders) · File Studio · Second Brain · Hybrid GraphRAG · 3-Way Bisync"]
-    L2["L2 · Local-First SQLite Data Plane (WAL Schema v8)\n33 Tables · doc_uid · 3 FTS5 Indexes · Vector Embeddings · File Revisions · Undo Journal · PBKDF2 Auth"]
+    L5["L5 · Clients & Surfaces\nDesktop Workspace · Digitizer Workbench · File Studio · Web PWA · Android APK v2 (v30000) · CLI · MCP Clients"]
+    L4["L4 · Unified Transport & Plugin Bus\n261 HTTP Routes (100% FastAPI ↔ stdlib-http) · HLC Oplog & MCP Audit APIs · SSE JobQueue (6 kinds) · Terminal Shell · MCP 2026-07-28 (50 tools) · kas.plugins"]
+    L3["L3 · Domain Services & AI Engines\nExplorer v2 · Digitizer Studio v2 (OCR/HTR/VAD/Batch/Builders) · File Studio · Second Brain · Hybrid GraphRAG PPR · HLC/CRDT Bisync"]
+    L2["L2 · Local-First SQLite Data Plane (WAL Schema v9)\n36 Tables · doc_uid · 3 FTS5 Indexes · Vector Embeddings/vec0 · HLC Oplog · MCP Audit Log · File Revisions · Undo Journal · PBKDF2 Auth"]
     L1["L1 · Multi-Vault Storage Backends (5 Adapters)\nLocal FS/NAS · Google Drive API · WebDAV (RFC 4918) · S3 / R2 / MinIO (SigV4) · rclone"]
 
     L5 --> L4
@@ -56,8 +56,8 @@ karius-academic-system/
 ├── src/karius_academic_system/
 │   ├── core/          # Vaults, VaultContext, 5 backends, OAuth, settings, accounts,
 │   │                  # naming/naming_rules, catalog_spec, JobQueue, plugins.py, logger
-│   ├── store/         # sqlite_store.py (WAL Schema v8, 33 bảng), academic_store.py, legacy_compat.py
-│   ├── ops/           # explorer_ops.py, file_studio.py, knowledge_graph.py, knowledge_canvas.py,
+│   ├── store/         # sqlite_store.py (WAL Schema v9, 36 bảng), academic_store.py, legacy_compat.py
+│   ├── ops/           # explorer_ops.py, file_studio.py, knowledge_graph.py, graph_ppr.py, knowledge_canvas.py,
 │   │                  # spaced_repetition.py, second_brain_pro.py, citations.py, reader_notes.py,
 │   │                  # smart_rules.py, sync_engine.py, naming_pipeline.py, auditor/normalizer/dedup,
 │   │                  # indexer/ingestor/transfer/watcher/fswatch/updater/uninstaller/doctor
@@ -67,13 +67,13 @@ karius-academic-system/
 │   │                  # Figure/Table/Equation, Hybrid VLM, HTR Review), audio (VAD chunking),
 │   │                  # builders (DOCX/PDF/PPTX/EPUB 3.3/LaTeX/SecondBrain/Markup),
 │   │                  # pipelines/studio.py & pipelines/project.py (Batch/Rolling Checkpoint) & cli.py
-│   ├── ai/            # rag.py (BM25 + Vector RRF), study_studio.py, bridge.py (LLM/SSE),
+│   ├── ai/            # rag.py (BM25 + Vector RRF/vec0), study_studio.py, bridge.py (LLM/SSE),
 │   │                  # naming_ai.py, tools.py (50 tool schemas + executors), mcp_server.py
 │   ├── web/           # app.py (85 core routes + FastAPI/stdlib dispatcher),
-│   │                  # 9 module routes_*.py (166 routes_v2), streaming.py, desktop.py,
+│   │                  # 9 module routes_*.py (176 routes_v2), streaming.py, desktop.py,
 │   │                  # lifecycle.py, android_bridge.py, static/ (SPA ES Modules + PWA)
 │   ├── cli/           # main.py (52 lệnh + 16 bí danh), pipelines.py, terminal.py, console.py
-│   └── sync/          # drive_deploy.py, github_sync.py
+│   └── sync/          # hlc_crdt.py (HLC + CRDT Oplog), drive_deploy.py, github_sync.py
 ├── packaging/         # sync_version.py (SSOT), build_sac_bundle.py, build_binary.py,
 │                      # build_android_apk.py, windows/, android/ (Gradle + Chaquopy)
 ├── website/           # Website chính thức GitHub Pages (song ngữ VI/EN, Archival Paper / Obsidian Ink)
@@ -116,11 +116,11 @@ kas doctor --json
 
 ---
 
-## 4. Tầng Dữ liệu SQLite WAL Schema v8 & Migration
+## 4. Tầng Dữ liệu SQLite WAL Schema v9 & Migration
 
-Tất cả dữ liệu chỉ mục và trạng thái của mỗi kho được lưu trong `kas.db` (bật `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, `busy_timeout`) quản lý bởi [`src/karius_academic_system/store/sqlite_store.py`](../src/karius_academic_system/store/sqlite_store.py) (`SCHEMA_VERSION = 8`).
+Tất cả dữ liệu chỉ mục và trạng thái của mỗi kho được lưu trong `kas.db` (bật `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, `busy_timeout`) quản lý bởi [`src/karius_academic_system/store/sqlite_store.py`](../src/karius_academic_system/store/sqlite_store.py) (`SCHEMA_VERSION = 9`).
 
-### 4.1. Tiến hóa Schema (`v1` → `v8`)
+### 4.1. Tiến hóa Schema (`v1` → `v9`)
 
 | Schema | Phiên bản KAS | Nhóm bảng bổ sung |
 | :---: | :---: | :--- |
@@ -132,10 +132,11 @@ Tất cả dữ liệu chỉ mục và trạng thái của mỗi kho được l�
 | **v6** | v2.6.0 | Second Brain Knowledge Graph: `notes`, `notes_fts`, `knowledge_links`, `graph_views`, `note_templates` |
 | **v7** | v2.7.0 | Second Brain Complete: `canvas_boards`, `flashcards`, `flashcard_reviews` |
 | **v8** | v2.8.0 | KAS File Studio: `file_revisions` (lưu ảnh chụp lịch sử trước khi ghi & khôi phục 1 chạm) |
+| **v9** | v3.0.0+ | Đồng bộ HLC/CRDT & Kiểm toán MCP: `sync_oplog`, `sync_peer_watermarks`, `mcp_audit_log` |
 
-Tổng cộng **33 bảng** (gồm **3 bảng ảo FTS5**: `items_fts`, `chunks_fts`, `notes_fts`).
+Tổng cộng **36 bảng** (gồm **3 bảng ảo FTS5**: `items_fts`, `chunks_fts`, `notes_fts`).
 
-### 4.2. Quy tắc viết Migration mới (`v8` → `v9`)
+### 4.2. Quy tắc viết Migration mới (`v9` → `v10`)
 
 1. Tăng `SCHEMA_VERSION` trong `src/karius_academic_system/store/sqlite_store.py`.
 2. Thêm khối `CREATE TABLE IF NOT EXISTS ...` và chỉ mục cần thiết vào `DDL` / hàm `_migrate(...)` sao cho **idempotent** (chạy lại nhiều lần không lỗi).

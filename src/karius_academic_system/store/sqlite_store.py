@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_items_fts_ascii ON items_fts(name_ascii);
 """
 
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # Schema v2 (KAS 2.0.0): tài liệu có định danh bền vững `doc_uid` + phân đoạn văn bản toàn văn.
 _SCHEMA_V2_SQL = """
@@ -447,6 +447,48 @@ CREATE INDEX IF NOT EXISTS idx_filerev_item ON file_revisions(item_id, created_a
 CREATE INDEX IF NOT EXISTS idx_filerev_time ON file_revisions(created_at DESC);
 """
 
+# Schema v9 (KAS v3.5+ / ADR-03 & ADR-02): Nhật ký thao tác HLC/CRDT bất biến, mốc đồng bộ ngang hàng & nhật ký kiểm toán MCP
+_SCHEMA_V9_SQL = """
+CREATE TABLE IF NOT EXISTS sync_oplog (
+    op_id TEXT PRIMARY KEY,
+    hlc_wall_ms INTEGER NOT NULL,
+    hlc_logical INTEGER NOT NULL,
+    device_id TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    merge_strategy TEXT NOT NULL DEFAULT 'lww_register',
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    schema_rev INTEGER NOT NULL DEFAULT 9,
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sync_oplog_hlc
+    ON sync_oplog(hlc_wall_ms, hlc_logical, device_id);
+CREATE INDEX IF NOT EXISTS idx_sync_oplog_entity
+    ON sync_oplog(entity_type, entity_id, hlc_wall_ms DESC, hlc_logical DESC, device_id DESC);
+
+CREATE TABLE IF NOT EXISTS sync_peer_watermarks (
+    peer_id TEXT PRIMARY KEY,
+    last_hlc_wall_ms INTEGER NOT NULL DEFAULT 0,
+    last_hlc_logical INTEGER NOT NULL DEFAULT 0,
+    last_device_id TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS mcp_audit_log (
+    audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts_utc TEXT NOT NULL,
+    method TEXT NOT NULL,
+    target TEXT NOT NULL,
+    args_sha256 TEXT NOT NULL DEFAULT '',
+    policy TEXT NOT NULL DEFAULT '',
+    decision TEXT NOT NULL DEFAULT 'allowed',
+    ipi_flagged INTEGER NOT NULL DEFAULT 0,
+    detail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_audit_ts ON mcp_audit_log(ts_utc DESC);
+"""
+
 _CHUNKS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     chunk_id UNINDEXED,
@@ -576,7 +618,7 @@ class StorageDB:
             return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
 
     def _migrate(self) -> None:
-        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → v2 → v3 → v4 → v5 → v6)."""
+        """Di trú lược đồ không phá huỷ dữ liệu theo `PRAGMA user_version` (v0/v1 → ... → v8 → v9)."""
         current = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
         if current < 2:
             self._conn.executescript(_SCHEMA_V2_SQL)
@@ -627,6 +669,8 @@ class StorageDB:
             self._conn.executescript(_SCHEMA_V7_SQL)
         if current < 8:
             self._conn.executescript(_SCHEMA_V8_SQL)
+        if current < 9:
+            self._conn.executescript(_SCHEMA_V9_SQL)
         try:
             self._conn.executescript(_CHUNKS_FTS5_SQL)
             self.has_chunks_fts = True
@@ -944,8 +988,94 @@ class StorageDB:
                 raise
         return {"doc_uid": uid, "chunks": len(parts)}
 
+    def ensure_vec0_index(self, dim: int, embed_model: str) -> bool:
+        """Bảo đảm bảng ảo `sqlite-vec` (`chunks_vec0`) khớp số chiều `dim` và tên mô hình `embed_model`."""
+        if not self.has_sqlite_vec or dim <= 0:
+            return False
+        meta = self.get_meta("vec0_index_meta")
+        need_recreate = not (
+            isinstance(meta, dict)
+            and int(meta.get("dim") or 0) == int(dim)
+            and str(meta.get("embed_model") or "") == str(embed_model)
+        )
+        try:
+            with self._lock:
+                if need_recreate:
+                    self._conn.execute("DROP TABLE IF EXISTS chunks_vec0")
+                self._conn.execute(
+                    f"CREATE VIRTUAL TABLE IF NOT EXISTS chunks_vec0 USING vec0("
+                    f"chunk_id INTEGER PRIMARY KEY, embedding float[{int(dim)}])"
+                )
+                self._conn.commit()
+            if need_recreate:
+                self.set_meta("vec0_index_meta", {"dim": int(dim), "embed_model": str(embed_model)})
+            return True
+        except Exception:
+            return False
+
+    def upsert_vec0_chunks(self, updates: Sequence[Tuple[int, str, bytes]]) -> int:
+        """Đồng bộ hàng loạt vector float32 vào bảng ảo `chunks_vec0` khi `sqlite-vec` khả dụng (fallback an toàn)."""
+        if not self.has_sqlite_vec or not updates:
+            return 0
+        first_model = str(updates[0][1] or "")
+        first_blob = updates[0][2]
+        dim = len(first_blob) // 4 if first_blob else 0
+        if dim <= 0 or not self.ensure_vec0_index(dim, first_model):
+            return 0
+        expected_bytes = dim * 4
+        valid = [(int(cid), sqlite3.Binary(blob)) for cid, m, blob in updates if m == first_model and len(blob) == expected_bytes]
+        if not valid:
+            return 0
+        try:
+            with self._lock:
+                self._conn.executemany("DELETE FROM chunks_vec0 WHERE chunk_id = ?", [(cid,) for cid, _ in valid])
+                self._conn.executemany("INSERT INTO chunks_vec0(chunk_id, embedding) VALUES (?, ?)", valid)
+                self._conn.commit()
+            return len(valid)
+        except Exception:
+            return 0
+
+    def search_vec0_knn(
+        self,
+        query_blob: bytes,
+        *,
+        dim: int,
+        embed_model: str,
+        k: int = 50,
+    ) -> Optional[List[Tuple[int, float]]]:
+        """Truy vấn láng giềng gần nhất trực tiếp qua `sqlite-vec` `vec0`; trả về `None` nếu chưa khả dụng/chưa đồng bộ."""
+        if not self.has_sqlite_vec or not query_blob or dim <= 0 or len(query_blob) != dim * 4:
+            return None
+        meta = self.get_meta("vec0_index_meta")
+        if not (
+            isinstance(meta, dict)
+            and int(meta.get("dim") or 0) == int(dim)
+            and str(meta.get("embed_model") or "") == str(embed_model)
+        ):
+            return None
+        try:
+            with self._lock:
+                cur = self._conn.cursor()
+                cur.row_factory = None
+                vec_count = int(cur.execute("SELECT COUNT(*) FROM chunks_vec0").fetchone()[0] or 0)
+                if vec_count <= 0:
+                    return None
+                rows = cur.execute(
+                    "SELECT chunk_id, distance FROM chunks_vec0 WHERE embedding MATCH ? AND k = ? ORDER BY distance ASC",
+                    (sqlite3.Binary(query_blob), max(1, int(k))),
+                ).fetchall()
+            out: List[Tuple[int, float]] = []
+            for cid, dist in rows:
+                # Vector đã chuẩn hóa L2: ||u - v||^2 = 2 - 2*cos(u, v) => cos = 1 - d^2 / 2
+                d = float(dist)
+                cos_sim = max(-1.0, min(1.0, 1.0 - (d * d) * 0.5))
+                out.append((int(cid), cos_sim))
+            return out
+        except Exception:
+            return None
+
     def update_chunk_vectors(self, updates: Sequence[Tuple[int, str, bytes]]) -> int:
-        """Lưu hàng loạt vector float32 (`(chunk_id, embed_model, blob)`) vào `doc_chunks`."""
+        """Lưu hàng loạt vector float32 (`(chunk_id, embed_model, blob)`) vào `doc_chunks` (và `chunks_vec0` nếu có)."""
         if not updates:
             return 0
         now = now_utc_iso()
@@ -955,7 +1085,63 @@ class StorageDB:
                 [(model, sqlite3.Binary(blob), now, int(cid)) for cid, model, blob in updates],
             )
             self._conn.commit()
+        if self.has_sqlite_vec:
+            self.upsert_vec0_chunks(updates)
         return len(updates)
+
+    def iter_chunk_vectors(
+        self,
+        *,
+        branch: Optional[str] = None,
+        item_ids: Optional[Sequence[str]] = None,
+    ) -> List[Tuple[int, str, Optional[bytes]]]:
+        """Quét siêu nhẹ chỉ 3 cột `(chunk_id, embed_model, vector_f32)` bằng tuple thuần (không đọc text / không tạo dict)."""
+        params: List[Any] = []
+        if branch:
+            prefix = branch.rstrip("/") + "/"
+            sql = (
+                "SELECT c.chunk_id, c.embed_model, c.vector_f32 "
+                "FROM doc_chunks c JOIN items i ON i.id = c.item_id "
+                "WHERE (i.parent_path = ? OR i.parent_path LIKE ?)"
+            )
+            params.extend([branch, prefix + "%"])
+        else:
+            sql = "SELECT c.chunk_id, c.embed_model, c.vector_f32 FROM doc_chunks c WHERE 1=1"
+        if item_ids:
+            clean_ids = [str(x) for x in item_ids if str(x)]
+            if clean_ids:
+                ph = ",".join("?" for _ in clean_ids)
+                sql += f" AND (c.item_id IN ({ph}) OR c.doc_uid IN ({ph}))"
+                params.extend(clean_ids)
+                params.extend(clean_ids)
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.row_factory = None
+            rows = cur.execute(sql, params).fetchall()
+        return [(int(r[0]), str(r[1] or ""), r[2]) for r in rows]
+
+    def get_chunks_by_ids(self, chunk_ids: Sequence[int]) -> Dict[int, Dict[str, Any]]:
+        """Nạp đầy đủ siêu dữ liệu & nội dung theo lô chỉ cho tập `chunk_id` đã lọt vào top ứng viên."""
+        unique_ids = [int(cid) for cid in dict.fromkeys(chunk_ids)]
+        if not unique_ids:
+            return {}
+        out: Dict[int, Dict[str, Any]] = {}
+        with self._lock:
+            for start in range(0, len(unique_ids), 500):
+                batch = unique_ids[start : start + 500]
+                ph = ",".join("?" for _ in batch)
+                sql = (
+                    "SELECT c.chunk_id, c.item_id, c.doc_uid, c.chunk_index, c.page_no, c.heading, c.locator, "
+                    "c.text_content, c.text_ascii, c.embed_model, c.vector_f32, "
+                    "COALESCE(i.name, c.item_id) AS name, COALESCE(i.parent_path, '') AS parent_path, "
+                    "COALESCE(i.mime_type, '') AS mime_type, COALESCE(i.size, 0) AS size, "
+                    "COALESCE(i.modified_time, '') AS modified_time "
+                    f"FROM doc_chunks c LEFT JOIN items i ON i.id = c.item_id WHERE c.chunk_id IN ({ph})"
+                )
+                for r in self._conn.execute(sql, batch).fetchall():
+                    d = dict(r)
+                    out[int(d["chunk_id"])] = d
+        return out
 
     def iter_chunks(
         self,
@@ -999,6 +1185,18 @@ class StorageDB:
 
     def delete_doc_chunks(self, item_id: str) -> None:
         with self._lock:
+            if self.has_sqlite_vec:
+                try:
+                    cids = [
+                        (int(r[0]),)
+                        for r in self._conn.execute(
+                            "SELECT chunk_id FROM doc_chunks WHERE item_id = ?", (item_id,)
+                        ).fetchall()
+                    ]
+                    if cids:
+                        self._conn.executemany("DELETE FROM chunks_vec0 WHERE chunk_id = ?", cids)
+                except Exception:
+                    pass
             if self.has_chunks_fts:
                 self._conn.execute("DELETE FROM chunks_fts WHERE item_id = ?", (item_id,))
             self._conn.execute("DELETE FROM doc_chunks WHERE item_id = ?", (item_id,))

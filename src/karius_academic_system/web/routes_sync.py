@@ -202,6 +202,68 @@ def _h_lan_metadata_post(params: Dict[str, str], query: Dict[str, str], body: Di
     return 200, se.merge_metadata_bundle(body)
 
 
+def _h_oplog_status(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    peer_id = str(query.get("peer_id") or "").strip()
+    device_id = str(query.get("device_id") or "kas-local").strip() or "kas-local"
+    return 200, se.hlc_oplog_status(peer_id=peer_id, device_id=device_id)
+
+
+def _h_oplog_delta_get(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    peer_id = str(query.get("peer_id") or "").strip()
+    device_id = str(query.get("device_id") or "kas-local").strip() or "kas-local"
+    raw_lim = query.get("limit") or "5000"
+    try:
+        limit = max(1, min(10000, int(raw_lim)))
+    except ValueError:
+        limit = 5000
+    return 200, se.export_hlc_oplog_delta(peer_id=peer_id, device_id=device_id, limit=limit)
+
+
+def _h_oplog_append_post(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    if not isinstance(body, dict):
+        return 400, {"ok": False, "detail": "Payload thao tác HLC không hợp lệ."}
+    entity_type = str(body.get("entity_type") or "").strip()
+    entity_id = str(body.get("entity_id") or "").strip()
+    if not entity_type or not entity_id:
+        return 400, {"ok": False, "detail": "Cần cung cấp `entity_type` và `entity_id`."}
+    raw_payload = body.get("payload")
+    payload = raw_payload if isinstance(raw_payload, dict) else {}
+    device_id = str(body.get("device_id") or "kas-local").strip() or "kas-local"
+    merge_strategy = str(body.get("merge_strategy") or "lww_register").strip() or "lww_register"
+    is_deleted = bool(body.get("is_deleted", False))
+    try:
+        res = se.append_hlc_oplog_op(
+            entity_type,
+            entity_id,
+            payload,
+            merge_strategy=merge_strategy,
+            is_deleted=is_deleted,
+            device_id=device_id,
+        )
+        return 200, res
+    except ValueError as exc:
+        return 400, {"ok": False, "detail": str(exc)}
+
+
+def _h_oplog_apply_post(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    if not isinstance(body, dict) or not isinstance(body.get("ops"), list):
+        return 400, {"ok": False, "detail": "Payload áp dụng delta HLC phải có danh sách `ops`."}
+    peer_id = str(body.get("peer_id") or query.get("peer_id") or "").strip()
+    device_id = str(body.get("device_id") or "kas-local").strip() or "kas-local"
+    return 200, se.apply_hlc_oplog_delta(body, peer_id=peer_id, device_id=device_id)
+
+
+def _h_oplog_compact_post(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    b = body if isinstance(body, dict) else {}
+    raw_days = b.get("keep_tombstone_days", 90)
+    try:
+        keep_days = max(1, int(raw_days))
+    except (TypeError, ValueError):
+        keep_days = 90
+    device_id = str(b.get("device_id") or "kas-local").strip() or "kas-local"
+    return 200, se.compact_hlc_oplog(keep_tombstone_days=keep_days, device_id=device_id)
+
+
 def _h_lan_run(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     remote_url = str(body.get("remote_url") or "").strip()
     if not remote_url:
@@ -329,7 +391,7 @@ def _h_backends_test(params: Dict[str, str], query: Dict[str, str], body: Dict[s
 
 
 def build_sync_routes(route_cls: Callable[..., Any]) -> List[Any]:
-    """Tạo danh sách tuyến v2.3.0 (Đồng bộ 2 chiều, Đa kho Đám mây, Android Pairing QR & Share-to-KAS)."""
+    """Tạo danh sách tuyến Đồng bộ 2 chiều, HLC/CRDT Oplog (Schema v9), Đa kho Đám mây & Android APK v2."""
     return [
         route_cls("GET", "/api/sync/status", _h_sync_status, summary="Tổng quan đồng bộ 2 chiều, thiết bị, ghim ngoại tuyến & xung đột"),
         route_cls("GET", "/api/sync/peers", _h_sync_peers_list, summary="Danh sách thiết bị / kho đồng bộ ngang hàng"),
@@ -343,6 +405,11 @@ def build_sync_routes(route_cls: Callable[..., Any]) -> List[Any]:
         route_cls("POST", "/api/sync/lan/diff", _h_lan_diff, summary="So sánh delta 3 chiều giữa 2 manifest LAN"),
         route_cls("GET", "/api/sync/lan/metadata", _h_lan_metadata_get, summary="Xuất gói siêu dữ liệu học thuật (highlights/notes/tags/citations)"),
         route_cls("POST", "/api/sync/lan/metadata", _h_lan_metadata_post, summary="Hợp nhất 2 chiều gói siêu dữ liệu học thuật qua LAN"),
+        route_cls("GET", "/api/sync/oplog/status", _h_oplog_status, summary="Trạng thái đồng hồ HLC, nhật ký thao tác CRDT & mốc đồng bộ ngang hàng"),
+        route_cls("GET", "/api/sync/oplog/delta", _h_oplog_delta_get, summary="Xuất lô delta thao tác HLC/CRDT mới hơn watermark của peer"),
+        route_cls("POST", "/api/sync/oplog/append", _h_oplog_append_post, summary="Ghi một thao tác cục bộ gắn nhãn HLC vào sync_oplog"),
+        route_cls("POST", "/api/sync/oplog/apply", _h_oplog_apply_post, summary="Áp dụng giao hoán–lũy đẳng lô thao tác HLC/CRDT từ thiết bị ngang hàng"),
+        route_cls("POST", "/api/sync/oplog/compact", _h_oplog_compact_post, summary="Nén an toàn các bản ghi LWW cũ trong sync_oplog"),
         route_cls("GET", "/api/sync/lan/file", None, stream="lan_file_get", summary="Tải tệp nhị phân delta qua LAN"),
         route_cls("POST", "/api/sync/lan/file", None, stream="lan_file_put", summary="Gửi tệp nhị phân delta qua LAN kèm kiểm chứng SHA-256"),
         route_cls("POST", "/api/sync/lan/run", _h_lan_run, summary="Chạy đồng bộ 2 chiều PC ↔ Android LAN Delta Sync"),

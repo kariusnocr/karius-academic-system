@@ -1,9 +1,9 @@
 /**
- * Karius Academic System (KAS v2.9.0) — Docs Hub Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v3.0.0) — Docs Hub Bilingual Dictionary (VI / EN)
  */
 export const PAGE_DICT = {
   vi: {
-    "meta.docs.title": "Tài liệu KAS v2.9.0 — Quickstart, 52 CLI, Digitizer Studio, Second Brain & 50 MCP",
+    "meta.docs.title": "Tài liệu KAS v3.0.0 — Quickstart, 52 CLI, Digitizer Studio, Second Brain & 50 MCP",
     "meta.docs.description":
       "Hướng dẫn bắt đầu nhanh 5 phút, tra cứu 52 lệnh CLI kas (studio, brain, file, shell, dat-ten), quy ước Chuẩn V6/Danh mục V7, cấu hình MCP 2026-07-28 (50 công cụ) và Plugin SDK kas.plugins.",
 
@@ -15,7 +15,7 @@ export const PAGE_DICT = {
     "docs.tocPlugins": "5. Plugin SDK (kas.plugins)",
     "docs.tocFaq": "6. Khắc phục sự cố (FAQ)",
 
-    "docs.kicker": "TÀI LIỆU KỸ THUẬT · KAS v2.9.0",
+    "docs.kicker": "TÀI LIỆU KỸ THUẬT · KAS v3.0.0",
     "docs.h1": "Tài liệu & Hướng dẫn Vận hành KAS",
     "docs.lead":
       "Mọi lệnh dòng lệnh (Digitizer Studio, Second Brain, File Studio, Terminal), quy ước Chuẩn V6/V7, cấu hình tích hợp AI qua MCP 2026-07-28 (50 công cụ) và Plugin SDK được tập trung tại một nơi.",
@@ -59,7 +59,7 @@ export const PAGE_DICT = {
     "docs.faq3A": "Không. Mọi bản phát hành kas-android.apk đều dùng cùng chứng chỉ ký phát hành vĩnh viễn SHA-1 cố định nên có thể cài đè trực tiếp.",
   },
   en: {
-    "meta.docs.title": "KAS v2.9.0 Docs — Quickstart, 52 CLI, Digitizer Studio, Second Brain & 50 MCP",
+    "meta.docs.title": "KAS v3.0.0 Docs — Quickstart, 52 CLI, Digitizer Studio, Second Brain & 50 MCP",
     "meta.docs.description":
       "5-minute quickstart, searchable 52-command CLI explorer (studio, brain, file, shell, dat-ten), Chuẩn V6/V7 catalog rules, MCP 2026-07-28 JSON config generator (50 tools), and kas.plugins SDK.",
 
@@ -71,7 +71,7 @@ export const PAGE_DICT = {
     "docs.tocPlugins": "5. Plugin SDK (kas.plugins)",
     "docs.tocFaq": "6. Troubleshooting (FAQ)",
 
-    "docs.kicker": "TECHNICAL DOCUMENTATION · KAS v2.9.0",
+    "docs.kicker": "TECHNICAL DOCUMENTATION · KAS v3.0.0",
     "docs.h1": "KAS Documentation & Operations Guide",
     "docs.lead":
       "Every CLI command (Digitizer Studio, Second Brain, File Studio, Terminal), Chuẩn V6/V7 naming convention, MCP 2026-07-28 (50 tools) config snippet, and plugin hook documented in one place.",

@@ -65,7 +65,7 @@ class TestV15UiRedesign(unittest.TestCase):
             conn.close()
 
     def test_version_and_static_asset_delivery(self) -> None:
-        self.assertTrue(__version__.startswith(("1.", "2.")), __version__)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split(".")[:3]), (1, 0, 0))
 
         code, ctype, raw_html = self._get("/")
         self.assertEqual(code, 200)

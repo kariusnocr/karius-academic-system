@@ -6,7 +6,6 @@ hoặc `ocrmypdf`, KAS vẫn hoạt động trơn tru bằng bộ đọc chuẩn
 
 from __future__ import annotations
 
-import importlib.util
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -20,10 +19,9 @@ RICH_DOC_EXTS = frozenset({".pdf", ".docx", ".pptx", ".xlsx", ".html", ".htm", "
 
 
 def _has_module(name: str) -> bool:
-    try:
-        return importlib.util.find_spec(name) is not None
-    except Exception:
-        return False
+    from karius_academic_system.studio.core.engines import has_python_module
+
+    return has_python_module(name)
 
 
 def detect_v21_engines() -> Dict[str, Any]:
@@ -127,7 +125,7 @@ def transcribe_media_file(
     index_into_db: bool = False,
     db: Optional[StorageDB] = None,
 ) -> Dict[str, Any]:
-    """Phiên âm bài giảng audio/video (tiếng Việt / Anh) bằng `faster-whisper` và tùy chọn nạp thẳng vào FTS5/RAG."""
+    """Phiên âm bài giảng audio/video qua lõi `studio.audio.transcriber` và tùy chọn nạp thẳng vào FTS5/RAG."""
     p = Path(path).resolve()
     if not p.is_file():
         return {"ok": False, "engine": "faster-whisper", "error": f"Không tìm thấy tệp âm thanh/video: {p}"}
@@ -141,24 +139,23 @@ def transcribe_media_file(
 
     t0 = time.monotonic()
     try:
-        from faster_whisper import WhisperModel  # type: ignore
+        from karius_academic_system.studio.audio.transcriber import _transcribe_faster_whisper
 
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
-        raw_segs, info = model.transcribe(str(p), language=language or None, vad_filter=True)
-        segments: List[Dict[str, Any]] = []
-        for s in raw_segs:
-            txt = sc.nfc(getattr(s, "text", "") or "").strip()
-            if txt:
-                segments.append(
-                    {
-                        "start": round(float(getattr(s, "start", 0.0)), 2),
-                        "end": round(float(getattr(s, "end", 0.0)), 2),
-                        "text": txt,
-                    }
-                )
+        studio_segs, det_lang, duration = _transcribe_faster_whisper(
+            p,
+            language=language,
+            model_size=model_size,
+        )
+        segments: List[Dict[str, Any]] = [
+            {
+                "start": s.start_sec,
+                "end": s.end_sec,
+                "text": sc.nfc(s.text),
+            }
+            for s in studio_segs
+            if s.text.strip()
+        ]
         transcript = format_transcript_segments(segments)
-        det_lang = str(getattr(info, "language", "") or language or "")
-        duration = round(float(getattr(info, "duration", 0.0) or 0.0), 2)
     except Exception as exc:
         return {"ok": False, "engine": "faster-whisper", "path": str(p), "error": str(exc)}
 

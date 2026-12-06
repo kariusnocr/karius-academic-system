@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import array
 import hashlib
+import heapq
 import json
 import math
 import re
@@ -22,13 +23,15 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from karius_academic_system import core as sc
 from karius_academic_system.store.sqlite_store import CHUNK_TARGET_CHARS, MAX_CHUNKS_PER_DOC, StorageDB, split_text_chunks
 
-LOCAL_EMBED_DIM = 192
-LOCAL_EMBED_MODEL = f"local_tfidf:{LOCAL_EMBED_DIM}"
+LOCAL_EMBED_DIM = 256
+LOCAL_EMBED_MODEL = f"local_vi_nfc:{LOCAL_EMBED_DIM}"
 DEFAULT_RRF_K = 60
+
+_SUMPROD: Optional[Callable[[Sequence[float], Sequence[float]], float]] = getattr(math, "sumprod", None)
 
 EMBEDDING_PROVIDERS: Dict[str, Dict[str, Any]] = {
     "local_tfidf": {
-        "name": "KAS Local Hybrid Vector (100% Ngoại Tuyến, Không Cần GPU/API)",
+        "name": "KAS Local Hybrid Vector (100% Ngoại Tuyến, Bảo Toàn Dấu Tiếng Việt)",
         "default_model": LOCAL_EMBED_MODEL,
         "default_base_url": "",
         "requires_api_key": False,
@@ -67,10 +70,26 @@ _STOPWORDS = frozenset(
     }
 )
 
+_STOPWORDS_NFC = frozenset(
+    {
+        "và", "của", "là", "trong", "cho", "với", "các", "những", "một", "được", "khi", "từ", "đến",
+        "này", "đó", "như", "về", "theo", "tại", "có", "không", "đã", "sẽ", "đang", "hay", "hoặc",
+        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "into", "about",
+    }
+)
+
+_NFC_WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
 
 def _tokenize_ascii(text: str) -> List[str]:
     norm = sc.strip_accents(text or "").lower()
     return [t for t in re.findall(r"[a-z0-9]+", norm) if len(t) >= 2 and t not in _STOPWORDS]
+
+
+def _tokenize_nfc(text: str) -> List[str]:
+    """Tách từ chuẩn Unicode NFC bảo toàn trọn vẹn 6 thanh điệu và dấu phụ tiếng Việt (ADR-02)."""
+    norm = sc.nfc(text or "").lower()
+    return [t for t in _NFC_WORD_RE.findall(norm) if len(t) >= 2 and t not in _STOPWORDS_NFC]
 
 
 def pack_vector(vec: Sequence[float]) -> bytes:
@@ -88,7 +107,8 @@ def unpack_vector(blob: Any) -> array.array:
 
 
 def _l2_normalize(vec: List[float]) -> List[float]:
-    norm = math.sqrt(sum(v * v for v in vec))
+    norm_sq = _SUMPROD(vec, vec) if _SUMPROD is not None else sum(v * v for v in vec)
+    norm = math.sqrt(norm_sq)
     if norm <= 1e-12:
         return vec
     inv = 1.0 / norm
@@ -96,42 +116,57 @@ def _l2_normalize(vec: List[float]) -> List[float]:
 
 
 def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
-    """Tính độ tương đồng cosine giữa 2 vector cùng chiều (hỗ trợ cả `array('f')` và `list[float]`)."""
+    """Tính độ tương đồng cosine giữa 2 vector cùng chiều (tăng tốc qua `math.sumprod` trên Python 3.12+)."""
     n = min(len(a), len(b))
     if n == 0 or len(a) != len(b):
         return 0.0
-    dot = 0.0
-    na = 0.0
-    nb = 0.0
-    for x, y in zip(a, b):
-        dot += x * y
-        na += x * x
-        nb += y * y
+    if _SUMPROD is not None:
+        dot = _SUMPROD(a, b)
+        na = _SUMPROD(a, a)
+        nb = _SUMPROD(b, b)
+    else:
+        dot = 0.0
+        na = 0.0
+        nb = 0.0
+        for x, y in zip(a, b):
+            dot += x * y
+            na += x * x
+            nb += y * y
     denom = math.sqrt(na * nb)
     return float(dot / denom) if denom > 1e-12 else 0.0
 
 
 def local_tfidf_embed(text: str, dim: int = LOCAL_EMBED_DIM) -> List[float]:
-    """Tạo vector ngữ nghĩa đặc 192 chiều hoàn toàn ngoại tuyến (unigram + bigram + char-3gram có dấu/không dấu)."""
-    tokens = _tokenize_ascii(text)
-    if not tokens:
+    """Tạo vector đặc 512 chiều ngoại tuyến bảo toàn thanh điệu tiếng Việt (kênh chính NFC + cầu nối hồi tưởng ASCII nhẹ)."""
+    nfc_tokens = _tokenize_nfc(text)
+    ascii_tokens = _tokenize_ascii(text)
+    if not nfc_tokens and not ascii_tokens:
         return [0.0] * dim
 
-    features: Counter[str] = Counter()
-    for tok in tokens:
-        features[f"w:{tok}"] += 2
-        if len(tok) >= 4:
+    features: Dict[str, float] = {}
+
+    def _add(key: str, w: float) -> None:
+        features[key] = features.get(key, 0.0) + w
+
+    # Kênh 1 (Chính): Unigram, Bigram & Char-3gram chuẩn NFC giữ nguyên thanh điệu tiếng Việt
+    for tok in nfc_tokens:
+        _add(f"wn:{tok}", 2.6)
+        if len(tok) >= 3:
             for i in range(len(tok) - 2):
-                features[f"c:{tok[i : i + 3]}"] += 1
-    for i in range(len(tokens) - 1):
-        features[f"b:{tokens[i]}_{tokens[i + 1]}"] += 2
+                _add(f"cn:{tok[i : i + 3]}", 1.1)
+    for i in range(len(nfc_tokens) - 1):
+        _add(f"bn:{nfc_tokens[i]}_{nfc_tokens[i + 1]}", 3.0)
+
+    # Kênh 2 (Cầu nối hồi tưởng nhẹ): từ đơn ASCII trọng số thấp giúp truy vấn gõ không dấu vẫn khớp tài liệu có dấu
+    for atok in ascii_tokens:
+        _add(f"wa:{atok}", 0.25)
 
     vec = [0.0] * dim
-    for feat, cnt in features.items():
+    for feat, raw_w in features.items():
         h = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
         idx = int.from_bytes(h[:4], "little") % dim
         sign = 1.0 if (h[4] & 1) == 0 else -1.0
-        weight = 1.0 + math.log(float(cnt))
+        weight = raw_w if raw_w < 1.0 else (1.0 + math.log(raw_w))
         vec[idx] += sign * weight
     return _l2_normalize(vec)
 
@@ -412,42 +447,101 @@ def hybrid_search(
             bm25_ranks[cid] = rank
             chunk_meta[cid] = row
 
-        # 2. Kênh Vector KNN (ưu tiên vector đã lưu cùng mô hình; tự tính nhanh bằng local_tfidf nếu chưa nạp)
-        all_chunks = handle.iter_chunks(branch=branch, item_ids=item_ids)
+        # 2. Kênh Vector KNN (ưu tiên native `sqlite-vec` `vec0`; fallback quét nhẹ `iter_chunk_vectors` + nạp lười top ứng viên)
         used_model = LOCAL_EMBED_MODEL
         query_vec: List[float] = []
-        if all_chunks:
-            stored_models = Counter(str(c.get("embed_model") or "") for c in all_chunks if c.get("vector_f32"))
-            dominant_model = stored_models.most_common(1)[0][0] if stored_models else ""
-            if provider != "local_tfidf":
-                used_model, vecs = embed_texts([q], provider=provider, model=model, base_url=base_url, api_key=api_key, allow_fallback=True)
-                query_vec = vecs[0] if vecs else local_tfidf_embed(q)
-            elif dominant_model and dominant_model != LOCAL_EMBED_MODEL:
-                query_vec = local_tfidf_embed(q)
-                used_model = LOCAL_EMBED_MODEL
-            else:
-                query_vec = local_tfidf_embed(q)
-                used_model = LOCAL_EMBED_MODEL
+        if provider != "local_tfidf":
+            used_model, vecs = embed_texts([q], provider=provider, model=model, base_url=base_url, api_key=api_key, allow_fallback=True)
+            query_vec = vecs[0] if vecs else local_tfidf_embed(q)
+        else:
+            query_vec = local_tfidf_embed(q)
+            used_model = LOCAL_EMBED_MODEL
 
-        vec_scored: List[Tuple[float, int, Dict[str, Any]]] = []
-        for c in all_chunks:
-            cid = int(c["chunk_id"])
-            blob = c.get("vector_f32")
-            if blob and c.get("embed_model") == used_model:
-                cvec: Sequence[float] = unpack_vector(blob)
+        vec_scored_ids: List[Tuple[float, int]] = []
+        q_len = len(query_vec)
+        q_norm = math.sqrt(_SUMPROD(query_vec, query_vec) if _SUMPROD is not None else sum(v * v for v in query_vec)) if q_len else 0.0
+        sumprod = _SUMPROD
+        if q_len and q_norm > 1e-12:
+            vec0_hits: Optional[List[Tuple[int, float]]] = None
+            if handle.has_sqlite_vec and not branch and not item_ids:
+                vec0_hits = handle.search_vec0_knn(pack_vector(query_vec), dim=q_len, embed_model=used_model, k=pool_limit)
+            if vec0_hits is not None:
+                for cid, sim in vec0_hits:
+                    if sim > 0.01:
+                        vec_scored_ids.append((sim, cid))
             else:
-                cvec = local_tfidf_embed(f"{c.get('name', '')}\n{c.get('heading', '')}\n{c.get('text_content', '')}")
-            sim = cosine_similarity(query_vec, cvec)
-            if sim > 0.01:
-                vec_scored.append((sim, cid, c))
-        vec_scored.sort(key=lambda x: x[0], reverse=True)
+                raw_vecs = handle.iter_chunk_vectors(branch=branch, item_ids=item_ids)
+                unindexed_ids: List[int] = []
+                inv_q_norm = 1.0 / q_norm
+                for cid, emodel, blob in raw_vecs:
+                    if blob and emodel == used_model:
+                        cvec_view: Sequence[float]
+                        try:
+                            cvec_view = memoryview(blob).cast("f")
+                        except (TypeError, ValueError):
+                            cvec_view = unpack_vector(blob)
+                        if len(cvec_view) != q_len:
+                            continue
+                        # Mọi vector lưu bởi `embed_texts` / `local_tfidf_embed` đều đã chuẩn hóa L2 (||v|| = 1)
+                        if sumprod is not None:
+                            sim = float(sumprod(query_vec, cvec_view)) * inv_q_norm
+                        else:
+                            sim = cosine_similarity(query_vec, cvec_view)
+                        if sim > 0.01:
+                            vec_scored_ids.append((sim, cid))
+                    else:
+                        unindexed_ids.append(cid)
+                if unindexed_ids:
+                    unindexed_meta = handle.get_chunks_by_ids(unindexed_ids)
+                    for cid, c in unindexed_meta.items():
+                        cvec = local_tfidf_embed(f"{c.get('name', '')}\n{c.get('heading', '')}\n{c.get('text_content', '')}")
+                        sim = (
+                            float(sumprod(query_vec, cvec)) * inv_q_norm
+                            if (sumprod is not None and len(cvec) == q_len)
+                            else cosine_similarity(query_vec, cvec)
+                        )
+                        if sim > 0.01:
+                            vec_scored_ids.append((sim, cid))
+                            chunk_meta.setdefault(cid, c)
+
+        top_vec = heapq.nlargest(pool_limit, vec_scored_ids, key=lambda x: x[0])
+        missing_meta_ids = [cid for _, cid in top_vec if cid not in chunk_meta]
+        if missing_meta_ids:
+            chunk_meta.update(handle.get_chunks_by_ids(missing_meta_ids))
 
         vec_ranks: Dict[int, int] = {}
         vec_sims: Dict[int, float] = {}
-        for rank, (sim, cid, c) in enumerate(vec_scored[:pool_limit], start=1):
-            vec_ranks[cid] = rank
-            vec_sims[cid] = sim
-            chunk_meta.setdefault(cid, c)
+        for rank, (sim, cid) in enumerate(top_vec, start=1):
+            if cid in chunk_meta:
+                vec_ranks[cid] = rank
+                vec_sims[cid] = sim
+
+        # 2b. Kênh đối khớp từ vựng bảo toàn thanh điệu NFC (ADR-02: phá thế đồng hạng ASCII khi truy vấn có dấu tiếng Việt)
+        nfc_query_tokens = _tokenize_nfc(q)
+        has_diacritics = sc.nfc(q).lower() != sc.strip_accents(q).lower()
+        nfc_ranks: Dict[int, int] = {}
+        if has_diacritics and nfc_query_tokens:
+            q_nfc_set = set(nfc_query_tokens)
+            q_nfc_bigrams = {f"{nfc_query_tokens[i]}_{nfc_query_tokens[i + 1]}" for i in range(len(nfc_query_tokens) - 1)}
+            nfc_scored: List[Tuple[float, int]] = []
+            for cid, meta in chunk_meta.items():
+                doc_nfc_toks = _tokenize_nfc(f"{meta.get('name', '')} {meta.get('heading', '')} {meta.get('text_content', '')}")
+                if not doc_nfc_toks:
+                    continue
+                doc_nfc_set = set(doc_nfc_toks)
+                uni_hits = len(q_nfc_set & doc_nfc_set)
+                if uni_hits == 0:
+                    continue
+                bi_hits = 0
+                if q_nfc_bigrams:
+                    doc_bigrams = {f"{doc_nfc_toks[i]}_{doc_nfc_toks[i + 1]}" for i in range(len(doc_nfc_toks) - 1)}
+                    bi_hits = len(q_nfc_bigrams & doc_bigrams)
+                # Ưu tiên khớp đúng từ có dấu (đặc biệt cụm từ/thuật ngữ chuyên ngành)
+                score_nfc = (uni_hits / len(q_nfc_set)) + (0.75 * bi_hits / max(1, len(q_nfc_bigrams)) if q_nfc_bigrams else 0.0)
+                nfc_scored.append((score_nfc, cid))
+            nfc_scored.sort(key=lambda x: x[0], reverse=True)
+            for rank, (_, cid) in enumerate(nfc_scored[:pool_limit], start=1):
+                nfc_ranks[cid] = rank
 
         # 3. Hợp nhất xếp hạng bằng Reciprocal Rank Fusion (RRF, k = 60)
         fused: List[Dict[str, Any]] = []
@@ -455,7 +549,12 @@ def hybrid_search(
         for cid, meta in chunk_meta.items():
             rb = bm25_ranks.get(cid)
             rv = vec_ranks.get(cid)
-            rrf_score = (1.0 / (k_val + rb) if rb else 0.0) + (1.0 / (k_val + rv) if rv else 0.0)
+            rn = nfc_ranks.get(cid)
+            rrf_score = (
+                (1.0 / (k_val + rb) if rb else 0.0)
+                + (1.0 / (k_val + rv) if rv else 0.0)
+                + (0.75 / (k_val + rn) if rn else 0.0)
+            )
             body = str(meta.get("text_content") or "")
             page_no = int(meta.get("page_no") or 0)
             locator = str(meta.get("locator") or (f"page:{page_no}" if page_no > 0 else ""))
@@ -479,6 +578,7 @@ def hybrid_search(
                     "cosine": round(vec_sims.get(cid, 0.0), 4),
                     "bm25_rank": rb,
                     "vec_rank": rv,
+                    "nfc_rank": rn,
                     "match": "hybrid" if (rb and rv) else ("bm25" if rb else "vector"),
                 }
             )

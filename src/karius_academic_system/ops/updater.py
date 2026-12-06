@@ -143,7 +143,8 @@ def _github_headers(token: str = "", accept: str = "application/vnd.github+json"
 def _extract_release_info(data: Dict[str, Any], repo: str) -> Dict[str, Any]:
     tag = str(data.get("tag_name") or "").strip()
     latest_ver = tag.lstrip("vV")
-    assets = data.get("assets") if isinstance(data.get("assets"), list) else []
+    raw_assets = data.get("assets")
+    assets: List[Dict[str, Any]] = raw_assets if isinstance(raw_assets, list) else []
 
     wheel_asset: Optional[Dict[str, Any]] = None
     apk_asset: Optional[Dict[str, Any]] = None
@@ -536,10 +537,10 @@ def _in_virtualenv() -> bool:
 
 def _sync_windows_registry_version(new_version: str) -> bool:
     """Cập nhật số phiên bản mới trong Windows Settings -> Apps -> Installed Apps."""
-    if os.name != "nt":
+    if sys.platform != "win32":
         return False
     try:
-        import winreg  # type: ignore
+        import winreg
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WINDOWS_UNINSTALL_REG_SUBKEY, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, new_version)

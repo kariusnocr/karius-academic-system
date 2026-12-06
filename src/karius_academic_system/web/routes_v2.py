@@ -473,8 +473,13 @@ def _h_media_transcribe(params: Dict[str, str], query: Dict[str, str], body: Dic
 
 def _h_mcp_info(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     from karius_academic_system import APP_NAME, __version__
-    from karius_academic_system.ai.mcp_server import MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS
+    from karius_academic_system.ai.mcp_server import (
+        MCP_PROTOCOL_VERSION,
+        SUPPORTED_PROTOCOL_VERSIONS,
+        get_mcp_security_status,
+    )
 
+    sec = get_mcp_security_status()
     return 200, {
         "name": "karius-academic-system",
         "title": APP_NAME,
@@ -484,6 +489,13 @@ def _h_mcp_info(params: Dict[str, str], query: Dict[str, str], body: Dict[str, A
         "protocolVersion": MCP_PROTOCOL_VERSION,
         "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
         "endpoint": "/mcp",
+        "security": {
+            "activePolicy": sec["active_http_policy"],
+            "supportedPolicies": sec["supported_policies"],
+            "discoveryMode": sec["discovery_mode"],
+            "contentFencing": True,
+            "ipiScanner": True,
+        },
     }
 
 
@@ -567,6 +579,26 @@ def _h_mcp_verify(params: Dict[str, str], query: Dict[str, str], body: Dict[str,
     return 200, verify_mcp_connection(transport=transport, http_port=port)
 
 
+def _h_mcp_audit(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import list_mcp_audit_log
+
+    raw_lim = query.get("limit") or "100"
+    try:
+        limit = max(1, min(1000, int(raw_lim)))
+    except ValueError:
+        limit = 100
+    decision = str(query.get("decision") or "").strip()
+    method = str(query.get("method") or "").strip()
+    ipi_only = str(query.get("ipi_only") or "").strip().lower() in {"1", "true", "yes"}
+    return 200, list_mcp_audit_log(limit=limit, decision=decision, ipi_only=ipi_only, method=method)
+
+
+def _h_mcp_security(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.mcp_server import get_mcp_security_status
+
+    return 200, get_mcp_security_status()
+
+
 def handle_upload(read: Callable[[int], bytes], content_type: str, content_length: int) -> Tuple[int, Any]:
     """Nhận tệp `multipart/form-data` vào `<data_dir>/inbox/` (dùng chung cho cả hai engine)."""
     dest = sc.data_dir() / "inbox"
@@ -633,11 +665,69 @@ def handle_lan_file_put(query: Dict[str, str], raw_bytes: bytes) -> Tuple[int, A
     return _put(query, raw_bytes)
 
 
-def handle_mcp_streamable_http(payload: Any, protocol_header: str = "") -> Tuple[int, Any, Dict[str, str]]:
+def handle_mcp_streamable_http(
+    payload: Any,
+    protocol_header: str = "",
+    *,
+    discovery_mode: Optional[str] = None,
+) -> Tuple[int, Any, Dict[str, str]]:
     """Điểm xử lý Stateless Streamable HTTP chuẩn MCP 2026-07-28 cho `/mcp` (dùng chung cho cả hai engine)."""
     from karius_academic_system.ai.mcp_server import handle_mcp_http
 
-    return handle_mcp_http(payload, protocol_header=protocol_header)
+    # Chính sách năng lực (`policy`) luôn do phía máy chủ kiểm soát (Secure-by-Default `read_only` hoặc `KAS_MCP_POLICY`);
+    # chỉ cho phép máy khách tùy chọn chế độ khám phá phân tầng (`progressive` | `flat`) nhằm giảm token ngữ cảnh.
+    return handle_mcp_http(payload, protocol_header=protocol_header, discovery_mode=discovery_mode or None)
+
+
+def _h_ai_fcc_status(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.fcc import probe_fcc_server
+
+    cfg = load_ai_config()
+    req_url = str(query.get("base_url") or query.get("url") or "").strip()
+    eff_url = req_url or (cfg.base_url if cfg.provider == "free_claude_code" else "")
+    eff_key = str(query.get("api_key") or "").strip() or (cfg.api_key if cfg.provider == "free_claude_code" else "")
+    probe = probe_fcc_server(eff_url, api_key=eff_key)
+    return 200, {
+        "ok": True,
+        "kas_connected_to_fcc": cfg.provider == "free_claude_code",
+        "kas_config": cfg.masked_dict(),
+        "fcc": probe,
+    }
+
+
+def _h_ai_fcc_connect(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.fcc import connect_fcc_to_kas
+
+    b = body if isinstance(body, dict) else {}
+    res = connect_fcc_to_kas(
+        str(b.get("base_url") or b.get("url") or ""),
+        model=str(b.get("model") or ""),
+        api_key=(str(b["api_key"]) if "api_key" in b and b["api_key"] is not None else None),
+        auto_detect_model=bool(b.get("auto_detect_model", True)),
+        clear_api_key=bool(b.get("clear_api_key", False)),
+        kas_http_port=int(b.get("port") or 8765),
+    )
+    return 200, res
+
+
+def _h_ai_fcc_antigravity(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
+    from karius_academic_system.ai.bridge import load_ai_config
+    from karius_academic_system.ai.fcc import generate_antigravity_fcc_bundle
+
+    cfg = load_ai_config()
+    req_url = str(query.get("base_url") or query.get("url") or "").strip()
+    eff_url = req_url or (cfg.base_url if cfg.provider == "free_claude_code" else "")
+    port = int(query.get("port") or 8765)
+    transport = str(query.get("transport") or "stdio").strip().lower()
+    bundle = generate_antigravity_fcc_bundle(
+        eff_url,
+        fcc_token=cfg.api_key if cfg.provider == "free_claude_code" else "",
+        kas_http_port=port,
+        transport=transport,
+        model=cfg.model if cfg.provider == "free_claude_code" else "",
+    )
+    return 200, {"ok": True, "bundle": bundle}
 
 
 def _h_plugins_list(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
@@ -691,6 +781,9 @@ ROUTES: List[Route] = [
     Route("GET", "/api/ai/conversations/{conv_id}", _h_ai_conv_get, summary="Chi tiết hội thoại AI kèm trích dẫn"),
     Route("DELETE", "/api/ai/conversations/{conv_id}", _h_ai_conv_delete, summary="Xoá một hội thoại AI"),
     Route("POST", "/api/ai/chat/stream", None, stream="ai_sse", summary="Chatbot AI v2 phát token trực tiếp qua SSE"),
+    Route("GET", "/api/ai/fcc/status", _h_ai_fcc_status, summary="Thăm dò máy chủ Free Claude Code (FCC) & danh sách model"),
+    Route("POST", "/api/ai/fcc/connect", _h_ai_fcc_connect, summary="Kết nối nhanh Free Claude Code (FCC) vào KAS"),
+    Route("GET", "/api/ai/fcc/antigravity", _h_ai_fcc_antigravity, summary="Sinh cấu hình hợp nhất Antigravity (`fcc-agy`) + FCC + KAS MCP"),
     Route("POST", "/api/study/generate", _h_study_generate, summary="Study Studio 1 chạm (summary/matrix/mindmap/flashcards)"),
     Route("GET", "/api/annotations", _h_annotations_list, summary="Danh sách highlight/ghi chú của tài liệu"),
     Route("POST", "/api/annotations", _h_annotations_upsert, summary="Thêm hoặc cập nhật highlight/ghi chú"),
@@ -704,6 +797,8 @@ ROUTES: List[Route] = [
     Route("POST", "/api/mcp/install", _h_mcp_install, summary="Tự động ghi/gộp cấu hình KAS MCP vào Antigravity / Cursor / Claude"),
     Route("POST", "/api/mcp/uninstall", _h_mcp_uninstall, summary="Gỡ cấu hình KAS MCP khỏi Antigravity / Cursor / Claude"),
     Route("POST", "/api/mcp/verify", _h_mcp_verify, summary="Kiểm chứng bắt tay MCP 2026-07-28 (stdio / Streamable HTTP)"),
+    Route("GET", "/api/mcp/audit", _h_mcp_audit, summary="Truy vấn nhật ký kiểm toán bất biến mcp_audit_log (ADR-02)"),
+    Route("GET", "/api/mcp/security", _h_mcp_security, summary="Tổng quan phòng thủ 3 lớp MCP (Policy, Progressive Discovery & IPI Audit)"),
     # Không gian Học thuật v2.2.0 (Explorer đọc-ghi, Reader/Notes, Citations, Tags/Bases, Smart Rules)
     *_build_academic_routes(Route),
     # Đồng bộ 2 Chiều, Đa Kho Đám mây & Android APK v2 (v2.3.0)

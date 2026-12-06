@@ -611,7 +611,7 @@ class StudioProjectManager:
                     it.review_items = len(extract_review_queue(CanonicalDocument.load(Path(res.ir_json_path))))
                 if upload_to_drive and proj.drive_folder_id and it.outputs:
                     try:
-                        from karius_academic_system.digitizer.drive_sync import upload_or_update_drive_file
+                        from karius_academic_system.studio.pipelines.drive_export import upload_or_update_drive_file
 
                         first_out = Path(next(iter(it.outputs.values())))
                         _, web_url = upload_or_update_drive_file(first_out, proj.drive_folder_id)

@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Karius Academic System (KAS) — Hệ thống quản trị tri thức học thuật, đa kho dữ liệu cục bộ & Google Drive, chuẩn hóa Danh Mục V7 và Trợ Lý AI / MCP trên Desktop & Android." />
-  <title>KAS — Karius Academic System v2.9.0</title>
+  <title>KAS — Karius Academic System v3.0.0</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.9.0" />
-  <script defer src="/static/app.js?v=2.9.0"></script>
-  <script type="module" src="/static/js/main.js?v=2.9.0"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=3.0.0" />
+  <script defer src="/static/app.js?v=3.0.0"></script>
+  <script type="module" src="/static/js/main.js?v=3.0.0"></script>
 </head>
 <body>
   <!-- MÀN HÌNH KHÓA / ĐĂNG NHẬP KAS -->
@@ -117,7 +117,7 @@
           <div class="brand-mark">KAS</div>
           <div class="brand-text">
             <h1 class="brand-title">Karius Academic System</h1>
-            <span class="brand-ver" id="verTag">v2.9.0</span>
+            <span class="brand-ver" id="verTag">v3.0.0</span>
           </div>
         </div>
         <button type="button" class="icon-btn sidebar-collapse-btn" onclick="toggleSidebar()" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên">
@@ -1582,6 +1582,7 @@ LIMIT 25</textarea>
                   <label for="aiProvider">Nhà cung cấp AI</label>
                   <select id="aiProvider" onchange="onAiProviderChange()">
                     <option value="builtin_offline">Trợ Lý Cục Bộ KAS (Ngoại tuyến — Miễn phí)</option>
+                    <option value="free_claude_code">Free Claude Code (FCC Proxy — 127.0.0.1:8082)</option>
                     <option value="openai_compat">OpenAI / Ollama / LM Studio / OpenRouter / Groq</option>
                     <option value="gemini">Google Gemini API</option>
                     <option value="anthropic">Anthropic Claude API</option>
@@ -1589,20 +1590,41 @@ LIMIT 25</textarea>
                 </div>
                 <div class="form-field" style="margin-top:8px;">
                   <label for="aiModel">Mô hình (Model)</label>
-                  <input type="text" id="aiModel" placeholder="VD: gpt-4o-mini, gemini-2.5-flash, llama3.1..." />
+                  <input type="text" id="aiModel" placeholder="VD: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, gpt-4o-mini..." />
                 </div>
                 <div class="form-field" style="margin-top:8px;">
-                  <label for="aiBaseUrl">API Base URL (Ollama local: http://localhost:11434/v1)</label>
-                  <input type="text" id="aiBaseUrl" placeholder="https://api.openai.com/v1" />
+                  <label for="aiBaseUrl">API Base URL (FCC: http://127.0.0.1:8082/v1 · Ollama: http://localhost:11434/v1)</label>
+                  <input type="text" id="aiBaseUrl" placeholder="http://127.0.0.1:8082/v1" />
                 </div>
                 <div class="form-field" style="margin-top:8px;">
-                  <label for="aiApiKey">API Key <span id="aiKeyStatus" style="font-weight:400;"></span></label>
-                  <input type="password" id="aiApiKey" placeholder="Nhập API key mới (bỏ trống để giữ nguyên)" />
+                  <label for="aiApiKey">API Key / FCC Proxy Token <span id="aiKeyStatus" style="font-weight:400;"></span></label>
+                  <input type="password" id="aiApiKey" placeholder="Nhập API key hoặc FCC Bearer token (bỏ trống nếu không bật Proxy Auth)" />
                 </div>
                 <div class="row-actions" style="margin-top:12px;">
                   <button class="btn sm" onclick="saveAiConfig(false)">Lưu cấu hình AI</button>
                   <button class="btn secondary sm" onclick="saveAiConfig(true)">Xóa Key</button>
                   <span id="aiCfgMsg" style="font-size:12px; color:var(--ok);"></span>
+                </div>
+
+                <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+                  <div class="card-head" style="margin-bottom:6px;">
+                    <div style="font-size:13px; font-weight:600;">Kết nối nhanh Free Claude Code (FCC) &amp; Antigravity</div>
+                    <span id="fccStatusBadge" class="pill">Chưa kiểm tra</span>
+                  </div>
+                  <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">
+                    Tự động thăm dò <code>fcc-server</code> (<code>127.0.0.1:8082</code>), tải danh sách 30+ model miễn phí &amp; nối thẳng vào KAS (Chat, RAG, Đặt tên AI, Vision-LLM) cùng <code>fcc-agy</code>.
+                  </p>
+                  <div class="form-field" style="margin-bottom:8px;">
+                    <label for="fccModelPicker">Model phát hiện từ FCC</label>
+                    <select id="fccModelPicker" onchange="selectFccModel()">
+                      <option value="">— Bấm "Kiểm tra FCC &amp; Tải Model" để khám phá —</option>
+                    </select>
+                  </div>
+                  <div class="row-actions">
+                    <button type="button" class="btn secondary sm" onclick="probeFccServer()">Kiểm tra FCC &amp; Tải Model</button>
+                    <button type="button" class="btn sm" onclick="connectFccQuick()">Kết nối nhanh FCC → KAS</button>
+                  </div>
+                  <div id="fccProbeMsg" style="font-size:12px; color:var(--muted); margin-top:6px;"></div>
                 </div>
               </div>
 
@@ -1618,6 +1640,7 @@ LIMIT 25</textarea>
                   <select id="mcpClientSel" style="padding:4px 8px; font-size:12px;" onchange="renderMcpSnippet()">
                     <option value="antigravity_stdio">Antigravity (stdio — Khuyên dùng)</option>
                     <option value="antigravity_http">Antigravity (HTTP — serverUrl)</option>
+                    <option value="antigravity_fcc">Antigravity + Free Claude Code (FCC + KAS MCP)</option>
                     <option value="claude_desktop">Claude Desktop (stdio)</option>
                     <option value="cursor_antigravity">Cursor / Windsurf (stdio)</option>
                     <option value="http_client">Streamable HTTP chuẩn (/mcp)</option>
@@ -1633,6 +1656,35 @@ LIMIT 25</textarea>
                   <span id="mcpCopyMsg" style="font-size:12px; color:var(--ok);"></span>
                 </div>
                 <div id="mcpActionMsg" style="font-size:12px; color:var(--muted); margin-top:6px;"></div>
+              </div>
+
+              <div class="card" id="mcpSecurityAuditCard">
+                <div class="card-head">
+                  <div class="card-title">Bảo mật 3 Lớp MCP &amp; Nhật ký Kiểm toán (ADR-02)</div>
+                  <span id="mcpSecurityBadge" class="pill">Đang tải...</span>
+                </div>
+                <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">
+                  Giám sát chính sách năng lực MCP, tỷ lệ nén token Progressive Tool Discovery, cô lập dữ liệu không tin cậy và nhật ký bất biến <code>mcp_audit_log</code>.
+                </p>
+                <div id="mcpSecurityGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; margin-bottom:10px;"></div>
+                <div class="row-actions" style="margin-bottom:8px; flex-wrap:wrap;">
+                  <select id="mcpAuditDecisionSel" style="padding:4px 8px; font-size:12px;">
+                    <option value="">Tất cả quyết định</option>
+                    <option value="allowed">Cho phép (allowed)</option>
+                    <option value="denied">Bị chặn (denied)</option>
+                    <option value="flagged_ipi">Cảnh báo IPI (flagged_ipi)</option>
+                  </select>
+                  <select id="mcpAuditLimitSel" style="padding:4px 8px; font-size:12px;">
+                    <option value="25">25 bản ghi</option>
+                    <option value="50">50 bản ghi</option>
+                    <option value="100">100 bản ghi</option>
+                  </select>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
+                    <input type="checkbox" id="mcpAuditIpiOnly" /> Chỉ cảnh báo IPI
+                  </label>
+                  <button type="button" id="btnMcpAuditRefresh" class="btn secondary sm">Làm mới</button>
+                </div>
+                <div id="mcpAuditTableWrap" style="max-height:220px; overflow:auto;"></div>
               </div>
             </div>
           </div>
