@@ -1,6 +1,6 @@
 # ADR-002: Modular Monolith thay vì Microservices
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-003, ADR-004, ADR-013]

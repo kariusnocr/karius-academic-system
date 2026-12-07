@@ -1,6 +1,6 @@
 # ADR-009: Multi-Vault Storage Adapter (Local FS, Android SAF, Google Drive API & Cloud)
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-004, ADR-005, ADR-010]

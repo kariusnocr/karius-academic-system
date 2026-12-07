@@ -1,6 +1,6 @@
 # ADR-004: Kiến trúc Local-First, Bảo mật Bí mật & Kiểm soát Dữ liệu Egress
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-005, ADR-009, ADR-011, ADR-014, ADR-015]

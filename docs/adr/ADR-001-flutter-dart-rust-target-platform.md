@@ -1,6 +1,6 @@
 # ADR-001: Flutter/Dart + Rust làm nền tảng đích, Full Dart CLI, Windows Trusted Signing/MSIX & Android API 35
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-002, ADR-003, ADR-005, ADR-013]

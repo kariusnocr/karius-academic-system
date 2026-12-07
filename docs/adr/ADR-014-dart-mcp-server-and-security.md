@@ -1,6 +1,6 @@
 # ADR-014: Dart MCP `2026-07-28` Server (stdio + Streamable HTTP) & Phòng thủ 3 Lớp Hoàn chỉnh
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-015]

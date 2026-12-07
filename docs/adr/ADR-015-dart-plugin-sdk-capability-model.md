@@ -1,6 +1,6 @@
 # ADR-015: Dart Plugin SDK & Mô hình Capability Ít Đặc Quyền (Thay Dynamic Python Execution)
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-004, ADR-014]

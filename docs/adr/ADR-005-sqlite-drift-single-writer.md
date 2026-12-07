@@ -1,6 +1,6 @@
 # ADR-005: SQLite + Drift (Single-Writer Ownership, WAL, FTS5 & 16 KB ELF Alignment)
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-002, ADR-008, ADR-010, ADR-012]

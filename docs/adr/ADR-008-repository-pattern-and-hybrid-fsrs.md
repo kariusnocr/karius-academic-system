@@ -1,6 +1,6 @@
 # ADR-008: Repository Pattern, Domain Contracts & Hybrid FSRS Scheduler
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-003, ADR-005, ADR-006, ADR-010, ADR-011]

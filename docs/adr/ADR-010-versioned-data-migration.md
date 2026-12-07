@@ -1,6 +1,6 @@
 # ADR-010: Chiến lược Versioned Data Migration (Schema v9 → Target v10+) & Integrity Verification
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-004, ADR-005, ADR-008, ADR-009, ADR-011]

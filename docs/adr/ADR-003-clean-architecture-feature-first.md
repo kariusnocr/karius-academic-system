@@ -1,6 +1,6 @@
 # ADR-003: Clean Architecture + Feature-First Module Boundaries
 
-- Status: Proposed
+- Status: Accepted (2026-12-07)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-002, ADR-006, ADR-008]
