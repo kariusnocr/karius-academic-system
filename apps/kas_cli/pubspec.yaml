@@ -12,10 +12,14 @@ dependencies:
     path: ../../packages/kas_application
   kas_core:
     path: ../../packages/kas_core
+  kas_database:
+    path: ../../packages/kas_database
   kas_domain:
     path: ../../packages/kas_domain
   kas_ffi:
     path: ../../packages/kas_ffi
+  kas_migration:
+    path: ../../migration/kas_migration
   riverpod: ^2.6.1
 
 dev_dependencies:

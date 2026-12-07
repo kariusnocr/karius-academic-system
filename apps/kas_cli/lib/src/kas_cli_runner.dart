@@ -5,8 +5,10 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:kas_application/kas_application.dart';
 import 'package:kas_core/kas_core.dart';
+import 'package:kas_database/kas_database.dart';
 import 'package:kas_domain/kas_domain.dart';
 import 'package:kas_ffi/kas_ffi.dart';
+import 'package:kas_migration/kas_migration.dart';
 import 'package:riverpod/riverpod.dart';
 
 /// Runs the KAS NEXT Dart CLI with explicit I/O sinks (testable without global stdout mutation).
@@ -72,6 +74,8 @@ final class KasCliRunner extends CommandRunner<int> {
     addCommand(_DiffCommand(this));
     addCommand(_RegexCommand(this));
     addCommand(_DeepLinkCommand(this));
+    addCommand(_MigrateCommand(this));
+    addCommand(_DbCheckCommand(this));
   }
 
   final StringSink out;
@@ -446,6 +450,113 @@ final class _DeepLinkCommand extends Command<int> {
       return code;
     } finally {
       container.dispose();
+    }
+  }
+}
+
+final class _MigrateCommand extends Command<int> {
+  _MigrateCommand(this._cli) {
+    argParser.addOption(
+      'backup-dir',
+      help: 'Directory for mandatory SHA-256 verified pre-migration backups.',
+    );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'migrate';
+
+  @override
+  String get description =>
+      'Migrate a legacy KAS SQLite database (v5/v8/v9) to Target Schema v10 with verified backup & integrity check.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException(
+        'Usage: kas migrate [--backup-dir <dir>] <source_db> <target_db>',
+      );
+    }
+    final sourceFile = File(rest[0]);
+    final targetFile = File(rest[1]);
+    final backupDirRaw = argResults?['backup-dir'] as String?;
+    final backupDir = backupDirRaw != null && backupDirRaw.trim().isNotEmpty
+        ? Directory(backupDirRaw.trim())
+        : Directory(
+            '${targetFile.parent.path}${Platform.pathSeparator}kas_migration_backups');
+
+    final res = await KasMigrationOrchestrator.migrate(
+      sourceDb: sourceFile,
+      targetDb: targetFile,
+      backupDir: backupDir,
+    );
+    return res.fold<int>(
+      onOk: (summary) {
+        if (_cli.jsonMode) {
+          _cli.writeJson(summary.toJson());
+        } else {
+          _cli.out.writeln(
+            'Migration PASSED (${summary.elapsedMillis} ms): '
+            'v${summary.inventory.sourceSchemaVersion} -> v${summary.integrity.targetSchemaVersion} '
+            '(${summary.targetPath})',
+          );
+          _cli.out
+              .writeln('  Backup verified : ${summary.backup.backupFilePath}');
+          _cli.out.writeln(
+              '  Vector BLOBs    : ${summary.integrity.vectorBlobCount}');
+          _cli.out.writeln(
+              '  Conflicts kept  : ${summary.integrity.conflicts.items.length}');
+        }
+        return 0;
+      },
+      onErr: (failure) {
+        _cli.err.writeln('${failure.code}: ${failure.message}');
+        return 1;
+      },
+    );
+  }
+}
+
+final class _DbCheckCommand extends Command<int> {
+  _DbCheckCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'db-check';
+
+  @override
+  String get description =>
+      'Verify SQLite WAL PRAGMAs, schema_migrations, integrity_check, and foreign_key_check on a KAS NEXT DB.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 1) {
+      usageException('Usage: kas db-check <target_db>');
+    }
+    final dbFile = File(rest.first);
+    if (!dbFile.existsSync()) {
+      _cli.err.writeln('NOT_FOUND: ${dbFile.path}');
+      return 2;
+    }
+    final db = KasDriftDatabase.openFile(dbFile);
+    try {
+      final health = await db.runHealthCheck();
+      if (_cli.jsonMode) {
+        _cli.writeJson(health.toJson());
+      } else {
+        _cli.out.writeln(
+            'KAS DB Check (${dbFile.path}): ${health.isHealthy ? "HEALTHY" : "UNHEALTHY"}');
+        _cli.out.writeln(
+          '  Schema v${health.userVersion} | journal=${health.journalMode} | '
+          'fk=${health.foreignKeysEnabled} | busy_timeout=${health.busyTimeoutMs}ms',
+        );
+      }
+      return health.isHealthy ? 0 : 1;
+    } finally {
+      await db.close();
     }
   }
 }

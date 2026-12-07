@@ -1,0 +1,20 @@
+name: kas_database
+description: Single-writer Drift + SQLite (WAL, FTS5, Schema v10, Hybrid FSRS, Advisory Vault Lock) foundation for KAS NEXT.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  drift: ^2.22.0
+  kas_core:
+    path: ../kas_core
+  kas_domain:
+    path: ../kas_domain
+  sqlite3: ^2.4.7
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

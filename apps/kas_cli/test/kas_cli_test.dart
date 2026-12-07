@@ -57,4 +57,43 @@ void main() {
     expect(out.toString().trim(),
         '/library/doc/uid123?vault=test&locator=page%3A5');
   });
+
+  test('kas migrate & kas db-check migrate legacy v9 fixture and verify health',
+      () async {
+    final fixture = File('../../migration/fixtures/kas_v9_full.db');
+    if (!fixture.existsSync()) {
+      Process.runSync(
+          'python3', ['../../migration/fixtures/generate_fixtures.py']);
+    }
+    final tmp = await Directory.systemTemp.createTemp('kas_cli_mig_');
+    addTearDown(() => tmp.delete(recursive: true));
+
+    final targetDb = '${tmp.path}/kas_next.db';
+    final backupDir = '${tmp.path}/backups';
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final migCode = await runKasCli(
+      ['--json', 'migrate', '--backup-dir', backupDir, fixture.path, targetDb],
+      out: out,
+      err: err,
+    );
+    expect(migCode, 0, reason: err.toString());
+    final migJson = jsonDecode(out.toString()) as Map<String, dynamic>;
+    final integrity = migJson['integrity'] as Map<String, dynamic>;
+    expect(integrity['passed'], isTrue);
+    expect(integrity['target_schema_version'], 10);
+
+    final outCheck = StringBuffer();
+    final errCheck = StringBuffer();
+    final checkCode = await runKasCli(
+      ['--json', 'db-check', targetDb],
+      out: outCheck,
+      err: errCheck,
+    );
+    expect(checkCode, 0, reason: errCheck.toString());
+    final checkJson = jsonDecode(outCheck.toString()) as Map<String, dynamic>;
+    expect(checkJson['healthy'], isTrue);
+    expect(checkJson['user_version'], 10);
+  });
 }
