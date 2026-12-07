@@ -106,3 +106,14 @@ kas desktop --browser --stdlib && kas mcp config --client claude
 - [Tổng quan kiến trúc hệ thống](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Qu%E1%BA%A3n%20L%C3%BD.md)
 - [Quy ước Danh Mục V7](docs/T%E1%BB%95ng%20Quan%20H%E1%BB%87%20Th%E1%BB%91ng%20-%20Quy%20%C6%AF%E1%BB%9Bc%20Danh%20M%E1%BB%A5c%20V7.md)
 - [Bản phát hành mới nhất (GitHub Releases)](https://github.com/kariusnocr/karius-academic-system/releases/latest)
+
+---
+
+### KAS NEXT `4.0.0-beta.1` (Kiến trúc song song Flutter/Dart + Rust)
+- **Trạng thái:** Sẵn sàng **Parallel Cutover (Phương án A)** trên **Windows 10/11 (x64)** và **Android 8.0–15+ (`arm64-v8a` + `x86_64`, `targetSdk 35`, 16 KB ELF)** kèm CLI Dart thuần (`apps/kas_cli`). Hệ thống Python v3.0.0 được giữ nguyên song song suốt cửa sổ rollback.
+- **Tài liệu chuyển đổi & vận hành:**
+  - [Sổ tay Chuyển đổi & Rollback M11](docs/migration/M11_CUTOVER_AND_ROLLBACK_RUNBOOK.md)
+  - [Báo cáo Kiểm toán Bảo mật & Chất lượng G0–G6 (M10)](docs/migration/M10_HARDENING_AND_G6_READINESS_REPORT.md)
+  - [Nhật ký thay đổi KAS NEXT (`CHANGELOG_KAS_NEXT.md`)](CHANGELOG_KAS_NEXT.md)
+  - [Bộ 15 Quyết định Kiến trúc (`docs/adr/`)](docs/adr/README.md)
+

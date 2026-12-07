@@ -1,7 +1,7 @@
 name: kas_app
 description: "Karius Academic System (KAS NEXT) — Local-First Academic Workspace for Windows and Android."
 publish_to: 'none'
-version: 4.0.0-alpha.1+40000
+version: 4.0.0-beta.1+40000
 
 environment:
   sdk: ^3.5.0

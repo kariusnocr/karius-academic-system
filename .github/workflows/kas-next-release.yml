@@ -1,0 +1,143 @@
+name: KAS NEXT Release Candidate (Windows x64 + Android API 35)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v4.0.0-beta.1)"
+        required: true
+        default: "v4.0.0-beta.1"
+  push:
+    tags:
+      - "v4.*"
+
+permissions:
+  contents: read
+
+jobs:
+  g6-gate:
+    name: G6 Security, Parity & Integrity Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Run G6 Security & Platform Invariant Gate
+        run: python3 scripts/verify_g6_security_gate.py
+      - name: Verify Rust 16 KB ELF Release Build
+        working-directory: rust
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" cargo build --release --package kas_ffi
+          python3 ../scripts/verify_elf_16kb.py target/release/libkas_ffi.so
+
+  release-windows-x64:
+    name: Windows x64 Release Bundle + Trusted Signing / MSIX
+    needs: g6-gate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build Rust kas_ffi.dll (MSVC)
+        working-directory: rust
+        run: cargo build --release --package kas_ffi --target x86_64-pc-windows-msvc
+      - name: Build Flutter Windows x64 Release & Native kas.exe CLI
+        shell: pwsh
+        run: |
+          Push-Location apps/kas_app
+          flutter pub get
+          flutter build windows --release
+          Pop-Location
+          Push-Location apps/kas_cli
+          dart pub get
+          dart compile exe bin/kas.dart -o ..\..\apps\kas_app\build\windows\x64\runner\Release\kas.exe
+          Pop-Location
+      - name: Package & Sign Windows Release Binaries (Authenticode / Trusted Signing)
+        shell: pwsh
+        env:
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_CERT_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_CERT_PROFILE }}
+          KAS_AUTHENTICODE_PFX_PATH: ${{ secrets.KAS_AUTHENTICODE_PFX_PATH }}
+          KAS_AUTHENTICODE_PFX_PASSWORD: ${{ secrets.KAS_AUTHENTICODE_PFX_PASSWORD }}
+        run: |
+          pwsh -File packaging\kas_next\windows\build_and_sign_msix.ps1
+          Compress-Archive -Path "apps\kas_app\build\windows\x64\runner\Release\*" -DestinationPath "kas-next-windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kas-next-windows-x64
+          path: kas-next-windows-x64.zip
+
+  release-android-api35:
+    name: Android API 35 Release APK (arm64-v8a + x86_64, 16 KB ELF, Permanent SHA-1)
+    needs: g6-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - name: Setup Android NDK r27+ & platforms;android-36
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || find "${SDK_ROOT}" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          NDK_DIR="$(ls -d "${SDK_ROOT}"/ndk/27.* "${SDK_ROOT}"/ndk/28.* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "${NDK_DIR}" ] || [ ! -d "${SDK_ROOT}/platforms/android-36" ]; then
+            yes | "${SDKMANAGER}" --licenses >/dev/null || true
+            "${SDKMANAGER}" "ndk;27.2.12479018" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
+            NDK_DIR="${NDK_DIR:-${SDK_ROOT}/ndk/27.2.12479018}"
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked
+      - name: Cross-compile libkas_ffi.so (arm64-v8a + x86_64) with 16 KB ELF alignment
+        working-directory: rust
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          cargo ndk -t arm64-v8a -t x86_64 -o ../apps/kas_app/android/app/src/main/jniLibs build --release --package kas_ffi
+          python3 ../scripts/verify_elf_16kb.py ../apps/kas_app/android/app/src/main/jniLibs
+      - name: Build Android API 35 Release APK & Verify 16 KB ELF + Permanent Keystore
+        working-directory: apps/kas_app
+        env:
+          KAS_ANDROID_KEYSTORE_BASE64: ${{ secrets.KAS_ANDROID_KEYSTORE_BASE64 }}
+          KAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KAS_ANDROID_KEYSTORE_PASSWORD }}
+          KAS_ANDROID_KEY_ALIAS: ${{ secrets.KAS_ANDROID_KEY_ALIAS }}
+          KAS_ANDROID_KEY_PASSWORD: ${{ secrets.KAS_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${KAS_ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "${KAS_ANDROID_KEYSTORE_BASE64}" | base64 -d > /tmp/kas-release.jks
+            export KAS_ANDROID_KEYSTORE_PATH=/tmp/kas-release.jks
+          fi
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64,android-x64
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          python3 ../../scripts/verify_elf_16kb.py "${APK}"
+          if [ -n "${KAS_ANDROID_KEYSTORE_PATH:-}" ]; then
+            python3 ../../scripts/verify_android_release_cert.py "${APK}"
+          fi
+          rm -f /tmp/kas-release.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kas-next-android-apk
+          path: apps/kas_app/build/app/outputs/flutter-apk/app-release.apk
