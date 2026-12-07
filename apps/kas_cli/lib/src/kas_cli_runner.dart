@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
+import 'package:kas_academic/kas_academic.dart';
 import 'package:kas_application/kas_application.dart';
+import 'package:kas_brain/kas_brain.dart';
 import 'package:kas_core/kas_core.dart';
 import 'package:kas_database/kas_database.dart';
 import 'package:kas_domain/kas_domain.dart';
@@ -78,6 +80,10 @@ final class KasCliRunner extends CommandRunner<int> {
     addCommand(_MigrateCommand(this));
     addCommand(_DbCheckCommand(this));
     addCommand(_VaultLsCommand(this));
+    addCommand(_IndexCommand(this));
+    addCommand(_NoteAddCommand(this));
+    addCommand(_SearchCommand(this));
+    addCommand(_GraphCommand(this));
   }
 
   final StringSink out;
@@ -620,5 +626,195 @@ final class _VaultLsCommand extends Command<int> {
         return 1;
       },
     );
+  }
+}
+
+final class _IndexCommand extends Command<int> {
+  _IndexCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'index';
+
+  @override
+  String get description =>
+      'Index a local vault directory into a KAS NEXT SQLite v10 database (with R-01 safe relink).';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException('Usage: kas index <vault_dir> <db_path>');
+    }
+    final vaultDir = Directory(rest[0]);
+    if (!vaultDir.existsSync()) {
+      _cli.err.writeln('NOT_FOUND: ${vaultDir.path}');
+      return 2;
+    }
+    final db = KasDriftDatabase.openFile(File(rest[1]));
+    try {
+      final indexer = AcademicVaultIndexer(
+        db: db,
+        adapter: LocalFsStorageAdapter(vaultDir),
+      );
+      final res = await indexer.indexVault();
+      return res.fold<int>(
+        onOk: (report) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(report.toJson());
+          } else {
+            _cli.out.writeln(
+              'Indexed ${report.filesIndexed} files, ${report.foldersIndexed} folders '
+              '(new=${report.newDocumentsCreated}, relinked_sha=${report.relinkedBySha256}, missing=${report.markedMissing})',
+            );
+          }
+          return 0;
+        },
+        onErr: (f) {
+          _cli.err.writeln('${f.code}: ${f.message}');
+          return 1;
+        },
+      );
+    } finally {
+      await db.close();
+    }
+  }
+}
+
+final class _NoteAddCommand extends Command<int> {
+  _NoteAddCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'note-add';
+
+  @override
+  String get description =>
+      'Create a Second Brain note in a KAS NEXT SQLite v10 database (indexes FTS5, wikilinks & FSRS cards).';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 3) {
+      usageException('Usage: kas note-add <db_path> <title> <body_md>');
+    }
+    final db = KasDriftDatabase.openFile(File(rest[0]));
+    try {
+      final brain = KnowledgeGraphEngine(db);
+      final res = await brain.saveNote(
+        title: rest[1],
+        bodyMd: rest[2],
+        syncFlashcards: true,
+      );
+      return res.fold<int>(
+        onOk: (note) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(note.toJson());
+          } else {
+            _cli.out.writeln('Saved note ${note.noteId}: ${note.title}');
+          }
+          return 0;
+        },
+        onErr: (f) {
+          _cli.err.writeln('${f.code}: ${f.message}');
+          return 1;
+        },
+      );
+    } finally {
+      await db.close();
+    }
+  }
+}
+
+final class _SearchCommand extends Command<int> {
+  _SearchCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'search';
+
+  @override
+  String get description =>
+      'Unified Vietnamese FTS5 search across indexed documents and Second Brain notes.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException('Usage: kas search <db_path> <query>');
+    }
+    final dbFile = File(rest[0]);
+    if (!dbFile.existsSync()) {
+      _cli.err.writeln('NOT_FOUND: ${dbFile.path}');
+      return 2;
+    }
+    final db = KasDriftDatabase.openFile(dbFile);
+    try {
+      final lib = AcademicLibraryService(db);
+      final brain = KnowledgeGraphEngine(db);
+      final query = rest[1];
+      final docs = await lib.listDocuments(searchQuery: query);
+      final noteIds = await db.searchNoteIdsFts(query);
+      final notes = <BrainNoteRecord>[];
+      for (final nid in noteIds) {
+        final r = await brain.getNote(nid);
+        if (r.isOk) notes.add(r.valueOrNull!);
+      }
+      if (_cli.jsonMode) {
+        _cli.writeJson({
+          'query': query,
+          'documents': docs.map((d) => d.toJson()).toList(growable: false),
+          'notes': notes.map((n) => n.toJson()).toList(growable: false),
+        });
+      } else {
+        _cli.out.writeln(
+            'Documents (${docs.length}): ${docs.map((d) => d.name).join(", ")}');
+        _cli.out.writeln(
+            'Notes (${notes.length}): ${notes.map((n) => n.title).join(", ")}');
+      }
+      return 0;
+    } finally {
+      await db.close();
+    }
+  }
+}
+
+final class _GraphCommand extends Command<int> {
+  _GraphCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'graph';
+
+  @override
+  String get description =>
+      'Analyze the Second Brain Knowledge Graph (PageRank hubs, orphans, dead-ends, ghost topics).';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 1) {
+      usageException('Usage: kas graph <db_path>');
+    }
+    final dbFile = File(rest.first);
+    if (!dbFile.existsSync()) {
+      _cli.err.writeln('NOT_FOUND: ${dbFile.path}');
+      return 2;
+    }
+    final db = KasDriftDatabase.openFile(dbFile);
+    try {
+      final report = await KnowledgeGraphEngine(db).analyzeGraph();
+      if (_cli.jsonMode) {
+        _cli.writeJson(report.toJson());
+      } else {
+        _cli.out.writeln(
+          'Graph: ${report.totalNotes} notes, ${report.totalLinks} links, '
+          '${report.orphanNoteIds.length} orphans, ${report.ghostTopics.length} ghost topics',
+        );
+      }
+      return 0;
+    } finally {
+      await db.close();
+    }
   }
 }

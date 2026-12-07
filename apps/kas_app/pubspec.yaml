@@ -13,10 +13,16 @@ dependencies:
   flutter_riverpod: ^2.6.1
   go_router: ^14.6.2
   material_ui: ^1.1.0
+  kas_academic:
+    path: ../../packages/kas_academic
   kas_application:
     path: ../../packages/kas_application
+  kas_brain:
+    path: ../../packages/kas_brain
   kas_core:
     path: ../../packages/kas_core
+  kas_database:
+    path: ../../packages/kas_database
   kas_domain:
     path: ../../packages/kas_domain
   kas_ffi:

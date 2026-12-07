@@ -173,10 +173,24 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.20.3"
+  kas_academic:
+    dependency: "direct main"
+    description:
+      path: "../../packages/kas_academic"
+      relative: true
+    source: path
+    version: "0.1.0"
   kas_application:
     dependency: "direct main"
     description:
       path: "../../packages/kas_application"
+      relative: true
+    source: path
+    version: "0.1.0"
+  kas_brain:
+    dependency: "direct main"
+    description:
+      path: "../../packages/kas_brain"
       relative: true
     source: path
     version: "0.1.0"
@@ -188,7 +202,7 @@ packages:
     source: path
     version: "0.1.0"
   kas_database:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../../packages/kas_database"
       relative: true

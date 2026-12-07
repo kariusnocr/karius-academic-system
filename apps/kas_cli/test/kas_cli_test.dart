@@ -124,4 +124,74 @@ void main() {
     expect(travCode, isNot(0));
     expect(errTrav.toString(), contains('VAULT_JAIL_VIOLATION'));
   });
+
+  test(
+      'kas index, note-add, search, and graph work end-to-end on real SQLite v10',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('kas_cli_m5_');
+    addTearDown(() => tmp.delete(recursive: true));
+
+    final vaultDir = Directory('${tmp.path}/vault')..createSync();
+    File('${vaultDir.path}/Giải tích 1.pdf')
+        .writeAsStringSync('pdf-content-v1');
+    final dbPath = '${tmp.path}/kas_next.db';
+
+    // 1. Index local vault
+    final idxOut = StringBuffer();
+    final idxErr = StringBuffer();
+    expect(
+      await runKasCli(['--json', 'index', vaultDir.path, dbPath],
+          out: idxOut, err: idxErr),
+      0,
+      reason: idxErr.toString(),
+    );
+    final idxJson = jsonDecode(idxOut.toString()) as Map<String, dynamic>;
+    expect(idxJson['files_indexed'], 1);
+
+    // 2. Add two linked Second Brain notes
+    expect(
+      await runKasCli(
+        ['--json', 'note-add', dbPath, 'Giải tích', 'Xem [[Định lý kẹp]].'],
+        out: StringBuffer(),
+        err: StringBuffer(),
+      ),
+      0,
+    );
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'note-add',
+          dbPath,
+          'Định lý kẹp',
+          'Cơ sở tìm giới hạn dãy số.'
+        ],
+        out: StringBuffer(),
+        err: StringBuffer(),
+      ),
+      0,
+    );
+
+    // 3. Unified Vietnamese FTS5 search (accentless)
+    final searchOut = StringBuffer();
+    expect(
+      await runKasCli(['--json', 'search', dbPath, 'giai tich'],
+          out: searchOut, err: StringBuffer()),
+      0,
+    );
+    final searchJson = jsonDecode(searchOut.toString()) as Map<String, dynamic>;
+    expect((searchJson['documents'] as List<dynamic>).length, 1);
+    expect((searchJson['notes'] as List<dynamic>).length, 1);
+
+    // 4. Knowledge Graph analytics
+    final graphOut = StringBuffer();
+    expect(
+      await runKasCli(['--json', 'graph', dbPath],
+          out: graphOut, err: StringBuffer()),
+      0,
+    );
+    final graphJson = jsonDecode(graphOut.toString()) as Map<String, dynamic>;
+    expect(graphJson['total_notes'], 2);
+    expect(graphJson['total_links'], 1);
+  });
 }

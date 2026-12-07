@@ -1,0 +1,23 @@
+name: kas_academic
+description: Academic Vault Indexer, Document Library, Tags, Collections, Annotations, Citations (BibTeX), Naming V8, and Declarative Smart Rules for KAS NEXT.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  drift: ^2.22.0
+  kas_core:
+    path: ../kas_core
+  kas_database:
+    path: ../kas_database
+  kas_domain:
+    path: ../kas_domain
+  kas_vault:
+    path: ../kas_vault
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

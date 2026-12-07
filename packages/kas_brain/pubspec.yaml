@@ -1,0 +1,21 @@
+name: kas_brain
+description: Second Brain Markdown/Wikilink parser, Backlinks, Knowledge Graph analytics (PageRank, BFS, Orphans, Ghost Topics), Daily Notes, JSON Canvas 1.0, and Flashcard extraction for KAS NEXT.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  drift: ^2.22.0
+  kas_core:
+    path: ../kas_core
+  kas_database:
+    path: ../kas_database
+  kas_domain:
+    path: ../kas_domain
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

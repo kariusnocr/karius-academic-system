@@ -120,4 +120,37 @@ void main() {
     expect(find.text('Kho: test'), findsOneWidget);
     expect(find.text('Vị trí trích dẫn: page:5'), findsOneWidget);
   });
+
+  testWidgets(
+      'M5 MVP: saves Second Brain note into live Drift SQLite v10 and finds it via accentless Vietnamese FTS5 Search',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1320, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildTestApp(surfaceSize: const Size(1320, 860)));
+    await tester.pumpAndSettle();
+
+    // Go to Notes tab, create & save a Vietnamese note with [[Wikilink]].
+    await tester.tap(find.text('Ghi chú'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('notes_title_field')), 'Định lý kẹp');
+    await tester.enterText(
+      find.byKey(const Key('notes_draft_field')),
+      'Liên kết tới [[Giới hạn dãy số]] trong môn Giải tích.',
+    );
+    await tester.tap(find.byKey(const Key('notes_save_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Ghi chú đã lưu (1)'), findsOneWidget);
+
+    // Go to Search tab and search WITHOUT Vietnamese diacritics ("dinh ly kep").
+    await tester.tap(find.text('Tìm kiếm'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('search_query_field')), 'dinh ly kep');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Định lý kẹp'), findsOneWidget);
+  });
 }
