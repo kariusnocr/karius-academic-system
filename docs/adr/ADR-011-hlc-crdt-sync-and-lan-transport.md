@@ -56,3 +56,9 @@ Kiểm kê M0 đối với [`sync/hlc_crdt.py`](../../src/karius_academic_system
 
 ## Rollback / Revisit Conditions
 - Nếu người dùng có nhu cầu đồng bộ xuyên NAT/Internet mà không dùng Google Drive (`ADR-009`), có thể mở rộng thêm lớp giao vận P2P/Relay mã hóa đầu cuối (E2EE) ở giai đoạn sau mà không thay đổi định dạng `sync_oplog` HLC/CRDT.
+
+## M8 Validation Outcome (2026-12-07)
+- Đã hoàn tất [`packages/kas_sync`](../../packages/kas_sync/) cùng bộ Shared Test Vectors [`tests/vectors/hlc_crdt/vectors_v1.json`](../../tests/vectors/hlc_crdt/vectors_v1.json):
+  - **100% tương đương** chuỗi HLC tick/receive, `_deterministic_op_id`, và tie-breaking với Python v3.0 (`sync/hlc_crdt.py`).
+  - **Khắc phục đủ 7 khiếm khuyết CRDT & 3 lỗ hổng LAN:** Permanent UUIDv4 `device_identity` (cấm `"kas-local"`), watermark tách biệt inbound/outbound (`last_pulled_hlc_*` vs `last_pushed_hlc_*`), clock-skew guard `300_000 ms`, tombstone bắt buộc + compaction an toàn theo `min(last_pushed_hlc)`, Hybrid FSRS replay bảo toàn `scheduler_version`, TLS 1.3 + SHA-256 certificate pinning, PAKE PIN 1 lần (120s TTL, khóa sau 5 lần sai, không gửi PIN thô), và streaming phân mảnh `.kas.part` hỗ trợ resume + `rename` nguyên tử.
+

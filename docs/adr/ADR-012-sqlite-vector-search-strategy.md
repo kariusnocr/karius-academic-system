@@ -1,6 +1,6 @@
 # ADR-012: Chiến lược Vector Search trên SQLite (`sqlite-vec` vs Rust SIMD) & Vietnamese NFC RAG
 
-- Status: Proposed
+- Status: Accepted (2026-12-07 — M7 PoC Verified: Candidate B Rust SIMD + Paged Scan + Document Centroids)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-004, ADR-005, ADR-010, ADR-013]
