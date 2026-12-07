@@ -169,7 +169,8 @@ def _http_post_json(url: str, payload: Dict[str, Any], headers: Dict[str, str], 
         body = exc.read().decode("utf-8", errors="replace")[:500]
         raise RuntimeError(f"HTTP {exc.code} từ AI Provider: {body}") from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Không kết nối được tới AI Provider ({url}): {exc.reason}") from exc
+        safe_url = url.split("?", 1)[0]
+        raise RuntimeError(f"Không kết nối được tới AI Provider ({safe_url}): {exc.reason}") from exc
 
 
 def _run_builtin_offline_agent(
@@ -529,7 +530,7 @@ def _chat_gemini(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[str, Li
     if not cfg.api_key:
         raise RuntimeError("Thiếu API Key cho Google Gemini (cấu hình trong tab Trợ Lý AI hoặc biến `KAS_AI_API_KEY`).")
     base = cfg.base_url or AI_PROVIDERS["gemini"]["default_base_url"]
-    url = f"{base}/models/{cfg.model}:generateContent?key={cfg.api_key}"
+    url = f"{base}/models/{cfg.model}:generateContent"
     contents: List[Dict[str, Any]] = []
     for m in messages:
         role = "model" if m.get("role") == "assistant" else "user"
@@ -553,7 +554,7 @@ def _chat_gemini(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[str, Li
                 "tools": [{"functionDeclarations": func_decls}],
                 "generationConfig": {"temperature": cfg.temperature},
             },
-            headers={},
+            headers={"x-goog-api-key": cfg.api_key},
         )
         cand = (resp.get("candidates") or [{}])[0]
         content = cand.get("content") or {}

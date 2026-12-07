@@ -70,8 +70,8 @@ def redact_secrets(text: str) -> str:
 
 
 def logs_dir() -> Path:
-    """Thư mục lưu nhật kí dùng chung toàn hệ thống (`<KAS_DATA_DIR>/logs` hoặc `~/.local/share/kas/logs`)."""
-    env = (os.environ.get("KAS_DATA_DIR") or "").strip()
+    """Thư mục lưu nhật kí dùng chung toàn hệ thống (`<KAS_DATA_DIR|KAS_DATA_ROOT>/logs` hoặc `~/.local/share/kas/logs`)."""
+    env = (os.environ.get("KAS_DATA_DIR") or os.environ.get("KAS_DATA_ROOT") or "").strip()
     if env:
         base = Path(env).expanduser()
     else:

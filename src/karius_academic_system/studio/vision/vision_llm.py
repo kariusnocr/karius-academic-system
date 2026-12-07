@@ -135,7 +135,10 @@ class VisionLLMClient:
                 api_key = self.config.api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
                 model = self.config.model or os.environ.get("KAS_GEMINI_MODEL", "gemini-2.5-flash")
                 base = (self.config.base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-                url = f"{base}/models/{model}:generateContent?key={api_key}"
+                url = f"{base}/models/{model}:generateContent"
+                headers = {"Content-Type": "application/json"}
+                if api_key:
+                    headers["x-goog-api-key"] = api_key
                 payload = {
                     "contents": [
                         {
@@ -146,7 +149,7 @@ class VisionLLMClient:
                         }
                     ]
                 }
-                data = self._transport(url, {"Content-Type": "application/json"}, payload, self.config.timeout_sec)
+                data = self._transport(url, headers, payload, self.config.timeout_sec)
                 cands = data.get("candidates") or []
                 parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
                 text = "\n".join(str(pt.get("text") or "") for pt in parts if isinstance(pt, dict)).strip()
@@ -215,7 +218,10 @@ class VisionLLMClient:
         b64 = base64.b64encode(p.read_bytes()).decode("ascii")
         model = self.config.model or os.environ.get("KAS_GEMINI_MODEL", "gemini-2.5-flash")
         base = (self.config.base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-        url = f"{base}/models/{model}:generateContent?key={api_key}"
+        url = f"{base}/models/{model}:generateContent"
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["x-goog-api-key"] = api_key
         payload = {
             "contents": [
                 {
@@ -227,7 +233,7 @@ class VisionLLMClient:
             ]
         }
         try:
-            data = self._transport(url, {"Content-Type": "application/json"}, payload, self.config.timeout_sec)
+            data = self._transport(url, headers, payload, self.config.timeout_sec)
             cands = data.get("candidates") or []
             parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
             text = "\n".join(str(pt.get("text") or "") for pt in parts if isinstance(pt, dict)).strip()

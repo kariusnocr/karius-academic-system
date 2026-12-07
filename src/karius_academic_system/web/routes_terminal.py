@@ -4,23 +4,32 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Tuple
 
-from karius_academic_system.cli.terminal import get_terminal_manager
+from karius_academic_system.cli.terminal import get_terminal_manager, is_http_host_terminal_enabled
+
+_HOST_SHELL_DISABLED_DETAIL = (
+    "Chế độ OS shell (`host`) qua HTTP bị tắt mặc định để chống RCE. "
+    "Hãy dùng chế độ `kas`, mở trực tiếp `kas shell --host` trên máy, hoặc bật tường minh `KAS_ALLOW_HTTP_HOST_TERMINAL=1`."
+)
 
 
 def _h_terminal_list(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     mgr = get_terminal_manager()
     if query.get("ensure", "1") != "0" and not mgr.list_sessions():
         mgr.ensure_default_session()
+    caps = dict(mgr.capabilities())
+    caps["http_host_enabled"] = is_http_host_terminal_enabled()
     return 200, {
         "ok": True,
         "sessions": mgr.list_sessions(),
-        "capabilities": mgr.capabilities(),
+        "capabilities": caps,
     }
 
 
 def _h_terminal_create(params: Dict[str, str], query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Any]:
     mgr = get_terminal_manager()
     mode = str(body.get("mode") or "kas").strip().lower()
+    if mode == "host" and not is_http_host_terminal_enabled():
+        return 403, {"ok": False, "code": "host_shell_disabled", "detail": _HOST_SHELL_DISABLED_DETAIL}
     title = str(body.get("title") or "").strip()
     sess = mgr.create_session(mode=mode, title=title)
     return 201, {
@@ -88,6 +97,8 @@ def _h_terminal_mode(params: Dict[str, str], query: Dict[str, str], body: Dict[s
     new_mode = str(body.get("mode") or "").strip().lower()
     if not new_mode:
         return 400, {"ok": False, "detail": "Thiếu tham số `mode` (`kas` hoặc `host`) hoặc `clear: true`."}
+    if new_mode == "host" and not is_http_host_terminal_enabled():
+        return 403, {"ok": False, "code": "host_shell_disabled", "detail": _HOST_SHELL_DISABLED_DETAIL}
     res = sess.set_mode(new_mode)
     return (200 if res.get("ok") else 400), res
 
