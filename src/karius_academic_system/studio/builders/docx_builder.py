@@ -450,6 +450,9 @@ def _hybrid_toc_xml(doc: CanonicalDocument, theme: DocxTheme) -> str:
         indent = int((lvl - 1) * 0.55 * DXA_PER_CM)
         raw_title = str(ent["title"])
         if theme.auto_number_headings:
+            for k in range(lvl_idx):
+                if counters[k] == 0:
+                    counters[k] = 1
             counters[lvl_idx] += 1
             for j in range(lvl_idx + 1, 4):
                 counters[j] = 0

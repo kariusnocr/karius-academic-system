@@ -60,6 +60,14 @@ class SpeechInterval:
     def to_dict(self) -> Dict[str, Any]:
         return {**asdict(self), "duration_sec": self.duration_sec}
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "SpeechInterval":
+        return cls(
+            start_sec=float(data.get("start_sec", 0.0)),
+            end_sec=float(data.get("end_sec", 0.0)),
+            avg_db=float(data.get("avg_db", -20.0)),
+        )
+
 
 @dataclass
 class AudioAnalysisResult:
@@ -89,6 +97,19 @@ class AudioAnalysisResult:
         d = asdict(self)
         d["speech_intervals"] = [s.to_dict() for s in self.speech_intervals]
         return d
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "AudioAnalysisResult":
+        d = dict(data)
+        raw_ivs = d.pop("speech_intervals", None) or []
+        known = {f.name for f in cls.__dataclass_fields__.values()}
+        filtered = {k: v for k, v in d.items() if k in known}
+        ivs = [
+            SpeechInterval.from_dict(iv) if isinstance(iv, dict) else iv
+            for iv in raw_ivs
+            if isinstance(iv, (dict, SpeechInterval))
+        ]
+        return cls(**filtered, speech_intervals=ivs)
 
 
 def _sha256_file(path: Path) -> str:
@@ -562,7 +583,12 @@ def parse_silencedetect_intervals(
     return speech
 
 
-def analyze_audio_file(path: Path) -> AudioAnalysisResult:
+def analyze_audio_file(
+    path: Path,
+    *,
+    silence_db: float = -40.0,
+    min_silence_sec: float = 1.5,
+) -> AudioAnalysisResult:
     """Phân tích toàn diện 1 tệp âm thanh (metadata, thông số kỹ thuật, LUFS/dB, VAD, vân tay âm học)."""
     p = Path(path).resolve()
     ext = p.suffix.lower()
@@ -608,7 +634,12 @@ def analyze_audio_file(path: Path) -> AudioAnalysisResult:
             pass
 
     if ext == ".wav":
-        intervals, m = detect_speech_segments_wav(p)
+        wav_kwargs: Dict[str, Any] = {}
+        if silence_db != -40.0:
+            wav_kwargs["silence_db_threshold"] = silence_db
+        if min_silence_sec != 1.5:
+            wav_kwargs["min_silence_gap_sec"] = min_silence_sec
+        intervals, m = detect_speech_segments_wav(p, **wav_kwargs)
         res.speech_intervals = intervals
         res.duration_sec = res.duration_sec or float(m.get("duration_sec", 0.0))
         res.sample_rate_hz = res.sample_rate_hz or int(m.get("sample_rate_hz", 0))
@@ -632,8 +663,9 @@ def analyze_audio_file(path: Path) -> AudioAnalysisResult:
         ff = find_cli_tool("ffmpeg")
         if ff:
             try:
+                af_expr = f"volumedetect,silencedetect=noise={silence_db:g}dB:d={min_silence_sec:g}"
                 proc = subprocess.run(
-                    [ff, "-hide_banner", "-nostats", "-i", str(p), "-vn", "-af", "volumedetect,silencedetect=noise=-40dB:d=1.5", "-f", "null", "-"],
+                    [ff, "-hide_banner", "-nostats", "-i", str(p), "-vn", "-af", af_expr, "-f", "null", "-"],
                     capture_output=True,
                     text=True,
                     timeout=180,
@@ -687,6 +719,7 @@ def plan_audio_chunks(
     total_duration_sec: float,
     *,
     max_chunk_sec: float = 300.0,
+    contiguous: bool = False,
 ) -> List[Tuple[float, float]]:
     """Chia tệp ghi âm dài thành các đoạn cắt đúng tại điểm im lặng (không cắt ngang câu nói)."""
     if total_duration_sec <= 0:
@@ -723,7 +756,61 @@ def plan_audio_chunks(
             cur_start = iv.start_sec
             cur_end = iv.end_sec
     _emit_span(cur_start, cur_end)
-    return chunks
+
+    if not contiguous:
+        return chunks
+
+    total_end = round(total_duration_sec, 2)
+    if total_end <= 0.0:
+        return chunks
+
+    clamped_raw = [
+        (max(0.0, min(total_end, st)), max(0.0, min(total_end, en)))
+        for st, en in chunks
+    ]
+    clamped_raw = [(st, en) for st, en in clamped_raw if en > st]
+    if not clamped_raw:
+        chunks.clear()
+        _emit_span(0.0, total_duration_sec)
+        return chunks
+
+    # Nối liền ranh giới giữa các đoạn tại trung điểm khoảng lặng và neo chặt [0.0, total_end]
+    boundaries: List[float] = [0.0]
+    for i in range(len(clamped_raw) - 1):
+        prev_end = clamped_raw[i][1]
+        next_start = clamped_raw[i + 1][0]
+        mid = round((prev_end + next_start) / 2.0, 2)
+        mid = max(boundaries[-1], min(total_end, mid))
+        boundaries.append(mid)
+    boundaries.append(total_end)
+
+    oversized_limit = max_chunk_sec * 1.25 + 1e-6
+    bridged: List[Tuple[float, float]] = []
+    for idx, (raw_st, raw_en) in enumerate(clamped_raw):
+        a = boundaries[idx]
+        b = boundaries[idx + 1]
+        if b <= a:
+            continue
+        eff_raw_st = max(a, min(b, raw_st))
+        eff_raw_en = max(eff_raw_st, min(b, raw_en))
+        cur_a = a
+        while b - cur_a > oversized_limit:
+            if eff_raw_st > cur_a and eff_raw_en - cur_a > max_chunk_sec:
+                cut = round(min(eff_raw_st, cur_a + max_chunk_sec), 2)
+            elif b > eff_raw_en:
+                cut = round(min(b, max(eff_raw_en, cur_a + max_chunk_sec)), 2)
+            else:
+                cut = round(min(b, cur_a + max_chunk_sec), 2)
+            if cut <= cur_a + 1e-6 or cut >= b - 1e-6:
+                break
+            bridged.append((cur_a, cut))
+            cur_a = cut
+            eff_raw_st = max(cur_a, eff_raw_st)
+            eff_raw_en = max(cur_a, eff_raw_en)
+        if b > cur_a:
+            bridged.append((cur_a, b))
+
+    return bridged or [(0.0, total_end)]
 
 
 def prepare_speech_wav(

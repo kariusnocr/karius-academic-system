@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system.studio.audio.processor import (
+    AudioAnalysisResult,
     SpeechInterval,
     analyze_audio_file,
     plan_audio_chunks,
@@ -110,6 +111,157 @@ def _strip_time_suffix(title: str) -> str:
 
 def _has_valid_ir(item: "StudioTaskItem") -> bool:
     return bool(item.ir_json_path and Path(item.ir_json_path).is_file())
+
+
+def _audio_analysis_cache_key(
+    src: Path,
+    *,
+    silence_db: float,
+    min_silence_sec: float,
+) -> Optional[Dict[str, Any]]:
+    try:
+        resolved = Path(src).expanduser().resolve()
+        st = resolved.stat()
+    except OSError:
+        return None
+    return {
+        "source_path": str(resolved),
+        "size_bytes": int(st.st_size),
+        "mtime_ns": int(st.st_mtime_ns),
+        "silence_db": float(silence_db),
+        "min_silence_sec": float(min_silence_sec),
+    }
+
+
+def _save_audio_analysis_cache(
+    cache_path: Path,
+    src: Path,
+    analysis: AudioAnalysisResult,
+    *,
+    silence_db: float,
+    min_silence_sec: float,
+) -> None:
+    key = _audio_analysis_cache_key(src, silence_db=silence_db, min_silence_sec=min_silence_sec)
+    if key is None:
+        return
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"cache_key": key, "analysis": analysis.to_dict()}
+        tmp = cache_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(cache_path)
+    except OSError:
+        pass
+
+
+def _load_audio_analysis_cache(
+    cache_path: Path,
+    src: Path,
+    *,
+    silence_db: Optional[float] = None,
+    min_silence_sec: Optional[float] = None,
+) -> Optional[AudioAnalysisResult]:
+    if not cache_path.is_file():
+        return None
+    try:
+        resolved = Path(src).expanduser().resolve()
+        st = resolved.stat()
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            return None
+        ck = payload.get("cache_key")
+        raw_analysis = payload.get("analysis")
+        if not isinstance(ck, dict) or not isinstance(raw_analysis, dict):
+            return None
+        if (
+            ck.get("source_path") != str(resolved)
+            or int(ck.get("size_bytes", -1)) != int(st.st_size)
+            or int(ck.get("mtime_ns", -1)) != int(st.st_mtime_ns)
+        ):
+            return None
+        if ck.get("silence_db") is None or ck.get("min_silence_sec") is None:
+            return None
+        if silence_db is not None and float(ck["silence_db"]) != float(silence_db):
+            return None
+        if min_silence_sec is not None and float(ck["min_silence_sec"]) != float(min_silence_sec):
+            return None
+        return AudioAnalysisResult.from_dict(raw_analysis)
+    except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError):
+        return None
+
+
+class _FootnoteMerger:
+    """Ánh xạ lại `footnote_id` / `footnote_ref` tuần tự duy nhất ("1", "2", ...) khi hợp nhất nhiều đơn vị."""
+
+    def __init__(self) -> None:
+        self.footnotes: List[FootnoteItem] = []
+        self._seen_key_to_global: Dict[Tuple[str, str], str] = {}
+        self._next_id: int = 1
+
+    def add_unit(
+        self,
+        blocks: List[DocBlock],
+        footnotes: Sequence[FootnoteItem],
+        *,
+        dropped_only_refs: Optional[set[str]] = None,
+    ) -> None:
+        """Đổi mã chú thích tại chỗ trên bản sao `blocks` và gộp `footnotes` vào danh sách chung."""
+        local_map: Dict[str, str] = {}
+        skip_refs = dropped_only_refs or set()
+
+        for fn in footnotes:
+            orig_id = (fn.footnote_id or "").strip()
+            if orig_id and orig_id in skip_refs:
+                continue
+            key = (orig_id, fn.text)
+            if orig_id and key in self._seen_key_to_global:
+                local_map.setdefault(orig_id, self._seen_key_to_global[key])
+                continue
+            global_id = str(self._next_id)
+            self._next_id += 1
+            fn_copy = copy.deepcopy(fn)
+            fn_copy.footnote_id = global_id
+            self.footnotes.append(fn_copy)
+            if orig_id:
+                local_map.setdefault(orig_id, global_id)
+                self._seen_key_to_global[key] = global_id
+
+        for blk in blocks:
+            if blk.block_type == BlockType.FOOTNOTE and blk.footnote_id:
+                orig_fid = blk.footnote_id.strip()
+                if orig_fid and orig_fid not in local_map:
+                    key = (orig_fid, blk.text)
+                    if key in self._seen_key_to_global:
+                        local_map[orig_fid] = self._seen_key_to_global[key]
+                    else:
+                        global_id = str(self._next_id)
+                        self._next_id += 1
+                        local_map[orig_fid] = global_id
+                        self._seen_key_to_global[key] = global_id
+
+        for blk in blocks:
+            if blk.block_type == BlockType.FOOTNOTE and blk.footnote_id:
+                orig_fid = blk.footnote_id.strip()
+                if orig_fid in local_map:
+                    blk.footnote_id = local_map[orig_fid]
+            if blk.runs:
+                runs_text_changed = False
+                for r in blk.runs:
+                    if not r.footnote_ref:
+                        continue
+                    orig_ref = r.footnote_ref.strip()
+                    if orig_ref in local_map:
+                        new_ref = local_map[orig_ref]
+                        r.footnote_ref = new_ref
+                        if new_ref != orig_ref:
+                            if r.text == f"[{orig_ref}]":
+                                r.text = f"[{new_ref}]"
+                                runs_text_changed = True
+                            elif r.text == orig_ref:
+                                r.text = new_ref
+                                runs_text_changed = True
+                if runs_text_changed and blk.text:
+                    blk.text = "".join(r.text for r in blk.runs)
 
 
 def get_studio_projects_root() -> Path:
@@ -515,6 +667,8 @@ class StudioProjectManager:
         source_path: Path,
         *,
         max_unit_sec: float = 900.0,
+        silence_db: float = -40.0,
+        min_silence_sec: float = 1.5,
         output_dir: Optional[Path] = None,
         formats: Sequence[str] = ("docx", "json"),
         engine: str = "auto",
@@ -526,7 +680,7 @@ class StudioProjectManager:
         if not src.is_file():
             raise FileNotFoundError(f"Không tìm thấy tệp âm thanh: {src}")
 
-        analysis = analyze_audio_file(src)
+        analysis = analyze_audio_file(src, silence_db=silence_db, min_silence_sec=min_silence_sec)
         if analysis.duration_sec <= 0.0:
             raise ValueError(f"Không xác định được thời lượng tệp âm thanh: {src} (status={analysis.status})")
 
@@ -535,9 +689,19 @@ class StudioProjectManager:
         eff_out = Path(output_dir).resolve() if output_dir else (proj_dir / "outputs")
         eff_out.mkdir(parents=True, exist_ok=True)
 
-        unit_ranges = plan_audio_chunks(analysis.speech_intervals, analysis.duration_sec, max_chunk_sec=max_unit_sec)
-        if not unit_ranges:
-            unit_ranges = [(0.0, round(analysis.duration_sec, 2))]
+        unit_ranges = plan_audio_chunks(
+            analysis.speech_intervals,
+            analysis.duration_sec,
+            max_chunk_sec=max_unit_sec,
+            contiguous=True,
+        )
+        dur_r = round(float(analysis.duration_sec), 3)
+        if unit_ranges:
+            unit_ranges[0] = (0.0, unit_ranges[0][1])
+            if dur_r > unit_ranges[-1][0]:
+                unit_ranges[-1] = (unit_ranges[-1][0], dur_r)
+        else:
+            unit_ranges = [(0.0, dur_r)]
 
         kind = detect_input_kind(src)
         items: List[StudioTaskItem] = []
@@ -570,6 +734,13 @@ class StudioProjectManager:
             items=items,
         )
         self.save_project(proj)
+        _save_audio_analysis_cache(
+            proj_dir / "audio_analysis.json",
+            src,
+            analysis,
+            silence_db=silence_db,
+            min_silence_sec=min_silence_sec,
+        )
         return proj
 
     def slice_unit_audio(
@@ -580,6 +751,8 @@ class StudioProjectManager:
         max_subchunk_sec: float = 240.0,
         output_format: str = "aac",
         out_dir: Optional[Path] = None,
+        silence_db: Optional[float] = None,
+        min_silence_sec: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """Cắt một đơn vị âm thanh thành các phân đoạn con tôn trọng khoảng lặng để gửi gỡ băng."""
         proj = self.get_project(project_id)
@@ -589,8 +762,29 @@ class StudioProjectManager:
         if unit is None:
             raise ValueError(f"Không tìm thấy đơn vị `{item_id}` trong dự án `{project_id}`.")
 
-        src = Path(unit.source_path)
-        analysis = analyze_audio_file(src)
+        src = Path(unit.source_path).expanduser().resolve()
+        cache_path = Path(proj.work_dir) / "audio_analysis.json"
+        cached = _load_audio_analysis_cache(
+            cache_path,
+            src,
+            silence_db=silence_db,
+            min_silence_sec=min_silence_sec,
+        )
+        if cached is not None:
+            analysis = cached
+        else:
+            eff_db = -40.0 if silence_db is None else float(silence_db)
+            eff_min_sil = 1.5 if min_silence_sec is None else float(min_silence_sec)
+            analysis = analyze_audio_file(src, silence_db=eff_db, min_silence_sec=eff_min_sil)
+            if analysis.status == "ok" and analysis.duration_sec > 0.0:
+                _save_audio_analysis_cache(
+                    cache_path,
+                    src,
+                    analysis,
+                    silence_db=eff_db,
+                    min_silence_sec=eff_min_sil,
+                )
+
         u_start = max(0.0, float(unit.start_sec or 0.0))
         u_end = float(unit.end_sec) if unit.end_sec is not None else analysis.duration_sec
         if analysis.duration_sec > 0.0:
@@ -612,15 +806,27 @@ class StudioProjectManager:
                     )
                 )
 
-        local_ranges = plan_audio_chunks(local_ivs, u_dur, max_chunk_sec=max_subchunk_sec)
+        local_ranges = plan_audio_chunks(
+            local_ivs,
+            u_dur,
+            max_chunk_sec=max_subchunk_sec,
+            contiguous=True,
+        )
         if not local_ranges:
-            local_ranges = plan_audio_chunks([], u_dur, max_chunk_sec=max_subchunk_sec)
+            local_ranges = plan_audio_chunks([], u_dur, max_chunk_sec=max_subchunk_sec, contiguous=True)
 
         abs_ranges: List[Tuple[float, float]] = [
             (round(u_start + st, 3), round(min(u_end, u_start + en), 3))
             for st, en in local_ranges
             if en > st
         ]
+        if abs_ranges:
+            abs_ranges[0] = (round(u_start, 3), abs_ranges[0][1])
+            abs_ranges[-1] = (abs_ranges[-1][0], round(u_end, 3))
+            abs_ranges = [(st, en) for st, en in abs_ranges if en > st]
+        if not abs_ranges:
+            abs_ranges = [(round(u_start, 3), round(u_end, 3))]
+
         dest_dir = Path(out_dir).resolve() if out_dir is not None else (Path(proj.work_dir) / "audio_chunks" / unit.item_id)
         sliced = slice_audio_chunks(src, abs_ranges, dest_dir, output_format=output_format)
 
@@ -662,7 +868,8 @@ class StudioProjectManager:
             raise ValueError(f"Không tìm thấy đơn vị `{item_id}` trong dự án `{project_id}`.")
 
         work_doc = copy.deepcopy(doc)
-        if not (work_doc.metadata.title or "").strip():
+        raw_title = (work_doc.metadata.title or "").strip()
+        if not raw_title or raw_title == "Tài liệu KAS":
             work_doc.metadata.title = it.title
         if not (work_doc.metadata.source_path or "").strip():
             work_doc.metadata.source_path = it.source_path
@@ -785,6 +992,14 @@ class StudioProjectManager:
                     (i for i, b in enumerate(orig_doc.blocks) if b.timestamp_start is not None and b.timestamp_start >= cut),
                     len(orig_doc.blocks),
                 )
+                if 0 < split_idx < len(orig_doc.blocks):
+                    while (
+                        split_idx > 0
+                        and orig_doc.blocks[split_idx - 1].block_type in BlockType.HEADING_TYPES
+                        and orig_doc.blocks[split_idx - 1].timestamp_start is None
+                        and not (orig_doc.blocks[split_idx - 1].metadata or {}).get("unit_only")
+                    ):
+                        split_idx -= 1
             else:
                 split_idx = len(orig_doc.blocks) // 2
 
@@ -945,20 +1160,25 @@ class StudioProjectManager:
             doc_a = CanonicalDocument.load(Path(ua.ir_json_path))
             doc_b = CanonicalDocument.load(Path(ub.ir_json_path))
 
-            merged_blocks: List[DocBlock] = [copy.deepcopy(b) for b in doc_a.blocks]
+            blocks_a: List[DocBlock] = [copy.deepcopy(b) for b in doc_a.blocks]
+            blocks_b: List[DocBlock] = []
+            dropped_b_refs: set[str] = set()
             for blk in doc_b.blocks:
                 meta = blk.metadata or {}
                 if meta.get("unit_only") is True or meta.get("continuation_heading") is True:
+                    for r in blk.runs:
+                        if r.footnote_ref:
+                            dropped_b_refs.add(r.footnote_ref.strip())
                     continue
-                merged_blocks.append(copy.deepcopy(blk))
+                blocks_b.append(copy.deepcopy(blk))
 
-            merged_footnotes: List[FootnoteItem] = []
-            seen_fn: set[Tuple[str, str]] = set()
-            for fn in list(doc_a.footnotes) + list(doc_b.footnotes):
-                key = (fn.footnote_id, fn.text)
-                if key not in seen_fn:
-                    seen_fn.add(key)
-                    merged_footnotes.append(copy.deepcopy(fn))
+            kept_b_refs = {r.footnote_ref.strip() for b in blocks_b for r in b.runs if r.footnote_ref}
+            fn_merger = _FootnoteMerger()
+            fn_merger.add_unit(blocks_a, doc_a.footnotes)
+            fn_merger.add_unit(blocks_b, doc_b.footnotes, dropped_only_refs=dropped_b_refs - kept_b_refs)
+
+            merged_blocks: List[DocBlock] = blocks_a + blocks_b
+            merged_footnotes: List[FootnoteItem] = fn_merger.footnotes
 
             merged_segs: List[TranscriptSegment] = [
                 copy.deepcopy(s) for s in list(doc_a.transcript_segments) + list(doc_b.transcript_segments)
@@ -1028,7 +1248,7 @@ class StudioProjectManager:
                 )
 
         all_blocks: List[DocBlock] = []
-        all_footnotes: List[FootnoteItem] = []
+        fn_merger = _FootnoteMerger()
         all_segs: List[TranscriptSegment] = []
         all_citations: List[str] = []
         seen_citations: set[str] = set()
@@ -1059,6 +1279,16 @@ class StudioProjectManager:
             unit_content_blocks = [copy.deepcopy(b) for b in sub_doc.blocks if not _is_framing_block(b)]
             content_chars_units_sum += _content_char_count(unit_content_blocks)
 
+            kept_refs = {r.footnote_ref.strip() for b in unit_content_blocks for r in b.runs if r.footnote_ref}
+            dropped_refs = {
+                r.footnote_ref.strip()
+                for b in sub_doc.blocks
+                if _is_framing_block(b)
+                for r in b.runs
+                if r.footnote_ref
+            }
+            fn_merger.add_unit(unit_content_blocks, sub_doc.footnotes, dropped_only_refs=dropped_refs - kept_refs)
+
             if add_unit_headings and len(project.items) > 1:
                 all_blocks.append(
                     DocBlock(
@@ -1068,8 +1298,9 @@ class StudioProjectManager:
                     )
                 )
             all_blocks.extend(unit_content_blocks)
-            all_footnotes.extend(copy.deepcopy(sub_doc.footnotes))
             all_segs.extend(copy.deepcopy(sub_doc.transcript_segments))
+
+        all_footnotes: List[FootnoteItem] = fn_merger.footnotes
 
         merged_extra: Dict[str, Any] = dict(first_meta.extra) if first_meta else {}
         if all_citations:

@@ -48,6 +48,7 @@ from karius_academic_system.studio.core.normalizer import (
     normalize_v6_filename,
 )
 from karius_academic_system.studio.pipelines.project import StudioProjectManager
+from karius_academic_system.studio.pipelines.qa import audit_canonical_document
 
 
 def _make_synthetic_adts(
@@ -1403,3 +1404,474 @@ def test_cli_rolling_audio_aliases_step_execution_and_page_split(
     assert rc == 0
     assert merge_book_res["ok"] is True
     assert len(merge_book_res["project"]["items"]) == 1
+
+
+def test_contiguous_audio_chunk_planning_and_analysis_cache_reuse(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. plan_audio_chunks: mặc định contiguous=False giữ nguyên hành vi cũ; contiguous=True nối trung điểm không bỏ trống
+    ivs = [SpeechInterval(10.0, 290.0), SpeechInterval(310.0, 580.0)]
+    legacy_chunks = plan_audio_chunks(ivs, 600.0, max_chunk_sec=300.0)
+    assert legacy_chunks == [(10.0, 290.0), (310.0, 580.0)]
+
+    contig_chunks = plan_audio_chunks(ivs, 600.0, max_chunk_sec=300.0, contiguous=True)
+    assert contig_chunks == [(0.0, 300.0), (300.0, 600.0)]
+
+    # Khoảng lặng đầu/cuối quá lớn vẫn được phủ liên tục [0.0, total] và không cắt ngang tiếng nói
+    lead_sil = plan_audio_chunks([SpeechInterval(500.0, 550.0)], 600.0, max_chunk_sec=300.0, contiguous=True)
+    assert lead_sil[0][0] == 0.0 and lead_sil[-1][1] == 600.0
+    for i in range(1, len(lead_sil)):
+        assert lead_sil[i - 1][1] == lead_sil[i][0]
+    assert any(st <= 500.0 and en >= 550.0 for st, en in lead_sil)
+
+    # 2. create_rolling_audio_project + slice_unit_audio: phủ kín [0.0, dur] & [u_start, u_end] và tái sử dụng audio_analysis.json
+    wav_p = _make_synthetic_wav(
+        tmp_path / "silence_mid_12s.wav",
+        dur_sec=12.0,
+        speech_windows=((1.0, 4.8), (7.2, 11.0)),
+    )
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project(
+        "Contiguous Cache Test",
+        wav_p,
+        max_unit_sec=6.0,
+        silence_db=-38.0,
+        min_silence_sec=0.45,
+    )
+    assert len(proj.items) == 2
+    assert proj.items[0].start_sec == 0.0
+    assert proj.items[0].end_sec == proj.items[1].start_sec
+    assert proj.items[0].end_sec == pytest.approx(6.0, abs=0.25)
+    assert proj.items[-1].end_sec == pytest.approx(12.0, abs=0.05)
+
+    cache_file = Path(proj.work_dir) / "audio_analysis.json"
+    assert cache_file.is_file()
+    cache_payload = json.loads(cache_file.read_text(encoding="utf-8"))
+    ck = cache_payload["cache_key"]
+    assert ck["source_path"] == str(wav_p.resolve())
+    assert ck["size_bytes"] == wav_p.stat().st_size
+    assert ck["mtime_ns"] == wav_p.stat().st_mtime_ns
+    assert ck["silence_db"] == -38.0
+    assert ck["min_silence_sec"] == 0.45
+
+    analyze_calls: list[tuple[float, float]] = []
+    real_analyze = analyze_audio_file
+
+    def _spy_analyze(path: Path, *, silence_db: float = -40.0, min_silence_sec: float = 1.5) -> Any:
+        analyze_calls.append((silence_db, min_silence_sec))
+        return real_analyze(path, silence_db=silence_db, min_silence_sec=min_silence_sec)
+
+    monkeypatch.setattr("karius_academic_system.studio.pipelines.project.analyze_audio_file", _spy_analyze)
+
+    # Gọi slice_unit_audio không ghi đè ngưỡng -> tái sử dụng cache, không gọi analyze_audio_file
+    u1 = proj.items[0]
+    subchunks = mgr.slice_unit_audio(proj.project_id, "unit_01", max_subchunk_sec=3.0, output_format="wav")
+    assert analyze_calls == []
+    assert len(subchunks) >= 2
+    assert subchunks[0]["start_sec"] == u1.start_sec
+    assert subchunks[-1]["end_sec"] == u1.end_sec
+    for idx in range(1, len(subchunks)):
+        assert subchunks[idx - 1]["end_sec"] == subchunks[idx]["start_sec"]
+
+    # Đổi silence_db khác cache -> phải phân tích lại với ngưỡng mới
+    mgr.slice_unit_audio(proj.project_id, "unit_01", max_subchunk_sec=3.0, output_format="wav", silence_db=-52.0)
+    assert analyze_calls == [(-52.0, 1.5)]
+
+    # 3. analyze_audio_file truyền tham số silence_db & min_silence_sec vào bộ lọc silencedetect của ffmpeg
+    mp3_p = tmp_path / "custom_sil.mp3"
+    mp3_p.write_bytes(b"ID3" + b"\x00" * 64)
+    seen_af: list[str] = []
+
+    monkeypatch.setattr(
+        "karius_academic_system.studio.audio.processor.find_cli_tool",
+        lambda name: f"/usr/bin/{name}" if name in {"ffprobe", "ffmpeg"} else None,
+    )
+
+    def _fake_ff_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+        tool = Path(cmd[0]).name
+        if tool == "ffprobe":
+            payload = {
+                "format": {"duration": "30.0", "bit_rate": "64000"},
+                "streams": [{"codec_type": "audio", "codec_name": "mp3", "sample_rate": "44100", "channels": 1}],
+            }
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+        if "-af" in cmd:
+            seen_af.append(cmd[cmd.index("-af") + 1])
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr="")
+
+    monkeypatch.setattr("karius_academic_system.studio.audio.processor.subprocess.run", _fake_ff_run)
+    analyze_audio_file(mp3_p, silence_db=-35.0, min_silence_sec=2.5)
+    assert seen_af == ["volumedetect,silencedetect=noise=-35dB:d=2.5"]
+
+
+def test_footnote_remapping_across_merge_units_and_master_merge(tmp_path: Path) -> None:
+    adts_p = tmp_path / "fn_collision.aac"
+    adts_p.write_bytes(_make_synthetic_adts(560, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project("Footnote Remap Project", adts_p, max_unit_sec=6.0)
+    assert [it.item_id for it in proj.items] == ["unit_01", "unit_02"]
+
+    doc1 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 01", authors=["GV FN"]),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Phần 1"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV FN",
+                timestamp_start=1.0,
+                timestamp_end=4.5,
+                text="Khái niệm thứ nhất[1].",
+                runs=[
+                    InlineRun(text="Khái niệm thứ nhất"),
+                    InlineRun(text="[1]", superscript=True, footnote_ref="1"),
+                    InlineRun(text="."),
+                ],
+            ),
+            DocBlock(block_type=BlockType.FOOTNOTE, footnote_id="1", text="Chú thích nguồn đơn vị 1."),
+        ],
+        footnotes=[FootnoteItem(footnote_id="1", text="Chú thích nguồn đơn vị 1.")],
+    )
+    doc2 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 02", authors=["GV FN"]),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Phần 2"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV FN",
+                timestamp_start=6.5,
+                timestamp_end=9.0,
+                text="Khái niệm thứ hai[1] và bổ sung[2].",
+                runs=[
+                    InlineRun(text="Khái niệm thứ hai"),
+                    InlineRun(text="[1]", superscript=True, footnote_ref="1"),
+                    InlineRun(text=" và bổ sung"),
+                    InlineRun(text="[2]", superscript=True, footnote_ref="2"),
+                    InlineRun(text="."),
+                ],
+            ),
+            DocBlock(block_type=BlockType.FOOTNOTE, footnote_id="1", text="Chú thích nguồn đơn vị 2."),
+        ],
+        footnotes=[
+            FootnoteItem(footnote_id="1", text="Chú thích nguồn đơn vị 2."),
+            FootnoteItem(footnote_id="2", text="Chú thích bổ sung đơn vị 2."),
+        ],
+    )
+
+    mgr.record_unit_document(proj.project_id, "unit_01", doc1)
+    mgr.record_unit_document(proj.project_id, "unit_02", doc2)
+    mgr.confirm_unit(proj.project_id, "unit_01")
+    proj_conf = mgr.confirm_unit(proj.project_id, "unit_02")
+
+    # 1. merge_project_documents phải đánh số lại toàn cục "1", "2", "3" và đồng bộ run.footnote_ref + BlockType.FOOTNOTE
+    master_res = mgr.merge_project_documents(proj_conf, require_all_confirmed=True, add_unit_headings=False)
+    assert master_res["ok"] is True
+    master_doc = CanonicalDocument.load(Path(master_res["ir_json_path"]))
+    assert [(f.footnote_id, f.text) for f in master_doc.footnotes] == [
+        ("1", "Chú thích nguồn đơn vị 1."),
+        ("2", "Chú thích nguồn đơn vị 2."),
+        ("3", "Chú thích bổ sung đơn vị 2."),
+    ]
+    refs_in_order = [r.footnote_ref for b in master_doc.blocks for r in b.runs if r.footnote_ref]
+    ref_texts_in_order = [r.text for b in master_doc.blocks for r in b.runs if r.footnote_ref]
+    assert refs_in_order == ["1", "2", "3"]
+    assert ref_texts_in_order == ["[1]", "[2]", "[3]"]
+    fn_blocks = [b for b in master_doc.blocks if b.block_type == BlockType.FOOTNOTE]
+    assert [(b.footnote_id, b.text) for b in fn_blocks] == [
+        ("1", "Chú thích nguồn đơn vị 1."),
+        ("2", "Chú thích nguồn đơn vị 2."),
+    ]
+    qa = audit_canonical_document(master_doc)
+    assert not any("chú thích" in w.lower() or "footnote" in w.lower() for w in qa.warnings)
+
+    with zipfile.ZipFile(Path(master_res["outputs"]["docx"]), "r") as zf:
+        fn_xml = zf.read("word/footnotes.xml").decode("utf-8")
+        doc_xml = zf.read("word/document.xml").decode("utf-8")
+    assert "Chú thích nguồn đơn vị 1." in fn_xml
+    assert "Chú thích nguồn đơn vị 2." in fn_xml
+    assert "Chú thích bổ sung đơn vị 2." in fn_xml
+    for fid in ("1", "2", "3"):
+        assert f'<w:footnoteReference w:id="{fid}"/>' in doc_xml
+
+    # 2. merge_units với 2 đơn vị trùng ID khác nội dung -> đổi mã tuần tự
+    proj_merged_u = mgr.merge_units(proj.project_id, "unit_01", "unit_02")
+    assert len(proj_merged_u.items) == 1
+    merged_u_doc = CanonicalDocument.load(Path(proj_merged_u.items[0].ir_json_path))
+    assert [(f.footnote_id, f.text) for f in merged_u_doc.footnotes] == [
+        ("1", "Chú thích nguồn đơn vị 1."),
+        ("2", "Chú thích nguồn đơn vị 2."),
+        ("3", "Chú thích bổ sung đơn vị 2."),
+    ]
+    assert [r.footnote_ref for b in merged_u_doc.blocks for r in b.runs if r.footnote_ref] == ["1", "2", "3"]
+
+    # 3. split_audio_unit -> merge_units: khử trùng lặp chính xác cặp (orig_id, text) được mang qua mốc chia
+    proj_dup = mgr.create_rolling_audio_project("Footnote Split Dedup", adts_p, max_unit_sec=15.0)
+    shared_doc = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị dùng chung chú thích"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề chung"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                timestamp_start=1.0,
+                timestamp_end=4.0,
+                text="Đoạn A tham chiếu[1].",
+                runs=[
+                    InlineRun(text="Đoạn A tham chiếu"),
+                    InlineRun(text="[1]", superscript=True, footnote_ref="1"),
+                    InlineRun(text="."),
+                ],
+            ),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                timestamp_start=8.0,
+                timestamp_end=11.0,
+                text="Đoạn B cùng tham chiếu[1].",
+                runs=[
+                    InlineRun(text="Đoạn B cùng tham chiếu"),
+                    InlineRun(text="[1]", superscript=True, footnote_ref="1"),
+                    InlineRun(text="."),
+                ],
+            ),
+        ],
+        footnotes=[FootnoteItem(footnote_id="1", text="Chú thích dùng chung hai phần.")],
+    )
+    mgr.record_unit_document(proj_dup.project_id, "unit_01", shared_doc)
+    mgr.split_audio_unit(proj_dup.project_id, "unit_01", split_at_sec=6.0)
+    proj_remerged = mgr.merge_units(proj_dup.project_id, "unit_01a", "unit_01b")
+    remerged_doc = CanonicalDocument.load(Path(proj_remerged.items[0].ir_json_path))
+    assert [(f.footnote_id, f.text) for f in remerged_doc.footnotes] == [("1", "Chú thích dùng chung hai phần.")]
+    assert [r.footnote_ref for b in remerged_doc.blocks for r in b.runs if r.footnote_ref] == ["1", "1"]
+
+
+def test_split_audio_unit_keeps_leading_heading_stack_with_part_b(tmp_path: Path) -> None:
+    adts_p = tmp_path / "heading_split.aac"
+    adts_p.write_bytes(_make_synthetic_adts(560, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+
+    # Trường hợp 1: Cụm tiêu đề H1 -> H2 không có timestamp nằm ngay trước lượt nói đầu tiên của Phần B
+    proj1 = mgr.create_rolling_audio_project("Split Heading Stack", adts_p, max_unit_sec=15.0)
+    doc_h1_h2 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Bài giảng hai chủ đề"),
+        blocks=[
+            DocBlock(block_type=BlockType.CALLOUT, text="Ghi chú riêng đơn vị.", metadata={"unit_only": True}),
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề 1"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV",
+                timestamp_start=1.0,
+                timestamp_end=4.5,
+                text="Nội dung thuộc chủ đề một.",
+            ),
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề 2"),
+            DocBlock(block_type=BlockType.HEADING_2, text="Mục con 2.1"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV",
+                timestamp_start=7.5,
+                timestamp_end=11.0,
+                text="Nội dung thuộc chủ đề hai.",
+            ),
+        ],
+    )
+    mgr.record_unit_document(proj1.project_id, "unit_01", doc_h1_h2)
+    orig_chars = _non_framing_chars(CanonicalDocument.load(Path(mgr.get_project(proj1.project_id).items[0].ir_json_path)))  # type: ignore[union-attr]
+
+    proj1_split = mgr.split_audio_unit(proj1.project_id, "unit_01", split_at_sec=6.0)
+    doc_a = CanonicalDocument.load(Path(proj1_split.items[0].ir_json_path))
+    doc_b = CanonicalDocument.load(Path(proj1_split.items[1].ir_json_path))
+
+    # Phần A kết thúc bằng lượt nói, không để sót tiêu đề mồ côi của Chủ đề 2
+    assert doc_a.blocks[-1].block_type == BlockType.TRANSCRIPT_TURN
+    assert all(b.text not in {"Chủ đề 2", "Mục con 2.1"} for b in doc_a.blocks)
+
+    # Phần B nhận trọn cụm [H1 Chủ đề 2, H2 Mục con 2.1] mà không chèn continuation_heading thừa từ Chủ đề 1
+    assert [(b.block_type, b.text) for b in doc_b.blocks[:3]] == [
+        (BlockType.HEADING_1, "Chủ đề 2"),
+        (BlockType.HEADING_2, "Mục con 2.1"),
+        (BlockType.TRANSCRIPT_TURN, "Nội dung thuộc chủ đề hai."),
+    ]
+    assert all(not b.metadata.get("continuation_heading") for b in doc_b.blocks)
+    assert _non_framing_chars(doc_a) + _non_framing_chars(doc_b) == orig_chars
+
+    # Trường hợp 2: Tiêu đề con H2 nằm trước lượt nói của Phần B -> H2 đi sang Phần B và H1 cha được chèn dạng continuation_heading
+    proj2 = mgr.create_rolling_audio_project("Split Subheading Stack", adts_p, max_unit_sec=15.0)
+    doc_sub = CanonicalDocument(
+        metadata=DocumentMetadata(title="Bài giảng tiểu mục"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề chính"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                timestamp_start=1.0,
+                timestamp_end=4.0,
+                text="Nội dung mở đầu.",
+            ),
+            DocBlock(block_type=BlockType.HEADING_2, text="Tiểu mục 1.2"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                timestamp_start=7.5,
+                timestamp_end=11.0,
+                text="Nội dung tiểu mục.",
+            ),
+        ],
+    )
+    mgr.record_unit_document(proj2.project_id, "unit_01", doc_sub)
+    proj2_split = mgr.split_audio_unit(proj2.project_id, "unit_01", split_at_sec=6.0)
+    sub_a = CanonicalDocument.load(Path(proj2_split.items[0].ir_json_path))
+    sub_b = CanonicalDocument.load(Path(proj2_split.items[1].ir_json_path))
+
+    assert [(b.block_type, b.text) for b in sub_a.blocks] == [
+        (BlockType.HEADING_1, "Chủ đề chính"),
+        (BlockType.TRANSCRIPT_TURN, "Nội dung mở đầu."),
+    ]
+    assert [(b.block_type, b.text) for b in sub_b.blocks] == [
+        (BlockType.HEADING_1, "Chủ đề chính"),
+        (BlockType.HEADING_2, "Tiểu mục 1.2"),
+        (BlockType.TRANSCRIPT_TURN, "Nội dung tiểu mục."),
+    ]
+    assert sub_b.blocks[0].metadata.get("continuation_heading") is True
+    assert not sub_b.blocks[1].metadata.get("continuation_heading")
+
+    proj2_remerged = mgr.merge_units(proj2.project_id, "unit_01a", "unit_01b")
+    remerged_sub = CanonicalDocument.load(Path(proj2_remerged.items[0].ir_json_path))
+    assert [(b.block_type, b.text) for b in remerged_sub.blocks] == [
+        (BlockType.HEADING_1, "Chủ đề chính"),
+        (BlockType.TRANSCRIPT_TURN, "Nội dung mở đầu."),
+        (BlockType.HEADING_2, "Tiểu mục 1.2"),
+        (BlockType.TRANSCRIPT_TURN, "Nội dung tiểu mục."),
+    ]
+
+
+def test_standard_vn_12_hybrid_toc_numbering_no_zero_ancestors(tmp_path: Path) -> None:
+    # 1. Tài liệu mở đầu bằng H2 (không có H1) -> Mục lục đánh số 1.1., 1.2., 1.2.1. (tuyệt đối không có 0.1.)
+    doc_h2_led = CanonicalDocument(
+        metadata=DocumentMetadata(title="Tài liệu bắt đầu bằng H2"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_2, text="Mục phụ thứ nhất"),
+            DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung mục phụ thứ nhất."),
+            DocBlock(block_type=BlockType.HEADING_2, text="Mục phụ thứ hai"),
+            DocBlock(block_type=BlockType.HEADING_3, text="Chi tiết cấp ba"),
+        ],
+    )
+    out_h2 = build_docx(doc_h2_led, tmp_path / "h2_led.docx", preset="standard_vn_12", include_cover=False, include_toc=True)
+    assert verify_docx(out_h2)["ok"] is True
+    with zipfile.ZipFile(out_h2, "r") as zf:
+        root_h2 = ET.fromstring(zf.read("word/document.xml"))
+    texts_h2 = [_para_text(p) for p in root_h2.iter(f"{_W_NS}p")]
+    assert any(t == "1.1. Mục phụ thứ nhất" for t in texts_h2)
+    assert any(t == "1.2. Mục phụ thứ hai" for t in texts_h2)
+    assert any(t == "1.2.1. Chi tiết cấp ba" for t in texts_h2)
+    assert not any("0.1." in t or "0.2." in t or "Mục 0." in t for t in texts_h2)
+
+    # 2. Nhảy cấp H1 -> H3 (bỏ qua H2) -> Mục lục đánh số 1.1.1., 1.1.2., sau đó H2 là 1.2. (không có 1.0.1.)
+    doc_jump = CanonicalDocument(
+        metadata=DocumentMetadata(title="Tài liệu nhảy cấp H1 sang H3"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Chương một"),
+            DocBlock(block_type=BlockType.HEADING_3, text="Tiểu mục nhảy cấp A"),
+            DocBlock(block_type=BlockType.HEADING_3, text="Tiểu mục nhảy cấp B"),
+            DocBlock(block_type=BlockType.HEADING_2, text="Mục cấp hai tiếp theo"),
+            DocBlock(block_type=BlockType.HEADING_3, text="Tiểu mục dưới cấp hai"),
+        ],
+    )
+    out_jump = build_docx(doc_jump, tmp_path / "h1_to_h3.docx", preset="standard_vn_12", include_cover=False, include_toc=True)
+    assert verify_docx(out_jump)["ok"] is True
+    with zipfile.ZipFile(out_jump, "r") as zf:
+        root_jump = ET.fromstring(zf.read("word/document.xml"))
+    texts_jump = [_para_text(p) for p in root_jump.iter(f"{_W_NS}p")]
+    assert any(t == "1. Chương một" for t in texts_jump)
+    assert any(t == "1.1.1. Tiểu mục nhảy cấp A" for t in texts_jump)
+    assert any(t == "1.1.2. Tiểu mục nhảy cấp B" for t in texts_jump)
+    assert any(t == "1.2. Mục cấp hai tiếp theo" for t in texts_jump)
+    assert any(t == "1.2.1. Tiểu mục dưới cấp hai" for t in texts_jump)
+    assert not any("1.0." in t or "Mục 1.0" in t for t in texts_jump)
+
+
+def test_record_unit_title_fallback_and_cli_verbatim_and_error_handling(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("KAS_DATA_DIR", str(tmp_path / "kas_data_reg"))
+
+    adts_p = tmp_path / "title_cli.aac"
+    adts_p.write_bytes(_make_synthetic_adts(560, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager()
+    proj = mgr.create_rolling_audio_project("Title Fallback CLI", adts_p, max_unit_sec=6.0)
+    u1_title = proj.items[0].title
+    u2_title = proj.items[1].title
+
+    # 1. Placeholder mặc định "Tài liệu KAS" và tiêu đề rỗng đều rơi về it.title; tiêu đề tùy chỉnh được giữ nguyên
+    doc_default = CanonicalDocument(
+        metadata=DocumentMetadata(),  # default title == "Tài liệu KAS"
+        blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung dùng tiêu đề mặc định.")],
+    )
+    rec_def = mgr.record_unit_document(proj.project_id, "unit_01", doc_default)
+    assert CanonicalDocument.load(Path(rec_def["ir_json_path"])).metadata.title == u1_title
+
+    doc_empty = CanonicalDocument(
+        metadata=DocumentMetadata(title="   "),
+        blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung tiêu đề rỗng.")],
+    )
+    rec_empty = mgr.record_unit_document(proj.project_id, "unit_02", doc_empty)
+    assert CanonicalDocument.load(Path(rec_empty["ir_json_path"])).metadata.title == u2_title
+
+    doc_custom = CanonicalDocument(
+        metadata=DocumentMetadata(title="Tiêu đề học thuật riêng"),
+        blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung có tiêu đề riêng.")],
+    )
+    rec_custom = mgr.record_unit_document(proj.project_id, "unit_01", doc_custom)
+    assert CanonicalDocument.load(Path(rec_custom["ir_json_path"])).metadata.title == "Tiêu đề học thuật riêng"
+
+    # 2. CLI record-unit truyền preserve_verbatim tới ingest_to_canonical và bắt RuntimeError/SubprocessError trả JSON + exit 1
+    def _run_cli(argv: list[str]) -> tuple[int, dict[str, Any]]:
+        rc = studio_cli_main(argv)
+        captured = capsys.readouterr()
+        return rc, json.loads(captured.out)
+
+    md_p = tmp_path / "sample_unit.md"
+    md_p.write_text("# Tiêu đề mẫu\n\nNội dung kiểm thử CLI.\n", encoding="utf-8")
+
+    captured_verbatim: list[bool] = []
+
+    def _spy_ingest(src: Path, **kwargs: Any) -> tuple[CanonicalDocument, str]:
+        captured_verbatim.append(bool(kwargs.get("preserve_verbatim")))
+        return (
+            CanonicalDocument(
+                metadata=DocumentMetadata(title="Tài liệu KAS"),
+                blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text="Đoạn văn từ ingest.")],
+            ),
+            "markdown",
+        )
+
+    monkeypatch.setattr("karius_academic_system.studio.cli.ingest_to_canonical", _spy_ingest)
+
+    rc_v, res_v = _run_cli(["record-unit", proj.project_id, "unit_01", str(md_p)])
+    assert rc_v == 0 and res_v["ok"] is True
+    assert captured_verbatim == [True]
+    assert CanonicalDocument.load(Path(res_v["ir_json_path"])).metadata.title == u1_title
+
+    rc_nv, res_nv = _run_cli(["record-unit", proj.project_id, "unit_01", str(md_p), "--no-verbatim"])
+    assert rc_nv == 0 and res_nv["ok"] is True
+    assert captured_verbatim == [True, False]
+
+    def _raise_runtime(src: Path, **kwargs: Any) -> tuple[CanonicalDocument, str]:
+        raise RuntimeError("Mô phỏng lỗi RuntimeError khi ingest")
+
+    monkeypatch.setattr("karius_academic_system.studio.cli.ingest_to_canonical", _raise_runtime)
+    rc_rt, res_rt = _run_cli(["record-unit", proj.project_id, "unit_01", str(md_p)])
+    assert rc_rt == 1
+    assert res_rt == {"ok": False, "error": "Mô phỏng lỗi RuntimeError khi ingest"}
+
+    def _raise_subproc(src: Path, **kwargs: Any) -> tuple[CanonicalDocument, str]:
+        raise subprocess.CalledProcessError(2, ["ffmpeg", "-i", str(src)])
+
+    monkeypatch.setattr("karius_academic_system.studio.cli.ingest_to_canonical", _raise_subproc)
+    rc_sp, res_sp = _run_cli(["record-unit", proj.project_id, "unit_01", str(md_p)])
+    assert rc_sp == 1
+    assert res_sp["ok"] is False
+    assert "ffmpeg" in res_sp["error"]
+

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -362,16 +363,21 @@ def _cmd_record_unit(args: argparse.Namespace) -> int:
         src = Path(args.doc_input).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"Không tìm thấy tệp tài liệu: {src}")
-        doc = CanonicalDocument.load(src) if src.suffix.lower() == ".json" else ingest_to_canonical(src)[0]
+        preserve_verbatim = not args.no_verbatim
+        doc = (
+            CanonicalDocument.load(src)
+            if src.suffix.lower() == ".json"
+            else ingest_to_canonical(src, preserve_verbatim=preserve_verbatim)[0]
+        )
         res = mgr.record_unit_document(
             args.project_id,
             args.item_id,
             doc,
-            preserve_verbatim=not args.no_verbatim,
+            preserve_verbatim=preserve_verbatim,
             upload_to_drive=args.upload_drive,
             drive_units_folder_id=args.drive_units_folder_id,
         )
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, FileNotFoundError, RuntimeError, subprocess.SubprocessError) as exc:
         _print_json({"ok": False, "error": str(exc)})
         return 1
     _print_json(res)
