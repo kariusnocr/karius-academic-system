@@ -1,0 +1,451 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:args/args.dart';
+import 'package:args/command_runner.dart';
+import 'package:kas_application/kas_application.dart';
+import 'package:kas_core/kas_core.dart';
+import 'package:kas_domain/kas_domain.dart';
+import 'package:kas_ffi/kas_ffi.dart';
+import 'package:riverpod/riverpod.dart';
+
+/// Runs the KAS NEXT Dart CLI with explicit I/O sinks (testable without global stdout mutation).
+///
+/// Honors POSIX exit codes (`0` = success, non-zero = error), supports `--vault` / `--kho`,
+/// `--json`, and `--engine auto|rust|dart` without pulling any Flutter SDK dependency.
+Future<int> runKasCli(
+  List<String> args, {
+  required StringSink out,
+  required StringSink err,
+  FileEnginePort? engineOverride,
+}) async {
+  final runner =
+      KasCliRunner(out: out, err: err, engineOverride: engineOverride);
+  try {
+    final code = await runner.run(args);
+    return code ?? 0;
+  } on UsageException catch (e) {
+    err.writeln(e.message);
+    err.writeln(e.usage);
+    return 64; // EX_USAGE
+  } on Object catch (e) {
+    err.writeln('ERROR: ${KasLogRedactor.redact(e.toString())}');
+    return 1;
+  }
+}
+
+final class KasCliRunner extends CommandRunner<int> {
+  KasCliRunner({
+    required this.out,
+    required this.err,
+    this.engineOverride,
+  }) : super(
+          'kas',
+          'Karius Academic System (KAS NEXT ${KasBuildInfo.appVersion}) — Full Dart CLI',
+        ) {
+    argParser
+      ..addOption(
+        'vault',
+        abbr: 'v',
+        help: 'Target vault slug (compatible with legacy --kho).',
+      )
+      ..addOption(
+        'kho',
+        help: 'Legacy Vietnamese alias for --vault.',
+      )
+      ..addOption(
+        'engine',
+        allowed: const ['auto', 'rust', 'dart'],
+        defaultsTo: 'auto',
+        help:
+            'File engine selection (auto prefers Rust FFI, falls back to Dart).',
+      )
+      ..addFlag(
+        'json',
+        negatable: false,
+        help: 'Emit machine-readable JSON output.',
+      );
+
+    addCommand(_VersionCommand(this));
+    addCommand(_DoctorCommand(this));
+    addCommand(_HashCommand(this));
+    addCommand(_DiffCommand(this));
+    addCommand(_RegexCommand(this));
+    addCommand(_DeepLinkCommand(this));
+  }
+
+  final StringSink out;
+  final StringSink err;
+  final FileEnginePort? engineOverride;
+
+  ArgResults? _topLevelResults;
+
+  @override
+  Future<int?> runCommand(ArgResults topLevelResults) async {
+    _topLevelResults = topLevelResults;
+    return super.runCommand(topLevelResults);
+  }
+
+  bool get jsonMode => (_topLevelResults?['json'] as bool?) ?? false;
+
+  String? get requestedVaultSlug {
+    final v = _topLevelResults?['vault'] as String?;
+    final k = _topLevelResults?['kho'] as String?;
+    if (v != null && v.trim().isNotEmpty) return v.trim();
+    if (k != null && k.trim().isNotEmpty) return k.trim();
+    return null;
+  }
+
+  ProviderContainer createContainer() {
+    final mode = (_topLevelResults?['engine'] as String?) ?? 'auto';
+    final FileEnginePort engine;
+    if (engineOverride != null) {
+      engine = engineOverride!;
+    } else if (mode == 'dart') {
+      engine = const DartFileEngine();
+    } else {
+      final created = KasFileEngineFactory.create(preferDart: false);
+      if (mode == 'rust' && !created.isNativeBacked) {
+        throw const KasNativeFailure(
+          'Rust native library libkas_ffi was requested (--engine rust) but could not be loaded.',
+          code: 'RUST_ENGINE_UNAVAILABLE',
+        );
+      }
+      engine = created;
+    }
+
+    final container = ProviderContainer(
+      overrides: [fileEngineProvider.overrideWithValue(engine)],
+    );
+
+    final slug = requestedVaultSlug;
+    if (slug != null) {
+      final current = container.read(activeVaultContextProvider);
+      container.read(activeVaultContextProvider.notifier).selectVault(
+            VaultContext(
+              vaultId: 'cli-$slug',
+              slug: slug,
+              displayName: slug,
+              backendKind: current.backendKind,
+              rootLocator: current.rootLocator,
+              dataDirPath: current.dataDirPath,
+            ),
+          );
+    }
+    return container;
+  }
+
+  void writeJson(Map<String, Object?> payload) {
+    out.writeln(const JsonEncoder.withIndent('  ').convert(payload));
+  }
+}
+
+final class _VersionCommand extends Command<int> {
+  _VersionCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'version';
+
+  @override
+  String get description =>
+      'Display KAS NEXT version, schema target, and FFI ABI version.';
+
+  @override
+  Future<int> run() async {
+    final payload = <String, Object?>{
+      'app_name': KasBuildInfo.appName,
+      'app_version': KasBuildInfo.appVersion,
+      'legacy_baseline_version': KasBuildInfo.legacyBaselineVersion,
+      'target_schema_version': KasBuildInfo.targetSchemaVersion,
+      'ffi_api_version': KasBuildInfo.expectedFfiApiVersion,
+      'android_application_id': KasBuildInfo.androidApplicationId,
+      'android_version_code': KasBuildInfo.androidVersionCode,
+    };
+    if (_cli.jsonMode) {
+      _cli.writeJson(payload);
+    } else {
+      _cli.out.writeln(
+        '${KasBuildInfo.appName} v${KasBuildInfo.appVersion} '
+        '(target schema v${KasBuildInfo.targetSchemaVersion}, FFI v${KasBuildInfo.expectedFfiApiVersion})',
+      );
+    }
+    return 0;
+  }
+}
+
+final class _DoctorCommand extends Command<int> {
+  _DoctorCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'doctor';
+
+  @override
+  String get description =>
+      'Inspect active file engine, FFI status, and vault configuration.';
+
+  @override
+  Future<int> run() async {
+    final container = _cli.createContainer();
+    try {
+      final diag = container.read(systemDiagnosticProvider);
+      if (_cli.jsonMode) {
+        _cli.writeJson(diag.toJson());
+      } else {
+        _cli.out.writeln('KAS NEXT Doctor');
+        _cli.out.writeln(
+          '  Version        : ${diag.appVersion} (legacy ${diag.legacyBaselineVersion})',
+        );
+        _cli.out.writeln('  Target Schema  : v${diag.targetSchemaVersion}');
+        _cli.out.writeln(
+          '  File Engine    : ${diag.activeEngineName} (native=${diag.isNativeFfiActive}, blake3=${diag.supportsBlake3})',
+        );
+        _cli.out.writeln(
+          '  Active Vault   : ${diag.activeVaultSlug} (${diag.activeVaultBackend.name})',
+        );
+      }
+      return 0;
+    } finally {
+      container.dispose();
+    }
+  }
+}
+
+final class _HashCommand extends Command<int> {
+  _HashCommand(this._cli) {
+    argParser.addOption(
+      'algo',
+      abbr: 'a',
+      allowed: const ['sha256', 'blake3', 'both'],
+      defaultsTo: 'sha256',
+      help: 'Hash algorithm to compute.',
+    );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'hash';
+
+  @override
+  String get description =>
+      'Stream-hash one or more files using Rust FFI or Dart baseline.';
+
+  @override
+  Future<int> run() async {
+    final paths = argResults?.rest ?? const <String>[];
+    if (paths.isEmpty) {
+      usageException('Provide at least one file path to hash.');
+    }
+    final algo = FileHashAlgorithm.fromWireName(argResults!['algo'] as String);
+    final container = _cli.createContainer();
+    try {
+      final useCase = container.read(hashFilesBatchUseCaseProvider);
+      final res = await useCase.execute(paths: paths, algorithm: algo);
+      final code = res.fold<int>(
+        onOk: (report) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(report.toJson());
+          } else {
+            for (final entry in report.entries) {
+              if (entry.errorCode != null) {
+                _cli.err.writeln(
+                  'ERR [${entry.errorCode}] ${entry.path}: ${entry.errorMessage}',
+                );
+              } else {
+                final digest = entry.blake3 ?? entry.sha256 ?? '-';
+                _cli.out.writeln(
+                  '$digest  ${entry.path} (${entry.sizeBytes} bytes, ${report.engineName})',
+                );
+              }
+            }
+          }
+          return report.failedFiles == 0 ? 0 : 2;
+        },
+        onErr: (failure) {
+          _cli.err.writeln('${failure.code}: ${failure.message}');
+          return 1;
+        },
+      );
+      return code;
+    } finally {
+      container.dispose();
+    }
+  }
+}
+
+final class _DiffCommand extends Command<int> {
+  _DiffCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'diff';
+
+  @override
+  String get description =>
+      'Compute bounded line-level diff between two UTF-8 text files.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException('Usage: kas diff <old_file> <new_file>');
+    }
+    final oldFile = File(rest[0]);
+    final newFile = File(rest[1]);
+    if (!await oldFile.exists() || !await newFile.exists()) {
+      _cli.err.writeln('NOT_FOUND: both input files must exist.');
+      return 2;
+    }
+    final oldText = await oldFile.readAsString();
+    final newText = await newFile.readAsString();
+
+    final container = _cli.createContainer();
+    try {
+      final useCase = container.read(diffTextsUseCaseProvider);
+      final res = await useCase.execute(oldText: oldText, newText: newText);
+      final code = res.fold<int>(
+        onOk: (report) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(report.toJson());
+          } else {
+            _cli.out.writeln(
+              'Diff (${report.engineName}): +${report.insertions} -${report.deletions} =${report.unchanged}',
+            );
+            for (final line in report.lines) {
+              final prefix = switch (line.kind) {
+                DiffOpKind.insert => '+',
+                DiffOpKind.delete => '-',
+                DiffOpKind.equal => ' ',
+              };
+              _cli.out.writeln('$prefix${line.text}');
+            }
+          }
+          return 0;
+        },
+        onErr: (failure) {
+          _cli.err.writeln('${failure.code}: ${failure.message}');
+          return 1;
+        },
+      );
+      return code;
+    } finally {
+      container.dispose();
+    }
+  }
+}
+
+final class _RegexCommand extends Command<int> {
+  _RegexCommand(this._cli) {
+    argParser.addFlag(
+      'ignore-case',
+      abbr: 'i',
+      negatable: false,
+      help: 'Case-insensitive matching.',
+    );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'regex';
+
+  @override
+  String get description =>
+      'Linear-time ReDoS-safe regex search over a text file.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException('Usage: kas regex <pattern> <file>');
+    }
+    final pattern = rest[0];
+    final file = File(rest[1]);
+    if (!await file.exists()) {
+      _cli.err.writeln('NOT_FOUND: ${rest[1]}');
+      return 2;
+    }
+    final content = await file.readAsString();
+    final ignoreCase = (argResults?['ignore-case'] as bool?) ?? false;
+
+    final container = _cli.createContainer();
+    try {
+      final useCase = container.read(searchRegexLinearUseCaseProvider);
+      final res = await useCase.execute(
+        pattern: pattern,
+        haystack: content,
+        caseInsensitive: ignoreCase,
+      );
+      final code = res.fold<int>(
+        onOk: (report) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(report.toJson());
+          } else {
+            for (final m in report.matches) {
+              _cli.out.writeln('${m.lineNumber}: ${m.linePreview}');
+            }
+            _cli.out.writeln(
+                'Matches: ${report.totalMatches} (${report.engineName})');
+          }
+          return 0;
+        },
+        onErr: (failure) {
+          _cli.err.writeln('${failure.code}: ${failure.message}');
+          return 1;
+        },
+      );
+      return code;
+    } finally {
+      container.dispose();
+    }
+  }
+}
+
+final class _DeepLinkCommand extends Command<int> {
+  _DeepLinkCommand(this._cli);
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'deeplink';
+
+  @override
+  String get description =>
+      'Parse and resolve a kas:// deep link into an internal app route.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 1) {
+      usageException('Usage: kas deeplink <kas://...>');
+    }
+    final container = _cli.createContainer();
+    try {
+      final useCase = container.read(resolveDeepLinkUseCaseProvider);
+      final res = useCase.execute(rest.first);
+      final code = res.fold<int>(
+        onOk: (link) {
+          final route = link.toAppRoute();
+          if (_cli.jsonMode) {
+            _cli.writeJson({
+              'ok': true,
+              'route': route,
+              'kind': link.runtimeType.toString()
+            });
+          } else {
+            _cli.out.writeln(route);
+          }
+          return 0;
+        },
+        onErr: (failure) {
+          _cli.err.writeln('${failure.code}: ${failure.message}');
+          return 1;
+        },
+      );
+      return code;
+    } finally {
+      container.dispose();
+    }
+  }
+}

@@ -1,0 +1,172 @@
+name: KAS NEXT CI (Flutter / Dart / Rust — Windows & Android)
+
+on:
+  push:
+    branches: ["reengineering/**", "feat/kas-next-*", "poc/**"]
+  pull_request:
+    branches: ["reengineering/kas-next", "main"]
+
+concurrency:
+  group: kas-next-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-and-dart-core:
+    name: Rust FFI + Dart Packages + CLI (Linux x64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Rust format, clippy, unit tests & 16 KB release build
+        working-directory: rust
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" cargo build --release --package kas_ffi
+          python3 ../scripts/verify_elf_16kb.py target/release/libkas_ffi.so
+
+      - name: Setup Flutter & Dart stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Format, analyze, and test pure Dart packages & kas_cli
+        run: |
+          for pkg in packages/kas_core packages/kas_domain packages/kas_application packages/kas_ffi apps/kas_cli; do
+            echo "=== Testing $pkg ==="
+            (cd "$pkg" && dart pub get && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && dart test)
+          done
+
+      - name: Compile native kas CLI executable & run smoke check
+        working-directory: apps/kas_cli
+        run: |
+          dart compile exe bin/kas.dart -o /tmp/kas
+          /tmp/kas version
+          /tmp/kas --json doctor
+
+      - name: Analyze & run Flutter widget tests (apps/kas_app)
+        working-directory: apps/kas_app
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
+
+      - name: Verify legacy Python/SAC guardrails remain intact
+        run: python3 packaging/sync_version.py --check
+
+  windows-build:
+    name: Flutter Windows x64 + Rust MSVC FFI
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust MSVC stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Build & test Rust kas_ffi.dll (x86_64-pc-windows-msvc)
+        working-directory: rust
+        run: |
+          cargo test --workspace
+          cargo build --release --package kas_ffi --target x86_64-pc-windows-msvc
+
+      - name: Setup Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Test Dart <-> Rust FFI on Windows & build Windows x64 app
+        shell: pwsh
+        run: |
+          $env:KAS_FFI_LIB_PATH = (Resolve-Path "rust/target/x86_64-pc-windows-msvc/release/kas_ffi.dll").Path
+          Push-Location packages/kas_ffi
+          dart pub get
+          dart test
+          Pop-Location
+          Push-Location apps/kas_app
+          flutter pub get
+          flutter build windows --release
+          Copy-Item $env:KAS_FFI_LIB_PATH "build/windows/x64/runner/Release/kas_ffi.dll"
+          Get-Item "build/windows/x64/runner/Release/kas_ffi.dll"
+          Pop-Location
+
+  android-api35-build:
+    name: Flutter Android API 35 (arm64-v8a + x86_64) + 16 KB ELF Alignment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup Rust Android targets (arm64-v8a + x86_64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Install Android NDK r27 & cargo-ndk
+        run: |
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked
+
+      - name: Cross-compile libkas_ffi.so (arm64-v8a + x86_64) with 16 KB ELF page alignment
+        working-directory: rust
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          cargo ndk \
+            -t arm64-v8a \
+            -t x86_64 \
+            -o ../apps/kas_app/android/app/src/main/jniLibs \
+            build --release --package kas_ffi
+          python3 ../scripts/verify_elf_16kb.py ../apps/kas_app/android/app/src/main/jniLibs
+
+      - name: Build Android API 35 APK & verify 16 KB ELF alignment across entire APK
+        working-directory: apps/kas_app
+        run: |
+          flutter pub get
+          for attempt in 1 2 3; do
+            echo "[KAS NEXT ANDROID CI] build apk attempt ${attempt}/3..."
+            if flutter build apk --debug --target-platform android-arm64,android-x64; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          ls -lh build/app/outputs/flutter-apk/app-debug.apk
+          python3 ../../scripts/verify_elf_16kb.py build/app/outputs/flutter-apk/app-debug.apk

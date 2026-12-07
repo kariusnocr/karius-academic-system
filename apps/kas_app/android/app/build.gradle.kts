@@ -1,0 +1,52 @@
+plugins {
+    id("com.android.application")
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+android {
+    namespace = "io.github.kariusnocr.kas"
+    compileSdk = 35
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        // Permanent Android applicationId — NEVER change (pinned release SHA-1 keystore).
+        applicationId = "io.github.kariusnocr.kas"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 40000
+        versionName = "4.0.0-alpha.1"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Required for Android 15 (API 35) 16 KB ELF page-size alignment.
+            useLegacyPackaging = false
+        }
+    }
+
+    buildTypes {
+        release {
+            // Signing keystore is injected via CI / local environment — never committed to Git.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}

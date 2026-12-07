@@ -1,0 +1,60 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:kas_cli/kas_cli.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test(
+      'kas doctor --kho --json reports native Rust engine and custom vault slug',
+      () async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await runKasCli(
+      ['--kho', 'toan_hoc', '--json', 'doctor'],
+      out: out,
+      err: err,
+    );
+    expect(code, 0, reason: err.toString());
+    final decoded = jsonDecode(out.toString()) as Map<String, dynamic>;
+    expect(decoded['active_vault_slug'], 'toan_hoc');
+    expect(decoded['target_schema_version'], 10);
+    expect(decoded['native_ffi_active'], isTrue);
+    expect(decoded['file_engine'], 'rust_ffi_v1');
+  });
+
+  test('kas hash --algo both --json hashes temp file cleanly', () async {
+    final tmp = await Directory.systemTemp.createTemp('kas_cli_hash_');
+    addTearDown(() => tmp.delete(recursive: true));
+    final f = File('${tmp.path}/sample.md');
+    await f.writeAsString('# Karius Academic System\n');
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await runKasCli(
+      ['--json', 'hash', '--algo', 'both', f.path],
+      out: out,
+      err: err,
+    );
+    expect(code, 0, reason: err.toString());
+    final decoded = jsonDecode(out.toString()) as Map<String, dynamic>;
+    expect(decoded['succeeded_files'], 1);
+    final entry =
+        (decoded['entries'] as List<dynamic>).first as Map<String, dynamic>;
+    expect(entry['sha256'], isNotEmpty);
+    expect(entry['blake3'], isNotEmpty);
+  });
+
+  test('kas deeplink resolves content URI with fragment locator', () async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await runKasCli(
+      ['deeplink', 'kas://vault/test/content/uid123#page:5'],
+      out: out,
+      err: err,
+    );
+    expect(code, 0, reason: err.toString());
+    expect(out.toString().trim(),
+        '/library/doc/uid123?vault=test&locator=page%3A5');
+  });
+}
