@@ -66,8 +66,8 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Verify legacy Python/SAC guardrails remain intact
-        run: python3 packaging/sync_version.py --check
+      - name: Verify G6 Security, Clean Architecture, Platform & Legacy SAC guardrails
+        run: python3 scripts/verify_g6_security_gate.py
 
   windows-build:
     name: Flutter Windows x64 + Rust MSVC FFI

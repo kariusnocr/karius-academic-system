@@ -34,10 +34,27 @@ android {
         }
     }
 
+    signingConfigs {
+        create("kasRelease") {
+            val ksPath = System.getenv("KAS_ANDROID_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KAS_ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("KAS_ANDROID_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("KAS_ANDROID_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signing keystore is injected via CI / local environment — never committed to Git.
-            signingConfig = signingConfigs.getByName("debug")
+            // Permanent SHA-1 keystore is injected strictly via CI env vars — never committed to Git.
+            val hasReleaseKeystore = !System.getenv("KAS_ANDROID_KEYSTORE_PATH").isNullOrBlank()
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("kasRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

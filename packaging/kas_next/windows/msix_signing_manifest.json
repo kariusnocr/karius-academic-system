@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "product_name": "Karius Academic System",
+  "identity_name": "io.github.kariusnocr.kas",
+  "target_architecture": "x64",
+  "min_os_version": "10.0.17763.0",
+  "signing_provider": "Microsoft Trusted Signing (Authenticode / MSIX)",
+  "required_bundled_binaries": [
+    "kas_app.exe",
+    "kas_ffi.dll",
+    "pdfium.dll"
+  ],
+  "environment_variables": [
+    "AZURE_TRUSTED_SIGNING_ENDPOINT",
+    "AZURE_TRUSTED_SIGNING_ACCOUNT",
+    "AZURE_TRUSTED_SIGNING_CERT_PROFILE",
+    "KAS_AUTHENTICODE_PFX_PATH",
+    "KAS_AUTHENTICODE_PFX_PASSWORD"
+  ],
+  "timestamp_server": "http://timestamp.acs.microsoft.com"
+}

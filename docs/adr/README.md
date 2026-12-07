@@ -17,6 +17,6 @@
 | [ADR-010](ADR-010-versioned-data-migration.md) | Chiến lược Versioned Data Migration (Schema v9 → Target v10+) & Integrity Verification | `Accepted` | M3 |
 | [ADR-011](ADR-011-hlc-crdt-sync-and-lan-transport.md) | Đồng bộ HLC/CRDT, Shared Test Vectors & Giao vận LAN TLS/PAKE | `Accepted` | M8 |
 | [ADR-012](ADR-012-sqlite-vector-search-strategy.md) | Chiến lược Vector Search trên SQLite (`sqlite-vec` vs Rust SIMD) & Vietnamese NFC RAG | `Accepted` | M7 |
-| [ADR-013](ADR-013-native-ffi-multimodal-processing.md) | Rust FFI PoC (M2.5), `pdfrx` PDF Engine & Python Compatibility Worker cho OCR/HTR/ASR | `Proposed` | M2.5 / M6 |
+| [ADR-013](ADR-013-native-ffi-multimodal-processing.md) | Rust FFI PoC (M2.5), `pdfrx` PDF Engine & Python Compatibility Worker cho OCR/HTR/ASR | `Accepted` | M2.5 / M6 |
 | [ADR-014](ADR-014-dart-mcp-server-and-security.md) | Dart MCP `2026-07-28` Server (stdio + Streamable HTTP) & Phòng thủ 3 Lớp Hoàn chỉnh | `Accepted` | M9 |
 | [ADR-015](ADR-015-dart-plugin-sdk-capability-model.md) | Dart Plugin SDK & Mô hình Capability Ít Đặc Quyền (Thay Dynamic Python Execution) | `Accepted` | M9 |

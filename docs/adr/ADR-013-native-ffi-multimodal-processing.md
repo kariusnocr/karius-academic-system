@@ -1,6 +1,6 @@
 # ADR-013: Rust FFI PoC (M2.5), `pdfrx` PDF Engine & Python Compatibility Worker cho OCR/HTR/ASR
 
-- Status: Proposed
+- Status: Accepted (2026-12-07 — M2.5 Rust FFI PoC & M6 pdfrx/Worker Verified on Windows x64 + Android API 35)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-001, ADR-003, ADR-004, ADR-005, ADR-012]

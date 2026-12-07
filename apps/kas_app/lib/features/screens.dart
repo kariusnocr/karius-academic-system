@@ -354,23 +354,25 @@ final class _NotesBrainScreenState extends ConsumerState<NotesBrainScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilledButton.icon(
               key: const Key('notes_save_button'),
               onPressed: _saveCurrentNote,
               icon: const Icon(Icons.save_outlined),
-              label: const Text('Lưu ghi chú (FTS5 + Graph)'),
-            ),
-            if (_statusMessage != null) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  _statusMessage!,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              label: const Text(
+                'Lưu ghi chú (FTS5 + Graph)',
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
+            ),
+            if (_statusMessage != null)
+              Text(
+                _statusMessage!,
+                softWrap: true,
+              ),
           ],
         ),
         const SizedBox(height: 16),
@@ -525,18 +527,40 @@ final class SettingsScreen extends ConsumerWidget {
         Card(
           child: Column(
             children: [
-              ListTile(
-                title: const Text('Giao diện (Theme)'),
-                trailing: SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(
-                        value: ThemeMode.system, label: Text('Hệ thống')),
-                    ButtonSegment(value: ThemeMode.light, label: Text('Sáng')),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Tối')),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Giao diện (Theme)',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SegmentedButton<ThemeMode>(
+                        segments: const [
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            label: Text('Hệ thống'),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            label: Text('Sáng'),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            label: Text('Tối'),
+                          ),
+                        ],
+                        selected: {themeMode},
+                        onSelectionChanged: (set) => ref
+                            .read(themeModeProvider.notifier)
+                            .state = set.first,
+                      ),
+                    ),
                   ],
-                  selected: {themeMode},
-                  onSelectionChanged: (set) =>
-                      ref.read(themeModeProvider.notifier).state = set.first,
                 ),
               ),
               const Divider(height: 1),

@@ -56,4 +56,28 @@ void main() {
           'VALIDATION_ERROR');
     });
   });
+
+  group('KasPrivacyCrashReporter (M10)', () {
+    test('defaults to zero telemetry and scrubs secrets + OS home paths', () {
+      final reporter = KasPrivacyCrashReporter(maxBufferedReports: 2);
+      expect(reporter.externalUploadOptIn, isFalse);
+
+      final report = reporter.capture(
+        scope: 'sync',
+        error: Exception(
+          r'Failed reading C:\Users\minh\vault with key sk-proj-1234567890abcdef and /home/alice/kas.db',
+        ),
+      );
+      expect(report.redactedMessage, isNot(contains('minh')));
+      expect(report.redactedMessage, isNot(contains('alice')));
+      expect(report.redactedMessage, isNot(contains('sk-proj-')));
+      expect(report.redactedMessage, contains(r'C:\Users\<USER>'));
+      expect(report.redactedMessage, contains('/home/<USER>'));
+      expect(report.redactedMessage, contains('[REDACTED]'));
+
+      final bundle = reporter.exportSanitizedBundle();
+      expect(bundle['external_upload_opt_in'], isFalse);
+      expect(bundle['report_count'], 1);
+    });
+  });
 }
