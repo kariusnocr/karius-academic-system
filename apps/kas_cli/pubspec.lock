@@ -176,6 +176,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  kas_ai:
+    dependency: transitive
+    description:
+      path: "../../packages/kas_ai"
+      relative: true
+    source: path
+    version: "0.1.0"
   kas_application:
     dependency: "direct main"
     description:
@@ -218,10 +225,31 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  kas_file_studio:
+    dependency: transitive
+    description:
+      path: "../../packages/kas_file_studio"
+      relative: true
+    source: path
+    version: "0.1.0"
+  kas_mcp:
+    dependency: "direct main"
+    description:
+      path: "../../packages/kas_mcp"
+      relative: true
+    source: path
+    version: "0.1.0"
   kas_migration:
     dependency: "direct main"
     description:
       path: "../../migration/kas_migration"
+      relative: true
+    source: path
+    version: "0.1.0"
+  kas_rag:
+    dependency: transitive
+    description:
+      path: "../../packages/kas_rag"
       relative: true
     source: path
     version: "0.1.0"

@@ -22,6 +22,8 @@ dependencies:
     path: ../../packages/kas_domain
   kas_ffi:
     path: ../../packages/kas_ffi
+  kas_mcp:
+    path: ../../packages/kas_mcp
   kas_migration:
     path: ../../migration/kas_migration
   kas_vault:

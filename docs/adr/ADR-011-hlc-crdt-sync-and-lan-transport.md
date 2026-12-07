@@ -1,6 +1,6 @@
 # ADR-011: Đồng bộ HLC/CRDT, Shared Test Vectors & Giao vận LAN TLS/PAKE
 
-- Status: Proposed
+- Status: Accepted (2026-12-07 — M8 Shared Vectors & TLS/PAKE Verified)
 - Date: 2026-12-07
 - Owners: KAS project
 - Related ADRs: [ADR-004, ADR-005, ADR-008, ADR-009, ADR-010]

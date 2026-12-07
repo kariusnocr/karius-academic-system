@@ -43,10 +43,10 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate deterministic SQLite fixtures & test all Dart packages + M3..M8 + kas_cli
+      - name: Generate deterministic SQLite fixtures & test all Dart packages + M3..M9 + kas_cli
         run: |
           python3 migration/fixtures/generate_fixtures.py
-          for pkg in packages/kas_core packages/kas_domain packages/kas_application packages/kas_ffi packages/kas_database packages/kas_vault packages/kas_brain packages/kas_academic packages/kas_file_studio packages/kas_digitizer packages/kas_ai packages/kas_rag packages/kas_sync migration/kas_migration apps/kas_cli; do
+          for pkg in packages/kas_core packages/kas_domain packages/kas_application packages/kas_ffi packages/kas_database packages/kas_vault packages/kas_brain packages/kas_academic packages/kas_file_studio packages/kas_digitizer packages/kas_ai packages/kas_rag packages/kas_sync packages/kas_mcp packages/kas_plugins migration/kas_migration apps/kas_cli; do
             echo "=== Testing $pkg ==="
             (cd "$pkg" && dart pub get && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && dart test)
           done

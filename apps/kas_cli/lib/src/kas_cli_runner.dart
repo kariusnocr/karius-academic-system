@@ -10,6 +10,7 @@ import 'package:kas_core/kas_core.dart';
 import 'package:kas_database/kas_database.dart';
 import 'package:kas_domain/kas_domain.dart';
 import 'package:kas_ffi/kas_ffi.dart';
+import 'package:kas_mcp/kas_mcp.dart';
 import 'package:kas_migration/kas_migration.dart';
 import 'package:kas_vault/kas_vault.dart';
 import 'package:riverpod/riverpod.dart';
@@ -84,6 +85,7 @@ final class KasCliRunner extends CommandRunner<int> {
     addCommand(_NoteAddCommand(this));
     addCommand(_SearchCommand(this));
     addCommand(_GraphCommand(this));
+    addCommand(_McpCommand(this));
   }
 
   final StringSink out;
@@ -812,6 +814,113 @@ final class _GraphCommand extends Command<int> {
           '${report.orphanNoteIds.length} orphans, ${report.ghostTopics.length} ghost topics',
         );
       }
+      return 0;
+    } finally {
+      await db.close();
+    }
+  }
+}
+
+final class _McpCommand extends Command<int> {
+  _McpCommand(this._cli) {
+    addSubcommand(_McpConfigSubcommand(_cli));
+    addSubcommand(_McpServeSubcommand(_cli));
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'mcp';
+
+  @override
+  String get description =>
+      'MCP 2026-07-28 server and 1-click IDE client configuration (Antigravity / Cursor / Claude Desktop).';
+}
+
+final class _McpConfigSubcommand extends Command<int> {
+  _McpConfigSubcommand(this._cli) {
+    argParser.addOption(
+      'policy',
+      allowed: const ['read_only', 'safe_write', 'full_access'],
+      defaultsTo: 'read_only',
+      help: 'Initial MCP capability policy (default: read_only).',
+    );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'config';
+
+  @override
+  String get description =>
+      'Print 1-click MCP JSON configuration for Antigravity / Cursor / Claude Desktop.';
+
+  @override
+  Future<int> run() async {
+    final policy = McpPolicyMode.parse(argResults?['policy'] as String?);
+    final config = KasMcpServer.generateClientConfig(
+      kasExecutablePath: Platform.resolvedExecutable,
+      vaultSlug: _cli.requestedVaultSlug,
+      policy: policy,
+    );
+    _cli.writeJson(config);
+    return 0;
+  }
+}
+
+final class _McpServeSubcommand extends Command<int> {
+  _McpServeSubcommand(this._cli) {
+    argParser
+      ..addFlag(
+        'stdio',
+        defaultsTo: true,
+        help:
+            'Serve MCP 2026-07-28 over stdin/stdout (NDJSON & LSP Content-Length).',
+      )
+      ..addOption(
+        'policy',
+        allowed: const ['read_only', 'safe_write', 'full_access'],
+        defaultsTo: 'read_only',
+        help: 'Initial MCP capability policy (default: read_only).',
+      );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'serve';
+
+  @override
+  String get description =>
+      'Run the MCP 2026-07-28 server for a local vault (stdio transport).';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException(
+          'Usage: kas mcp serve [--policy read_only] <db_path> <vault_root>');
+    }
+    final dbFile = File(rest[0]);
+    final vaultRoot = Directory(rest[1]);
+    if (!vaultRoot.existsSync()) {
+      _cli.err.writeln('NOT_FOUND: ${vaultRoot.path}');
+      return 2;
+    }
+    final policy = McpPolicyMode.parse(argResults?['policy'] as String?);
+    final db = KasDriftDatabase.openFile(dbFile);
+    try {
+      final server = KasMcpServer(
+        db: db,
+        vaultRoot: vaultRoot,
+        vaultName: _cli.requestedVaultSlug ?? 'default',
+      );
+      final transport = McpStdioTransport(
+        server: server,
+        initialPolicy: policy,
+      );
+      await transport.serveStream(input: stdin, output: stdout);
       return 0;
     } finally {
       await db.close();

@@ -1,0 +1,29 @@
+name: kas_mcp
+description: Dart MCP 2026-07-28 Server (stdio NDJSON/LSP + Streamable HTTP) with Zero-Bypass 3-Layer Security Defense (ADR-014, M9).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  drift: ^2.22.0
+  kas_academic:
+    path: ../kas_academic
+  kas_brain:
+    path: ../kas_brain
+  kas_core:
+    path: ../kas_core
+  kas_database:
+    path: ../kas_database
+  kas_domain:
+    path: ../kas_domain
+  kas_file_studio:
+    path: ../kas_file_studio
+  kas_rag:
+    path: ../kas_rag
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

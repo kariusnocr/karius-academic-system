@@ -194,4 +194,20 @@ void main() {
     expect(graphJson['total_notes'], 2);
     expect(graphJson['total_links'], 1);
   });
+
+  test('kas mcp config generates read_only 1-click IDE MCP configuration',
+      () async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await runKasCli(
+      ['--vault', 'toan-cao-cap', 'mcp', 'config'],
+      out: out,
+      err: err,
+    );
+    expect(code, 0, reason: err.toString());
+    final cfg = jsonDecode(out.toString()) as Map<String, dynamic>;
+    final servers = cfg['mcpServers'] as Map<String, dynamic>;
+    final kas = servers['karius-academic-system'] as Map<String, dynamic>;
+    expect(kas['args'], containsAll(['mcp', 'serve', '--stdio', 'read_only']));
+  });
 }
