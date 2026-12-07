@@ -559,8 +559,13 @@ def start_android_embedded_server(
             dat_dir = base / "data"
             cfg_dir.mkdir(parents=True, exist_ok=True)
             dat_dir.mkdir(parents=True, exist_ok=True)
+            _ANDROID_SERVER_STATE["prev_data_root"] = os.environ.get("KAS_DATA_ROOT")
+            _ANDROID_SERVER_STATE["prev_data_dir"] = os.environ.get("KAS_DATA_DIR")
+            _ANDROID_SERVER_STATE["env_overridden"] = True
             os.environ["KAS_CONFIG_DIR"] = str(cfg_dir)
-            os.environ["KAS_DATA_DIR"] = str(dat_dir)
+            # Dùng KAS_DATA_ROOT để mỗi kho trên Android có thư mục `vaults/<slug>/kas.db` riêng biệt (vá lỗi R-02)
+            os.environ["KAS_DATA_ROOT"] = str(dat_dir)
+            os.environ.pop("KAS_DATA_DIR", None)
         if external_files_dir:
             os.environ["KAS_ANDROID_EXTERNAL_DIR"] = str(external_files_dir)
 
@@ -624,6 +629,17 @@ def stop_android_embedded_server() -> Dict[str, Any]:
                 stop_fn()
             except Exception:
                 pass
+        if _ANDROID_SERVER_STATE.get("env_overridden"):
+            prev_root = _ANDROID_SERVER_STATE.get("prev_data_root")
+            prev_dir = _ANDROID_SERVER_STATE.get("prev_data_dir")
+            if prev_root is None:
+                os.environ.pop("KAS_DATA_ROOT", None)
+            else:
+                os.environ["KAS_DATA_ROOT"] = str(prev_root)
+            if prev_dir is None:
+                os.environ.pop("KAS_DATA_DIR", None)
+            else:
+                os.environ["KAS_DATA_DIR"] = str(prev_dir)
         _ANDROID_SERVER_STATE.update(
             {
                 "running": False,
@@ -632,6 +648,9 @@ def stop_android_embedded_server() -> Dict[str, Any]:
                 "url": "",
                 "engine": "",
                 "stop_fn": None,
+                "env_overridden": False,
+                "prev_data_root": None,
+                "prev_data_dir": None,
             }
         )
     return {"ok": True}

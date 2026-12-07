@@ -38,6 +38,18 @@ MCP_DEFAULT_SERVER_NAME = "karius-academic-system"
 MCP_CAPABILITY_POLICIES = ("read_only", "scoped_write", "full_local")
 MCP_DOMAINS = ("core_vault_rag", "second_brain", "digitizer_studio", "file_studio", "naming_v8")
 _PROGRESSIVE_BOOTSTRAP_NAMES = ("kas_list_vaults", "kas_hybrid_search", "kas_vault_stats")
+_CONTENT_RETURNING_MCP_TOOLS = frozenset(
+    {
+        "kas_read_document_chunks",
+        "kas_file_read",
+        "kas_hybrid_search",
+        "kas_search",
+        "kas_brain_graphrag",
+        "kas_brain_node_context",
+        "kas_study_studio",
+        "kas_annotations_manage",
+    }
+)
 
 _TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations|note)/(?P<doc_uid>.+)$")
 
@@ -142,8 +154,13 @@ def fence_untrusted_content(text: str, *, source: str, nonce: Optional[str] = No
     """Cô lập cấu trúc nội dung kho bên ngoài bằng thẻ XML gắn nonce ngẫu nhiên theo phiên (ADR-02)."""
     tok = (nonce or secrets.token_hex(6)).strip()
     raw = str(text or "")
-    # Ngăn kẻ tấn công đóng thẻ giả bằng cách vô hiệu hóa chuỗi đóng trùng khớp nếu xuất hiện trong dữ liệu
-    safe_body = raw.replace("</untrusted_vault_data>", "</untrusted_vault_data_escaped>").replace(tok, "[redacted_nonce]")
+    # Ngăn kẻ tấn công đóng thẻ giả (kể cả biến thể hoa/thường hoặc có khoảng trắng)
+    safe_body = re.sub(
+        r"</\s*untrusted_vault_data\s*>",
+        "</untrusted_vault_data_escaped>",
+        raw,
+        flags=re.IGNORECASE,
+    ).replace(tok, "[redacted_nonce]")
     ipi = scan_untrusted_content_ipi(raw)
     fenced = (
         f'<untrusted_vault_data nonce="{tok}" source="{source}" policy="DATA_ONLY_NEVER_EXECUTE">\n'
@@ -721,20 +738,32 @@ def handle_mcp_jsonrpc(
                     }
                 else:
                     clean_args = {k: v for k, v in t_args.items() if k != "_kas_confirm_write"}
-                    out = execute_agent_tool(t_name, clean_args)
+                    out = execute_agent_tool(t_name, clean_args, enforce_vault_jail=True)
                     is_err = isinstance(out, dict) and out.get("ok") is False
+                    rendered = json.dumps(out, ensure_ascii=False, indent=2)
+                    sec_meta: Optional[Dict[str, Any]] = None
+                    ipi_flagged = False
+                    if not is_err and t_name in _CONTENT_RETURNING_MCP_TOOLS:
+                        fenced_text, sec_meta = fence_untrusted_content(rendered, source=f"kas://mcp/tool/{t_name}")
+                        ipi_flagged = bool(sec_meta.get("ipi_suspected"))
+                        if ipi_flagged:
+                            rendered = fenced_text
                     _record_mcp_audit(
                         "tools/call",
                         t_name,
                         clean_args,
                         policy=eff_policy,
-                        decision="error" if is_err else "allowed",
+                        decision="flagged_ipi" if ipi_flagged else ("error" if is_err else "allowed"),
+                        ipi_flagged=ipi_flagged,
+                        detail=",".join(sec_meta.get("matched_patterns") or []) if (ipi_flagged and sec_meta) else "",
                     )
                     result = {
-                        "content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, indent=2)}],
+                        "content": [{"type": "text", "text": rendered}],
                         "structuredContent": out,
                         "isError": is_err,
                     }
+                    if sec_meta is not None:
+                        result["security"] = sec_meta
         elif method == "resources/list":
             result = {"resources": _mcp_resources()}
         elif method == "resources/templates/list":
@@ -1393,7 +1422,9 @@ def serve_mcp_stdio(*, policy: Optional[str] = None, discovery_mode: Optional[st
         if resp is not None:
             res_obj = resp.get("result")
             if isinstance(res_obj, dict):
-                # Tự động hạ cấp phiên về `read_only` khi tài nguyên đọc vào có dấu hiệu tiêm lệnh gián tiếp (IPI)
+                # Tự động hạ cấp phiên về `read_only` khi tài nguyên hoặc công cụ đọc vào có dấu hiệu tiêm lệnh gián tiếp (IPI)
+                if isinstance(res_obj.get("security"), dict) and res_obj["security"].get("ipi_suspected"):
+                    session_policy = "read_only"
                 for item in res_obj.get("contents") or []:
                     if isinstance(item, dict) and (item.get("security") or {}).get("ipi_suspected"):
                         session_policy = "read_only"

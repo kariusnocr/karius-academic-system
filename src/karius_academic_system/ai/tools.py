@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 from collections import Counter
+from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 from karius_academic_system import APP_NAME, __version__
@@ -15,6 +17,44 @@ from karius_academic_system.core.naming_rules import (
     preview_naming,
     save_naming_rules,
 )
+
+_TOOL_EXEC_CTX = threading.local()
+
+
+def _is_vault_jail_enforced() -> bool:
+    return bool(getattr(_TOOL_EXEC_CTX, "enforce_vault_jail", False))
+
+
+def _resolve_tool_path(raw: str, *, allow_data_dir: bool = True) -> Path:
+    """Chuẩn hóa đường dẫn đầu vào công cụ Agent/MCP; giam chặt trong thư mục kho hoặc thư mục dữ liệu khi bật vault jail."""
+    cleaned = str(raw or "").strip()
+    if not cleaned:
+        raise ValueError("Đường dẫn tệp/thư mục không được để trống.")
+    target = Path(cleaned).expanduser().resolve()
+    if not _is_vault_jail_enforced():
+        return target
+
+    allowed_roots: List[Path] = []
+    vc = sc.active_vault()
+    if vc and vc.source_kind == "local" and vc.root:
+        allowed_roots.append(Path(vc.root).expanduser().resolve())
+    elif sc.VAULT_SOURCE_KIND == "local" and sc.VAULT_ROOT:
+        allowed_roots.append(Path(sc.VAULT_ROOT).expanduser().resolve())
+    if allow_data_dir:
+        try:
+            slug = vc.slug if vc else sc.VAULT_SLUG
+            allowed_roots.append(sc.data_dir_for(slug, create=False).expanduser().resolve())
+        except Exception:
+            pass
+    if not allowed_roots:
+        raise PermissionError("Chưa cấu hình kho cục bộ hợp lệ để kiểm soát phạm vi đường dẫn MCP.")
+    for root in allowed_roots:
+        try:
+            target.relative_to(root)
+            return target
+        except ValueError:
+            continue
+    raise PermissionError(f"Từ chối đường dẫn nằm ngoài phạm vi kho/dữ liệu KAS được phép: `{cleaned}`")
 
 
 def _tool_list_vaults(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -280,11 +320,12 @@ def _tool_doctor_report(args: Dict[str, Any]) -> Dict[str, Any]:
     with sc.StorageDB() as db:
         st = db.stats_summary()
         rag_st = db.rag_stats()
+        schema_ver = db.schema_version()
     return {
         "ok": True,
         "version": __version__,
         "vault": sc.ROOT_NAME,
-        "db_schema_version": 3,
+        "db_schema_version": schema_ver,
         "stats": st,
         "rag": rag_st,
         "engines_v21": detect_v21_engines(),
@@ -1099,11 +1140,9 @@ def _tool_studio_engines(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_ocr(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.vision.ocr import ocr_image_to_document, ocr_pdf_to_document
 
-    src = Path(str(args["source_path"])).expanduser().resolve()
+    src = _resolve_tool_path(str(args["source_path"]))
     eng = str(args.get("engine") or "auto")
     lang = str(args.get("lang") or "auto")
     if src.suffix.lower() == ".pdf":
@@ -1114,21 +1153,17 @@ def _tool_studio_ocr(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_htr(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.vision.htr import recognize_handwriting
 
-    src = Path(str(args["source_path"])).expanduser().resolve()
+    src = _resolve_tool_path(str(args["source_path"]))
     doc, pages = recognize_handwriting(src, engine=str(args.get("engine") or "auto"))
     return {"ok": True, "doc_id": doc.doc_id, "pages": [p.to_dict() for p in pages], "preview": doc.plain_text()[:1500]}
 
 
 def _tool_studio_transcribe(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
 
-    src = Path(str(args["source_path"])).expanduser().resolve()
+    src = _resolve_tool_path(str(args["source_path"]))
     doc, tr = transcribe_audio_file(
         src,
         engine=str(args.get("engine") or "auto"),
@@ -1139,12 +1174,10 @@ def _tool_studio_transcribe(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_analyze_media(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.media.image_analyzer import analyze_image_file
     from karius_academic_system.studio.media.video_analyzer import analyze_video_file
 
-    src = Path(str(args["source_path"])).expanduser().resolve()
+    src = _resolve_tool_path(str(args["source_path"]))
     kind = str(args.get("kind") or "auto").lower()
     if kind == "video" or src.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".ts"}:
         return {"ok": True, "kind": "video", "analysis": analyze_video_file(src).to_dict()}
@@ -1152,14 +1185,12 @@ def _tool_studio_analyze_media(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_build_document(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.builders import export_document
     from karius_academic_system.studio.pipelines.qa import audit_canonical_document
     from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
 
-    src = Path(str(args["source_path"])).expanduser().resolve()
-    out = Path(str(args["output_path"])).expanduser().resolve()
+    src = _resolve_tool_path(str(args["source_path"]))
+    out = _resolve_tool_path(str(args["output_path"]))
     doc, _ = ingest_to_canonical(src, title=str(args.get("title") or ""))
     built = export_document(
         doc,
@@ -1173,13 +1204,11 @@ def _tool_studio_build_document(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.pipelines.studio import run_studio_pipeline
 
     res = run_studio_pipeline(
-        Path(str(args["source_path"])).expanduser().resolve(),
-        Path(str(args["output_dir"])).expanduser().resolve(),
+        _resolve_tool_path(str(args["source_path"])),
+        _resolve_tool_path(str(args["output_dir"])),
         formats=list(args.get("formats") or ["docx", "pdf", "pptx", "md"]),
         title=str(args.get("title") or ""),
         force_mode=str(args.get("mode") or "auto"),
@@ -1190,8 +1219,6 @@ def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_batch_project(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.pipelines.project import StudioProjectManager
 
     mgr = StudioProjectManager()
@@ -1199,25 +1226,25 @@ def _tool_studio_batch_project(args: Dict[str, Any]) -> Dict[str, Any]:
     if action == "list":
         return {"ok": True, "projects": mgr.list_projects()}
     if action == "create_batch":
-        srcs = [Path(str(s)).expanduser().resolve() for s in (args.get("sources") or []) if str(s).strip()]
+        srcs = [_resolve_tool_path(str(s)) for s in (args.get("sources") or []) if str(s).strip()]
         if not srcs and args.get("source_path"):
-            srcs = [Path(str(args["source_path"])).expanduser().resolve()]
+            srcs = [_resolve_tool_path(str(args["source_path"]))]
         out_raw = str(args.get("output_dir") or "").strip()
         proj = mgr.create_batch_project(
             name=str(args.get("name") or "Dự án Hàng loạt"),
             sources=srcs,
-            output_dir=Path(out_raw).expanduser().resolve() if out_raw else None,
+            output_dir=_resolve_tool_path(out_raw) if out_raw else None,
             formats=list(args.get("formats") or ["docx", "pdf", "md"]),
         )
         return {"ok": True, "project": proj.to_dict()}
     if action == "create_book":
-        src_p = Path(str(args.get("source_path") or "")).expanduser().resolve()
+        src_p = _resolve_tool_path(str(args.get("source_path") or ""))
         out_raw = str(args.get("output_dir") or "").strip()
         proj = mgr.create_rolling_book_project(
             name=str(args.get("name") or src_p.stem),
             source_path=src_p,
             max_pages_per_unit=max(1, int(args.get("max_pages_per_unit") or 50)),
-            output_dir=Path(out_raw).expanduser().resolve() if out_raw else None,
+            output_dir=_resolve_tool_path(out_raw) if out_raw else None,
             formats=list(args.get("formats") or ["docx", "pdf", "epub", "md"]),
         )
         return {"ok": True, "project": proj.to_dict()}
@@ -1238,14 +1265,12 @@ def _tool_studio_batch_project(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_review_apply(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.builders import export_document
     from karius_academic_system.studio.core.ir import CanonicalDocument
     from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
     from karius_academic_system.studio.vision.htr import apply_review_corrections, extract_review_queue
 
-    p = Path(str(args["ir_path"])).expanduser().resolve()
+    p = _resolve_tool_path(str(args["ir_path"]))
     doc = CanonicalDocument.load(p) if p.suffix.lower() == ".json" else ingest_to_canonical(p)[0]
     corrs = args.get("corrections")
     if not corrs:
@@ -1262,14 +1287,12 @@ def _tool_studio_review_apply(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_export_second_brain(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.studio.builders.second_brain_exporter import export_to_second_brain
     from karius_academic_system.studio.core.ir import CanonicalDocument
     from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
 
-    src = Path(str(args["source_path"])).expanduser().resolve()
-    out_dir = Path(str(args["output_dir"])).expanduser().resolve()
+    src = _resolve_tool_path(str(args["source_path"]))
+    out_dir = _resolve_tool_path(str(args["output_dir"]))
     doc = CanonicalDocument.load(src) if src.suffix.lower() == ".json" else ingest_to_canonical(src, title=str(args.get("title") or ""))[0]
     return export_to_second_brain(
         doc,
@@ -1295,13 +1318,11 @@ def _tool_studio_lexicon(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_ai_suggest_name(args: Dict[str, Any]) -> Dict[str, Any]:
-    from pathlib import Path
-
     from karius_academic_system.ops.naming_pipeline import run_naming_pipeline
 
     name = str(args.get("name") or "").strip()
     local_raw = str(args.get("local_path") or "").strip()
-    local_p = Path(local_raw).expanduser().resolve() if local_raw else None
+    local_p = _resolve_tool_path(local_raw) if local_raw else None
     if not name and local_p:
         name = local_p.name
     if not name:
@@ -1618,13 +1639,24 @@ def get_openai_tools_spec() -> List[Dict[str, Any]]:
     ]
 
 
-def execute_agent_tool(name: str, arguments: Dict[str, Any] | None = None) -> Dict[str, Any]:
+def execute_agent_tool(
+    name: str,
+    arguments: Dict[str, Any] | None = None,
+    *,
+    enforce_vault_jail: bool = False,
+) -> Dict[str, Any]:
     """Thực thi an toàn một công cụ KAS Agent (lõi hoặc plugin) theo tên và tham số JSON."""
     tmap = {t["name"]: t["handler"] for t in _all_tools()}
     fn = tmap.get(name)
     if fn is None:
         return {"ok": False, "error": f"Công cụ không tồn tại: `{name}`", "available_tools": sorted(tmap)}
+    prev_jail = bool(getattr(_TOOL_EXEC_CTX, "enforce_vault_jail", False))
+    _TOOL_EXEC_CTX.enforce_vault_jail = bool(enforce_vault_jail)
     try:
         return fn(dict(arguments or {}))
+    except PermissionError as exc:
+        return {"ok": False, "path_denied": True, "error": str(exc)}
     except Exception as exc:
         return {"ok": False, "error": f"Lỗi khi chạy công cụ `{name}`: {exc}"}
+    finally:
+        _TOOL_EXEC_CTX.enforce_vault_jail = prev_jail

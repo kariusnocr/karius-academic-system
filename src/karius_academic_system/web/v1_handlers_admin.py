@@ -344,20 +344,58 @@ def _api_agent_tools_data() -> Dict[str, Any]:
 
 
 def _api_agent_execute_data(body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
-    from karius_academic_system.ai import execute_agent_tool
+    from karius_academic_system.ai import execute_agent_tool, get_agent_tool_schemas
+    from karius_academic_system.ai.mcp_server import _record_mcp_audit, _resolve_mcp_policy
 
     tool_name = str(body.get("tool") or body.get("name") or "").strip()
     if not tool_name:
         return 400, {"detail": "Thiếu tên công cụ `tool`."}
-    tool_args = body.get("arguments") if isinstance(body.get("arguments"), dict) else {}
-    res = execute_agent_tool(tool_name, tool_args)
-    return 200, {"ok": True, "tool": tool_name, "result": res}
+    raw_args = body.get("arguments")
+    tool_args: Dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
+
+    eff_policy = _resolve_mcp_policy(None, default_policy="read_only")
+    schema_map = {str(t["name"]): t for t in get_agent_tool_schemas()}
+    t_schema = schema_map.get(tool_name)
+    ann = (t_schema.get("annotations") or {}) if t_schema else {}
+    is_read_only = bool(ann.get("readOnlyHint", False))
+    is_destructive = bool(ann.get("destructiveHint", False))
+    confirmed = bool(body.get("confirmWrite") or tool_args.get("_kas_confirm_write"))
+
+    denied_reason = ""
+    if t_schema is not None:
+        if eff_policy == "read_only" and not is_read_only:
+            denied_reason = (
+                f"Chính sách MCP `read_only` chặn thực thi ghi `{tool_name}` qua `/api/agent/execute`. "
+                "Hãy bật `KAS_MCP_POLICY=scoped_write` nếu cần ghi có kiểm soát."
+            )
+        elif eff_policy == "scoped_write" and is_destructive and not confirmed:
+            denied_reason = (
+                f"Chính sách MCP `scoped_write` yêu cầu xác nhận hai pha (`confirmWrite=true`) "
+                f"trước khi thực thi công cụ có rủi ro cao `{tool_name}`."
+            )
+    if denied_reason:
+        _record_mcp_audit("api/agent/execute", tool_name, tool_args, policy=eff_policy, decision="denied", detail=denied_reason)
+        return 403, {
+            "ok": False,
+            "policy_denied": True,
+            "confirmation_required": True,
+            "policy": eff_policy,
+            "tool": tool_name,
+            "detail": denied_reason,
+        }
+
+    clean_args = {k: v for k, v in tool_args.items() if k != "_kas_confirm_write"}
+    res = execute_agent_tool(tool_name, clean_args, enforce_vault_jail=True)
+    is_err = isinstance(res, dict) and res.get("ok") is False
+    _record_mcp_audit("api/agent/execute", tool_name, clean_args, policy=eff_policy, decision="error" if is_err else "allowed")
+    return 200, {"ok": not is_err, "tool": tool_name, "result": res}
 
 
 def _api_mcp_rpc_data(body: Dict[str, Any]) -> Tuple[int, Any]:
     from karius_academic_system.ai import handle_mcp_jsonrpc
 
-    resp = handle_mcp_jsonrpc(body)
+    # Bảo đảm điểm cuối `/api/mcp` kế thừa áp dụng cùng mặc định `read_only` như `/mcp` (vá lỗ hổng R-06)
+    resp = handle_mcp_jsonrpc(body, default_policy="read_only")
     if resp is None:
         return 200, {"jsonrpc": "2.0", "ok": True}
     return 200, resp
