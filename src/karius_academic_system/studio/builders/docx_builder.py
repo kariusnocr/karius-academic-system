@@ -221,6 +221,7 @@ def _rpr_xml(
     shading_hex: str = "",
 ) -> str:
     f_esc = escape(font_name)
+    c_esc = escape((color_hex or "").strip().lstrip("#").strip() or "111111")
     hp = int(round(size_pt * 2))
     b = "<w:b/><w:bCs/>" if bold else ""
     i = "<w:i/><w:iCs/>" if italic else ""
@@ -231,7 +232,7 @@ def _rpr_xml(
         "<w:rPr>"
         f'<w:rFonts w:ascii="{f_esc}" w:hAnsi="{f_esc}" w:eastAsia="{f_esc}" w:cs="{f_esc}"/>'
         f"{b}{i}{u}"
-        f'<w:color w:val="{color_hex}"/>'
+        f'<w:color w:val="{c_esc}"/>'
         f'<w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>'
         f"{va}{shd}</w:rPr>"
     )
@@ -247,7 +248,7 @@ def _runs_xml(
     base_color: Optional[str] = None,
     footnote_num_map: Optional[Dict[str, int]] = None,
 ) -> str:
-    eff_base_color = base_color if base_color is not None else theme.text_hex
+    eff_base_color = (base_color if base_color is not None else theme.text_hex).strip().lstrip("#").strip() or theme.text_hex
     out: List[str] = []
     for r in runs:
         if r.footnote_ref and footnote_num_map and r.footnote_ref in footnote_num_map:
@@ -257,7 +258,8 @@ def _runs_xml(
             continue
         font = theme.font_code if r.code else theme.font_body
         sz = max(9.5, base_size_pt - 1.5) if r.code else base_size_pt
-        col = r.color.lstrip("#") if r.color else eff_base_color
+        raw_col = (r.color or "").strip().lstrip("#").strip()
+        col = eff_base_color if theme.callout_monochrome else (raw_col or eff_base_color)
         rpr = _rpr_xml(
             font,
             size_pt=sz,
@@ -840,7 +842,7 @@ def build_docx(
                 )
             )
         elif bt == BlockType.CODE:
-            code_font = "Consolas" if theme.font_code == theme.font_body else theme.font_code
+            code_font = theme.font_code
             code_col = theme.text_hex if (theme.callout_monochrome or theme.text_hex != "111111") else "1E293B"
             code_bg = "F5F5F5" if theme.callout_monochrome else "F1F5F9"
             for ln_txt in (blk.text or "").splitlines() or [""]:

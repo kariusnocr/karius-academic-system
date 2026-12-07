@@ -493,3 +493,52 @@ def test_legacy_presets_unchanged(tmp_path: Path) -> None:
     ]
     assert h_texts == ["1. Giới thiệu"]
 
+
+def test_standard_vn_12_code_block_and_colored_inline_runs_stay_pure_black_tnr(tmp_path: Path) -> None:
+    doc = CanonicalDocument(
+        metadata=DocumentMetadata(title="Kiểm thử CODE và InlineRun có màu"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Mã nguồn và đoạn văn có màu"),
+            DocBlock(
+                block_type=BlockType.PARAGRAPH,
+                text="colored empty",
+                runs=[
+                    InlineRun(text="colored ", color="#FF0000"),
+                    InlineRun(text="empty", color="#"),
+                    InlineRun(text=" space", color="   "),
+                ],
+            ),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="Giảng viên",
+                timestamp_start=12.0,
+                text="Lời thoại",
+                runs=[InlineRun(text="Nội dung có màu", color="#00AAFF")],
+            ),
+            DocBlock(block_type=BlockType.CODE, language="python", text='print("Xin chào KAS")'),
+        ],
+    )
+
+    out = build_docx(doc, tmp_path / "vn12_code_color.docx", preset="standard_vn_12", include_cover=False, include_toc=True)
+    chk = verify_docx(out)
+    assert chk["ok"] is True
+    assert chk["fonts_used"] == ["Times New Roman"]
+    assert chk["colors_used"] == ["000000"]
+
+    with zipfile.ZipFile(out, "r") as zf:
+        doc_root = ET.fromstring(zf.read("word/document.xml"))
+    for color_el in doc_root.iter(f"{_W_NS}color"):
+        val = color_el.attrib.get(f"{_W_NS}val", "")
+        assert val != "", "Không được sinh <w:color w:val=\"\"/> rỗng"
+        assert val.upper() == "000000"
+
+    # Kiểm tra preset legacy (academic_vn) vẫn giữ Consolas cho BlockType.CODE và không sinh w:val="" khi color="#"
+    out_legacy = build_docx(doc, tmp_path / "academic_code_color.docx", preset="academic_vn", include_cover=False, include_toc=False)
+    chk_legacy = verify_docx(out_legacy)
+    assert chk_legacy["ok"] is True
+    assert "Consolas" in chk_legacy["fonts_used"]
+    assert "FF0000" in chk_legacy["colors_used"]
+    with zipfile.ZipFile(out_legacy, "r") as zf:
+        legacy_root = ET.fromstring(zf.read("word/document.xml"))
+    for color_el in legacy_root.iter(f"{_W_NS}color"):
+        assert color_el.attrib.get(f"{_W_NS}val", "") != ""
