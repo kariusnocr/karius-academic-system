@@ -53,3 +53,22 @@ packaging/android/local.properties
 packaging/android/app/build/
 packaging/android/app/src/main/python/karius_academic_system/
 
+# KAS NEXT (Dart / Flutter / Rust)
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+pubspec.lock
+!apps/kas_app/pubspec.lock
+!apps/kas_cli/pubspec.lock
+rust/target/
+apps/kas_app/build/
+apps/kas_app/android/.gradle/
+apps/kas_app/android/local.properties
+apps/kas_app/android/app/src/main/jniLibs/
+apps/kas_app/windows/flutter/ephemeral/
+*.apk
+*.aab
+*.msix
+

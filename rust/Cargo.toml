@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "kas_file_engine",
+    "kas_ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

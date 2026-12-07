@@ -1,0 +1,15 @@
+[package]
+name = "kas_ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Versioned C ABI FFI boundary exposing KAS Rust native engines to Dart/Flutter."
+
+[lib]
+name = "kas_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kas_file_engine = { path = "../kas_file_engine" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
