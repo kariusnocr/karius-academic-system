@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
+import struct
 import subprocess
+import wave
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -21,6 +24,7 @@ from karius_academic_system.studio.audio.processor import (
     slice_adts_aac,
     slice_audio_chunks,
 )
+from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
 from karius_academic_system.studio.builders.docx_builder import (
     DOCX_THEMES,
     build_docx,
@@ -42,6 +46,7 @@ from karius_academic_system.studio.core.normalizer import (
     normalize_text,
     normalize_v6_filename,
 )
+from karius_academic_system.studio.pipelines.project import StudioProjectManager
 
 
 def _make_synthetic_adts(
@@ -690,3 +695,346 @@ def test_preserve_verbatim_ignores_default_lexicon_and_preserves_mid_sentence_ru
     assert doc2_norm.blocks[0].text == "Khái niệm phồn thực trong văn hóa"
     assert [r.text for r in doc2_norm.blocks[1].runs] == ["x", " là biến"]
     assert doc2_norm.blocks[1].text == "x là biến"
+
+
+def _make_synthetic_wav(
+    path: Path,
+    dur_sec: float = 12.0,
+    speech_windows: tuple[tuple[float, float], ...] = ((0.5, 5.2), (6.4, 11.2)),
+    sample_rate: int = 8000,
+) -> Path:
+    """Tạo tệp PCM 16-bit WAV tổng hợp có các khoảng tiếng nói sin rõ nét bằng stdlib."""
+    total_samples = int(round(sample_rate * dur_sec))
+    buf = bytearray()
+    for i in range(total_samples):
+        t = i / float(sample_rate)
+        speaking = any(st <= t <= en for st, en in speech_windows)
+        val = int(15000 * math.sin(2.0 * math.pi * 440.0 * t)) if speaking else 0
+        buf.extend(struct.pack("<h", val))
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(bytes(buf))
+    return path
+
+
+def _non_framing_chars(doc: CanonicalDocument) -> int:
+    return sum(
+        len(b.plain_text().strip())
+        for b in doc.blocks
+        if not (b.metadata.get("unit_only") or b.metadata.get("continuation_heading") or b.metadata.get("synthetic_unit_heading"))
+        and b.plain_text().strip()
+    )
+
+
+def test_rolling_audio_full_lifecycle_confirm_and_lossless_merge(tmp_path: Path) -> None:
+    # 560 khung ADTS @ 48 kHz ~= 11.95s -> chia max_unit_sec=6.0 thành đúng 2 đơn vị (unit_01, unit_02)
+    adts_p = tmp_path / "bai_giang_12s.aac"
+    adts_p.write_bytes(_make_synthetic_adts(560, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project("Bai Giang Test", adts_p, max_unit_sec=6.0)
+    assert proj.project_type == "rolling_audio"
+    assert proj.docx_preset == "standard_vn_12"
+    assert proj.formats == ["docx", "json"]
+    assert len(proj.items) == 2
+    assert [it.item_id for it in proj.items] == ["unit_01", "unit_02"]
+    assert proj.items[0].start_sec == 0.0
+    assert proj.items[0].end_sec == 6.0
+    assert proj.items[1].start_sec == 6.0
+    assert proj.items[1].end_sec is not None and proj.items[1].end_sec > 11.5
+    assert proj.items[0].mode == "asr"
+
+    subchunks = mgr.slice_unit_audio(proj.project_id, "unit_01", max_subchunk_sec=3.0, output_format="aac")
+    assert len(subchunks) == 2
+    assert subchunks[0]["index"] == 1
+    assert subchunks[0]["start_sec"] == 0.0
+    assert subchunks[0]["end_sec"] == 3.0
+    assert subchunks[1]["index"] == 2
+    assert subchunks[1]["start_sec"] == 3.0
+    assert subchunks[1]["end_sec"] == 6.0
+    for sc in subchunks:
+        sc_path = Path(sc["path"])
+        assert sc_path.is_file()
+        assert sc_path.suffix == ".aac"
+        assert inspect_adts_aac(sc_path) is not None
+
+    doc1 = CanonicalDocument(
+        metadata=DocumentMetadata(
+            title="Đơn vị 01 — Mở đầu",
+            authors=["GV A"],
+            organization="ĐHQGHN",
+            subtitle="Số hóa nguyên văn bài giảng",
+            date="2026-12-07",
+            language="vi",
+        ),
+        blocks=[
+            DocBlock(
+                block_type=BlockType.CALLOUT,
+                callout_kind="note",
+                text="Ghi chú phạm vi riêng đơn vị 1.",
+                metadata={"unit_only": True},
+            ),
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề 1. Nhập môn"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV A",
+                timestamp_start=1.0,
+                timestamp_end=5.0,
+                text="Xin chào các bạn sinh viên hôm nay chúng ta bắt đầu phần mở đầu.",
+            ),
+        ],
+        transcript_segments=[
+            TranscriptSegment(
+                start_sec=1.0,
+                end_sec=5.0,
+                speaker="GV A",
+                text="Xin chào các bạn sinh viên hôm nay chúng ta bắt đầu phần mở đầu.",
+            )
+        ],
+    )
+    doc2 = CanonicalDocument(
+        metadata=DocumentMetadata(
+            title="Đơn vị 02 — Nội dung chính",
+            authors=["GV A"],
+            organization="ĐHQGHN",
+            language="vi",
+        ),
+        blocks=[
+            DocBlock(
+                block_type=BlockType.HEADING_1,
+                text="Chủ đề 1. Nhập môn",
+                metadata={"continuation_heading": True},
+            ),
+            DocBlock(
+                block_type=BlockType.CALLOUT,
+                callout_kind="note",
+                text="Ghi chú phạm vi riêng đơn vị 2.",
+                metadata={"unit_only": True},
+            ),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV A",
+                timestamp_start=6.5,
+                timestamp_end=11.0,
+                text="Tiếp theo chúng ta sẽ phân tích chi tiết các luận điểm cốt lõi.",
+            ),
+        ],
+        transcript_segments=[
+            TranscriptSegment(
+                start_sec=6.5,
+                end_sec=11.0,
+                speaker="GV A",
+                text="Tiếp theo chúng ta sẽ phân tích chi tiết các luận điểm cốt lõi.",
+            )
+        ],
+    )
+
+    rec1 = mgr.record_unit_document(proj.project_id, "unit_01", doc1)
+    rec2 = mgr.record_unit_document(proj.project_id, "unit_02", doc2)
+    assert rec1["ok"] is True and rec2["ok"] is True
+    assert Path(rec1["outputs"]["docx"]).is_file()
+    assert Path(rec2["outputs"]["docx"]).is_file()
+
+    proj_after_rec = mgr.get_project(proj.project_id)
+    assert proj_after_rec is not None
+    prog = proj_after_rec.progress_summary()
+    assert prog["awaiting_confirmation"] == 2
+    assert prog["pending"] == 0
+    assert prog["completed"] == 0
+
+    mgr.confirm_unit(proj.project_id, "unit_01")
+    proj_confirmed = mgr.confirm_unit(proj.project_id, "unit_02")
+    assert proj_confirmed.progress_summary()["completed"] == 2
+    assert proj_confirmed.progress_summary()["awaiting_confirmation"] == 0
+    assert all(it.confirmed is True for it in proj_confirmed.items)
+    assert proj_confirmed.status == "completed"
+
+    res = mgr.merge_project_documents(proj_confirmed, require_all_confirmed=True, add_unit_headings=False)
+    assert res["ok"] is True
+    assert res["char_retention_ratio"] == 1.0
+    assert res["content_chars_master"] == res["content_chars_units_sum"]
+    assert res["content_chars_master"] > 0
+    assert res["raw_total_chars"] >= res["content_chars_master"]
+
+    master_docx = Path(res["outputs"]["docx"])
+    assert master_docx.is_file()
+    chk = verify_docx(master_docx)
+    assert chk["ok"] is True
+    assert chk["has_numbering"] is True
+    assert chk["colors_used"] == ["000000"]
+
+    master_doc = CanonicalDocument.load(Path(res["ir_json_path"]))
+    assert master_doc.metadata.authors == ["GV A"]
+    assert master_doc.metadata.organization == "ĐHQGHN"
+    assert all(not b.metadata.get("unit_only") for b in master_doc.blocks)
+    assert all(not b.metadata.get("continuation_heading") for b in master_doc.blocks)
+    h1_blocks = [b for b in master_doc.blocks if b.block_type == BlockType.HEADING_1]
+    assert len(h1_blocks) == 1
+    assert h1_blocks[0].text == "Chủ đề 1. Nhập môn"
+    assert "Ghi chú phạm vi riêng đơn vị 1." not in master_doc.plain_text()
+    assert "Ghi chú phạm vi riêng đơn vị 2." not in master_doc.plain_text()
+    assert "Xin chào các bạn sinh viên hôm nay chúng ta bắt đầu phần mở đầu." in master_doc.plain_text()
+    assert "Tiếp theo chúng ta sẽ phân tích chi tiết các luận điểm cốt lõi." in master_doc.plain_text()
+
+
+def test_post_transcription_split_and_merge_preserve_ir_and_stable_ids(tmp_path: Path) -> None:
+    # 840 khung ADTS @ 48 kHz ~= 17.92s -> chia max_unit_sec=6.0 thành 3 đơn vị (unit_01, unit_02, unit_03)
+    adts_p = tmp_path / "bai_giang_18s.aac"
+    adts_p.write_bytes(_make_synthetic_adts(840, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project("Bai Giang 3 Units", adts_p, max_unit_sec=6.0)
+    assert [it.item_id for it in proj.items] == ["unit_01", "unit_02", "unit_03"]
+
+    doc1 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 01", authors=["GV B"], organization="ĐHQGHN"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề 1"),
+            DocBlock(block_type=BlockType.TRANSCRIPT_TURN, speaker="GV B", timestamp_start=1.0, timestamp_end=4.5, text="Lời giảng đơn vị 1."),
+        ],
+    )
+    mgr.record_unit_document(proj.project_id, "unit_01", doc1)
+    mgr.confirm_unit(proj.project_id, "unit_01")
+
+    doc2 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 02", authors=["GV B"], organization="ĐHQGHN"),
+        blocks=[
+            DocBlock(block_type=BlockType.CALLOUT, text="Ghi chú riêng đơn vị 2.", metadata={"unit_only": True}),
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề 2"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV B",
+                timestamp_start=6.0,
+                timestamp_end=7.5,
+                text="Đoạn mở đầu của chủ đề hai trước mốc cắt.",
+            ),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV B",
+                timestamp_start=9.5,
+                timestamp_end=11.5,
+                text="Đoạn tiếp theo của chủ đề hai sau mốc cắt.",
+            ),
+        ],
+        transcript_segments=[
+            TranscriptSegment(start_sec=6.0, end_sec=7.5, speaker="GV B", text="Đoạn mở đầu của chủ đề hai trước mốc cắt."),
+            TranscriptSegment(start_sec=9.5, end_sec=11.5, speaker="GV B", text="Đoạn tiếp theo của chủ đề hai sau mốc cắt."),
+        ],
+    )
+    mgr.record_unit_document(proj.project_id, "unit_02", doc2)
+    orig_u2_doc = CanonicalDocument.load(Path(mgr.get_project(proj.project_id).items[1].ir_json_path))  # type: ignore[union-attr]
+    orig_u2_content_chars = _non_framing_chars(orig_u2_doc)
+
+    # unit_03 giữ nguyên pending
+    proj_split = mgr.split_audio_unit(proj.project_id, "unit_02", split_at_sec=8.0)
+    assert [it.item_id for it in proj_split.items] == ["unit_01", "unit_02a", "unit_02b", "unit_03"]
+    assert [it.order for it in proj_split.items] == [1, 2, 3, 4]
+
+    u1, u2a, u2b, u3 = proj_split.items
+    assert u1.status == "completed" and u1.confirmed is True
+    assert u3.status == "pending"
+    assert u2a.status == "awaiting_confirmation" and u2a.confirmed is False
+    assert u2b.status == "awaiting_confirmation" and u2b.confirmed is False
+    assert u2a.start_sec == 6.0 and u2a.end_sec == 8.0
+    assert u2b.start_sec == 8.0 and u2b.end_sec == 12.0
+    assert Path(u2a.outputs["docx"]).is_file()
+    assert Path(u2b.outputs["docx"]).is_file()
+
+    doc_a = CanonicalDocument.load(Path(u2a.ir_json_path))
+    doc_b = CanonicalDocument.load(Path(u2b.ir_json_path))
+    assert doc_b.blocks[0].block_type == BlockType.HEADING_1
+    assert doc_b.blocks[0].metadata.get("continuation_heading") is True
+    assert doc_b.blocks[0].text == "Chủ đề 2"
+    assert _non_framing_chars(doc_a) + _non_framing_chars(doc_b) == orig_u2_content_chars
+    assert len(doc_a.transcript_segments) == 1 and doc_a.transcript_segments[0].start_sec == 6.0
+    assert len(doc_b.transcript_segments) == 1 and doc_b.transcript_segments[0].start_sec == 9.5
+
+    # Gộp ngược unit_02a + unit_02b -> khôi phục nguyên vẹn không nhân đôi tiêu đề tiếp nối
+    proj_merged = mgr.merge_units(proj.project_id, "unit_02a", "unit_02b")
+    assert len(proj_merged.items) == 3
+    assert proj_merged.items[0].item_id == "unit_01" and proj_merged.items[0].status == "completed"
+    assert proj_merged.items[2].item_id == "unit_03" and proj_merged.items[2].status == "pending"
+
+    merged_mid = proj_merged.items[1]
+    assert merged_mid.status == "awaiting_confirmation" and merged_mid.confirmed is False
+    assert merged_mid.start_sec == 6.0 and merged_mid.end_sec == 12.0
+    assert Path(merged_mid.outputs["docx"]).is_file()
+
+    merged_mid_doc = CanonicalDocument.load(Path(merged_mid.ir_json_path))
+    assert all(not b.metadata.get("continuation_heading") for b in merged_mid_doc.blocks)
+    h1s = [b for b in merged_mid_doc.blocks if b.block_type == BlockType.HEADING_1]
+    assert len(h1s) == 1 and h1s[0].text == "Chủ đề 2"
+    assert _non_framing_chars(merged_mid_doc) == orig_u2_content_chars
+    assert "Đoạn mở đầu của chủ đề hai trước mốc cắt." in merged_mid_doc.plain_text()
+    assert "Đoạn tiếp theo của chủ đề hai sau mốc cắt." in merged_mid_doc.plain_text()
+
+
+def test_mixed_state_merge_rejected_and_unconfirmed_master_merge_blocked(tmp_path: Path) -> None:
+    adts_p = tmp_path / "bai_giang_mixed.aac"
+    adts_p.write_bytes(_make_synthetic_adts(840, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project("Bai Giang Mixed", adts_p, max_unit_sec=6.0)
+
+    doc1 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 01"),
+        blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung đơn vị 1.")],
+    )
+    mgr.record_unit_document(proj.project_id, "unit_01", doc1)
+    mgr.confirm_unit(proj.project_id, "unit_01")
+
+    doc3 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 03"),
+        blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung đơn vị 3.")],
+    )
+    mgr.record_unit_document(proj.project_id, "unit_03", doc3)
+
+    ckpt_path = Path(proj.work_dir) / "studio_project.json"
+    before_bytes = ckpt_path.read_bytes()
+
+    with pytest.raises(ValueError):
+        mgr.merge_units(proj.project_id, "unit_01", "unit_02")
+    assert ckpt_path.read_bytes() == before_bytes
+
+    with pytest.raises(ValueError):
+        mgr.merge_units(proj.project_id, "unit_02", "unit_03")
+    assert ckpt_path.read_bytes() == before_bytes
+
+    cur_proj = mgr.get_project(proj.project_id)
+    assert cur_proj is not None
+    with pytest.raises(ValueError, match="unit_03"):
+        mgr.merge_project_documents(cur_proj, require_all_confirmed=True)
+
+
+def test_run_project_step_by_step_and_time_window_offset(tmp_path: Path) -> None:
+    wav_p = _make_synthetic_wav(
+        tmp_path / "lecture_12s.wav",
+        dur_sec=12.0,
+        speech_windows=((0.5, 5.2), (6.4, 11.2)),
+    )
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project("Bai Giang WAV Step", wav_p, max_unit_sec=6.0, engine="vad_only")
+    assert len(proj.items) == 2
+
+    res = mgr.run_project(proj.project_id, step_by_step=True)
+    assert res["ok"] is True
+
+    reloaded = mgr.get_project(proj.project_id)
+    assert reloaded is not None
+    assert reloaded.status == "paused"
+    assert reloaded.items[0].status == "awaiting_confirmation"
+    assert reloaded.items[0].confirmed is False
+    assert Path(reloaded.items[0].ir_json_path).is_file()
+    assert reloaded.items[1].status == "pending"
+
+    doc_win, tr_win = transcribe_audio_file(wav_p, start_sec=5.0, end_sec=10.0, engine="vad_only")
+    assert len(tr_win.segments) >= 1
+    assert all(seg.start_sec >= 5.0 for seg in tr_win.segments)
+    assert all(seg.end_sec <= 10.5 for seg in tr_win.segments)
+    turn_blocks = [b for b in doc_win.blocks if b.block_type == BlockType.TRANSCRIPT_TURN]
+    assert len(turn_blocks) >= 1
+    assert all((b.timestamp_start or 0.0) >= 5.0 for b in turn_blocks)
+

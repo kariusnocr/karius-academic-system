@@ -11,6 +11,7 @@ lên chuẩn trung gian thống nhất `CanonicalDocument` (`.kasdoc.json`):
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -20,16 +21,26 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from karius_academic_system.studio.audio.processor import (
+    SpeechInterval,
+    analyze_audio_file,
+    plan_audio_chunks,
+    slice_audio_chunks,
+)
 from karius_academic_system.studio.builders import export_document
 from karius_academic_system.studio.core.ir import (
     BlockType,
     CanonicalDocument,
     DocBlock,
     DocumentMetadata,
+    FootnoteItem,
+    QAReport,
+    TranscriptSegment,
+    format_timestamp,
 )
-from karius_academic_system.studio.core.normalizer import normalize_v6_filename
+from karius_academic_system.studio.core.normalizer import normalize_document, normalize_v6_filename
 from karius_academic_system.studio.pipelines.qa import audit_canonical_document
 from karius_academic_system.studio.pipelines.studio import detect_input_kind, run_studio_pipeline
 from karius_academic_system.studio.vision.htr import extract_review_queue
@@ -46,6 +57,8 @@ _BATCH_SUPPORTED_EXTS = frozenset(
         ".bmp",
         ".mp3",
         ".m4a",
+        ".m4b",
+        ".aac",
         ".wav",
         ".flac",
         ".ogg",
@@ -70,9 +83,33 @@ _BATCH_SUPPORTED_EXTS = frozenset(
     }
 )
 
+_TIME_SPAN_SUFFIX_RE = re.compile(r"\s*\(\d{2}:\d{2}(?::\d{2})?[–-]\d{2}:\d{2}(?::\d{2})?\)\s*$")
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _is_framing_block(blk: DocBlock) -> bool:
+    meta = blk.metadata or {}
+    return bool(
+        meta.get("unit_only") is True
+        or meta.get("continuation_heading") is True
+        or meta.get("synthetic_unit_heading") is True
+    )
+
+
+def _content_char_count(blocks: Sequence[DocBlock]) -> int:
+    return sum(len(b.plain_text().strip()) for b in blocks if not _is_framing_block(b) and b.plain_text().strip())
+
+
+def _strip_time_suffix(title: str) -> str:
+    cleaned = _TIME_SPAN_SUFFIX_RE.sub("", title or "").strip()
+    return cleaned or (title or "")
+
+
+def _has_valid_ir(item: "StudioTaskItem") -> bool:
+    return bool(item.ir_json_path and Path(item.ir_json_path).is_file())
 
 
 def get_studio_projects_root() -> Path:
@@ -86,7 +123,7 @@ def get_studio_projects_root() -> Path:
 
 @dataclass
 class StudioTaskItem:
-    """Một mục tài liệu (batch) hoặc một đơn vị chương/trang (rolling_book) trong dự án số hóa."""
+    """Một mục tài liệu (batch), đơn vị chương/trang (rolling_book) hoặc đơn vị thời lượng (rolling_audio)."""
 
     item_id: str
     order: int
@@ -96,11 +133,15 @@ class StudioTaskItem:
     mode: str = "auto"
     page_from: int = 1
     page_to: Optional[int] = None
-    status: str = "pending"  # pending | running | completed | failed | skipped
+    start_sec: Optional[float] = None
+    end_sec: Optional[float] = None
+    status: str = "pending"  # pending | running | awaiting_confirmation | completed | failed | skipped
+    confirmed: bool = False
     ir_json_path: str = ""
     outputs: Dict[str, str] = field(default_factory=dict)
     qa_score: float = 0.0
     word_count: int = 0
+    char_count: int = 0
     review_items: int = 0
     error: str = ""
     elapsed_sec: float = 0.0
@@ -121,7 +162,7 @@ class StudioProject:
 
     project_id: str
     name: str
-    project_type: str = "batch"  # batch | rolling_book
+    project_type: str = "batch"  # batch | rolling_book | rolling_audio
     work_dir: str = ""
     output_dir: str = ""
     formats: List[str] = field(default_factory=lambda: ["docx", "pdf", "md"])
@@ -143,18 +184,21 @@ class StudioProject:
     def progress_summary(self) -> Dict[str, Any]:
         total = len(self.items)
         done = sum(1 for it in self.items if it.status == "completed")
+        awaiting = sum(1 for it in self.items if it.status == "awaiting_confirmation")
         failed = sum(1 for it in self.items if it.status == "failed")
         running = sum(1 for it in self.items if it.status == "running")
-        pending = total - done - failed - running
+        pending = total - done - failed - running - awaiting
         pct = round((done / float(max(1, total))) * 100.0, 1) if total else 0.0
         return {
             "total": total,
             "completed": done,
+            "awaiting_confirmation": awaiting,
             "failed": failed,
             "running": running,
             "pending": pending,
             "percent": pct,
             "total_words": sum(it.word_count for it in self.items),
+            "total_chars": sum(it.char_count for it in self.items),
             "total_review_items": sum(it.review_items for it in self.items),
         }
 
@@ -408,6 +452,381 @@ class StudioProjectManager:
         self.save_project(proj)
         return proj
 
+    def _export_unit_document(
+        self,
+        project: StudioProject,
+        item: StudioTaskItem,
+        doc: CanonicalDocument,
+        *,
+        orthographic_fixes: int = 0,
+        sample_repairs: Optional[List[Dict[str, str]]] = None,
+    ) -> Tuple[Path, Dict[str, str], QAReport]:
+        """Lưu `.kasdoc.json`, xuất toàn bộ định dạng cấu hình và kiểm định QA cho một đơn vị nội dung."""
+        item_out = Path(project.output_dir) / f"{item.item_id}_{normalize_v6_filename(item.title, max_len=45)}"
+        item_out.mkdir(parents=True, exist_ok=True)
+        base_name = normalize_v6_filename(doc.metadata.title or item.title or item.item_id, max_len=80)
+        ir_path = doc.save(item_out / f"{base_name}.kasdoc.json")
+
+        eff_fmts = list(project.formats or ["docx", "json"])
+        outputs: Dict[str, str] = {}
+        artifact_paths: List[Path] = []
+        for fmt in eff_fmts:
+            fc = fmt.lower().lstrip(".")
+            if fc in {"second_brain", "brain", "obsidian"}:
+                dest = item_out / f"{base_name}_SecondBrain"
+            else:
+                dest = item_out / f"{base_name}.{fc}"
+            built = export_document(
+                doc,
+                dest,
+                fmt=fc,
+                preset=project.docx_preset,
+                theme=project.pptx_theme,
+                latex_template=project.latex_template,
+                watermark=project.watermark,
+                header_text=doc.metadata.title or project.name,
+                citations=doc.metadata.extra.get("citations"),
+            )
+            outputs[fc] = str(built)
+            artifact_paths.append(built)
+
+        qa = audit_canonical_document(
+            doc,
+            artifact_paths=artifact_paths,
+            orthographic_fixes=orthographic_fixes,
+            sample_repairs=sample_repairs,
+        )
+        (item_out / f"{base_name}.qa.json").write_text(json.dumps(qa.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+
+        item.ir_json_path = str(ir_path)
+        item.outputs = outputs
+        item.qa_score = float(qa.score)
+        item.word_count = int(qa.word_count)
+        item.char_count = int(qa.char_count)
+        item.review_items = len(extract_review_queue(doc))
+        item.error = ""
+        item.status = "awaiting_confirmation"
+        item.confirmed = False
+        return ir_path, outputs, qa
+
+    def create_rolling_audio_project(
+        self,
+        name: str,
+        source_path: Path,
+        *,
+        max_unit_sec: float = 900.0,
+        output_dir: Optional[Path] = None,
+        formats: Sequence[str] = ("docx", "json"),
+        engine: str = "auto",
+        docx_preset: str = "standard_vn_12",
+        drive_folder_id: str = "",
+    ) -> StudioProject:
+        """Lập kế hoạch dự án số hóa âm thanh cuốn chiếu theo khoảng lặng & cửa sổ thời lượng."""
+        src = Path(source_path).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Không tìm thấy tệp âm thanh: {src}")
+
+        analysis = analyze_audio_file(src)
+        if analysis.duration_sec <= 0.0:
+            raise ValueError(f"Không xác định được thời lượng tệp âm thanh: {src} (status={analysis.status})")
+
+        pid = _safe_project_id(name or src.stem)
+        proj_dir = self.root_dir / pid
+        eff_out = Path(output_dir).resolve() if output_dir else (proj_dir / "outputs")
+        eff_out.mkdir(parents=True, exist_ok=True)
+
+        unit_ranges = plan_audio_chunks(analysis.speech_intervals, analysis.duration_sec, max_chunk_sec=max_unit_sec)
+        if not unit_ranges:
+            unit_ranges = [(0.0, round(analysis.duration_sec, 2))]
+
+        kind = detect_input_kind(src)
+        items: List[StudioTaskItem] = []
+        for idx, (st, en) in enumerate(unit_ranges, 1):
+            st_r = round(float(st), 3)
+            en_r = round(float(en), 3)
+            items.append(
+                StudioTaskItem(
+                    item_id=f"unit_{idx:02d}",
+                    order=idx,
+                    title=f"Đơn vị {idx:02d} ({format_timestamp(st_r)}–{format_timestamp(en_r)})",
+                    source_path=str(src),
+                    kind=kind,
+                    mode="asr",
+                    start_sec=st_r,
+                    end_sec=en_r,
+                )
+            )
+
+        proj = StudioProject(
+            project_id=pid,
+            name=name or src.stem,
+            project_type="rolling_audio",
+            work_dir=str(proj_dir),
+            output_dir=str(eff_out),
+            formats=[f.strip().lower() for f in formats if f.strip()],
+            engine=engine,
+            docx_preset=docx_preset,
+            drive_folder_id=drive_folder_id,
+            items=items,
+        )
+        self.save_project(proj)
+        return proj
+
+    def slice_unit_audio(
+        self,
+        project_id: str,
+        item_id: str,
+        *,
+        max_subchunk_sec: float = 240.0,
+        output_format: str = "aac",
+        out_dir: Optional[Path] = None,
+    ) -> List[Dict[str, Any]]:
+        """Cắt một đơn vị âm thanh thành các phân đoạn con tôn trọng khoảng lặng để gửi gỡ băng."""
+        proj = self.get_project(project_id)
+        if proj is None:
+            raise ValueError(f"Không tìm thấy dự án: {project_id}")
+        unit = next((it for it in proj.items if it.item_id == item_id), None)
+        if unit is None:
+            raise ValueError(f"Không tìm thấy đơn vị `{item_id}` trong dự án `{project_id}`.")
+
+        src = Path(unit.source_path)
+        analysis = analyze_audio_file(src)
+        u_start = max(0.0, float(unit.start_sec or 0.0))
+        u_end = float(unit.end_sec) if unit.end_sec is not None else analysis.duration_sec
+        if analysis.duration_sec > 0.0:
+            u_end = min(u_end, analysis.duration_sec)
+        if u_end <= u_start:
+            raise ValueError(f"Khoảng thời lượng đơn vị `{item_id}` không hợp lệ: [{u_start}, {u_end}].")
+
+        u_dur = round(u_end - u_start, 3)
+        local_ivs: List[SpeechInterval] = []
+        for iv in analysis.speech_intervals:
+            clamped_st = max(u_start, iv.start_sec)
+            clamped_en = min(u_end, iv.end_sec)
+            if clamped_en - clamped_st >= 0.25:
+                local_ivs.append(
+                    SpeechInterval(
+                        start_sec=round(clamped_st - u_start, 3),
+                        end_sec=round(clamped_en - u_start, 3),
+                        avg_db=iv.avg_db,
+                    )
+                )
+
+        local_ranges = plan_audio_chunks(local_ivs, u_dur, max_chunk_sec=max_subchunk_sec)
+        if not local_ranges:
+            local_ranges = plan_audio_chunks([], u_dur, max_chunk_sec=max_subchunk_sec)
+
+        abs_ranges: List[Tuple[float, float]] = [
+            (round(u_start + st, 3), round(min(u_end, u_start + en), 3))
+            for st, en in local_ranges
+            if en > st
+        ]
+        dest_dir = Path(out_dir).resolve() if out_dir is not None else (Path(proj.work_dir) / "audio_chunks" / unit.item_id)
+        sliced = slice_audio_chunks(src, abs_ranges, dest_dir, output_format=output_format)
+
+        out_items: List[Dict[str, Any]] = []
+        for idx, (off_s, fp) in enumerate(sliced, 1):
+            if len(sliced) == len(abs_ranges):
+                st_val, en_val = abs_ranges[idx - 1]
+            elif fp == src:
+                st_val, en_val = u_start, u_end
+            else:
+                st_val = round(off_s, 3)
+                en_val = u_end
+            out_items.append(
+                {
+                    "index": idx,
+                    "start_sec": round(st_val, 3),
+                    "end_sec": round(en_val, 3),
+                    "path": str(fp),
+                }
+            )
+        return out_items
+
+    def record_unit_document(
+        self,
+        project_id: str,
+        item_id: str,
+        doc: CanonicalDocument,
+        *,
+        preserve_verbatim: bool = True,
+        upload_to_drive: bool = False,
+        drive_units_folder_id: str = "",
+    ) -> Dict[str, Any]:
+        """Ghi nhận `CanonicalDocument` cho một đơn vị, chuẩn hóa, xuất bản và chuyển sang trạng thái chờ xác nhận."""
+        proj = self.get_project(project_id)
+        if proj is None:
+            raise ValueError(f"Không tìm thấy dự án: {project_id}")
+        it = next((x for x in proj.items if x.item_id == item_id), None)
+        if it is None:
+            raise ValueError(f"Không tìm thấy đơn vị `{item_id}` trong dự án `{project_id}`.")
+
+        work_doc = copy.deepcopy(doc)
+        if not (work_doc.metadata.title or "").strip():
+            work_doc.metadata.title = it.title
+        if not (work_doc.metadata.source_path or "").strip():
+            work_doc.metadata.source_path = it.source_path
+
+        norm_doc, norm_rep = normalize_document(work_doc, mode="auto", preserve_verbatim=preserve_verbatim)
+        ir_path, outputs, qa = self._export_unit_document(
+            proj,
+            it,
+            norm_doc,
+            orthographic_fixes=norm_rep.total_fixes,
+            sample_repairs=norm_rep.sample_repairs,
+        )
+
+        if proj.status in {"created", "completed"}:
+            proj.status = "paused"
+        self.save_project(proj)
+
+        target_drive_folder = (drive_units_folder_id or proj.drive_folder_id).strip()
+        if upload_to_drive and target_drive_folder:
+            upload_src_str = outputs.get("docx") or (next(iter(outputs.values())) if outputs else "")
+            if upload_src_str:
+                from karius_academic_system.studio.pipelines.drive_export import upload_or_update_drive_file
+
+                _, web_url = upload_or_update_drive_file(Path(upload_src_str), target_drive_folder)
+                it.drive_url = web_url
+                self.save_project(proj)
+
+        return {
+            "ok": True,
+            "project_id": proj.project_id,
+            "item_id": it.item_id,
+            "status": it.status,
+            "confirmed": it.confirmed,
+            "ir_json_path": str(ir_path),
+            "outputs": dict(outputs),
+            "qa": qa.to_dict(),
+            "qa_score": it.qa_score,
+            "word_count": it.word_count,
+            "char_count": it.char_count,
+            "normalization_fixes": norm_rep.total_fixes,
+            "drive_url": it.drive_url,
+            "progress": proj.progress_summary(),
+        }
+
+    def confirm_unit(self, project_id: str, item_id: str) -> StudioProject:
+        """Xác nhận chất lượng một đơn vị đã số hóa để mở khóa bước hợp nhất toàn tập."""
+        proj = self.get_project(project_id)
+        if proj is None:
+            raise ValueError(f"Không tìm thấy dự án: {project_id}")
+        it = next((x for x in proj.items if x.item_id == item_id), None)
+        if it is None:
+            raise ValueError(f"Không tìm thấy đơn vị `{item_id}` trong dự án `{project_id}`.")
+        if it.status not in {"awaiting_confirmation", "completed"} or not _has_valid_ir(it):
+            raise ValueError(f"Đơn vị `{item_id}` chưa có bản số hóa hợp lệ để xác nhận (status={it.status!r}).")
+
+        it.status = "completed"
+        it.confirmed = True
+        if proj.items and all(x.status == "completed" and x.confirmed for x in proj.items):
+            proj.status = "completed"
+        self.save_project(proj)
+        return proj
+
+    def split_audio_unit(self, project_id: str, item_id: str, split_at_sec: float) -> StudioProject:
+        """Chia một đơn vị âm thanh (chờ xử lý hoặc đã gỡ băng) tại mốc `split_at_sec` mà bảo toàn ID các đơn vị khác."""
+        proj = self.get_project(project_id)
+        if proj is None:
+            raise ValueError(f"Không tìm thấy dự án: {project_id}")
+        idx = next((i for i, x in enumerate(proj.items) if x.item_id == item_id), -1)
+        if idx < 0:
+            raise ValueError(f"Không tìm thấy đơn vị `{item_id}` trong dự án `{project_id}`.")
+
+        it = proj.items[idx]
+        if it.start_sec is None or it.end_sec is None:
+            raise ValueError(f"Đơn vị `{item_id}` không có khoảng thời gian âm thanh (start_sec/end_sec) để chia.")
+        st = float(it.start_sec)
+        en = float(it.end_sec)
+        cut = round(float(split_at_sec), 3)
+        if not (st < cut < en):
+            raise ValueError(f"Mốc chia {cut}s phải nằm nghiêm ngặt trong khoảng ({st}s, {en}s).")
+
+        existing_ids = {x.item_id for j, x in enumerate(proj.items) if j != idx}
+        id_a = f"{it.item_id}a"
+        id_b = f"{it.item_id}b"
+        suffix_n = 1
+        while id_a in existing_ids or id_b in existing_ids:
+            id_a = f"{it.item_id}a{suffix_n}"
+            id_b = f"{it.item_id}b{suffix_n}"
+            suffix_n += 1
+
+        base_title = _strip_time_suffix(it.title)
+        title_a = f"{base_title} ({format_timestamp(st)}–{format_timestamp(cut)})"
+        title_b = f"{base_title} ({format_timestamp(cut)}–{format_timestamp(en)})"
+
+        item_a = StudioTaskItem(
+            item_id=id_a,
+            order=idx + 1,
+            title=title_a,
+            source_path=it.source_path,
+            kind=it.kind,
+            mode=it.mode,
+            start_sec=st,
+            end_sec=cut,
+        )
+        item_b = StudioTaskItem(
+            item_id=id_b,
+            order=idx + 2,
+            title=title_b,
+            source_path=it.source_path,
+            kind=it.kind,
+            mode=it.mode,
+            start_sec=cut,
+            end_sec=en,
+        )
+
+        if _has_valid_ir(it):
+            orig_doc = CanonicalDocument.load(Path(it.ir_json_path))
+            has_ts = any(b.timestamp_start is not None for b in orig_doc.blocks)
+            if has_ts:
+                split_idx = next(
+                    (i for i, b in enumerate(orig_doc.blocks) if b.timestamp_start is not None and b.timestamp_start >= cut),
+                    len(orig_doc.blocks),
+                )
+            else:
+                split_idx = len(orig_doc.blocks) // 2
+
+            blocks_a = [copy.deepcopy(b) for b in orig_doc.blocks[:split_idx]]
+            blocks_b = [copy.deepcopy(b) for b in orig_doc.blocks[split_idx:]]
+
+            last_h1 = next(
+                (b for b in reversed(blocks_a) if b.block_type == BlockType.HEADING_1 and not (b.metadata or {}).get("unit_only")),
+                None,
+            )
+            if last_h1 is not None and not (blocks_b and blocks_b[0].block_type == BlockType.HEADING_1):
+                cont_h1 = copy.deepcopy(last_h1)
+                cont_h1.metadata = {**(cont_h1.metadata or {}), "continuation_heading": True}
+                blocks_b = [cont_h1] + blocks_b
+
+            segs_a = [copy.deepcopy(s) for s in orig_doc.transcript_segments if s.start_sec < cut]
+            segs_b = [copy.deepcopy(s) for s in orig_doc.transcript_segments if s.start_sec >= cut]
+
+            refs_a = {r.footnote_ref for b in blocks_a for r in b.runs if r.footnote_ref}
+            refs_b = {r.footnote_ref for b in blocks_b for r in b.runs if r.footnote_ref}
+            fns_a = [copy.deepcopy(f) for f in orig_doc.footnotes if f.footnote_id in refs_a or f.footnote_id not in refs_b]
+            fns_b = [copy.deepcopy(f) for f in orig_doc.footnotes if f.footnote_id in refs_b]
+
+            meta_a = copy.deepcopy(orig_doc.metadata)
+            meta_a.title = title_a
+            meta_b = copy.deepcopy(orig_doc.metadata)
+            meta_b.title = title_b
+
+            doc_a = CanonicalDocument(metadata=meta_a, blocks=blocks_a, footnotes=fns_a, transcript_segments=segs_a)
+            doc_b = CanonicalDocument(metadata=meta_b, blocks=blocks_b, footnotes=fns_b, transcript_segments=segs_b)
+
+            self._export_unit_document(proj, item_a, doc_a)
+            self._export_unit_document(proj, item_b, doc_b)
+
+        proj.items[idx : idx + 1] = [item_a, item_b]
+        for ord_i, item in enumerate(proj.items, 1):
+            item.order = ord_i
+        if proj.status == "completed":
+            proj.status = "paused"
+        self.save_project(proj)
+        return proj
+
     def split_unit(self, project_id: str, item_id: str, split_at_page: int) -> StudioProject:
         """Chia một đơn vị trong dự án sách cuốn chiếu thành 2 đơn vị tại trang `split_at_page`."""
         proj = self.get_project(project_id)
@@ -454,7 +873,7 @@ class StudioProjectManager:
         return proj
 
     def merge_units(self, project_id: str, item_id_a: str, item_id_b: str) -> StudioProject:
-        """Gộp 2 đơn vị liên tiếp trong dự án thành 1 đơn vị duy nhất."""
+        """Gộp 2 đơn vị liên tiếp (chờ xử lý hoặc cùng đã số hóa) thành 1 đơn vị duy nhất, từ chối trạng thái hỗn hợp."""
         proj = self.get_project(project_id)
         if proj is None:
             raise ValueError(f"Không tìm thấy dự án: {project_id}")
@@ -464,20 +883,122 @@ class StudioProjectManager:
             raise ValueError("Hai đơn vị cần gộp phải tồn tại và đứng liền kề nhau.")
         lo, hi = min(idx_a, idx_b), max(idx_a, idx_b)
         ua, ub = proj.items[lo], proj.items[hi]
-        merged = StudioTaskItem(
-            item_id=ua.item_id,
-            order=ua.order,
-            title=f"{ua.title} + {ub.title}",
-            source_path=ua.source_path,
-            kind=ua.kind,
-            mode=ua.mode,
-            page_from=min(ua.page_from, ub.page_from),
-            page_to=max(ua.page_to or ua.page_from, ub.page_to or ub.page_from),
+
+        has_ir_a = _has_valid_ir(ua)
+        has_ir_b = _has_valid_ir(ub)
+        both_pending = ua.status == "pending" and ub.status == "pending" and not has_ir_a and not has_ir_b
+        both_transcribed = (
+            has_ir_a
+            and has_ir_b
+            and ua.status in {"completed", "awaiting_confirmation"}
+            and ub.status in {"completed", "awaiting_confirmation"}
         )
+        if not both_pending and not both_transcribed:
+            raise ValueError(
+                f"Không thể gộp hai đơn vị ở trạng thái hỗn hợp hoặc chưa hợp lệ: "
+                f"`{ua.item_id}` ({ua.status}) và `{ub.item_id}` ({ub.status})."
+            )
+
+        is_audio = proj.project_type == "rolling_audio" or ua.start_sec is not None or ub.start_sec is not None
+        other_ids = {x.item_id for j, x in enumerate(proj.items) if j not in (lo, hi)}
+        merged_id = ua.item_id
+        if ua.item_id.endswith("a") and ub.item_id == f"{ua.item_id[:-1]}b" and ua.item_id[:-1] not in other_ids:
+            merged_id = ua.item_id[:-1]
+
+        merged_start: Optional[float] = None
+        merged_end: Optional[float] = None
+        if is_audio:
+            starts = [v for v in (ua.start_sec, ub.start_sec) if v is not None]
+            ends = [v for v in (ua.end_sec, ub.end_sec) if v is not None]
+            merged_start = min(starts) if starts else None
+            merged_end = max(ends) if ends else None
+            base_a = _strip_time_suffix(ua.title)
+            base_b = _strip_time_suffix(ub.title)
+            if merged_start is not None and merged_end is not None:
+                span_lbl = f"({format_timestamp(merged_start)}–{format_timestamp(merged_end)})"
+                merged_title = f"{base_a} {span_lbl}" if base_a == base_b else f"{base_a} + {base_b} {span_lbl}"
+            else:
+                merged_title = f"{ua.title} + {ub.title}"
+            merged = StudioTaskItem(
+                item_id=merged_id,
+                order=ua.order,
+                title=merged_title,
+                source_path=ua.source_path,
+                kind=ua.kind,
+                mode=ua.mode,
+                start_sec=merged_start,
+                end_sec=merged_end,
+            )
+        else:
+            merged = StudioTaskItem(
+                item_id=merged_id,
+                order=ua.order,
+                title=f"{ua.title} + {ub.title}",
+                source_path=ua.source_path,
+                kind=ua.kind,
+                mode=ua.mode,
+                page_from=min(ua.page_from, ub.page_from),
+                page_to=max(ua.page_to or ua.page_from, ub.page_to or ub.page_from),
+            )
+
+        if both_transcribed:
+            doc_a = CanonicalDocument.load(Path(ua.ir_json_path))
+            doc_b = CanonicalDocument.load(Path(ub.ir_json_path))
+
+            merged_blocks: List[DocBlock] = [copy.deepcopy(b) for b in doc_a.blocks]
+            for blk in doc_b.blocks:
+                meta = blk.metadata or {}
+                if meta.get("unit_only") is True or meta.get("continuation_heading") is True:
+                    continue
+                merged_blocks.append(copy.deepcopy(blk))
+
+            merged_footnotes: List[FootnoteItem] = []
+            seen_fn: set[Tuple[str, str]] = set()
+            for fn in list(doc_a.footnotes) + list(doc_b.footnotes):
+                key = (fn.footnote_id, fn.text)
+                if key not in seen_fn:
+                    seen_fn.add(key)
+                    merged_footnotes.append(copy.deepcopy(fn))
+
+            merged_segs: List[TranscriptSegment] = [
+                copy.deepcopy(s) for s in list(doc_a.transcript_segments) + list(doc_b.transcript_segments)
+            ]
+
+            merged_meta = copy.deepcopy(doc_a.metadata)
+            merged_meta.title = merged.title
+            if not merged_meta.authors and doc_b.metadata.authors:
+                merged_meta.authors = list(doc_b.metadata.authors)
+            if not merged_meta.organization and doc_b.metadata.organization:
+                merged_meta.organization = doc_b.metadata.organization
+            if not merged_meta.subtitle and doc_b.metadata.subtitle:
+                merged_meta.subtitle = doc_b.metadata.subtitle
+            if not merged_meta.publisher and doc_b.metadata.publisher:
+                merged_meta.publisher = doc_b.metadata.publisher
+            if not merged_meta.date and doc_b.metadata.date:
+                merged_meta.date = doc_b.metadata.date
+
+            merged_doc = CanonicalDocument(
+                metadata=merged_meta,
+                blocks=merged_blocks,
+                footnotes=merged_footnotes,
+                transcript_segments=merged_segs,
+            )
+
+            proj.items = proj.items[:lo] + [merged] + proj.items[hi + 1 :]
+            for idx, it in enumerate(proj.items, 1):
+                it.order = idx
+            self._export_unit_document(proj, merged, merged_doc)
+            if proj.status == "completed":
+                proj.status = "paused"
+            self.save_project(proj)
+            return proj
+
         proj.items = proj.items[:lo] + [merged] + proj.items[hi + 1 :]
+        any_has_ir = any(_has_valid_ir(x) for x in proj.items)
         for idx, it in enumerate(proj.items, 1):
             it.order = idx
-            it.item_id = f"unit_{idx:02d}"
+            if not is_audio and not any_has_ir:
+                it.item_id = f"unit_{idx:02d}"
         self.save_project(proj)
         return proj
 
@@ -486,40 +1007,121 @@ class StudioProjectManager:
         project: StudioProject,
         *,
         formats: Optional[Sequence[str]] = None,
+        require_all_confirmed: bool = False,
+        add_unit_headings: bool = True,
+        metadata_override: Optional[DocumentMetadata] = None,
     ) -> Dict[str, Any]:
-        """Hợp nhất mọi `.kasdoc.json` đã hoàn thành của dự án thành 1 `CanonicalDocument` tổng thể và xuất bản."""
+        """Hợp nhất mọi `.kasdoc.json` của dự án thành 1 `CanonicalDocument` tổng thể kèm kiểm toán tỷ lệ bảo toàn ký tự."""
+        ordered_items = sorted(project.items, key=lambda x: x.order)
+        if require_all_confirmed:
+            if not ordered_items:
+                raise ValueError("Dự án chưa có đơn vị nào để hợp nhất.")
+            unconfirmed = [it.item_id for it in ordered_items if not (it.status == "completed" and it.confirmed is True)]
+            if unconfirmed:
+                raise ValueError(
+                    f"Không thể hợp nhất toàn tập vì còn đơn vị chưa được xác nhận: {', '.join(unconfirmed)}"
+                )
+
         all_blocks: List[DocBlock] = []
-        all_footnotes = []
-        all_segs = []
+        all_footnotes: List[FootnoteItem] = []
+        all_segs: List[TranscriptSegment] = []
+        all_citations: List[str] = []
+        seen_citations: set[str] = set()
+        first_meta: Optional[DocumentMetadata] = None
+        content_chars_units_sum = 0
         loaded_count = 0
 
-        for it in sorted(project.items, key=lambda x: x.order):
-            if it.status != "completed" or not it.ir_json_path:
+        allowed_statuses = {"completed"} if require_all_confirmed else {"completed", "awaiting_confirmation"}
+        for it in ordered_items:
+            if it.status not in allowed_statuses or not it.ir_json_path:
                 continue
             ir_p = Path(it.ir_json_path)
             if not ir_p.is_file():
                 continue
             sub_doc = CanonicalDocument.load(ir_p)
             loaded_count += 1
-            if len(project.items) > 1:
-                all_blocks.append(DocBlock(block_type=BlockType.HEADING_1, text=it.title))
-            all_blocks.extend(sub_doc.blocks)
-            all_footnotes.extend(sub_doc.footnotes)
-            all_segs.extend(sub_doc.transcript_segments)
+            if first_meta is None:
+                first_meta = copy.deepcopy(sub_doc.metadata)
+
+            raw_cites = sub_doc.metadata.extra.get("citations")
+            if isinstance(raw_cites, list):
+                for c in raw_cites:
+                    cs = str(c).strip()
+                    if cs and cs not in seen_citations:
+                        seen_citations.add(cs)
+                        all_citations.append(cs)
+
+            unit_content_blocks = [copy.deepcopy(b) for b in sub_doc.blocks if not _is_framing_block(b)]
+            content_chars_units_sum += _content_char_count(unit_content_blocks)
+
+            if add_unit_headings and len(project.items) > 1:
+                all_blocks.append(
+                    DocBlock(
+                        block_type=BlockType.HEADING_1,
+                        text=it.title,
+                        metadata={"synthetic_unit_heading": True},
+                    )
+                )
+            all_blocks.extend(unit_content_blocks)
+            all_footnotes.extend(copy.deepcopy(sub_doc.footnotes))
+            all_segs.extend(copy.deepcopy(sub_doc.transcript_segments))
+
+        merged_extra: Dict[str, Any] = dict(first_meta.extra) if first_meta else {}
+        if all_citations:
+            merged_extra["citations"] = all_citations
+
+        merged_meta = DocumentMetadata(
+            title=project.name,
+            subtitle=first_meta.subtitle if first_meta else "",
+            authors=list(first_meta.authors) if first_meta else [],
+            organization=first_meta.organization if first_meta else "",
+            publisher=first_meta.publisher if first_meta else "",
+            date=first_meta.date if first_meta else "",
+            language=(first_meta.language if (first_meta and first_meta.language) else "vi"),
+            source_type=f"studio_{project.project_type}_merged",
+            pipeline_used=f"studio_project:{project.project_id}",
+            keywords=list(first_meta.keywords) if first_meta else [],
+            tags=list(first_meta.tags) if first_meta else [],
+            extra=merged_extra,
+        )
+        if metadata_override is not None:
+            if metadata_override.title and metadata_override.title != "Tài liệu KAS":
+                merged_meta.title = metadata_override.title
+            if metadata_override.subtitle:
+                merged_meta.subtitle = metadata_override.subtitle
+            if metadata_override.authors:
+                merged_meta.authors = list(metadata_override.authors)
+            if metadata_override.organization:
+                merged_meta.organization = metadata_override.organization
+            if metadata_override.publisher:
+                merged_meta.publisher = metadata_override.publisher
+            if metadata_override.date:
+                merged_meta.date = metadata_override.date
+            if metadata_override.language and (metadata_override.language != "vi" or not merged_meta.language):
+                merged_meta.language = metadata_override.language
+            if metadata_override.keywords:
+                merged_meta.keywords = list(metadata_override.keywords)
+            if metadata_override.tags:
+                merged_meta.tags = list(metadata_override.tags)
+            if metadata_override.extra:
+                merged_meta.extra.update(metadata_override.extra)
 
         merged_doc = CanonicalDocument(
-            metadata=DocumentMetadata(
-                title=project.name,
-                source_type=f"studio_{project.project_type}_merged",
-                pipeline_used=f"studio_project:{project.project_id}",
-            ),
+            metadata=merged_meta,
             blocks=all_blocks,
             footnotes=all_footnotes,
             transcript_segments=all_segs,
         )
+
+        content_chars_master = _content_char_count(merged_doc.blocks)
+        char_retention_ratio = (
+            round(content_chars_master / float(content_chars_units_sum), 6) if content_chars_units_sum > 0 else 1.0
+        )
+        raw_total_chars = merged_doc.char_count()
+
         out_dir = Path(project.output_dir) / "_merged"
         out_dir.mkdir(parents=True, exist_ok=True)
-        base_slug = normalize_v6_filename(project.name, max_len=72)
+        base_slug = normalize_v6_filename(merged_doc.metadata.title or project.name, max_len=72)
         ir_out = merged_doc.save(out_dir / f"{base_slug}_HOAN_CHINH.kasdoc.json")
 
         eff_fmts = list(formats or project.formats or ["docx", "pdf", "epub", "md"])
@@ -536,6 +1138,8 @@ class StudioProjectManager:
                 theme=project.pptx_theme,
                 latex_template=project.latex_template,
                 watermark=project.watermark,
+                header_text=merged_doc.metadata.title,
+                citations=merged_doc.metadata.extra.get("citations"),
             )
             built_map[fc] = str(built)
             artifacts.append(built)
@@ -550,6 +1154,10 @@ class StudioProjectManager:
             "ir_json_path": str(ir_out),
             "outputs": built_map,
             "qa": qa.to_dict(),
+            "content_chars_master": content_chars_master,
+            "content_chars_units_sum": content_chars_units_sum,
+            "char_retention_ratio": char_retention_ratio,
+            "raw_total_chars": raw_total_chars,
         }
 
     def run_project(
@@ -560,10 +1168,11 @@ class StudioProjectManager:
         max_workers: int = 2,
         merge_outputs: bool = False,
         upload_to_drive: bool = False,
+        step_by_step: bool = False,
         progress_callback: Optional[Callable[[float, str], None]] = None,
         cancel_check: Optional[Callable[[], bool]] = None,
     ) -> Dict[str, Any]:
-        """Thực thi (hoặc tiếp tục từ checkpoint) toàn bộ các mục trong dự án số hóa."""
+        """Thực thi (hoặc tiếp tục từ checkpoint) toàn bộ các mục trong dự án số hóa (hỗ trợ `step_by_step`)."""
         proj = self.get_project(project_id)
         if proj is None:
             raise ValueError(f"Không tìm thấy dự án: {project_id}")
@@ -577,6 +1186,8 @@ class StudioProjectManager:
         for it in proj.items:
             if resume and it.status == "completed" and it.ir_json_path and Path(it.ir_json_path).is_file():
                 skipped_done += 1
+                continue
+            if step_by_step and it.status == "awaiting_confirmation":
                 continue
             todo.append(it)
 
@@ -601,12 +1212,16 @@ class StudioProjectManager:
                     hybrid_verify=proj.hybrid_verify,
                     page_from=it.page_from,
                     page_to=it.page_to,
+                    start_sec=it.start_sec,
+                    end_sec=it.end_sec,
+                    preserve_verbatim=(proj.project_type == "rolling_audio"),
                     max_workers=1,
                 )
                 it.ir_json_path = res.ir_json_path
                 it.outputs = dict(res.outputs)
                 it.qa_score = float(res.qa_report.score) if res.qa_report else 100.0
                 it.word_count = int(res.qa_report.word_count) if res.qa_report else 0
+                it.char_count = int(res.qa_report.char_count) if res.qa_report else 0
                 if res.ir_json_path and Path(res.ir_json_path).is_file():
                     it.review_items = len(extract_review_queue(CanonicalDocument.load(Path(res.ir_json_path))))
                 if upload_to_drive and proj.drive_folder_id and it.outputs:
@@ -618,7 +1233,11 @@ class StudioProjectManager:
                         it.drive_url = web_url
                     except Exception:
                         pass
-                it.status = "completed"
+                if step_by_step:
+                    it.status = "awaiting_confirmation"
+                    it.confirmed = False
+                else:
+                    it.status = "completed"
             except Exception as exc:
                 it.status = "failed"
                 it.error = str(exc)
@@ -633,7 +1252,12 @@ class StudioProjectManager:
             )
 
         paused = False
-        workers = 1 if proj.project_type == "rolling_book" else max(1, min(int(max_workers or 1), len(todo) or 1))
+        cancelled = False
+        workers = (
+            1
+            if (step_by_step or proj.project_type in {"rolling_book", "rolling_audio"})
+            else max(1, min(int(max_workers or 1), len(todo) or 1))
+        )
         if workers > 1 and len(todo) > 1:
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 fut_map = {pool.submit(_process_item, it): it for it in todo}
@@ -648,11 +1272,13 @@ class StudioProjectManager:
                         )
                     if cancel_check and cancel_check():
                         paused = True
+                        cancelled = True
                         break
         else:
             for it in todo:
                 if cancel_check and cancel_check():
                     paused = True
+                    cancelled = True
                     break
                 _process_item(it)
                 completed_so_far += 1
@@ -662,12 +1288,17 @@ class StudioProjectManager:
                         round((completed_so_far / float(max(1, total))) * 100.0, 1),
                         f"[{completed_so_far}/{total}] {it.title}: {it.status}",
                     )
+                if step_by_step:
+                    paused = True
+                    break
 
         failed_cnt = sum(1 for it in proj.items if it.status == "failed")
-        if paused:
-            proj.status = "paused"
-        elif failed_cnt > 0:
+        awaiting_cnt = sum(1 for it in proj.items if it.status == "awaiting_confirmation")
+        pending_cnt = sum(1 for it in proj.items if it.status == "pending")
+        if failed_cnt > 0:
             proj.status = "completed_with_errors"
+        elif paused or awaiting_cnt > 0 or pending_cnt > 0:
+            proj.status = "paused"
         else:
             proj.status = "completed"
         self.save_project(proj)
@@ -676,8 +1307,9 @@ class StudioProjectManager:
         if merge_outputs and not paused and any(it.status == "completed" for it in proj.items):
             merged_info = self.merge_project_documents(proj)
 
+        is_ok = (not cancelled and failed_cnt == 0) if step_by_step else (not paused and failed_cnt == 0)
         return {
-            "ok": not paused and failed_cnt == 0,
+            "ok": is_ok,
             "project": proj.to_dict(),
             "skipped_from_checkpoint": skipped_done,
             "merged": merged_info,
