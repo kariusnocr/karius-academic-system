@@ -1,0 +1,18 @@
+name: kas_plugins
+description: Least-Privilege Capability-Based Dart Plugin SDK (Tier 1 Declarative for Windows & Android + Tier 2 Isolated Out-of-Process Desktop Workers, ADR-015, M9).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  kas_core:
+    path: ../kas_core
+  kas_mcp:
+    path: ../kas_mcp
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

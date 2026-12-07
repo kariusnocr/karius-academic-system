@@ -1,0 +1,44 @@
+name: kas_app
+description: "Karius Academic System (KAS NEXT) — Local-First Academic Workspace for Windows and Android."
+publish_to: 'none'
+version: 4.0.0-beta.1+40000
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+  material_ui: ^1.1.0
+  pdfrx: ^3.4.0
+  kas_academic:
+    path: ../../packages/kas_academic
+  kas_application:
+    path: ../../packages/kas_application
+  kas_brain:
+    path: ../../packages/kas_brain
+  kas_core:
+    path: ../../packages/kas_core
+  kas_database:
+    path: ../../packages/kas_database
+  kas_digitizer:
+    path: ../../packages/kas_digitizer
+  kas_domain:
+    path: ../../packages/kas_domain
+  kas_ffi:
+    path: ../../packages/kas_ffi
+  kas_file_studio:
+    path: ../../packages/kas_file_studio
+  kas_vault:
+    path: ../../packages/kas_vault
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,21 @@
+name: kas_migration
+description: Standalone versioned data migration, backup/restore verification, and integrity checker (KAS v5/v8/v9 -> Target Schema v10).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  kas_core:
+    path: ../../packages/kas_core
+  kas_database:
+    path: ../../packages/kas_database
+  kas_domain:
+    path: ../../packages/kas_domain
+  sqlite3: ^2.4.7
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

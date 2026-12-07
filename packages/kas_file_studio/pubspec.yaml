@@ -1,0 +1,25 @@
+name: kas_file_studio
+description: Streaming File Studio with file revisions/snapshots, unified undo journal, Rust FFI diff/hash/linear regex, and retention cleanup for KAS NEXT.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  drift: ^2.22.0
+  kas_core:
+    path: ../kas_core
+  kas_database:
+    path: ../kas_database
+  kas_domain:
+    path: ../kas_domain
+  kas_ffi:
+    path: ../kas_ffi
+  kas_vault:
+    path: ../kas_vault
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

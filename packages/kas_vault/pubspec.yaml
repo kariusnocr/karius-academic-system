@@ -1,0 +1,21 @@
+name: kas_vault
+description: Multi-vault registry with immutable vault_id isolation and streaming StorageAdapters (Local FS, Android SAF, Google Drive API v3) for KAS NEXT.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+  dio: ^5.7.0
+  kas_core:
+    path: ../kas_core
+  kas_database:
+    path: ../kas_database
+  kas_domain:
+    path: ../kas_domain
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

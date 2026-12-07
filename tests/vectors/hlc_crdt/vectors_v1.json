@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "max_drift_ms": 300000,
+  "hlc_sequence": [
+    {
+      "op": "tick",
+      "now_ms": 1700000000000,
+      "expected": {
+        "wall_ms": 1700000000000,
+        "logical": 1,
+        "device_id": "dev-alpha-1111"
+      }
+    },
+    {
+      "op": "tick",
+      "now_ms": 1700000000000,
+      "expected": {
+        "wall_ms": 1700000000000,
+        "logical": 2,
+        "device_id": "dev-alpha-1111"
+      }
+    },
+    {
+      "op": "tick",
+      "now_ms": 1700000000500,
+      "expected": {
+        "wall_ms": 1700000000500,
+        "logical": 0,
+        "device_id": "dev-alpha-1111"
+      }
+    },
+    {
+      "op": "receive",
+      "remote_wall_ms": 1700000000500,
+      "remote_logical": 7,
+      "now_ms": 1700000000400,
+      "expected": {
+        "wall_ms": 1700000000500,
+        "logical": 8,
+        "device_id": "dev-alpha-1111"
+      }
+    },
+    {
+      "op": "receive",
+      "remote_wall_ms": 1700000000900,
+      "remote_logical": 3,
+      "now_ms": 1700000000400,
+      "expected": {
+        "wall_ms": 1700000000900,
+        "logical": 4,
+        "device_id": "dev-alpha-1111"
+      }
+    },
+    {
+      "op": "receive",
+      "remote_wall_ms": 1700000000100,
+      "remote_logical": 9,
+      "now_ms": 1700000002000,
+      "expected": {
+        "wall_ms": 1700000002000,
+        "logical": 0,
+        "device_id": "dev-alpha-1111"
+      }
+    }
+  ],
+  "deterministic_op_ids": [
+    {
+      "hlc_wall_ms": 1700000001000,
+      "hlc_logical": 0,
+      "device_id": "dev-alpha-1111",
+      "entity_type": "note",
+      "entity_id": "note_001",
+      "is_deleted": 0,
+      "payload_json": "{\"body_md\": \"Định lý kẹp\", \"title\": \"Giải tích 1\"}",
+      "expected_op_id": "op_6031e8a6cd25196efce28fd4"
+    },
+    {
+      "hlc_wall_ms": 1700000001000,
+      "hlc_logical": 0,
+      "device_id": "dev-beta-2222",
+      "entity_type": "note",
+      "entity_id": "note_001",
+      "is_deleted": 1,
+      "payload_json": "{}",
+      "expected_op_id": "op_af6eda6f6557a1efbe017343"
+    }
+  ],
+  "tie_breaking": [
+    {
+      "a": [
+        1700000001000,
+        0,
+        "dev-alpha-1111"
+      ],
+      "b": [
+        1700000001000,
+        0,
+        "dev-beta-2222"
+      ],
+      "winner": "b"
+    },
+    {
+      "a": [
+        1700000001000,
+        2,
+        "dev-alpha-1111"
+      ],
+      "b": [
+        1700000001000,
+        1,
+        "dev-zzzz-9999"
+      ],
+      "winner": "a"
+    },
+    {
+      "a": [
+        1700000001001,
+        0,
+        "dev-aaaa-0000"
+      ],
+      "b": [
+        1700000001000,
+        99,
+        "dev-zzzz-9999"
+      ],
+      "winner": "a"
+    }
+  ],
+  "clock_skew_guard": {
+    "local_now_ms": 1700000000000,
+    "max_drift_ms": 300000,
+    "accepted_remote_wall_ms": 1700000299999,
+    "rejected_remote_wall_ms": 1700000400000
+  }
+}

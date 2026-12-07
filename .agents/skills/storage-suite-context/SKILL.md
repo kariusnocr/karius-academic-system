@@ -1,21 +1,20 @@
 ---
 name: storage-suite-context
-description: Reference context for Karius Academic System (KAS) v2.4.0+ (`kas`, `kas-studio`, `kas-desktop`), multi-vault backends (Local FS, Google Drive, WebDAV, S3/R2, rclone), SQLite WAL v5 + FTS5, Vault Explorer v2, Academic Workspace (Reader Studio, Citations, Bases, Smart Rules), KAS Digitizer Studio (`src/karius_academic_system/studio/`), Hybrid RAG & Study Studio, MCP 2026-07-28 (26 tools), Native Android APK v2 (`kas-android.apk`, `versionCode 20400`, permanent SHA-1), Plugin SDK (`kas.plugins`), Official Website (`website/`), and `kariusnocr/karius-academic-system`.
+description: Reference context for Karius Academic System (KAS) v3.0.0 (`kas`, `kas-studio`, `kas-desktop`, `kas-digitizer`) and KAS NEXT re-engineering (Flutter/Dart + Rust on `reengineering/kas-next`), multi-vault backends, SQLite WAL v9 + FTS5, Second Brain, File Studio, Digitizer Studio, Hybrid RAG & MCP 2026-07-28 (50 tools), Android APK (`versionCode 30000`, permanent SHA-1), and `kariusnocr/karius-academic-system`.
 ---
-
-# Karius Academic System (KAS `v2.4.0`) Context
+# Karius Academic System (KAS `v3.0.0` & KAS NEXT) Context
 
 ## 1. Software Identity & Invariants
 
-- **Software Name**: **Karius Academic System (KAS)** (`v2.4.0`, short display label **`KAS`** on Windows Desktop `KAS.lnk`, Android Home Screen `strings.xml`, and PWA `manifest.webmanifest`)
-- **Supported Platforms**: **Windows and Android ONLY** (macOS, Linux desktop/binary, and Docker/GHCR are intentionally NOT supported or built in CI/Releases).
+- **Software Name**: **Karius Academic System (KAS)** (`v3.0.0`, short display label **`KAS`** on Windows Desktop `KAS.lnk`, Android Home Screen `strings.xml`, and PWA `manifest.webmanifest`).
+- **Supported Platforms**: **Windows 10/11 (x64) and Android 8.0+ (API 26–35) ONLY** (macOS, Linux desktop/binary, and Docker/GHCR are intentionally NOT supported or built in CI/Releases).
 - **GitHub Repository & Website**:
   - Public Repo: `kariusnocr/karius-academic-system`
   - Official Website (GitHub Pages): `https://kariusnocr.github.io/karius-academic-system/` (`website/`)
-- **Python Package & Android App**:
-  - Package: `karius-academic-system` (`src/karius_academic_system/`, `tests/`, `docs/`, `packaging/`, `website/`)
-  - CLI Entrypoints: `kas`, `kas-desktop`, `kas-digitizer`, `kas-studio`
-  - Android App: `io.github.kariusnocr.kas` (`packaging/android/` → `kas-android.apk`, `versionCode 20400`)
+- **Legacy Python Package & Android App (`main`)**:
+  - Package: `karius-academic-system` v3.0.0 (`src/karius_academic_system/`, 168 files / ~99.3k LOC; `tests/`, 285 `test_*` funcs incl. 50 Playwright E2E)
+  - CLI Entrypoints: `kas` (52 commands + 16 aliases), `kas-desktop`, `kas-digitizer`, `kas-studio`
+  - Android App: `io.github.kariusnocr.kas` (`packaging/android/` -> `kas-android.apk`, `versionCode 30000`, Chaquopy Python 3.11, `arm64-v8a` + `x86_64`)
 - **Permanent Android Release Certificate Fingerprints** (stored in GitHub Actions Secrets `KAS_ANDROID_KEYSTORE_*`, NEVER in git):
   - **SHA-1**: `FF:D4:BA:CE:3C:48:C1:53:AF:BC:44:B3:AD:FE:6D:5C:31:8B:61:BC`
   - **SHA-256**: `EC:65:9D:B8:08:53:33:6C:CE:BA:66:46:F2:3F:19:21:D6:2F:12:D3:DB:8B:6C:08:BE:7F:1F:51:14:1E:A0:96`
@@ -25,24 +24,16 @@ description: Reference context for Karius Academic System (KAS) v2.4.0+ (`kas`, 
   - `src/karius_academic_system/data/kas_config.json` ships completely generic (`root_id = ""`, `known_ids = {}`)
   - `README.md` MUST stay `< 9000` characters, mention Windows/Android + permanent SHA-1, and never mention `macos`, `linux`, or `docker`
 
-## 2. Key Subsystems
+## 2. Verified Current Architecture (`v3.0.0`)
 
-- **Core & Multi-Vault (`core/`, `store/`)**: `vaults.toml`, `VaultContext`, 5 backends (Local FS, Google Drive, WebDAV, S3/R2, rclone), SQLite WAL v5 + FTS5 + `AcademicStore` + Unified `Undo Journal`, `JobQueue` + SSE, App Lock PBKDF2 200k rounds, LAN PIN/QR pairing, rotating crash logs (`core/logger.py`), and `kas.plugins` (5 isolated hooks).
-- **Explorer v2 & Academic Workspace (`ops/`)**: Read-write Explorer with `.kas_quarantine/` Undo, `KASVirtual` virtual scrolling, Reader Studio (`[[Wikilinks]]`, Obsidian export), Citations (DOI/ISBN/arXiv → BibTeX/RIS/APA 7/IEEE), Bases/Kanban, Smart Rules, 3-way hash bisync (`ops/sync_engine.py`), Chuẩn V6 / Danh Mục V7, SHA-256 auto-updater (`kas update`) and safe uninstaller (`kas uninstall`).
-- **Digitizer & Studio (`digitizer/`, `studio/`, `media/`)**: Rolling multi-format book digitization (`kas so-hoa`) and **KAS Digitizer Studio** (`kas studio` / `kas-studio`: Canonical IR v2, 2-column OCR, HTR handwriting, ASR transcription with speakers, image/video slide+audio analysis, Word `.docx` / PDF / PowerPoint `.pptx` / MD / HTML / SRT builders).
-- **Hybrid RAG, Study Studio & MCP `2026-07-28` (`ai/`)**: Local BM25 + Vector RRF (`k=60`), Study Studio (cited summaries, comparison matrix, Mermaid, Anki), AI Chatbot v2 SSE, and MCP Server (stdio + Streamable HTTP `/mcp`, 26 tools + 3 `kas://` templates).
-- **Web, Desktop, Android APK v2 & Website (`web/`, `packaging/`, `website/`)**: 100% FastAPI ↔ `stdlib-http` route parity (`routes_v2`, `routes_academic`, `routes_sync`, `routes_studio`), Desktop Workspace Shell, Android APK v2 (SAF, Share-to-KAS, QR/ISBN, JobScheduler, UDP `8766` LAN discovery), and static bilingual official website with Playwright E2E tests.
+- **Core & Multi-Vault (`core/`, `store/`)**: `vaults.toml`, `VaultContext`, 5 backends (Local FS, Google Drive API v3, WebDAV, S3/R2, rclone), 3 SQLite DBs (`kas.db` WAL **Schema v9** with 36 logical tables + 3 FTS5 + optional `chunks_vec0`, `sessions.db`, `jobs.db`), `AcademicStore`, Unified `Undo Journal`, `JobQueue` + SSE, App Lock PBKDF2-200k, LAN PIN/QR pairing, `core/logger.py`, and `kas.plugins` (legacy, only 2/5 hooks wired).
+- **Explorer v2, File Studio & Second Brain (`ops/`)**: Explorer v2 with `.kas_quarantine/`, File Studio (`ops/file_studio.py` + `file_revisions`), Knowledge Graph (`[[Wikilinks]]`, PageRank, PPR `graph_ppr.py`, Obsidian 2-way sync), JSON Canvas 1.0, FSRS v4.5 (`spaced_repetition.py`), Dataview & GraphRAG (`second_brain_pro.py`), Citations (DOI/ISBN/arXiv), Smart Rules, 3-way hash bisync (`ops/sync_engine.py`) + HLC/CRDT oplog (`sync/hlc_crdt.py`).
+- **Digitizer Studio (`studio/`, `digitizer/`, `media/`)**: Canonical IR v2 (`studio/core/ir.py`), Vision OCR/HTR/VLM, Audio WAV VAD/Whisper, Batch/Rolling Book checkpointing, 7 builders (DOCX, PDF, PPTX, EPUB 3.3, LaTeX, Markup, Second Brain).
+- **Hybrid RAG, Study Studio & MCP `2026-07-28` (`ai/`)**: BM25 FTS5 + Vector (`sqlite-vec`/fallback `vector_f32`) + Vietnamese NFC reranker + RRF (`k=60`), offline deterministic Study Studio, AI Chatbot v2 + Free Claude Code (FCC), and MCP Server (`stdio` + Streamable HTTP `/mcp`, **50 tools**, **6 static resources**, **4 templates**, **5 prompts**, 3-layer defense, 1-click Antigravity/Cursor/Claude).
+- **Web, Desktop & Android (`web/`, `packaging/`)**: **261 declarative HTTP API+MCP routes** (`81 V1_ROUTES + 180 ROUTES`) shared across FastAPI and `stdlib-http`, vanilla HTML/CSS/ES Modules SPA (`web/static/`), Desktop shell, Android APK v2 (Java `MainActivity` + Chaquopy + UDP `8766`).
 
-## 3. Key Commands
+## 3. KAS NEXT Re-engineering (`reengineering/kas-next`)
 
-```bash
-kas vault add "My Vault" "E:\SÁCH"             # Connect local folder or Drive/WebDAV/S3
-kas quet --tang-cuong | kas duyet              # Incremental index & Explorer
-kas studio pipeline doc.md --formats docx,pdf  # Digitizer Studio multi-format pipeline
-kas ai ask "..."  | kas mcp serve              # Hybrid RAG AI & MCP 2026-07-28 server
-kas sync status   | kas plugins list           # Two-way bisync & Plugin SDK
-kas android info  | kas android serve          # Android APK v2 & Wi-Fi LAN pairing
-kas logs          | kas doctor                 # Crash logs & system diagnostics
-kas desktop --browser --stdlib                 # Windows 11 SAC-safe Desktop App
-python3 packaging/sync_version.py --check      # SSOT version & SAC guardrails check
-```
+- **Governance & Specs**: See `AGENTS.md`, `.agents/rules/`, `docs/architecture/KAS_NEXT_MASTER_PLAN.md`, M0 audit reports in `docs/migration/`, and ADRs in `docs/adr/`.
+- **Target Stack**: Flutter/Dart + selective Rust FFI core (Windows x64 MSVC with Microsoft Trusted Signing/MSIX + Android `arm64-v8a`/`x86_64`, `targetSdk 35`, 16 KB ELF alignment), full Dart CLI (`apps/kas_cli`), Drift single-writer SQLite, Google Drive API as first cloud backend, Hybrid FSRS (`fsrs_kas_legacy_v1` + `fsrs_4_5_upstream` versioned independently from `schema_rev`), Termux kept as legacy.
+- **Rule**: Never delete legacy SPA/Python core before M11 cutover gates (`G0`–`G6`) pass and owner approves.

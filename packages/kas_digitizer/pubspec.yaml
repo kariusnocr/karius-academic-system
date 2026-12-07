@@ -1,0 +1,17 @@
+name: kas_digitizer
+description: Digitizer IR v2, versioned stdio JSON-RPC Python Compatibility Worker bridge, and Vietnamese CER/WER benchmark evaluator for KAS NEXT (ADR-013).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  kas_core:
+    path: ../kas_core
+  kas_domain:
+    path: ../kas_domain
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
