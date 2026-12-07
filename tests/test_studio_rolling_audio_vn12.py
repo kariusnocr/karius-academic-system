@@ -1,9 +1,11 @@
-"""Tests cho Task 1: Pure-Python ADTS AAC parser/slicer & ffmpeg silencedetect speech intervals."""
+"""Tests cho rolling audio (ADTS AAC, silencedetect) và Word DOCX preset `standard_vn_12`."""
 
 from __future__ import annotations
 
 import json
 import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,20 @@ from karius_academic_system.studio.audio.processor import (
     plan_audio_chunks,
     slice_adts_aac,
     slice_audio_chunks,
+)
+from karius_academic_system.studio.builders.docx_builder import (
+    DOCX_THEMES,
+    build_docx,
+    verify_docx,
+)
+from karius_academic_system.studio.core.ir import (
+    BlockType,
+    CanonicalDocument,
+    DocBlock,
+    DocumentMetadata,
+    FootnoteItem,
+    InlineRun,
+    TableData,
 )
 
 
@@ -219,3 +235,261 @@ def test_silencedetect_edge_boundaries_and_oversized_interval(tmp_path: Path, mo
     assert analysis.status == "ok"
     assert analysis.duration_sec == 60.0
     assert [(iv.start_sec, iv.end_sec) for iv in analysis.speech_intervals] == [(2.0, 10.0), (12.0, 58.0)]
+
+
+_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _para_text(p_el: ET.Element) -> str:
+    return "".join(t.text or "" for t in p_el.iter(f"{_W_NS}t"))
+
+
+def test_standard_vn_12_docx_black_tnr12_justified_numbering_and_toc(tmp_path: Path) -> None:
+    assert "standard_vn_12" in DOCX_THEMES
+
+    doc = CanonicalDocument(
+        metadata=DocumentMetadata(
+            title="Biên bản Bài giảng Văn hóa Việt Nam",
+            subtitle="Số hóa nguyên văn buổi học ngày 02/12",
+            authors=["Giảng viên A"],
+            organization="Khoa Khoa học Xã hội",
+            publisher="KAS Digitizer Studio",
+            date="2026-12-07",
+            language="vi",
+        ),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="Mở đầu buổi học"),
+            DocBlock(
+                block_type=BlockType.PARAGRAPH,
+                text="Nội dung mở đầu có chú thích.",
+                runs=[
+                    InlineRun(text="Nội dung mở đầu bằng "),
+                    InlineRun(text="tiếng Việt học thuật", italic=True),
+                    InlineRun(text="[1]", superscript=True, footnote_ref="1"),
+                    InlineRun(text="."),
+                ],
+            ),
+            DocBlock(block_type=BlockType.HEADING_2, text="Nội dung thuyết trình chính"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="Giảng viên",
+                timestamp_start=65.0,
+                timestamp_end=120.0,
+                text="Hôm nay chúng ta sẽ cùng phân tích sâu về tín ngưỡng phồn thực.",
+            ),
+            DocBlock(
+                block_type=BlockType.CALLOUT,
+                callout_kind="warning",
+                text="Ghi chú phạm vi đơn vị nội dung chỉ dùng màu đen đơn sắc.",
+            ),
+            DocBlock(block_type=BlockType.HEADING_3, text="Luận điểm thảo luận"),
+            DocBlock(block_type=BlockType.LIST_ITEM, text="Mục liệt kê thứ nhất được căn đều hai bên."),
+            DocBlock(block_type=BlockType.BLOCKQUOTE, text="Trích dẫn học thuật cần giữ nguyên văn màu đen."),
+            DocBlock(block_type=BlockType.HEADING_4, text="Chi tiết minh họa"),
+            DocBlock(
+                block_type=BlockType.TABLE,
+                table_data=TableData(
+                    table_id="tbl1",
+                    caption="Bảng tổng hợp các yếu tố",
+                    rows=[
+                        ["Tiêu chí", "Nội dung"],
+                        ["Phông chữ", "Times New Roman"],
+                        ["Màu sắc", "Đen #000000"],
+                    ],
+                ),
+            ),
+            DocBlock(block_type=BlockType.FOOTNOTE, footnote_id="1", text="Chú thích nội dòng cuối phần."),
+        ],
+        footnotes=[FootnoteItem(footnote_id="1", text="Chú thích chân trang thật trong word/footnotes.xml.")],
+    )
+
+    out = build_docx(
+        doc,
+        tmp_path / "standard_vn_12.docx",
+        preset="standard_vn_12",
+        include_cover=True,
+        include_toc=True,
+        header_text="Biên bản bài giảng",
+        footer_text="KAS Studio",
+    )
+
+    chk = verify_docx(out)
+    assert chk["ok"] is True
+    assert chk["has_numbering"] is True
+    assert chk["has_footnotes"] is True
+    assert chk["heading_count"] == 4
+    assert chk["fonts_used"] == ["Times New Roman"]
+    assert chk["colors_used"] == ["000000"]
+
+    with zipfile.ZipFile(out, "r") as zf:
+        names = set(zf.namelist())
+        assert "word/numbering.xml" in names
+
+        numbering_raw = zf.read("word/numbering.xml").decode("utf-8")
+        assert 'abstractNumId="1"' in numbering_raw
+        assert 'numId="1"' in numbering_raw
+        for lvl_fmt in ("%1.", "%1.%2.", "%1.%2.%3.", "%1.%2.%3.%4."):
+            assert f'w:val="{lvl_fmt}"' in numbering_raw
+
+        rels_raw = zf.read("word/_rels/document.xml.rels").decode("utf-8")
+        assert 'Id="rIdNumbering"' in rels_raw
+        assert 'Target="numbering.xml"' in rels_raw
+
+        ct_raw = zf.read("[Content_Types].xml").decode("utf-8")
+        assert 'PartName="/word/numbering.xml"' in ct_raw
+
+        styles_root = ET.fromstring(zf.read("word/styles.xml"))
+        style_map: dict[str, ET.Element] = {}
+        for st in styles_root.findall(f"{_W_NS}style"):
+            sid = st.attrib.get(f"{_W_NS}styleId", "")
+            style_map[sid] = st
+
+        # Normal: 12pt (w:sz w:val="24") và căn lề đều (w:jc w:val="both")
+        normal_st = style_map["Normal"]
+        normal_sz = normal_st.find(f".//{_W_NS}rPr/{_W_NS}sz")
+        normal_jc = normal_st.find(f".//{_W_NS}pPr/{_W_NS}jc")
+        assert normal_sz is not None and normal_sz.attrib.get(f"{_W_NS}val") == "24"
+        assert normal_jc is not None and normal_jc.attrib.get(f"{_W_NS}val") == "both"
+
+        # Heading1..Heading4 gắn numId="1" và ilvl 0..3
+        expected_h_sizes = {"Heading1": "28", "Heading2": "26", "Heading3": "25", "Heading4": "24"}
+        for expected_ilvl, hid in enumerate(("Heading1", "Heading2", "Heading3", "Heading4")):
+            h_st = style_map[hid]
+            num_id_el = h_st.find(f".//{_W_NS}pPr/{_W_NS}numPr/{_W_NS}numId")
+            ilvl_el = h_st.find(f".//{_W_NS}pPr/{_W_NS}numPr/{_W_NS}ilvl")
+            sz_el = h_st.find(f".//{_W_NS}rPr/{_W_NS}sz")
+            assert num_id_el is not None and num_id_el.attrib.get(f"{_W_NS}val") == "1"
+            assert ilvl_el is not None and ilvl_el.attrib.get(f"{_W_NS}val") == str(expected_ilvl)
+            assert sz_el is not None and sz_el.attrib.get(f"{_W_NS}val") == expected_h_sizes[hid]
+
+        doc_raw = zf.read("word/document.xml").decode("utf-8")
+        assert 'TOC \\o "1-4" \\h \\z \\u' in doc_raw
+        assert 'w:left="1701"' in doc_raw
+        assert 'w:right="1134"' in doc_raw
+        assert 'w:top="1134"' in doc_raw
+        assert 'w:bottom="1134"' in doc_raw
+
+        doc_root = ET.fromstring(doc_raw.encode("utf-8"))
+        all_p_texts = [_para_text(p) for p in doc_root.iter(f"{_W_NS}p")]
+        assert any(t.startswith("1. Mở đầu buổi học") for t in all_p_texts)
+        assert any(t.startswith("1.1. Nội dung thuyết trình chính") for t in all_p_texts)
+        assert any(t.startswith("1.1.1. Luận điểm thảo luận") for t in all_p_texts)
+        assert any(t.startswith("1.1.1.1. Chi tiết minh họa") for t in all_p_texts)
+
+        # Kiểm tra TRANSCRIPT_TURN: căn đều hai bên, không có font Consolas và không tô nền shading ở mốc thời gian
+        turn_paras = [p for p in doc_root.iter(f"{_W_NS}p") if "[01:05]" in _para_text(p)]
+        assert len(turn_paras) == 1
+        turn_p = turn_paras[0]
+        turn_jc = turn_p.find(f"./{_W_NS}pPr/{_W_NS}jc")
+        assert turn_jc is not None and turn_jc.attrib.get(f"{_W_NS}val") == "both"
+        for r_el in turn_p.findall(f"{_W_NS}r"):
+            assert r_el.find(f".//{_W_NS}shd") is None
+            rf = r_el.find(f".//{_W_NS}rFonts")
+            if rf is not None:
+                assert rf.attrib.get(f"{_W_NS}ascii") == "Times New Roman"
+
+        # Kiểm tra CALLOUT: căn đều hai bên và đơn sắc #000000
+        callout_paras = [p for p in doc_root.iter(f"{_W_NS}p") if "LƯU Ý:" in _para_text(p)]
+        assert len(callout_paras) == 1
+        callout_jc = callout_paras[0].find(f"./{_W_NS}pPr/{_W_NS}jc")
+        assert callout_jc is not None and callout_jc.attrib.get(f"{_W_NS}val") == "both"
+        callout_bdr = callout_paras[0].find(f".//{_W_NS}pBdr/{_W_NS}left")
+        assert callout_bdr is not None and callout_bdr.attrib.get(f"{_W_NS}color") == "000000"
+
+        # Kiểm tra header, footer và footnotes đều thuần Times New Roman + #000000
+        for part in ("word/header1.xml", "word/footer1.xml", "word/footnotes.xml"):
+            part_root = ET.fromstring(zf.read(part))
+            part_colors = {
+                (el.attrib.get(f"{_W_NS}val") or "").upper()
+                for el in part_root.iter(f"{_W_NS}color")
+                if (el.attrib.get(f"{_W_NS}val") or "").lower() not in {"", "auto"}
+            }
+            part_fonts = {
+                (el.attrib.get(f"{_W_NS}ascii") or "")
+                for el in part_root.iter(f"{_W_NS}rFonts")
+                if el.attrib.get(f"{_W_NS}ascii")
+            }
+            assert part_colors == {"000000"}, f"{part} có màu ngoài đen: {part_colors}"
+            assert part_fonts == {"Times New Roman"}, f"{part} có phông ngoài Times New Roman: {part_fonts}"
+
+
+def test_standard_vn_12_strips_duplicate_heading_numbers_and_escapes_xml(tmp_path: Path) -> None:
+    doc = CanonicalDocument(
+        metadata=DocumentMetadata(title="Kiểm thử đề mục & thoát ký tự XML <A & B>"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="1. Giới thiệu & Tổng quan"),
+            DocBlock(block_type=BlockType.PARAGRAPH, text="Đoạn văn kiểm tra ký tự <A & B> > 0."),
+            DocBlock(block_type=BlockType.HEADING_2, text="1.1. Phạm vi <A & B>"),
+            DocBlock(block_type=BlockType.HEADING_1, text="2026 — Định hướng"),
+        ],
+    )
+
+    out = build_docx(doc, tmp_path / "strip_escape.docx", preset="standard_vn_12", include_cover=False, include_toc=True)
+    chk = verify_docx(out)
+    assert chk["ok"] is True
+    assert chk["has_numbering"] is True
+    assert chk["heading_count"] == 3
+    assert chk["fonts_used"] == ["Times New Roman"]
+    assert chk["colors_used"] == ["000000"]
+
+    with zipfile.ZipFile(out, "r") as zf:
+        doc_root = ET.fromstring(zf.read("word/document.xml"))
+
+    heading_texts: list[str] = []
+    toc_texts: list[str] = []
+    for p in doc_root.iter(f"{_W_NS}p"):
+        ps = p.find(f"./{_W_NS}pPr/{_W_NS}pStyle")
+        txt = _para_text(p)
+        if ps is not None and ps.attrib.get(f"{_W_NS}val") in {"Heading1", "Heading2", "Heading3", "Heading4"}:
+            heading_texts.append(txt)
+        else:
+            toc_texts.append(txt)
+
+    assert heading_texts == [
+        "Giới thiệu & Tổng quan",
+        "Phạm vi <A & B>",
+        "2026 — Định hướng",
+    ]
+    assert any(t == "1. Giới thiệu & Tổng quan" for t in toc_texts)
+    assert any(t == "1.1. Phạm vi <A & B>" for t in toc_texts)
+    assert any(t == "2. 2026 — Định hướng" for t in toc_texts)
+    assert not any("1. 1." in t or "1.1. 1.1." in t for t in toc_texts)
+
+
+def test_legacy_presets_unchanged(tmp_path: Path) -> None:
+    doc = CanonicalDocument(
+        metadata=DocumentMetadata(title="Kiểm thử tương thích ngược preset cũ"),
+        blocks=[
+            DocBlock(block_type=BlockType.HEADING_1, text="1. Giới thiệu"),
+            DocBlock(block_type=BlockType.PARAGRAPH, text="Nội dung chuẩn học thuật 13pt."),
+        ],
+    )
+
+    out = build_docx(doc, tmp_path / "academic_vn.docx", preset="academic_vn")
+    chk = verify_docx(out)
+    assert chk["ok"] is True
+    assert chk["has_numbering"] is False
+    assert chk["heading_count"] == 1
+    assert "Times New Roman" in chk["fonts_used"]
+
+    with zipfile.ZipFile(out, "r") as zf:
+        assert "word/numbering.xml" not in zf.namelist()
+        styles_root = ET.fromstring(zf.read("word/styles.xml"))
+        doc_root = ET.fromstring(zf.read("word/document.xml"))
+
+    style_map = {st.attrib.get(f"{_W_NS}styleId", ""): st for st in styles_root.findall(f"{_W_NS}style")}
+    normal_sz = style_map["Normal"].find(f".//{_W_NS}rPr/{_W_NS}sz")
+    h1_jc = style_map["Heading1"].find(f".//{_W_NS}pPr/{_W_NS}jc")
+    h1_numpr = style_map["Heading1"].find(f".//{_W_NS}pPr/{_W_NS}numPr")
+    assert normal_sz is not None and normal_sz.attrib.get(f"{_W_NS}val") == "26"  # 13pt
+    assert h1_jc is not None and h1_jc.attrib.get(f"{_W_NS}val") == "center"
+    assert h1_numpr is None
+
+    # Tiêu đề không bị tước số thủ công ở preset legacy
+    h_texts = [
+        _para_text(p)
+        for p in doc_root.iter(f"{_W_NS}p")
+        if (ps := p.find(f"./{_W_NS}pPr/{_W_NS}pStyle")) is not None and ps.attrib.get(f"{_W_NS}val") == "Heading1"
+    ]
+    assert h_texts == ["1. Giới thiệu"]
+

@@ -2,25 +2,28 @@
 
 Kiến trúc 100% thư viện chuẩn Python (`zipfile` + OOXML XML, 0 phụ thuộc C-extension):
 - Chạy an toàn tuyệt đối trên Windows 11 Smart App Control và Android APK.
-- 4 Preset chuẩn hóa:
+- 5 Preset chuẩn hóa:
   + `academic_vn`: Times New Roman 13pt, khổ A4 chuẩn Nghị định 30 / học thuật VN (lề Trái 3cm, Phải 2cm, Trên/Dưới 2.5cm).
+  + `standard_vn_12`: Times New Roman 12pt thuần đen `#000000`, căn lề đều hai bên, khổ A4 (lề Trái 3cm, Phải/Trên/Dưới 2cm), đánh số tiêu đề đa cấp & mục lục tự động (`word/numbering.xml`).
   + `report`: Calibri/Arial hiện đại, bảng biểu shading + header repeat, hộp callout có thanh màu nổi bật.
   + `transcript`: Định dạng biên bản gỡ băng ghi âm rõ mốc thời gian & tên diễn giả.
   + `minimal`: Gọn nhẹ cho ghi chú học tập/nghiên cứu.
 - Hỗ trợ đầy đủ: Trang bìa, Mục lục kép (bảng hiển thị ngay + trường động Word TOC), Heading 1–4 (`w:outlineLvl`),
-  định dạng nội dòng (`InlineRun`: đậm, nghiêng, gạch chân, mã nguồn, chỉ số trên/dưới), chú thích chân trang thật
-  (`word/footnotes.xml`), hộp Callout, khối Code, khối Equation, bảng biểu lặp tiêu đề (`w:tblHeader`) + đánh số tự động,
-  nhúng ảnh PNG/JPEG tự co giãn + đánh số Hình tự động, và hàm kiểm định toàn vẹn `verify_docx()`.
+  đánh số tiêu đề đa cấp tự động (`word/numbering.xml`), định dạng nội dòng (`InlineRun`: đậm, nghiêng, gạch chân, mã nguồn,
+  chỉ số trên/dưới), chú thích chân trang thật (`word/footnotes.xml`), hộp Callout, khối Code, khối Equation, bảng biểu
+  lặp tiêu đề (`w:tblHeader`) + đánh số tự động, nhúng ảnh PNG/JPEG tự co giãn + đánh số Hình tự động, và hàm kiểm định
+  toàn vẹn `verify_docx()`.
 """
 
 from __future__ import annotations
 
+import re
 import struct
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from xml.sax.saxutils import escape
 
 from karius_academic_system.studio.core.ir import (
@@ -34,6 +37,7 @@ from karius_academic_system.studio.core.ir import (
 
 EMU_PER_CM = 360000
 DXA_PER_CM = 567
+_LEADING_HEADING_NUM_RX = re.compile(r"^\s*\d+(?:\.\d+)*\.\s+")
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,14 @@ class DocxTheme:
     margin_right_dxa: int
     margin_top_dxa: int
     margin_bottom_dxa: int
+    text_hex: str = "111111"
+    auto_number_headings: bool = False
+    heading_sizes_pt: Tuple[float, float, float, float] = (16.0, 14.0, 13.0, 12.5)
+    h1_align: str = "left"
+    h1_uppercase: bool = False
+    transcript_ts_code: bool = True
+    body_align: str = "both"
+    callout_monochrome: bool = False
 
 
 DOCX_THEMES: Dict[str, DocxTheme] = {
@@ -76,6 +88,34 @@ DOCX_THEMES: Dict[str, DocxTheme] = {
         margin_right_dxa=1134,  # 2.0 cm
         margin_top_dxa=1417,    # 2.5 cm
         margin_bottom_dxa=1417, # 2.5 cm
+        h1_align="center",
+    ),
+    "standard_vn_12": DocxTheme(
+        name="standard_vn_12",
+        font_body="Times New Roman",
+        font_code="Times New Roman",
+        body_size_pt=12.0,
+        primary_hex="000000",
+        secondary_hex="000000",
+        accent_hex="000000",
+        muted_hex="000000",
+        table_header_bg="EAEAEA",
+        table_header_fg="000000",
+        table_zebra_bg="F9F9F9",
+        first_indent_cm=1.0,
+        line_mult=1.3,
+        margin_left_dxa=1701,   # 3.0 cm
+        margin_right_dxa=1134,  # 2.0 cm
+        margin_top_dxa=1134,    # 2.0 cm
+        margin_bottom_dxa=1134, # 2.0 cm
+        text_hex="000000",
+        auto_number_headings=True,
+        heading_sizes_pt=(14.0, 13.0, 12.5, 12.0),
+        h1_align="left",
+        h1_uppercase=False,
+        transcript_ts_code=False,
+        body_align="both",
+        callout_monochrome=True,
     ),
     "report": DocxTheme(
         name="report",
@@ -146,6 +186,13 @@ CALLOUT_COLORS: Dict[str, Tuple[str, str, str]] = {
 }
 
 
+def _strip_leading_heading_number(title: str) -> str:
+    """Tước tiền tố số đề mục thủ công (`1. `, `1.1. `, ...) tránh trùng lặp khi bật auto-numbering."""
+    raw = (title or "").strip()
+    cleaned = _LEADING_HEADING_NUM_RX.sub("", raw, count=1).strip()
+    return cleaned or raw
+
+
 def _read_image_size(path: Path) -> Tuple[int, int]:
     try:
         from PIL import Image  # type: ignore
@@ -173,6 +220,7 @@ def _rpr_xml(
     subscript: bool = False,
     shading_hex: str = "",
 ) -> str:
+    f_esc = escape(font_name)
     hp = int(round(size_pt * 2))
     b = "<w:b/><w:bCs/>" if bold else ""
     i = "<w:i/><w:iCs/>" if italic else ""
@@ -181,7 +229,7 @@ def _rpr_xml(
     shd = f'<w:shd w:val="clear" w:color="auto" w:fill="{shading_hex}"/>' if shading_hex else ""
     return (
         "<w:rPr>"
-        f'<w:rFonts w:ascii="{font_name}" w:hAnsi="{font_name}" w:eastAsia="{font_name}" w:cs="{font_name}"/>'
+        f'<w:rFonts w:ascii="{f_esc}" w:hAnsi="{f_esc}" w:eastAsia="{f_esc}" w:cs="{f_esc}"/>'
         f"{b}{i}{u}"
         f'<w:color w:val="{color_hex}"/>'
         f'<w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>'
@@ -196,9 +244,10 @@ def _runs_xml(
     base_size_pt: float,
     base_bold: bool = False,
     base_italic: bool = False,
-    base_color: str = "111111",
+    base_color: Optional[str] = None,
     footnote_num_map: Optional[Dict[str, int]] = None,
 ) -> str:
+    eff_base_color = base_color if base_color is not None else theme.text_hex
     out: List[str] = []
     for r in runs:
         if r.footnote_ref and footnote_num_map and r.footnote_ref in footnote_num_map:
@@ -208,7 +257,7 @@ def _runs_xml(
             continue
         font = theme.font_code if r.code else theme.font_body
         sz = max(9.5, base_size_pt - 1.5) if r.code else base_size_pt
-        col = r.color.lstrip("#") if r.color else base_color
+        col = r.color.lstrip("#") if r.color else eff_base_color
         rpr = _rpr_xml(
             font,
             size_pt=sz,
@@ -218,7 +267,7 @@ def _runs_xml(
             color_hex=col,
             superscript=r.superscript,
             subscript=r.subscript,
-            shading_hex="EEF2F6" if r.code else "",
+            shading_hex=("F5F5F5" if theme.callout_monochrome else "EEF2F6") if r.code else "",
         )
         out.append(f'<w:r>{rpr}<w:t xml:space="preserve">{escape(r.text)}</w:t></w:r>')
     return "".join(out)
@@ -277,9 +326,19 @@ def _para_xml(
     )
 
 
-def _text_para(text: str, theme: DocxTheme, *, size_pt: Optional[float] = None, bold: bool = False, italic: bool = False, color_hex: str = "111111", **kwargs: Any) -> str:
+def _text_para(
+    text: str,
+    theme: DocxTheme,
+    *,
+    size_pt: Optional[float] = None,
+    bold: bool = False,
+    italic: bool = False,
+    color_hex: Optional[str] = None,
+    **kwargs: Any,
+) -> str:
     sz = size_pt if size_pt is not None else theme.body_size_pt
-    run = f'<w:r>{_rpr_xml(theme.font_body, size_pt=sz, bold=bold, italic=italic, color_hex=color_hex)}<w:t xml:space="preserve">{escape(text or "")}</w:t></w:r>'
+    eff_color = color_hex if color_hex is not None else theme.text_hex
+    run = f'<w:r>{_rpr_xml(theme.font_body, size_pt=sz, bold=bold, italic=italic, color_hex=eff_color)}<w:t xml:space="preserve">{escape(text or "")}</w:t></w:r>'
     return _para_xml(run, **kwargs)
 
 
@@ -322,14 +381,16 @@ def _table_xml(tdata: TableData, theme: DocxTheme, table_num: int) -> str:
         col_widths = [int(round(total_w / max_cols))] * max_cols
 
     grid_cols = "".join(f'<w:gridCol w:w="{cw}"/>' for cw in col_widths)
+    outer_bdr = "000000" if theme.callout_monochrome else "94A3B8"
+    inner_bdr = "555555" if theme.callout_monochrome else "CBD5E1"
     borders = (
         "<w:tblBorders>"
-        '<w:top w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/>'
-        '<w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>'
-        '<w:bottom w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/>'
-        '<w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>'
-        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>'
-        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>'
+        f'<w:top w:val="single" w:sz="6" w:space="0" w:color="{outer_bdr}"/>'
+        f'<w:left w:val="single" w:sz="4" w:space="0" w:color="{inner_bdr}"/>'
+        f'<w:bottom w:val="single" w:sz="6" w:space="0" w:color="{outer_bdr}"/>'
+        f'<w:right w:val="single" w:sz="4" w:space="0" w:color="{inner_bdr}"/>'
+        f'<w:insideH w:val="single" w:sz="4" w:space="0" w:color="{inner_bdr}"/>'
+        f'<w:insideV w:val="single" w:sz="4" w:space="0" w:color="{inner_bdr}"/>'
         "</w:tblBorders>"
     )
     cell_mar = '<w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="110" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="110" w:type="dxa"/></w:tblCellMar>'
@@ -339,7 +400,7 @@ def _table_xml(tdata: TableData, theme: DocxTheme, table_num: int) -> str:
         is_hdr = r_i == 0 and tdata.has_header
         tr_pr = "<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>" if is_hdr else "<w:trPr><w:cantSplit/></w:trPr>"
         bg_fill = theme.table_header_bg if is_hdr else (theme.table_zebra_bg if r_i % 2 == 0 else "")
-        fg_col = theme.table_header_fg if is_hdr else "111111"
+        fg_col = theme.table_header_fg if is_hdr else theme.text_hex
         cells: List[str] = []
         for c_i in range(max_cols):
             val = row_vals[c_i] if c_i < len(row_vals) else ""
@@ -373,30 +434,51 @@ def _hybrid_toc_xml(doc: CanonicalDocument, theme: DocxTheme) -> str:
     entries = doc.toc_entries()
     if not entries:
         return ""
+    toc_title_sz = theme.heading_sizes_pt[0] if theme.auto_number_headings else 16.0
     parts: List[str] = [
-        _text_para("MỤC LỤC", theme, size_pt=16.0, bold=True, color_hex=theme.primary_hex, align="center", space_before_pt=6.0, space_after_pt=12.0)
+        _text_para("MỤC LỤC", theme, size_pt=toc_title_sz, bold=True, color_hex=theme.primary_hex, align="center", space_before_pt=6.0, space_after_pt=12.0)
     ]
     w0 = int(round(13.2 * DXA_PER_CM))
     w1 = int(round(2.8 * DXA_PER_CM))
     rows: List[str] = []
+    counters = [0, 0, 0, 0]
     for ent in entries:
         lvl = int(ent["level"])
+        lvl_idx = max(0, min(3, lvl - 1))
         indent = int((lvl - 1) * 0.55 * DXA_PER_CM)
+        raw_title = str(ent["title"])
+        if theme.auto_number_headings:
+            counters[lvl_idx] += 1
+            for j in range(lvl_idx + 1, 4):
+                counters[j] = 0
+            num_prefix = ".".join(str(counters[k]) for k in range(lvl_idx + 1)) + "."
+            clean_title = _strip_leading_heading_number(raw_title)
+            display_title = f"{num_prefix} {clean_title}"
+            entry_sz = theme.body_size_pt
+            entry_col = theme.text_hex
+            pg_lbl = f"tr. {ent['printed_page']}" if ent.get("printed_page") else f"Mục {num_prefix.rstrip('.')}"
+            pg_sz = theme.body_size_pt
+        else:
+            display_title = raw_title
+            entry_sz = 12.0 if lvl <= 2 else 11.0
+            entry_col = theme.primary_hex if lvl == 1 else (theme.text_hex if theme.text_hex != "111111" else "1E293B")
+            pg_lbl = f"tr. {ent['printed_page']}" if ent.get("printed_page") else f"Mục {ent['index'] + 1}"
+            pg_sz = 10.5
+
         p0 = _text_para(
-            ent["title"],
+            display_title,
             theme,
-            size_pt=12.0 if lvl <= 2 else 11.0,
+            size_pt=entry_sz,
             bold=(lvl == 1),
             italic=(lvl >= 3),
-            color_hex=theme.primary_hex if lvl == 1 else "1E293B",
+            color_hex=entry_col,
             align="left",
             left_indent_dxa=indent,
             space_before_pt=2.0,
             space_after_pt=2.0,
             line_mult=1.2,
         )
-        pg_lbl = f"tr. {ent['printed_page']}" if ent.get("printed_page") else f"Mục {ent['index'] + 1}"
-        p1 = _text_para(pg_lbl, theme, size_pt=10.5, color_hex=theme.muted_hex, align="right", space_before_pt=2.0, space_after_pt=2.0, line_mult=1.2)
+        p1 = _text_para(pg_lbl, theme, size_pt=pg_sz, color_hex=theme.muted_hex, align="right", space_before_pt=2.0, space_after_pt=2.0, line_mult=1.2)
         rows.append(
             f'<w:tr><w:tc><w:tcPr><w:tcW w:w="{w0}" w:type="dxa"/></w:tcPr>{p0}</w:tc>'
             f'<w:tc><w:tcPr><w:tcW w:w="{w1}" w:type="dxa"/></w:tcPr>{p1}</w:tc></w:tr>'
@@ -414,9 +496,10 @@ def _hybrid_toc_xml(doc: CanonicalDocument, theme: DocxTheme) -> str:
             space_after_pt=2.0,
         )
     )
+    toc_depth = "1-4" if theme.auto_number_headings else "1-3"
     parts.append(
         '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
-        '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>'
+        f'<w:r><w:instrText xml:space="preserve"> TOC \\o "{toc_depth}" \\h \\z \\u </w:instrText></w:r>'
         '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
         '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
     )
@@ -424,49 +507,101 @@ def _hybrid_toc_xml(doc: CanonicalDocument, theme: DocxTheme) -> str:
     return "".join(parts)
 
 
+def _numbering_xml(font_body: str = "Times New Roman", color_hex: str = "000000") -> str:
+    """Sinh `word/numbering.xml` chuẩn OOXML đánh số đề mục đa cấp tự động (Heading1..Heading4)."""
+    f = escape(font_body)
+    c = escape(color_hex.lstrip("#") or "000000")
+    levels_spec = (
+        (0, "%1.", "Heading1"),
+        (1, "%1.%2.", "Heading2"),
+        (2, "%1.%2.%3.", "Heading3"),
+        (3, "%1.%2.%3.%4.", "Heading4"),
+    )
+    lvl_xml_parts: List[str] = []
+    for ilvl, lvl_text, p_style in levels_spec:
+        restart_line = f'      <w:lvlRestart w:val="{ilvl}"/>\n' if ilvl > 0 else ""
+        lvl_xml_parts.append(
+            f'    <w:lvl w:ilvl="{ilvl}">\n'
+            '      <w:start w:val="1"/>\n'
+            '      <w:numFmt w:val="decimal"/>\n'
+            f"{restart_line}"
+            f'      <w:pStyle w:val="{p_style}"/>\n'
+            '      <w:suff w:val="space"/>\n'
+            f'      <w:lvlText w:val="{lvl_text}"/>\n'
+            '      <w:lvlJc w:val="left"/>\n'
+            '      <w:pPr><w:ind w:left="0" w:hanging="0"/></w:pPr>\n'
+            "      <w:rPr>"
+            f'<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>'
+            f'<w:b/><w:bCs/><w:color w:val="{c}"/>'
+            "</w:rPr>\n"
+            "    </w:lvl>"
+        )
+    lvls_joined = "\n".join(lvl_xml_parts)
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\n'
+        '  <w:abstractNum w:abstractNumId="1">\n'
+        '    <w:multiLevelType w:val="multilevel"/>\n'
+        f"{lvls_joined}\n"
+        "  </w:abstractNum>\n"
+        '  <w:num w:numId="1">\n'
+        '    <w:abstractNumId w:val="1"/>\n'
+        "  </w:num>\n"
+        "</w:numbering>"
+    )
+
+
 def _styles_xml(theme: DocxTheme) -> str:
-    f = theme.font_body
+    f = escape(theme.font_body)
     hp = int(round(theme.body_size_pt * 2))
     first_dxa = int(round(theme.first_indent_cm * DXA_PER_CM))
     ln = int(round(240 * theme.line_mult))
+    h1_sz, h2_sz, h3_sz, h4_sz = theme.heading_sizes_pt
+
+    def _num_pr(ilvl: int) -> str:
+        if not theme.auto_number_headings:
+            return ""
+        return f'<w:numPr><w:ilvl w:val="{ilvl}"/><w:numId w:val="1"/></w:numPr>'
+
     return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
     <w:rPrDefault>
       <w:rPr>
         <w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>
+        <w:color w:val="{theme.text_hex}"/>
         <w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>
       </w:rPr>
     </w:rPrDefault>
   </w:docDefaults>
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
-    <w:pPr><w:spacing w:after="80" w:line="{ln}" w:lineRule="auto"/><w:ind w:firstLine="{first_dxa}"/><w:jc w:val="both"/></w:pPr>
-    {_rpr_xml(f, size_pt=theme.body_size_pt)}
+    <w:pPr><w:spacing w:after="80" w:line="{ln}" w:lineRule="auto"/><w:ind w:firstLine="{first_dxa}"/><w:jc w:val="{theme.body_align}"/></w:pPr>
+    {_rpr_xml(theme.font_body, size_pt=theme.body_size_pt, color_hex=theme.text_hex)}
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
     <w:basedOn w:val="Normal"/>
-    <w:pPr><w:keepNext/><w:spacing w:before="360" w:after="200"/><w:ind w:firstLine="0"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr>
-    {_rpr_xml(f, size_pt=16.0, bold=True, color_hex=theme.primary_hex)}
+    <w:pPr><w:keepNext/>{_num_pr(0)}<w:spacing w:before="360" w:after="200"/><w:ind w:firstLine="0"/><w:jc w:val="{theme.h1_align}"/><w:outlineLvl w:val="0"/></w:pPr>
+    {_rpr_xml(theme.font_body, size_pt=h1_sz, bold=True, color_hex=theme.primary_hex)}
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
     <w:basedOn w:val="Normal"/>
-    <w:pPr><w:keepNext/><w:spacing w:before="280" w:after="120"/><w:ind w:firstLine="0"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr>
-    {_rpr_xml(f, size_pt=14.0, bold=True, color_hex=theme.secondary_hex)}
+    <w:pPr><w:keepNext/>{_num_pr(1)}<w:spacing w:before="280" w:after="120"/><w:ind w:firstLine="0"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr>
+    {_rpr_xml(theme.font_body, size_pt=h2_sz, bold=True, color_hex=theme.secondary_hex)}
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading3">
     <w:name w:val="heading 3"/>
     <w:basedOn w:val="Normal"/>
-    <w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:ind w:firstLine="0"/><w:jc w:val="left"/><w:outlineLvl w:val="2"/></w:pPr>
-    {_rpr_xml(f, size_pt=13.0, bold=True, italic=True, color_hex=theme.accent_hex)}
+    <w:pPr><w:keepNext/>{_num_pr(2)}<w:spacing w:before="200" w:after="80"/><w:ind w:firstLine="0"/><w:jc w:val="left"/><w:outlineLvl w:val="2"/></w:pPr>
+    {_rpr_xml(theme.font_body, size_pt=h3_sz, bold=True, italic=True, color_hex=theme.accent_hex)}
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading4">
     <w:name w:val="heading 4"/>
     <w:basedOn w:val="Normal"/>
-    <w:pPr><w:keepNext/><w:spacing w:before="160" w:after="60"/><w:ind w:firstLine="0"/><w:jc w:val="left"/><w:outlineLvl w:val="3"/></w:pPr>
-    {_rpr_xml(f, size_pt=12.5, italic=True, color_hex=theme.accent_hex)}
+    <w:pPr><w:keepNext/>{_num_pr(3)}<w:spacing w:before="160" w:after="60"/><w:ind w:firstLine="0"/><w:jc w:val="left"/><w:outlineLvl w:val="3"/></w:pPr>
+    {_rpr_xml(theme.font_body, size_pt=h4_sz, italic=True, color_hex=theme.accent_hex)}
   </w:style>
 </w:styles>"""
 
@@ -545,19 +680,26 @@ def build_docx(
     fig_counter = 0
     tbl_counter = 0
     first_indent_dxa = int(round(theme.first_indent_cm * DXA_PER_CM))
+    h1_sz, h2_sz, h3_sz, h4_sz = theme.heading_sizes_pt
+
+    def _heading_text(raw: str, *, is_h1: bool = False) -> str:
+        txt = _strip_leading_heading_number(raw) if theme.auto_number_headings else (raw or "").strip()
+        if is_h1 and theme.h1_uppercase:
+            txt = txt.upper()
+        return txt
 
     for blk in doc.blocks:
         bt = blk.block_type
         if bt == BlockType.HEADING_1:
             body.append(
                 _text_para(
-                    blk.plain_text().strip(),
+                    _heading_text(blk.plain_text(), is_h1=True),
                     theme,
-                    size_pt=16.0,
+                    size_pt=h1_sz,
                     bold=True,
                     color_hex=theme.primary_hex,
                     style_id="Heading1",
-                    align="center" if theme.name == "academic_vn" else "left",
+                    align=theme.h1_align,
                     space_before_pt=18.0,
                     space_after_pt=10.0,
                     keep_next=True,
@@ -568,9 +710,9 @@ def build_docx(
         elif bt == BlockType.HEADING_2:
             body.append(
                 _text_para(
-                    blk.plain_text().strip(),
+                    _heading_text(blk.plain_text()),
                     theme,
-                    size_pt=14.0,
+                    size_pt=h2_sz,
                     bold=True,
                     color_hex=theme.secondary_hex,
                     style_id="Heading2",
@@ -583,9 +725,9 @@ def build_docx(
         elif bt == BlockType.HEADING_3:
             body.append(
                 _text_para(
-                    blk.plain_text().strip(),
+                    _heading_text(blk.plain_text()),
                     theme,
-                    size_pt=13.0,
+                    size_pt=h3_sz,
                     bold=True,
                     italic=True,
                     color_hex=theme.accent_hex,
@@ -599,9 +741,9 @@ def build_docx(
         elif bt == BlockType.HEADING_4:
             body.append(
                 _text_para(
-                    blk.plain_text().strip(),
+                    _heading_text(blk.plain_text()),
                     theme,
-                    size_pt=12.5,
+                    size_pt=h4_sz,
                     italic=True,
                     color_hex=theme.accent_hex,
                     style_id="Heading4",
@@ -619,9 +761,10 @@ def build_docx(
                     base_size_pt=theme.body_size_pt,
                     base_bold=blk.bold,
                     base_italic=blk.italic,
+                    base_color=theme.text_hex,
                     footnote_num_map=footnote_num_map,
                 )
-                body.append(_para_xml(rxml, style_id="Normal", align="both", first_indent_dxa=first_indent_dxa, line_mult=theme.line_mult))
+                body.append(_para_xml(rxml, style_id="Normal", align=theme.body_align, first_indent_dxa=first_indent_dxa, line_mult=theme.line_mult))
             else:
                 body.append(
                     _text_para(
@@ -629,8 +772,9 @@ def build_docx(
                         theme,
                         bold=blk.bold,
                         italic=blk.italic,
+                        color_hex=theme.text_hex,
                         style_id="Normal",
-                        align="both",
+                        align=theme.body_align,
                         first_indent_dxa=first_indent_dxa,
                         line_mult=theme.line_mult,
                     )
@@ -638,49 +782,70 @@ def build_docx(
         elif bt in {BlockType.LIST_ITEM, BlockType.NUMBERED_ITEM}:
             prefix = "• " if bt == BlockType.LIST_ITEM and not blk.plain_text().lstrip().startswith(("•", "-")) else ""
             runs_eff = ([InlineRun(text=prefix)] + list(blk.runs)) if blk.runs else [InlineRun(text=f"{prefix}{blk.text}")]
-            rxml = _runs_xml(runs_eff, theme, base_size_pt=theme.body_size_pt, footnote_num_map=footnote_num_map)
-            body.append(_para_xml(rxml, style_id="Normal", align="both", left_indent_dxa=int(0.8 * DXA_PER_CM), line_mult=theme.line_mult))
+            rxml = _runs_xml(runs_eff, theme, base_size_pt=theme.body_size_pt, base_color=theme.text_hex, footnote_num_map=footnote_num_map)
+            body.append(_para_xml(rxml, style_id="Normal", align=theme.body_align, left_indent_dxa=int(0.8 * DXA_PER_CM), line_mult=theme.line_mult))
         elif bt == BlockType.BLOCKQUOTE:
+            bq_color = theme.text_hex if (theme.callout_monochrome or theme.text_hex != "111111") else "334155"
+            bq_bg = "F5F5F5" if theme.callout_monochrome else "F8FAFC"
+            bq_sz = theme.body_size_pt if theme.callout_monochrome else max(11.0, theme.body_size_pt - 0.5)
             body.append(
                 _text_para(
                     blk.plain_text(),
                     theme,
-                    size_pt=max(11.0, theme.body_size_pt - 0.5),
+                    size_pt=bq_sz,
                     italic=True,
-                    color_hex="334155",
-                    align="both",
+                    color_hex=bq_color,
+                    align=theme.body_align,
                     left_indent_dxa=int(1.0 * DXA_PER_CM),
                     right_indent_dxa=int(0.6 * DXA_PER_CM),
                     space_before_pt=6.0,
                     space_after_pt=6.0,
                     left_border_hex=theme.secondary_hex,
-                    shading_hex="F8FAFC",
+                    shading_hex=bq_bg,
                 )
             )
         elif bt == BlockType.CALLOUT:
             bdr_col, bg_col, lbl = CALLOUT_COLORS.get((blk.callout_kind or "note").lower(), CALLOUT_COLORS["note"])
-            runs_c = [
-                InlineRun(text=f"{lbl}: ", bold=True, color=bdr_col),
-                InlineRun(text=blk.text),
-            ]
-            rxml = _runs_xml(runs_c, theme, base_size_pt=max(11.0, theme.body_size_pt - 1.0))
+            if theme.callout_monochrome:
+                eff_bdr = theme.primary_hex
+                eff_bg = "F5F5F5"
+                lbl_col = theme.text_hex
+                callout_sz = theme.body_size_pt
+                callout_align = theme.body_align
+                callout_bdr_sz = 12
+                callout_line_mult = theme.line_mult
+            else:
+                eff_bdr = bdr_col
+                eff_bg = bg_col
+                lbl_col = bdr_col
+                callout_sz = max(11.0, theme.body_size_pt - 1.0)
+                callout_align = "left"
+                callout_bdr_sz = 24
+                callout_line_mult = 1.25
+            callout_tail = list(blk.runs) if blk.runs else [InlineRun(text=blk.text)]
+            runs_c = [InlineRun(text=f"{lbl}: ", bold=True, color=lbl_col)] + callout_tail
+            rxml = _runs_xml(runs_c, theme, base_size_pt=callout_sz, base_color=theme.text_hex, footnote_num_map=footnote_num_map)
             body.append(
                 _para_xml(
                     rxml,
-                    align="left",
+                    align=callout_align,
                     left_indent_dxa=int(0.4 * DXA_PER_CM),
                     right_indent_dxa=int(0.4 * DXA_PER_CM),
                     space_before_pt=6.0,
                     space_after_pt=8.0,
-                    line_mult=1.25,
-                    left_border_hex=bdr_col,
-                    shading_hex=bg_col,
+                    line_mult=callout_line_mult,
+                    left_border_hex=eff_bdr,
+                    left_border_sz=callout_bdr_sz,
+                    shading_hex=eff_bg,
                 )
             )
         elif bt == BlockType.CODE:
+            code_font = "Consolas" if theme.font_code == theme.font_body else theme.font_code
+            code_col = theme.text_hex if (theme.callout_monochrome or theme.text_hex != "111111") else "1E293B"
+            code_bg = "F5F5F5" if theme.callout_monochrome else "F1F5F9"
             for ln_txt in (blk.text or "").splitlines() or [""]:
-                run_c = f'<w:r>{_rpr_xml(theme.font_code, size_pt=9.5, color_hex="1E293B")}<w:t xml:space="preserve">{escape(ln_txt)}</w:t></w:r>'
-                body.append(_para_xml(run_c, align="left", left_indent_dxa=int(0.4 * DXA_PER_CM), space_after_pt=1.0, line_mult=1.1, shading_hex="F1F5F9"))
+                run_c = f'<w:r>{_rpr_xml(code_font, size_pt=9.5, color_hex=code_col)}<w:t xml:space="preserve">{escape(ln_txt)}</w:t></w:r>'
+                body.append(_para_xml(run_c, align="left", left_indent_dxa=int(0.4 * DXA_PER_CM), space_after_pt=1.0, line_mult=1.1, shading_hex=code_bg))
         elif bt == BlockType.EQUATION:
             body.append(
                 _text_para(
@@ -692,21 +857,25 @@ def build_docx(
                     align="center",
                     space_before_pt=8.0,
                     space_after_pt=8.0,
-                    box_border_hex="CBD5E1",
+                    box_border_hex="000000" if theme.callout_monochrome else "CBD5E1",
                     shading_hex="FAFAFA",
                 )
             )
         elif bt == BlockType.TRANSCRIPT_TURN:
             ts_str = f"[{format_timestamp(blk.timestamp_start)}] " if blk.timestamp_start is not None else ""
             spk_str = f"{blk.speaker}: " if blk.speaker else ""
-            runs_t = []
+            runs_t: List[InlineRun] = []
             if ts_str:
-                runs_t.append(InlineRun(text=ts_str, bold=True, code=True, color=theme.accent_hex))
+                runs_t.append(InlineRun(text=ts_str, bold=True, code=theme.transcript_ts_code, color=theme.accent_hex))
             if spk_str:
                 runs_t.append(InlineRun(text=spk_str, bold=True, color=theme.primary_hex))
-            runs_t.append(InlineRun(text=blk.text))
-            rxml = _runs_xml(runs_t, theme, base_size_pt=theme.body_size_pt)
-            body.append(_para_xml(rxml, align="both", space_before_pt=3.0, space_after_pt=5.0, line_mult=1.25))
+            if blk.runs:
+                runs_t.extend(blk.runs)
+            else:
+                runs_t.append(InlineRun(text=blk.text))
+            rxml = _runs_xml(runs_t, theme, base_size_pt=theme.body_size_pt, base_color=theme.text_hex, footnote_num_map=footnote_num_map)
+            turn_line_mult = theme.line_mult if not theme.transcript_ts_code else 1.25
+            body.append(_para_xml(rxml, align=theme.body_align, space_before_pt=3.0, space_after_pt=5.0, line_mult=turn_line_mult))
         elif bt == BlockType.DIVIDER:
             body.append(_text_para(blk.text or "* * *", theme, bold=True, align="center", space_before_pt=8.0, space_after_pt=8.0))
         elif bt == BlockType.PAGE_BREAK:
@@ -721,7 +890,7 @@ def build_docx(
                     theme,
                     size_pt=10.5,
                     color_hex=theme.muted_hex,
-                    align="both",
+                    align=theme.body_align,
                     left_indent_dxa=int(0.7 * DXA_PER_CM),
                     space_before_pt=3.0,
                     space_after_pt=3.0,
@@ -750,11 +919,12 @@ def build_docx(
         if isinstance(extra_cits, list):
             eff_cits = [str(c).strip() for c in extra_cits if str(c).strip()]
     if eff_cits:
+        bib_h1_sz = h1_sz if theme.auto_number_headings else 15.0
         body.append(
             _text_para(
                 "TÀI LIỆU THAM KHẢO",
                 theme,
-                size_pt=15.0,
+                size_pt=bib_h1_sz,
                 bold=True,
                 color_hex=theme.primary_hex,
                 style_id="Heading1",
@@ -770,7 +940,7 @@ def build_docx(
                     f"[{c_idx}] {cit}",
                     theme,
                     size_pt=max(10.5, theme.body_size_pt - 1.0),
-                    align="both",
+                    align=theme.body_align,
                     left_indent_dxa=int(0.8 * DXA_PER_CM),
                     space_after_pt=4.0,
                     line_mult=1.2,
@@ -849,6 +1019,11 @@ def build_docx(
         if footnotes_xml_items
         else ""
     )
+    num_rel = (
+        '<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>'
+        if theme.auto_number_headings
+        else ""
+    )
     doc_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -856,7 +1031,7 @@ def build_docx(
         '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
         '<Relationship Id="rIdHeader1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
         '<Relationship Id="rIdFooter1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
-        f"{fn_rel}{media_rels}</Relationships>"
+        f"{num_rel}{fn_rel}{media_rels}</Relationships>"
     )
 
     root_rels_xml = (
@@ -869,6 +1044,11 @@ def build_docx(
     fn_ct = (
         '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>'
         if footnotes_xml_items
+        else ""
+    )
+    num_ct = (
+        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
+        if theme.auto_number_headings
         else ""
     )
     content_types_xml = (
@@ -884,7 +1064,7 @@ def build_docx(
         '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
         '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
         '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
-        f"{fn_ct}</Types>"
+        f"{num_ct}{fn_ct}</Types>"
     )
 
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -892,6 +1072,8 @@ def build_docx(
         zf.writestr("_rels/.rels", root_rels_xml)
         zf.writestr("word/document.xml", document_xml)
         zf.writestr("word/styles.xml", _styles_xml(theme))
+        if theme.auto_number_headings:
+            zf.writestr("word/numbering.xml", _numbering_xml(theme.font_body, theme.primary_hex))
         zf.writestr("word/settings.xml", settings_xml)
         zf.writestr("word/header1.xml", header_xml)
         zf.writestr("word/footer1.xml", footer_xml)
@@ -920,8 +1102,32 @@ def verify_docx(docx_path: Path) -> Dict[str, Any]:
                 if xml_name.endswith((".xml", ".rels")):
                     ET.fromstring(zf.read(xml_name))
             doc_root = ET.fromstring(zf.read("word/document.xml"))
-            para_cnt = sum(1 for el in doc_root.iter() if el.tag.endswith("}p"))
-            tbl_cnt = sum(1 for el in doc_root.iter() if el.tag.endswith("}tbl"))
+            w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+            para_cnt = 0
+            tbl_cnt = 0
+            heading_cnt = 0
+            fonts_set: Set[str] = set()
+            colors_set: Set[str] = set()
+            heading_styles = {"Heading1", "Heading2", "Heading3", "Heading4"}
+            for el in doc_root.iter():
+                tag = el.tag
+                if tag.endswith("}p"):
+                    para_cnt += 1
+                elif tag.endswith("}tbl"):
+                    tbl_cnt += 1
+                elif tag == f"{w_ns}pStyle":
+                    val = (el.attrib.get(f"{w_ns}val") or "").strip()
+                    if val in heading_styles:
+                        heading_cnt += 1
+                elif tag == f"{w_ns}rFonts":
+                    for attr in ("ascii", "hAnsi", "eastAsia", "cs"):
+                        fval = (el.attrib.get(f"{w_ns}{attr}") or "").strip()
+                        if fval:
+                            fonts_set.add(fval)
+                elif tag == f"{w_ns}color":
+                    cval = (el.attrib.get(f"{w_ns}val") or "").strip()
+                    if cval and cval.lower() != "auto":
+                        colors_set.add(cval.upper())
             media_cnt = sum(1 for n in names if n.startswith("word/media/"))
             return {
                 "ok": True,
@@ -930,6 +1136,10 @@ def verify_docx(docx_path: Path) -> Dict[str, Any]:
                 "tables": tbl_cnt,
                 "media_files": media_cnt,
                 "has_footnotes": "word/footnotes.xml" in names,
+                "has_numbering": "word/numbering.xml" in names,
+                "heading_count": heading_cnt,
+                "fonts_used": sorted(fonts_set),
+                "colors_used": sorted(colors_set),
             }
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
