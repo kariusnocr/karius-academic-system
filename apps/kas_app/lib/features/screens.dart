@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../router/kas_router.dart';
 import 'mvp_providers.dart';
+import 'pdf_reader_view.dart';
 
 /// M5 Interactive MVP Screens wired to live [KasDriftDatabase], [AcademicLibraryService],
 /// and [KnowledgeGraphEngine] via Riverpod DI.
@@ -253,6 +254,11 @@ final class DocumentDetailScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Text('Kho: ${vaultSlug ?? "(mặc định)"}'),
               Text('Vị trí trích dẫn: ${locator ?? "(đầu tài liệu)"}'),
+              const SizedBox(height: 16),
+              KasPdfReaderView(
+                docUid: docUid,
+                locator: locator,
+              ),
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: () => context.go('/library'),
