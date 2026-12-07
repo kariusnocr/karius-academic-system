@@ -4,15 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag (e.g. v4.0.0-beta.1)"
+        description: "Pre-release tag (e.g. v4.0.0-beta.1)"
         required: true
         default: "v4.0.0-beta.1"
-  push:
-    tags:
-      - "v4.*"
+      publish_github_release:
+        description: "Publish GitHub Pre-Release (keeps v3.0.0 as Latest)"
+        type: boolean
+        required: false
+        default: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   g6-gate:
@@ -65,24 +67,35 @@ jobs:
           dart pub get
           dart compile exe bin/kas.dart -o ..\..\apps\kas_app\build\windows\x64\runner\Release\kas.exe
           Pop-Location
-      - name: Package & Sign Windows Release Binaries (Authenticode / Trusted Signing)
+      - name: Package & Sign Windows Release Binaries (Trusted Signing / Authenticode)
         shell: pwsh
         env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.1' }}
           AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
           AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
           AZURE_TRUSTED_SIGNING_CERT_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_CERT_PROFILE }}
-          KAS_AUTHENTICODE_PFX_PATH: ${{ secrets.KAS_AUTHENTICODE_PFX_PATH }}
+          KAS_AUTHENTICODE_PFX_B64: ${{ secrets.KAS_AUTHENTICODE_PFX_B64 }}
           KAS_AUTHENTICODE_PFX_PASSWORD: ${{ secrets.KAS_AUTHENTICODE_PFX_PASSWORD }}
         run: |
+          if ($env:KAS_AUTHENTICODE_PFX_B64) {
+            $pfxFile = Join-Path $env:RUNNER_TEMP "kas_codesign.pfx"
+            [IO.File]::WriteAllBytes($pfxFile, [Convert]::FromBase64String($env:KAS_AUTHENTICODE_PFX_B64))
+            $env:KAS_AUTHENTICODE_PFX_PATH = $pfxFile
+          }
           pwsh -File packaging\kas_next\windows\build_and_sign_msix.ps1
-          Compress-Archive -Path "apps\kas_app\build\windows\x64\runner\Release\*" -DestinationPath "kas-next-windows-x64.zip" -Force
+          if ($env:KAS_AUTHENTICODE_PFX_PATH -and (Test-Path $env:KAS_AUTHENTICODE_PFX_PATH)) {
+            Remove-Item $env:KAS_AUTHENTICODE_PFX_PATH -Force
+          }
+          $zipName = "kas-next-windows-x64-$($env:RELEASE_TAG).zip"
+          Compress-Archive -Path "apps\kas_app\build\windows\x64\runner\Release\*" -DestinationPath $zipName -Force
+          Get-FileHash $zipName -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
           name: kas-next-windows-x64
-          path: kas-next-windows-x64.zip
+          path: kas-next-windows-x64-*.zip
 
   release-android-api35:
-    name: Android API 35 Release APK (arm64-v8a + x86_64, 16 KB ELF, Permanent SHA-1)
+    name: Android API 35 Signed Release APK (arm64-v8a + x86_64, 16 KB ELF, Permanent SHA-1)
     needs: g6-gate
     runs-on: ubuntu-latest
     steps:
@@ -117,27 +130,61 @@ jobs:
         run: |
           cargo ndk -t arm64-v8a -t x86_64 -o ../apps/kas_app/android/app/src/main/jniLibs build --release --package kas_ffi
           python3 ../scripts/verify_elf_16kb.py ../apps/kas_app/android/app/src/main/jniLibs
-      - name: Build Android API 35 Release APK & Verify 16 KB ELF + Permanent Keystore
+      - name: Build Signed Android API 35 Release APK & Verify 16 KB ELF + Permanent Keystore
         working-directory: apps/kas_app
         env:
-          KAS_ANDROID_KEYSTORE_BASE64: ${{ secrets.KAS_ANDROID_KEYSTORE_BASE64 }}
-          KAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KAS_ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.1' }}
+          KAS_ANDROID_KEYSTORE_B64: ${{ secrets.KAS_ANDROID_KEYSTORE_B64 || secrets.KAS_ANDROID_KEYSTORE_BASE64 }}
+          KAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KAS_ANDROID_KEYSTORE_PASS || secrets.KAS_ANDROID_KEYSTORE_PASSWORD }}
           KAS_ANDROID_KEY_ALIAS: ${{ secrets.KAS_ANDROID_KEY_ALIAS }}
-          KAS_ANDROID_KEY_PASSWORD: ${{ secrets.KAS_ANDROID_KEY_PASSWORD }}
+          KAS_ANDROID_KEY_PASSWORD: ${{ secrets.KAS_ANDROID_KEY_PASS || secrets.KAS_ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "${KAS_ANDROID_KEYSTORE_BASE64}" ]; then
-            echo "${KAS_ANDROID_KEYSTORE_BASE64}" | base64 -d > /tmp/kas-release.jks
-            export KAS_ANDROID_KEYSTORE_PATH=/tmp/kas-release.jks
+          if [ -z "${KAS_ANDROID_KEYSTORE_B64}" ]; then
+            echo "ERROR: Permanent Android keystore secret KAS_ANDROID_KEYSTORE_B64 is missing!"
+            exit 1
           fi
+          echo "${KAS_ANDROID_KEYSTORE_B64}" | base64 -d > /tmp/kas-release.jks
+          export KAS_ANDROID_KEYSTORE_PATH=/tmp/kas-release.jks
           flutter pub get
           flutter build apk --release --target-platform android-arm64,android-x64
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          python3 ../../scripts/verify_elf_16kb.py "${APK}"
-          if [ -n "${KAS_ANDROID_KEYSTORE_PATH:-}" ]; then
-            python3 ../../scripts/verify_android_release_cert.py "${APK}"
-          fi
           rm -f /tmp/kas-release.jks
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          OUT_APK="../../kas-next-android-${RELEASE_TAG}.apk"
+          cp "${APK}" "${OUT_APK}"
+          python3 ../../scripts/verify_elf_16kb.py "${OUT_APK}"
+          python3 ../../scripts/verify_android_release_cert.py "${OUT_APK}"
+          sha256sum "${OUT_APK}"
       - uses: actions/upload-artifact@v4
         with:
           name: kas-next-android-apk
-          path: apps/kas_app/build/app/outputs/flutter-apk/app-release.apk
+          path: kas-next-android-*.apk
+
+  publish-prerelease:
+    name: Publish GitHub Pre-Release + SHA256SUMS
+    needs: [release-windows-x64, release-android-api35]
+    if: ${{ inputs.publish_github_release != false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS and Publish Pre-Release (preserves v3.0.0 as Latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.1' }}
+        run: |
+          cd release_assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          NOTES_FILE="../docs/migration/M11_CUTOVER_AND_ROLLBACK_RUNBOOK.md"
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" * --clobber
+          else
+            gh release create "${RELEASE_TAG}" * \
+              --prerelease \
+              --target main \
+              --title "KAS NEXT ${RELEASE_TAG} — Flutter/Dart + Rust Parallel Cutover Candidate" \
+              --notes-file "${NOTES_FILE}"
+          fi
