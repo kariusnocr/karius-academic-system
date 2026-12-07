@@ -21,6 +21,8 @@ dependencies:
     path: ../../packages/kas_domain
   kas_ffi:
     path: ../../packages/kas_ffi
+  kas_vault:
+    path: ../../packages/kas_vault
 
 dev_dependencies:
   flutter_test:

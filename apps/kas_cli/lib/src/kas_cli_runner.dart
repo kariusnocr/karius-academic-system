@@ -9,6 +9,7 @@ import 'package:kas_database/kas_database.dart';
 import 'package:kas_domain/kas_domain.dart';
 import 'package:kas_ffi/kas_ffi.dart';
 import 'package:kas_migration/kas_migration.dart';
+import 'package:kas_vault/kas_vault.dart';
 import 'package:riverpod/riverpod.dart';
 
 /// Runs the KAS NEXT Dart CLI with explicit I/O sinks (testable without global stdout mutation).
@@ -76,6 +77,7 @@ final class KasCliRunner extends CommandRunner<int> {
     addCommand(_DeepLinkCommand(this));
     addCommand(_MigrateCommand(this));
     addCommand(_DbCheckCommand(this));
+    addCommand(_VaultLsCommand(this));
   }
 
   final StringSink out;
@@ -558,5 +560,65 @@ final class _DbCheckCommand extends Command<int> {
     } finally {
       await db.close();
     }
+  }
+}
+
+final class _VaultLsCommand extends Command<int> {
+  _VaultLsCommand(this._cli) {
+    argParser.addFlag(
+      'recursive',
+      abbr: 'r',
+      negatable: false,
+      help: 'List entries recursively inside the vault.',
+    );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'vault-ls';
+
+  @override
+  String get description =>
+      'List files inside a local vault root using LocalFsStorageAdapter (enforces VaultRootJail).';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.isEmpty || rest.length > 2) {
+      usageException('Usage: kas vault-ls [-r] <vault_root_dir> [rel_path]');
+    }
+    final rootDir = Directory(rest[0]);
+    if (!rootDir.existsSync()) {
+      _cli.err.writeln('NOT_FOUND: ${rootDir.path}');
+      return 2;
+    }
+    final relPath = rest.length == 2 ? rest[1] : '';
+    final recursive = (argResults?['recursive'] as bool?) ?? false;
+    final adapter = LocalFsStorageAdapter(rootDir);
+    final res = await adapter.list(relPath: relPath, recursive: recursive);
+
+    return res.fold<int>(
+      onOk: (entries) {
+        if (_cli.jsonMode) {
+          _cli.writeJson({
+            'backend': adapter.backendKind.name,
+            'root': adapter.canonicalRootPath,
+            'count': entries.length,
+            'entries': entries.map((e) => e.toJson()).toList(growable: false),
+          });
+        } else {
+          for (final e in entries) {
+            final tag = e.isFolder ? '[DIR] ' : '[FILE]';
+            _cli.out.writeln('$tag ${e.relPath} (${e.sizeBytes} bytes)');
+          }
+        }
+        return 0;
+      },
+      onErr: (failure) {
+        _cli.err.writeln('${failure.code}: ${failure.message}');
+        return 1;
+      },
+    );
   }
 }

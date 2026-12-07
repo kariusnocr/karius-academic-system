@@ -96,4 +96,32 @@ void main() {
     expect(checkJson['healthy'], isTrue);
     expect(checkJson['user_version'], 10);
   });
+
+  test('kas vault-ls lists local vault entries and blocks traversal', () async {
+    final tmp = await Directory.systemTemp.createTemp('kas_cli_vault_');
+    addTearDown(() => tmp.delete(recursive: true));
+    File('${tmp.path}/bai_giang.pdf').writeAsStringSync('pdf');
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await runKasCli(
+      ['--json', 'vault-ls', tmp.path],
+      out: out,
+      err: err,
+    );
+    expect(code, 0, reason: err.toString());
+    final decoded = jsonDecode(out.toString()) as Map<String, dynamic>;
+    final entries =
+        (decoded['entries'] as List<dynamic>).cast<Map<String, dynamic>>();
+    expect(entries.single['rel_path'], 'bai_giang.pdf');
+
+    final errTrav = StringBuffer();
+    final travCode = await runKasCli(
+      ['vault-ls', tmp.path, '../../etc'],
+      out: StringBuffer(),
+      err: errTrav,
+    );
+    expect(travCode, isNot(0));
+    expect(errTrav.toString(), contains('VAULT_JAIL_VIOLATION'));
+  });
 }

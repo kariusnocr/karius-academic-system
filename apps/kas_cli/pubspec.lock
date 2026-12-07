@@ -89,6 +89,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.8"
+  dio:
+    dependency: transitive
+    description:
+      name: dio
+      sha256: "852ec3b48cc431ac04fff978413c541502b67ffc3e26921e74e3d994694192c1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.11.1"
+  dio_web_adapter:
+    dependency: transitive
+    description:
+      name: dio_web_adapter
+      sha256: "3a1b2cd7be71086f38504956e3ebcd2837288d231ff454bafa78021244102bfc"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.2"
   drift:
     dependency: transitive
     description:
@@ -192,6 +208,13 @@ packages:
     dependency: "direct main"
     description:
       path: "../../migration/kas_migration"
+      relative: true
+    source: path
+    version: "0.1.0"
+  kas_vault:
+    dependency: "direct main"
+    description:
+      path: "../../packages/kas_vault"
       relative: true
     source: path
     version: "0.1.0"
