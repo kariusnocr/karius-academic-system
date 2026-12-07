@@ -30,6 +30,7 @@ from karius_academic_system.studio.builders.docx_builder import (
     build_docx,
     verify_docx,
 )
+from karius_academic_system.studio.cli import main as studio_cli_main
 from karius_academic_system.studio.core.ir import (
     BlockType,
     CanonicalDocument,
@@ -1127,3 +1128,278 @@ def test_confirmed_missing_ir_blocked_and_step_by_step_resume_semantics(tmp_path
     assert Path(p_next.items[1].ir_json_path).is_file()
 
 
+def test_cli_rolling_audio_end_to_end(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("KAS_DATA_DIR", str(tmp_path / "kas_data"))
+
+    def _run_cli(argv: list[str]) -> tuple[int, dict[str, Any]]:
+        rc = studio_cli_main(argv)
+        captured = capsys.readouterr()
+        return rc, json.loads(captured.out)
+
+    # 560 khung ADTS @ 48 kHz ~= 11.95s -> chia --max-unit-sec 6 thành đúng 2 đơn vị (unit_01, unit_02)
+    adts_p = tmp_path / "cli_bai_giang.aac"
+    adts_p.write_bytes(_make_synthetic_adts(560, sr_idx=3, channels=2, payload_len=16))
+
+    # 1. rolling-audio --plan-only
+    rc, plan_res = _run_cli(
+        [
+            "rolling-audio",
+            str(adts_p),
+            "--title",
+            "Bai Giang CLI",
+            "--plan-only",
+            "--max-unit-sec",
+            "6",
+            "--preset",
+            "standard_vn_12",
+        ]
+    )
+    assert rc == 0
+    assert plan_res["ok"] is True
+    pid = str(plan_res["project_id"])
+    assert pid
+    assert plan_res["project"]["project_id"] == pid
+    assert plan_res["project"]["docx_preset"] == "standard_vn_12"
+    assert [it["item_id"] for it in plan_res["project"]["items"]] == ["unit_01", "unit_02"]
+
+    # 2. slice-unit -> danh sách các tệp .aac đã cắt
+    rc, slice_res = _run_cli(["slice-unit", pid, "unit_01", "--max-subchunk-sec", "3"])
+    assert rc == 0
+    assert slice_res["ok"] is True
+    assert slice_res["count"] == 2
+    assert len(slice_res["chunks"]) == 2
+    for ch in slice_res["chunks"]:
+        ch_p = Path(ch["path"])
+        assert ch_p.is_file()
+        assert ch_p.suffix == ".aac"
+
+    # 3. record-unit với .kasdoc.json cho unit_01 và .md cho unit_02
+    u1_ir_path = tmp_path / "unit_01_input.kasdoc.json"
+    u1_doc = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đơn vị 01 — Mở đầu", authors=["GV CLI"], organization="ĐHQGHN"),
+        blocks=[
+            DocBlock(block_type=BlockType.CALLOUT, text="Ghi chú riêng đơn vị 1.", metadata={"unit_only": True}),
+            DocBlock(block_type=BlockType.HEADING_1, text="Chủ đề CLI 1"),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV CLI",
+                timestamp_start=1.0,
+                timestamp_end=2.5,
+                text="Phần mở đầu trước mốc cắt ba giây.",
+            ),
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="GV CLI",
+                timestamp_start=4.0,
+                timestamp_end=5.5,
+                text="Phần mở đầu sau mốc cắt ba giây.",
+            ),
+        ],
+        transcript_segments=[
+            TranscriptSegment(start_sec=1.0, end_sec=2.5, speaker="GV CLI", text="Phần mở đầu trước mốc cắt ba giây."),
+            TranscriptSegment(start_sec=4.0, end_sec=5.5, speaker="GV CLI", text="Phần mở đầu sau mốc cắt ba giây."),
+        ],
+    )
+    u1_doc.save(u1_ir_path)
+
+    u2_md_path = tmp_path / "unit_02_input.md"
+    u2_md_path.write_text(
+        "# Chủ đề CLI 2\n\nNội dung nguyên văn phần hai của bài giảng được nhập từ tệp Markdown.\n",
+        encoding="utf-8",
+    )
+
+    rc, rec1 = _run_cli(["record-unit", pid, "unit_01", str(u1_ir_path)])
+    assert rc == 0
+    assert rec1["ok"] is True
+    assert rec1["status"] == "awaiting_confirmation"
+    assert rec1["confirmed"] is False
+    assert Path(rec1["outputs"]["docx"]).is_file()
+
+    rc, rec2 = _run_cli(["record-unit", pid, "unit_02", str(u2_md_path)])
+    assert rc == 0
+    assert rec2["ok"] is True
+    assert rec2["status"] == "awaiting_confirmation"
+    assert rec2["confirmed"] is False
+    assert Path(rec2["outputs"]["docx"]).is_file()
+
+    # 4. merge-project --require-confirmed khi chưa xác nhận -> exit 1 + JSON lỗi
+    rc, blocked_merge = _run_cli(["merge-project", pid, "--require-confirmed"])
+    assert rc == 1
+    assert blocked_merge["ok"] is False
+    assert blocked_merge["error"]
+
+    # 5. split-unit (--at-sec) & merge-units + các nhánh lỗi CLI
+    rc, err_missing = _run_cli(["split-unit", pid, "unit_01"])
+    assert rc == 1
+    assert err_missing["ok"] is False
+    assert err_missing["error"]
+
+    rc, err_both = _run_cli(["split-unit", pid, "unit_01", "--at-page", "2", "--at-sec", "3.0"])
+    assert rc == 1
+    assert err_both["ok"] is False
+    assert err_both["error"]
+
+    rc, err_oob = _run_cli(["split-unit", pid, "unit_01", "--at-sec", "99.0"])
+    assert rc == 1
+    assert err_oob["ok"] is False
+
+    rc, split_res = _run_cli(["split-unit", pid, "unit_01", "--at-sec", "3.0"])
+    assert rc == 0
+    assert split_res["ok"] is True
+    assert [it["item_id"] for it in split_res["project"]["items"]] == ["unit_01a", "unit_01b", "unit_02"]
+
+    rc, merge_u_res = _run_cli(["merge-units", pid, "unit_01a", "unit_01b"])
+    assert rc == 0
+    assert merge_u_res["ok"] is True
+    assert [it["item_id"] for it in merge_u_res["project"]["items"]] == ["unit_01", "unit_02"]
+
+    # Kiểm tra các nhánh lỗi thiếu dự án / thiếu tệp trả về JSON sạch + exit 1
+    rc, err_no_file = _run_cli(["record-unit", pid, "unit_01", str(tmp_path / "missing_doc.md")])
+    assert rc == 1
+    assert err_no_file["ok"] is False
+
+    rc, err_no_proj = _run_cli(["confirm-unit", "nonexistent_proj", "unit_01"])
+    assert rc == 1
+    assert err_no_proj["ok"] is False
+
+    rc, err_no_proj_merge = _run_cli(["merge-project", "nonexistent_proj"])
+    assert rc == 1
+    assert err_no_proj_merge["ok"] is False
+
+    rc, err_no_audio = _run_cli(["rolling-audio", str(tmp_path / "missing_audio.aac"), "--plan-only"])
+    assert rc == 1
+    assert err_no_audio["ok"] is False
+
+    # 6. confirm-unit cho cả hai đơn vị -> status completed
+    rc, conf1 = _run_cli(["confirm-unit", pid, "unit_01"])
+    assert rc == 0
+    assert conf1["ok"] is True
+    assert conf1["status"] == "completed"
+    assert conf1["confirmed"] is True
+
+    rc, conf2 = _run_cli(["confirm-unit", pid, "unit_02"])
+    assert rc == 0
+    assert conf2["ok"] is True
+    assert conf2["status"] == "completed"
+    assert conf2["confirmed"] is True
+    assert conf2["project"]["status"] == "completed"
+
+    # 7. merge-project --require-confirmed --no-unit-headings -> char_retention_ratio == 1.0
+    rc, merge_res = _run_cli(["merge-project", pid, "--require-confirmed", "--no-unit-headings"])
+    assert rc == 0
+    assert merge_res["ok"] is True
+    assert merge_res["char_retention_ratio"] == 1.0
+    assert merge_res["merged_units"] == 2
+    master_docx = Path(merge_res["outputs"]["docx"])
+    assert master_docx.is_file()
+    chk = verify_docx(master_docx)
+    assert chk["ok"] is True
+    assert chk["has_numbering"] is True
+    assert chk["fonts_used"] == ["Times New Roman"]
+    assert chk["colors_used"] == ["000000"]
+
+
+def test_cli_rolling_audio_aliases_step_execution_and_page_split(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("KAS_DATA_DIR", str(tmp_path / "kas_data_aliases"))
+
+    def _run_cli(argv: list[str]) -> tuple[int, dict[str, Any]]:
+        rc = studio_cli_main(argv)
+        captured = capsys.readouterr()
+        return rc, json.loads(captured.out)
+
+    # 1. Chạy không có --plan-only (mặc định step-by-step) qua bí danh tiếng Việt `cuon-chieu-am-thanh`
+    wav_p = _make_synthetic_wav(
+        tmp_path / "cli_step_12s.wav",
+        dur_sec=12.0,
+        speech_windows=((0.5, 5.2), (6.4, 11.2)),
+    )
+    rc, step_res = _run_cli(
+        [
+            "cuon-chieu-am-thanh",
+            str(wav_p),
+            "--max-unit-sec",
+            "6",
+            "--engine",
+            "vad_only",
+            "--formats",
+            "docx,json",
+        ]
+    )
+    assert rc == 0
+    assert step_res["ok"] is True
+    pid_step = str(step_res["project_id"])
+    assert step_res["project"]["status"] == "paused"
+    assert step_res["project"]["items"][0]["status"] == "awaiting_confirmation"
+    assert step_res["project"]["items"][1]["status"] == "pending"
+
+    # Kiểm tra bí danh `cat-don-vi`, `ghi-nhan-don-vi`, `xac-nhan-don-vi`, `tong-hop-du-an`
+    rc, slice_vi = _run_cli(["cat-don-vi", pid_step, "unit_01", "--max-subchunk-sec", "3", "--output-format", "wav"])
+    assert rc == 0
+    assert slice_vi["ok"] is True
+    assert slice_vi["count"] >= 1
+
+    u2_vi_md = tmp_path / "unit_02_vi.md"
+    u2_vi_md.write_text("# Phần hai\n\nNội dung ghi nhận qua bí danh tiếng Việt.\n", encoding="utf-8")
+    rc, rec_vi = _run_cli(["ghi-nhan-don-vi", pid_step, "unit_02", str(u2_vi_md)])
+    assert rc == 0
+    assert rec_vi["ok"] is True
+    assert rec_vi["status"] == "awaiting_confirmation"
+
+    rc, conf_vi_1 = _run_cli(["xac-nhan-don-vi", pid_step, "unit_01"])
+    assert rc == 0
+    assert conf_vi_1["status"] == "completed"
+
+    rc, conf_vi_2 = _run_cli(["xac-nhan-don-vi", pid_step, "unit_02"])
+    assert rc == 0
+    assert conf_vi_2["status"] == "completed"
+
+    rc, merge_vi = _run_cli(["tong-hop-du-an", pid_step, "--formats", "docx,md", "--require-confirmed"])
+    assert rc == 0
+    assert merge_vi["ok"] is True
+    assert merge_vi["char_retention_ratio"] == 1.0
+    assert Path(merge_vi["outputs"]["docx"]).is_file()
+    assert Path(merge_vi["outputs"]["md"]).is_file()
+
+    # 2. Chạy --auto-continue chạy hết tất cả các đơn vị
+    rc, auto_res = _run_cli(
+        [
+            "rolling-audio",
+            str(wav_p),
+            "--max-unit-sec",
+            "6",
+            "--engine",
+            "vad_only",
+            "--auto-continue",
+        ]
+    )
+    assert rc == 0
+    assert auto_res["ok"] is True
+    assert auto_res["project"]["status"] == "completed"
+    assert all(it["status"] == "completed" for it in auto_res["project"]["items"])
+
+    # 3. Kiểm tra `chia-don-vi --at-page` và `gop-don-vi` trên dự án sách cuốn chiếu
+    mgr = StudioProjectManager()
+    dummy_book = tmp_path / "book.txt"
+    dummy_book.write_text("Trang 1 đến trang 20.", encoding="utf-8")
+    book_proj = mgr.create_rolling_book_project("Sach CLI", dummy_book, max_pages_per_unit=20, total_pages_override=20)
+    assert len(book_proj.items) == 1
+
+    rc, split_page_res = _run_cli(["chia-don-vi", book_proj.project_id, "unit_01", "--at-page", "11"])
+    assert rc == 0
+    assert split_page_res["ok"] is True
+    assert len(split_page_res["project"]["items"]) == 2
+    assert split_page_res["project"]["items"][0]["page_to"] == 10
+    assert split_page_res["project"]["items"][1]["page_from"] == 11
+
+    rc, merge_book_res = _run_cli(["gop-don-vi", book_proj.project_id, "unit_01", "unit_02"])
+    assert rc == 0
+    assert merge_book_res["ok"] is True
+    assert len(merge_book_res["project"]["items"]) == 1

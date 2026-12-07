@@ -306,6 +306,154 @@ def _cmd_book(args: argparse.Namespace) -> int:
     return 0 if res.get("ok") else 1
 
 
+def _cmd_rolling_audio(args: argparse.Namespace) -> int:
+    mgr = StudioProjectManager()
+    fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()] or ["docx", "json"]
+    try:
+        proj = mgr.create_rolling_audio_project(
+            name=args.title or Path(args.input).stem,
+            source_path=Path(args.input),
+            max_unit_sec=args.max_unit_sec,
+            output_dir=Path(args.out_dir).expanduser().resolve() if args.out_dir else None,
+            formats=fmts,
+            engine=args.engine,
+            docx_preset=args.preset,
+            drive_folder_id=args.drive_folder_id,
+        )
+        if args.plan_only:
+            _print_json({"ok": True, "project_id": proj.project_id, "project": proj.to_dict()})
+            return 0
+        res = mgr.run_project(proj.project_id, resume=True, step_by_step=not args.auto_continue)
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    _print_json({"project_id": proj.project_id, **res})
+    return 0 if res.get("ok") else 1
+
+
+def _cmd_slice_unit(args: argparse.Namespace) -> int:
+    mgr = StudioProjectManager()
+    try:
+        chunks = mgr.slice_unit_audio(
+            args.project_id,
+            args.item_id,
+            max_subchunk_sec=args.max_subchunk_sec,
+            output_format=args.output_format,
+            out_dir=Path(args.out_dir).expanduser().resolve() if args.out_dir else None,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    _print_json(
+        {
+            "ok": True,
+            "project_id": args.project_id,
+            "item_id": args.item_id,
+            "count": len(chunks),
+            "chunks": chunks,
+        }
+    )
+    return 0
+
+
+def _cmd_record_unit(args: argparse.Namespace) -> int:
+    mgr = StudioProjectManager()
+    try:
+        src = Path(args.doc_input).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Không tìm thấy tệp tài liệu: {src}")
+        doc = CanonicalDocument.load(src) if src.suffix.lower() == ".json" else ingest_to_canonical(src)[0]
+        res = mgr.record_unit_document(
+            args.project_id,
+            args.item_id,
+            doc,
+            preserve_verbatim=not args.no_verbatim,
+            upload_to_drive=args.upload_drive,
+            drive_units_folder_id=args.drive_units_folder_id,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    _print_json(res)
+    return 0 if res.get("ok") else 1
+
+
+def _cmd_confirm_unit(args: argparse.Namespace) -> int:
+    mgr = StudioProjectManager()
+    try:
+        proj = mgr.confirm_unit(args.project_id, args.item_id)
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    unit = next((it for it in proj.items if it.item_id == args.item_id), None)
+    _print_json(
+        {
+            "ok": True,
+            "project_id": proj.project_id,
+            "item_id": args.item_id,
+            "status": unit.status if unit else "completed",
+            "confirmed": unit.confirmed if unit else True,
+            "project": proj.to_dict(),
+        }
+    )
+    return 0
+
+
+def _cmd_split_unit(args: argparse.Namespace) -> int:
+    has_page = args.at_page is not None
+    has_sec = args.at_sec is not None
+    if has_page == has_sec:
+        _print_json(
+            {
+                "ok": False,
+                "error": "Cần cung cấp đúng một trong hai tham số `--at-page` hoặc `--at-sec`.",
+            }
+        )
+        return 1
+    mgr = StudioProjectManager()
+    try:
+        if has_page:
+            proj = mgr.split_unit(args.project_id, args.item_id, int(args.at_page))
+        else:
+            proj = mgr.split_audio_unit(args.project_id, args.item_id, float(args.at_sec))
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    _print_json({"ok": True, "project_id": proj.project_id, "project": proj.to_dict()})
+    return 0
+
+
+def _cmd_merge_units(args: argparse.Namespace) -> int:
+    mgr = StudioProjectManager()
+    try:
+        proj = mgr.merge_units(args.project_id, args.item_id_a, args.item_id_b)
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    _print_json({"ok": True, "project_id": proj.project_id, "project": proj.to_dict()})
+    return 0
+
+
+def _cmd_merge_project(args: argparse.Namespace) -> int:
+    mgr = StudioProjectManager()
+    try:
+        proj = mgr.get_project(args.project_id)
+        if proj is None:
+            raise ValueError(f"Không tìm thấy dự án: {args.project_id}")
+        fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()] if args.formats else None
+        res = mgr.merge_project_documents(
+            proj,
+            formats=fmts,
+            require_all_confirmed=args.require_confirmed,
+            add_unit_headings=not args.no_unit_headings,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        _print_json({"ok": False, "error": str(exc)})
+        return 1
+    _print_json({"project_id": proj.project_id, **res})
+    return 0 if res.get("ok") else 1
+
+
 def _cmd_review(args: argparse.Namespace) -> int:
     src = Path(args.input).expanduser().resolve()
     doc = CanonicalDocument.load(src) if src.suffix.lower() == ".json" else ingest_to_canonical(src)[0]
@@ -514,6 +662,89 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--merge", action="store_true")
     sp.add_argument("--plan-only", action="store_true")
     sp.set_defaults(func=_cmd_book)
+
+    sp = sub.add_parser(
+        "rolling-audio",
+        aliases=["cuon-chieu-am-thanh"],
+        help="Lập kế hoạch & số hóa âm thanh cuốn chiếu theo khoảng lặng và đơn vị thời lượng",
+    )
+    sp.add_argument("input")
+    sp.add_argument("--title", default="")
+    sp.add_argument("--out-dir", default="")
+    sp.add_argument("--max-unit-sec", type=float, default=900.0)
+    sp.add_argument("--formats", default="docx,json")
+    sp.add_argument("--preset", default="standard_vn_12", choices=sorted(DOCX_THEMES.keys()))
+    sp.add_argument("--engine", default="auto")
+    sp.add_argument("--drive-folder-id", default="")
+    sp.add_argument("--plan-only", action="store_true")
+    sp.add_argument("--auto-continue", action="store_true")
+    sp.set_defaults(func=_cmd_rolling_audio)
+
+    sp = sub.add_parser(
+        "slice-unit",
+        aliases=["cat-don-vi"],
+        help="Cắt một đơn vị âm thanh thành các phân đoạn con theo khoảng lặng",
+    )
+    sp.add_argument("project_id")
+    sp.add_argument("item_id")
+    sp.add_argument("--max-subchunk-sec", type=float, default=240.0)
+    sp.add_argument("--output-format", default="aac", choices=["aac", "wav"])
+    sp.add_argument("--out-dir", default="")
+    sp.set_defaults(func=_cmd_slice_unit)
+
+    sp = sub.add_parser(
+        "record-unit",
+        aliases=["ghi-nhan-don-vi"],
+        help="Ghi nhận tài liệu số hóa (.kasdoc.json/.md/.docx/.txt/...) cho một đơn vị và xuất bản chờ xác nhận",
+    )
+    sp.add_argument("project_id")
+    sp.add_argument("item_id")
+    sp.add_argument("doc_input")
+    sp.add_argument("--no-verbatim", action="store_true")
+    sp.add_argument("--upload-drive", action="store_true")
+    sp.add_argument("--drive-units-folder-id", default="")
+    sp.set_defaults(func=_cmd_record_unit)
+
+    sp = sub.add_parser(
+        "confirm-unit",
+        aliases=["xac-nhan-don-vi"],
+        help="Xác nhận chất lượng đơn vị đã số hóa để mở khóa bước hợp nhất toàn tập",
+    )
+    sp.add_argument("project_id")
+    sp.add_argument("item_id")
+    sp.set_defaults(func=_cmd_confirm_unit)
+
+    sp = sub.add_parser(
+        "split-unit",
+        aliases=["chia-don-vi"],
+        help="Chia một đơn vị thành 2 đơn vị tại mốc trang (--at-page) hoặc mốc giây (--at-sec)",
+    )
+    sp.add_argument("project_id")
+    sp.add_argument("item_id")
+    sp.add_argument("--at-page", type=int, default=None)
+    sp.add_argument("--at-sec", type=float, default=None)
+    sp.set_defaults(func=_cmd_split_unit)
+
+    sp = sub.add_parser(
+        "merge-units",
+        aliases=["gop-don-vi"],
+        help="Gộp 2 đơn vị liên tiếp cùng trạng thái thành 1 đơn vị duy nhất",
+    )
+    sp.add_argument("project_id")
+    sp.add_argument("item_id_a")
+    sp.add_argument("item_id_b")
+    sp.set_defaults(func=_cmd_merge_units)
+
+    sp = sub.add_parser(
+        "merge-project",
+        aliases=["tong-hop-du-an"],
+        help="Hợp nhất các đơn vị trong dự án thành tài liệu hoàn chỉnh kèm kiểm toán tỷ lệ bảo toàn ký tự",
+    )
+    sp.add_argument("project_id")
+    sp.add_argument("--formats", default="")
+    sp.add_argument("--require-confirmed", action="store_true")
+    sp.add_argument("--no-unit-headings", action="store_true")
+    sp.set_defaults(func=_cmd_merge_project)
 
     sp = sub.add_parser("review", aliases=["hau-kiem"], help="Xem hàng đợi hậu kiểm HTR/OCR hoặc áp dụng bản sửa JSON + học từ điển")
     sp.add_argument("input")
