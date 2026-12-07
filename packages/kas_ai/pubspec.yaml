@@ -1,0 +1,19 @@
+name: kas_ai
+description: Local-first AI provider abstraction (Local offline, Ollama, OpenAI-compat, Gemini) with strict egress guard and secret redaction (M7).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  kas_core:
+    path: ../kas_core
+  kas_domain:
+    path: ../kas_domain
+  kas_ffi:
+    path: ../kas_ffi
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "kas_file_engine",
+    "kas_vector_engine",
     "kas_ffi",
 ]
 

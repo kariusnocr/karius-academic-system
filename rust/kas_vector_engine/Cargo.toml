@@ -1,0 +1,11 @@
+[package]
+name = "kas_vector_engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SIMD-accelerated cosine KNN vector search and Vietnamese NFC local_vi_nfc:256 feature hashing for KAS NEXT (ADR-012)."
+
+[dependencies]
+blake2 = "0.10"
+serde = { version = "1.0", features = ["derive"] }
+unicode-normalization = "0.1"

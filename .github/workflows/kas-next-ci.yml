@@ -43,10 +43,10 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate deterministic SQLite fixtures & test all Dart packages + M3..M6 + kas_cli
+      - name: Generate deterministic SQLite fixtures & test all Dart packages + M3..M7 + kas_cli
         run: |
           python3 migration/fixtures/generate_fixtures.py
-          for pkg in packages/kas_core packages/kas_domain packages/kas_application packages/kas_ffi packages/kas_database packages/kas_vault packages/kas_brain packages/kas_academic packages/kas_file_studio packages/kas_digitizer migration/kas_migration apps/kas_cli; do
+          for pkg in packages/kas_core packages/kas_domain packages/kas_application packages/kas_ffi packages/kas_database packages/kas_vault packages/kas_brain packages/kas_academic packages/kas_file_studio packages/kas_digitizer packages/kas_ai packages/kas_rag migration/kas_migration apps/kas_cli; do
             echo "=== Testing $pkg ==="
             (cd "$pkg" && dart pub get && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && dart test)
           done
@@ -145,12 +145,13 @@ jobs:
           if [ -z "${NDK_DIR}" ]; then
             test -n "${SDKMANAGER}" || { echo "sdkmanager not found under ${SDK_ROOT}"; exit 1; }
             yes | "${SDKMANAGER}" --licenses >/dev/null || true
-            "${SDKMANAGER}" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+            "${SDKMANAGER}" "ndk;27.2.12479018" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
             NDK_DIR="${SDK_ROOT}/ndk/27.2.12479018"
           else
             echo "Using preinstalled Android NDK at ${NDK_DIR}"
-            if [ ! -d "${SDK_ROOT}/platforms/android-35" ] && [ -n "${SDKMANAGER}" ]; then
-              "${SDKMANAGER}" "platforms;android-35" "build-tools;35.0.0"
+            if [ ! -d "${SDK_ROOT}/platforms/android-36" ] && [ -n "${SDKMANAGER}" ]; then
+              yes | "${SDKMANAGER}" --licenses >/dev/null || true
+              "${SDKMANAGER}" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
             fi
           fi
           echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"

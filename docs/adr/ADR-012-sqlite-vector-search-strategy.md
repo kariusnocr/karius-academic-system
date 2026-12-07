@@ -51,3 +51,12 @@ Kiểm kê M0 đối với [`ai/rag.py`](../../src/karius_academic_system/ai/rag
 
 ## Rollback / Revisit Conditions
 - Nếu cả `sqlite-vec` và Rust SIMD đều gặp rào cản đóng gói trên một mục tiêu cụ thể, Dart `Float32List` Isolate (ứng viên C) kết hợp lọc trước bằng FTS5 + centroid tài liệu vẫn đảm bảo hoạt động 100% mà không mất chức năng tìm kiếm ngữ nghĩa.
+
+## M7 PoC Measured Outcome (2026-12-07)
+- Báo cáo đầy đủ: [`docs/migration/M7_VECTOR_SEARCH_POC_REPORT.md`](../migration/M7_VECTOR_SEARCH_POC_REPORT.md).
+- **Khuyến nghị chốt: Ứng viên B (Rust SIMD `kas_vector_engine` + quét phân trang `scanPageSize = 4096` + `document_centroids`)**, giữ Ứng viên C (`DartVectorEngine`) làm fallback tự động:
+  - `50k × 256d`: Rust SIMD p95 **6.96 ms** vs Dart p95 **41.33 ms** (**5.82×**).
+  - `200k × 256d`: Rust SIMD p95 **26.74 ms** (PASS `< 150 ms`) vs Dart p95 **157.05 ms** (FAIL) (**6.52×**).
+  - `200k × 768d`: Rust SIMD p95 **79.68 ms** (PASS `< 150 ms`) vs Dart p95 **476.75 ms** (FAIL) (**6.93×**).
+  - Recall@10 = **100.0%**, sai số tối đa vs Python `local_tfidf_embed` = **`1.728e-08`** (`< 1e-6`), `libkas_ffi.so` = `2.2 MB` đạt chuẩn 16 KB ELF (`0x4000`).
+

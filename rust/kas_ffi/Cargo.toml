@@ -11,5 +11,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 kas_file_engine = { path = "../kas_file_engine" }
+kas_vector_engine = { path = "../kas_vector_engine" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

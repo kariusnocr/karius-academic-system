@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "io.github.kariusnocr.kas"
-    compileSdk = 35
+    // androidx.core:1.17.0 (pulled by pdfrx 3.4.2) requires compileSdk >= 36; targetSdk stays 35 (Android 15).
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

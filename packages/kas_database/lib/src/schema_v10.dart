@@ -170,6 +170,17 @@ CREATE TABLE IF NOT EXISTS doc_chunks (
     'CREATE INDEX IF NOT EXISTS idx_doc_chunks_item ON doc_chunks(item_id)',
     'CREATE INDEX IF NOT EXISTS idx_doc_chunks_doc ON doc_chunks(doc_uid)',
     '''
+CREATE TABLE IF NOT EXISTS document_centroids (
+  doc_uid TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL DEFAULT '',
+  embed_model TEXT NOT NULL DEFAULT '',
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  dim INTEGER NOT NULL DEFAULT 0,
+  centroid_f32 BLOB NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+)''',
+    'CREATE INDEX IF NOT EXISTS idx_doc_centroids_model ON document_centroids(embed_model)',
+    '''
 CREATE TABLE IF NOT EXISTS annotations (
   ann_id TEXT PRIMARY KEY,
   doc_uid TEXT NOT NULL,

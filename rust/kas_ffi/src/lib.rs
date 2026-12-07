@@ -19,6 +19,7 @@ use kas_file_engine::{
     diff_texts_bounded, hash_files_batch, regex_search_linear, HashAlgorithm,
     DEFAULT_MAX_DIFF_BYTES,
 };
+use kas_vector_engine::{knn_search_flat_f32, local_vi_nfc_embed, LOCAL_EMBED_DIM};
 use serde::{Deserialize, Serialize};
 
 /// Breaking FFI contract version verified by Dart `kas_ffi` upon library load.
@@ -84,6 +85,24 @@ struct RegexSearchRequest {
 
 fn default_max_matches() -> usize {
     10_000
+}
+
+#[derive(Debug, Deserialize)]
+struct EmbedLocalViNfcRequest {
+    texts: Vec<String>,
+    #[serde(default = "default_local_embed_dim")]
+    dim: usize,
+}
+
+fn default_local_embed_dim() -> usize {
+    LOCAL_EMBED_DIM
+}
+
+#[derive(Debug, Serialize)]
+struct EmbedLocalViNfcResponse {
+    model: String,
+    dim: usize,
+    vectors: Vec<Vec<f32>>,
 }
 
 /// Returns the compiled FFI ABI version (`FFI_API_VERSION`).
@@ -204,6 +223,88 @@ pub unsafe extern "C" fn kas_ffi_regex_search(request_json: *const c_char) -> *m
             req.max_matches,
         )
         .map_err(|e| (e.code(), e.to_string()))
+    }))
+}
+
+/// Batch Vietnamese NFC local embedding (`local_vi_nfc:<dim>`).
+///
+/// # Safety
+/// `request_json` must be a valid NUL-terminated UTF-8 C string.
+/// The returned pointer must be released with `kas_ffi_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn kas_ffi_embed_local_vi_nfc(request_json: *const c_char) -> *mut c_char {
+    ffi_guard(AssertUnwindSafe(|| {
+        let raw = read_c_str(request_json)?;
+        let req: EmbedLocalViNfcRequest =
+            serde_json::from_str(&raw).map_err(|e| ("INVALID_JSON", e.to_string()))?;
+        if req.dim == 0 || req.dim > 8192 {
+            return Err((
+                "INVALID_DIMENSION",
+                format!("dim must be in 1..=8192, got {}", req.dim),
+            ));
+        }
+        let vectors: Vec<Vec<f32>> = req
+            .texts
+            .iter()
+            .map(|t| local_vi_nfc_embed(t, req.dim))
+            .collect();
+        Ok(EmbedLocalViNfcResponse {
+            model: format!("local_vi_nfc:{}", req.dim),
+            dim: req.dim,
+            vectors,
+        })
+    }))
+}
+
+/// Zero-copy SIMD-vectorizable top-K KNN search over contiguous L2-normalized `f32` vectors.
+///
+/// # Safety
+/// - When `count > 0`, `chunk_ids` must point to at least `count` contiguous `i64` elements,
+///   `matrix` must point to at least `count * dim` contiguous `f32` elements, and `query`
+///   must point to at least `dim` contiguous `f32` elements.
+/// - The returned pointer must be released with `kas_ffi_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn kas_ffi_vector_knn_f32(
+    chunk_ids: *const i64,
+    matrix: *const f32,
+    count: usize,
+    dim: usize,
+    query: *const f32,
+    top_k: usize,
+    min_score: f32,
+) -> *mut c_char {
+    ffi_guard(AssertUnwindSafe(|| {
+        if count == 0 || top_k == 0 {
+            return Ok(Vec::new());
+        }
+        if dim == 0 || dim > 8192 {
+            return Err((
+                "INVALID_DIMENSION",
+                format!("dim must be in 1..=8192, got {dim}"),
+            ));
+        }
+        if chunk_ids.is_null() || matrix.is_null() || query.is_null() {
+            return Err((
+                "NULL_POINTER",
+                "chunk_ids, matrix, and query pointers must be non-null when count > 0".to_string(),
+            ));
+        }
+        let total_floats = count
+            .checked_mul(dim)
+            .ok_or(("OVERFLOW", "count * dim overflowed usize".to_string()))?;
+
+        let ids_slice = std::slice::from_raw_parts(chunk_ids, count);
+        let matrix_slice = std::slice::from_raw_parts(matrix, total_floats);
+        let query_slice = std::slice::from_raw_parts(query, dim);
+
+        Ok(knn_search_flat_f32(
+            ids_slice,
+            matrix_slice,
+            dim,
+            query_slice,
+            top_k,
+            min_score,
+        ))
     }))
 }
 
@@ -343,6 +444,51 @@ mod tests {
             let regex_resp = take_string(kas_ffi_regex_search(regex_req.as_ptr()));
             assert!(regex_resp.contains(r#""ok":true"#));
             assert!(regex_resp.contains(r#""total_matches":2"#));
+        }
+    }
+
+    #[test]
+    fn ffi_vector_embed_and_knn_roundtrip() {
+        unsafe {
+            let embed_req = CString::new(
+                r#"{"texts":["Định lý kẹp về giới hạn dãy số","Lập trình Linux kernel"],"dim":256}"#,
+            )
+            .expect("cstr");
+            let embed_resp = take_string(kas_ffi_embed_local_vi_nfc(embed_req.as_ptr()));
+            assert!(embed_resp.contains(r#""ok":true"#));
+            assert!(embed_resp.contains(r#""model":"local_vi_nfc:256""#));
+
+            let ids = [101_i64, 202_i64];
+            let v1 = local_vi_nfc_embed("Định lý kẹp về giới hạn dãy số", 256);
+            let v2 = local_vi_nfc_embed("Lập trình Linux kernel", 256);
+            let mut matrix = Vec::with_capacity(512);
+            matrix.extend_from_slice(&v1);
+            matrix.extend_from_slice(&v2);
+            let query = local_vi_nfc_embed("định lý kẹp giới hạn", 256);
+
+            let knn_resp = take_string(kas_ffi_vector_knn_f32(
+                ids.as_ptr(),
+                matrix.as_ptr(),
+                2,
+                256,
+                query.as_ptr(),
+                1,
+                0.0,
+            ));
+            assert!(knn_resp.contains(r#""ok":true"#));
+            assert!(knn_resp.contains(r#""chunk_id":101"#));
+
+            let null_knn = take_string(kas_ffi_vector_knn_f32(
+                std::ptr::null(),
+                matrix.as_ptr(),
+                2,
+                256,
+                query.as_ptr(),
+                1,
+                0.0,
+            ));
+            assert!(null_knn.contains(r#""ok":false"#));
+            assert!(null_knn.contains("NULL_POINTER"));
         }
     }
 }
