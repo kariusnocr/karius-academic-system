@@ -52,6 +52,16 @@ def extract_lan_device_token(cookie_header: str = "", header_token: str = "") ->
     return extract_cookie_value(cookie_header, "kas_lan_device")
 
 
+_DOCS_API_PATHS = frozenset(
+    {
+        "/openapi.json",
+        "/docs",
+        "/docs/oauth2-redirect",
+        "/redoc",
+    }
+)
+
+
 def check_csrf_origin(host_header: str, origin_header: str = "", referer_header: str = "") -> Optional[str]:
     """Chặn yêu cầu ghi xuyên nguồn (Cross-Origin CSRF) từ trình duyệt bên ngoài, giữ tương thích CLI/same-origin."""
     host = (host_header or "").strip().lower()
@@ -59,8 +69,10 @@ def check_csrf_origin(host_header: str, origin_header: str = "", referer_header:
         return None
     for label, hdr in (("Origin", origin_header), ("Referer", referer_header)):
         val = (hdr or "").strip()
-        if not val or val.lower() == "null":
+        if not val:
             continue
+        if val.lower() == "null":
+            return f"Từ chối yêu cầu xuyên nguồn ({label} `null` không được phép)."
         parsed = urllib.parse.urlparse(val)
         netloc = (parsed.netloc or "").strip().lower()
         if netloc and netloc != host:
@@ -76,7 +88,7 @@ def check_request_access(
     client_ip: str = "",
 ) -> Optional[Tuple[int, Dict[str, Any]]]:
     """Kiểm tra quyền truy cập API cho cả khóa ứng dụng (App Lock) lẫn thiết bị Wi-Fi LAN."""
-    if (not path.startswith("/api/") and path != "/mcp") or path in PUBLIC_API_PATHS:
+    if (not path.startswith("/api/") and path != "/mcp" and path not in _DOCS_API_PATHS) or path in PUBLIC_API_PATHS:
         return None
 
     # Đăng ký tài khoản chỉ được phép khi chưa có tài khoản nào; nếu đã có sẽ trả 403 chống chiếm quyền

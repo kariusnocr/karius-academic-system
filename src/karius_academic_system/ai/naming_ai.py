@@ -257,13 +257,13 @@ def _call_llm_for_naming(
     if cfg.provider == "gemini":
         if not cfg.api_key:
             return None
-        url = f"{cfg.base_url.rstrip('/')}/models/{cfg.model}:generateContent?key={cfg.api_key}"
+        url = f"{cfg.base_url.rstrip('/')}/models/{cfg.model}:generateContent"
         payload = {
             "systemInstruction": {"parts": [{"text": sys_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
             "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
         }
-        resp = _http_post_json(url, payload, {}, timeout=35)
+        resp = _http_post_json(url, payload, {"x-goog-api-key": cfg.api_key}, timeout=35)
         parts = (((resp.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
         txt = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
         return _extract_json_object(txt)

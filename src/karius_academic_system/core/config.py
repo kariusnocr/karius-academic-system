@@ -339,14 +339,19 @@ def _read_app_settings_raw() -> Dict[str, Any]:
 def data_dir_for(slug: str = "", *, create: bool = True) -> Path:
     """
     Thư mục dữ liệu cục bộ của MỘT kho cụ thể (không phụ thuộc kho đang kích hoạt) — nền tảng của `VaultContext`.
-    Thứ tự ưu tiên: `KAS_DATA_DIR` > `app_settings.data_dir_override` > `~/.local/share/kas/vaults/<slug>` > `~/.local/share/kas/default`.
+    Thứ tự ưu tiên: `KAS_DATA_DIR` (ép đơn kho) > `KAS_DATA_ROOT` (gốc đa kho, chia `vaults/<slug>`)
+    > `app_settings.data_dir_override` > `~/.local/share/kas/vaults/<slug>` > `~/.local/share/kas/default`.
     """
     env = os.environ.get("KAS_DATA_DIR")
     if env:
         p = Path(env).expanduser()
     else:
-        override_root = str(_read_app_settings_raw().get("data_dir_override") or "").strip()
-        base = Path(override_root).expanduser() if override_root else (Path.home() / ".local" / "share" / "kas")
+        env_root = (os.environ.get("KAS_DATA_ROOT") or "").strip()
+        if env_root:
+            base = Path(env_root).expanduser()
+        else:
+            override_root = str(_read_app_settings_raw().get("data_dir_override") or "").strip()
+            base = Path(override_root).expanduser() if override_root else (Path.home() / ".local" / "share" / "kas")
         p = base / "vaults" / slug if slug else base / "default"
     if create:
         p.mkdir(parents=True, exist_ok=True)

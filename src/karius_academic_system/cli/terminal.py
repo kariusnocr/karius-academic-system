@@ -179,6 +179,11 @@ def strip_ansi(text: str) -> str:
     return _ANSI_RE.sub("", text or "")
 
 
+def is_http_host_terminal_enabled() -> bool:
+    """Chế độ OS shell (`host`) qua HTTP API bị tắt mặc định để chống RCE; chỉ bật khi có biến môi trường tường minh."""
+    return os.environ.get("KAS_ALLOW_HTTP_HOST_TERMINAL", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _detect_host_shell_info() -> Dict[str, Any]:
     """Xác định shell hệ điều hành khả dụng (Windows PowerShell/CMD hoặc Android Termux sh)."""
     flavor = detect_runtime_flavor()
@@ -1227,11 +1232,24 @@ class TerminalSession:
 
         vc = sc.active_vault()
         if vc and vc.source_kind == "local":
-            base = Path(vc.root)
+            base = Path(vc.root).resolve()
             rel_dir = self.cwd.strip("/")
-            cand = (base / rel_dir / target) if rel_dir else (base / target)
-            if not cand.is_file() and (base / target).is_file():
-                cand = base / target
+            raw_cand = (base / rel_dir / target) if rel_dir else (base / target)
+            try:
+                cand = raw_cand.resolve()
+                cand.relative_to(base)
+            except (OSError, ValueError):
+                emit_fn(f"{_BRED}cat:{_RESET} Chặn đường dẫn ngoài thư mục kho `{target}`.\n")
+                return 1
+            if not cand.is_file():
+                try:
+                    alt = (base / target).resolve()
+                    alt.relative_to(base)
+                    if alt.is_file():
+                        cand = alt
+                except (OSError, ValueError):
+                    emit_fn(f"{_BRED}cat:{_RESET} Chặn đường dẫn ngoài thư mục kho `{target}`.\n")
+                    return 1
             if cand.is_file():
                 try:
                     text = cand.read_text(encoding="utf-8", errors="replace")

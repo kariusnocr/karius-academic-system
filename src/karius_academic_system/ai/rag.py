@@ -181,7 +181,8 @@ def _post_json(url: str, payload: Dict[str, Any], headers: Optional[Dict[str, st
         body = exc.read().decode("utf-8", errors="replace")[:400]
         raise RuntimeError(f"Embedding HTTP {exc.code}: {body}") from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Không kết nối được tới dịch vụ Embedding ({url}): {exc.reason}") from exc
+        safe_url = url.split("?", 1)[0]
+        raise RuntimeError(f"Không kết nối được tới dịch vụ Embedding ({safe_url}): {exc.reason}") from exc
 
 
 def embed_texts(
@@ -233,9 +234,10 @@ def embed_texts(
             if not api_key:
                 raise RuntimeError("Thiếu API Key cho Google Gemini Embeddings.")
             vecs = []
-            url = f"{eff_url}/models/{eff_model}:embedContent?key={api_key}"
+            url = f"{eff_url}/models/{eff_model}:embedContent"
+            headers = {"x-goog-api-key": api_key}
             for t in texts:
-                resp = _post_json(url, {"content": {"parts": [{"text": t}]}}, timeout=timeout)
+                resp = _post_json(url, {"content": {"parts": [{"text": t}]}}, headers=headers, timeout=timeout)
                 vals = (resp.get("embedding") or {}).get("values") or []
                 vecs.append(_l2_normalize([float(x) for x in vals]))
             return f"gemini:{eff_model}", vecs
