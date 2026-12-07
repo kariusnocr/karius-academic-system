@@ -1021,6 +1021,11 @@ class StudioProjectManager:
                 raise ValueError(
                     f"Không thể hợp nhất toàn tập vì còn đơn vị chưa được xác nhận: {', '.join(unconfirmed)}"
                 )
+            missing_ir = [it.item_id for it in ordered_items if not _has_valid_ir(it)]
+            if missing_ir:
+                raise ValueError(
+                    f"Không thể hợp nhất toàn tập vì thiếu tệp IR (.kasdoc.json) hợp lệ của đơn vị: {', '.join(missing_ir)}"
+                )
 
         all_blocks: List[DocBlock] = []
         all_footnotes: List[FootnoteItem] = []
@@ -1184,10 +1189,11 @@ class StudioProjectManager:
         skipped_done = 0
         todo: List[StudioTaskItem] = []
         for it in proj.items:
-            if resume and it.status == "completed" and it.ir_json_path and Path(it.ir_json_path).is_file():
+            if resume and it.status == "completed" and _has_valid_ir(it):
                 skipped_done += 1
                 continue
-            if step_by_step and it.status == "awaiting_confirmation":
+            if resume and step_by_step and it.status == "awaiting_confirmation" and _has_valid_ir(it):
+                skipped_done += 1
                 continue
             todo.append(it)
 

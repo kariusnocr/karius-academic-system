@@ -1038,3 +1038,92 @@ def test_run_project_step_by_step_and_time_window_offset(tmp_path: Path) -> None
     assert len(turn_blocks) >= 1
     assert all((b.timestamp_start or 0.0) >= 5.0 for b in turn_blocks)
 
+
+def test_confirmed_missing_ir_blocked_and_step_by_step_resume_semantics(tmp_path: Path) -> None:
+    # 1. merge_project_documents(..., require_all_confirmed=True) phải chặn nếu .kasdoc.json của đơn vị đã xác nhận bị xóa
+    adts_p = tmp_path / "bai_giang_missing_ir.aac"
+    adts_p.write_bytes(_make_synthetic_adts(560, sr_idx=3, channels=2, payload_len=16))
+
+    mgr = StudioProjectManager(tmp_path / "projects")
+    proj = mgr.create_rolling_audio_project("Bai Giang Missing IR", adts_p, max_unit_sec=6.0)
+    for uid in ("unit_01", "unit_02"):
+        mgr.record_unit_document(
+            proj.project_id,
+            uid,
+            CanonicalDocument(
+                metadata=DocumentMetadata(title=uid),
+                blocks=[DocBlock(block_type=BlockType.PARAGRAPH, text=f"Nội dung {uid}.")],
+            ),
+        )
+        mgr.confirm_unit(proj.project_id, uid)
+
+    confirmed_proj = mgr.get_project(proj.project_id)
+    assert confirmed_proj is not None
+    u2_ir = Path(confirmed_proj.items[1].ir_json_path)
+    assert u2_ir.is_file()
+    u2_ir.unlink()
+
+    ckpt_path = Path(confirmed_proj.work_dir) / "studio_project.json"
+    before_bytes = ckpt_path.read_bytes()
+    merged_dir = Path(confirmed_proj.output_dir) / "_merged"
+    assert not merged_dir.exists()
+
+    with pytest.raises(ValueError, match="unit_02"):
+        mgr.merge_project_documents(confirmed_proj, require_all_confirmed=True)
+    assert ckpt_path.read_bytes() == before_bytes
+    assert not merged_dir.exists()
+
+    # 2. run_project(..., resume=False/True, step_by_step=True) tôn trọng resume và kiểm tra _has_valid_ir
+    wav_p = _make_synthetic_wav(
+        tmp_path / "lecture_resume.wav",
+        dur_sec=12.0,
+        speech_windows=((0.5, 5.2), (6.4, 11.2)),
+    )
+    proj2 = mgr.create_rolling_audio_project("Bai Giang Step Resume", wav_p, max_unit_sec=6.0, engine="vad_only")
+    assert len(proj2.items) == 2
+
+    res1 = mgr.run_project(proj2.project_id, step_by_step=True)
+    assert res1["ok"] is True
+    p1 = mgr.get_project(proj2.project_id)
+    assert p1 is not None
+    assert p1.items[0].status == "awaiting_confirmation"
+    assert p1.items[1].status == "pending"
+
+    # Đánh dấu sentinel vào IR của unit_01 để xác nhận resume=False thực sự chạy lại unit_01
+    u1_ir_path = Path(p1.items[0].ir_json_path)
+    sentinel_doc = CanonicalDocument.load(u1_ir_path)
+    sentinel_doc.metadata.extra["sentinel"] = "old_run"
+    sentinel_doc.save(u1_ir_path)
+
+    res_rerun = mgr.run_project(proj2.project_id, resume=False, step_by_step=True)
+    assert res_rerun["ok"] is True
+    assert res_rerun["skipped_from_checkpoint"] == 0
+    p_rerun = mgr.get_project(proj2.project_id)
+    assert p_rerun is not None
+    assert p_rerun.items[0].status == "awaiting_confirmation"
+    assert p_rerun.items[1].status == "pending"
+    reloaded_u1_doc = CanonicalDocument.load(Path(p_rerun.items[0].ir_json_path))
+    assert "sentinel" not in reloaded_u1_doc.metadata.extra
+
+    # Xóa IR của unit_01 -> resume=True + step_by_step=True phải chạy lại unit_01 thay vì bỏ qua
+    Path(p_rerun.items[0].ir_json_path).unlink()
+    res_missing = mgr.run_project(proj2.project_id, resume=True, step_by_step=True)
+    assert res_missing["ok"] is True
+    assert res_missing["skipped_from_checkpoint"] == 0
+    p_missing = mgr.get_project(proj2.project_id)
+    assert p_missing is not None
+    assert p_missing.items[0].status == "awaiting_confirmation"
+    assert Path(p_missing.items[0].ir_json_path).is_file()
+    assert p_missing.items[1].status == "pending"
+
+    # Khi unit_01 đã có IR hợp lệ -> resume=True + step_by_step=True bỏ qua unit_01 (đếm skipped_from_checkpoint=1) và chạy unit_02
+    res_next = mgr.run_project(proj2.project_id, resume=True, step_by_step=True)
+    assert res_next["ok"] is True
+    assert res_next["skipped_from_checkpoint"] == 1
+    p_next = mgr.get_project(proj2.project_id)
+    assert p_next is not None
+    assert p_next.items[0].status == "awaiting_confirmation"
+    assert p_next.items[1].status == "awaiting_confirmation"
+    assert Path(p_next.items[1].ir_json_path).is_file()
+
+
