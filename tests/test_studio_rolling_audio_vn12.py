@@ -34,6 +34,13 @@ from karius_academic_system.studio.core.ir import (
     FootnoteItem,
     InlineRun,
     TableData,
+    TranscriptSegment,
+)
+from karius_academic_system.studio.core.normalizer import (
+    PersonalLexicon,
+    normalize_document,
+    normalize_text,
+    normalize_v6_filename,
 )
 
 
@@ -542,3 +549,144 @@ def test_standard_vn_12_code_block_and_colored_inline_runs_stay_pure_black_tnr(t
         legacy_root = ET.fromstring(zf.read("word/document.xml"))
     for color_el in legacy_root.iter(f"{_W_NS}color"):
         assert color_el.attrib.get(f"{_W_NS}val", "") != ""
+
+
+def test_normalize_v6_filename_strips_zero_width() -> None:
+    cleaned = normalize_v6_filename("19.06, 2 thg 12\u200b")
+    assert "\u200b" not in cleaned
+    assert cleaned == "19.06, 2 thg 12"
+
+    # Kiểm tra toàn bộ nhóm ký tự zero-width / BOM ([\ufeff\u200b-\u200d\u2060]) ở giữa từ và phần mở rộng
+    cleaned_all = normalize_v6_filename(
+        "\ufeffBài\u200b giảng\u200c số\u200d 01\u2060",
+        author="Giảng\u200b viên",
+        ext="docx\u200b",
+    )
+    for zw in ("\ufeff", "\u200b", "\u200c", "\u200d", "\u2060"):
+        assert zw not in cleaned_all
+    assert cleaned_all == "Bài giảng số 01 - Giảng viên.docx"
+
+
+def test_preserve_verbatim_ignores_default_lexicon_and_preserves_mid_sentence_runs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kas_data_dir = tmp_path / "kas_data"
+    lex_path = kas_data_dir / "studio" / "personal_lexicon.json"
+    lex_path.parent.mkdir(parents=True, exist_ok=True)
+    lex_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "rules": {"bài giảng": "BÀI_GIẢNG_SỬA"},
+                "regex_rules": [],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("KAS_DATA_DIR", str(kas_data_dir))
+
+    doc = CanonicalDocument(
+        metadata=DocumentMetadata(title="Biên bản ghi âm", source_type="audio_transcript"),
+        blocks=[
+            DocBlock(
+                block_type=BlockType.TRANSCRIPT_TURN,
+                speaker="Giảng viên",
+                timestamp_start=0.0,
+                timestamp_end=15.0,
+                text="ừm và và vấn để bài giảng\u200b",
+            ),
+            DocBlock(
+                block_type=BlockType.PARAGRAPH,
+                text="khái niệm phồn thực trong văn hóa",
+                runs=[
+                    InlineRun(text="khái niệm "),
+                    InlineRun(text="phồn thực", italic=True),
+                    InlineRun(text=" trong văn hóa"),
+                ],
+            ),
+            DocBlock(
+                block_type=BlockType.TABLE,
+                table_data=TableData(
+                    table_id="t1",
+                    caption="vấn để bài giảng\u200b",
+                    rows=[["vấn để", "và và bài giảng\u200b"]],
+                ),
+            ),
+        ],
+        footnotes=[FootnoteItem(footnote_id="1", text="vấn để bài giảng\u200b")],
+        transcript_segments=[
+            TranscriptSegment(start_sec=0.0, end_sec=15.0, text="ừm và và vấn để bài giảng\u200b"),
+        ],
+    )
+
+    doc_v, _ = normalize_document(doc, preserve_verbatim=True, remove_asr_fillers=True)
+
+    turn_text = doc_v.blocks[0].text
+    assert "\u200b" not in turn_text
+    assert turn_text == "ừm và và vấn để bài giảng"
+    assert "BÀI_GIẢNG_SỬA" not in turn_text
+
+    para_runs = [r.text for r in doc_v.blocks[1].runs]
+    assert para_runs == ["khái niệm ", "phồn thực", " trong văn hóa"]
+    assert doc_v.blocks[1].text == "khái niệm phồn thực trong văn hóa"
+
+    tbl_data = doc_v.blocks[2].table_data
+    assert tbl_data is not None
+    assert tbl_data.caption == "vấn để bài giảng"
+    assert tbl_data.rows == [["vấn để", "và và bài giảng"]]
+    assert doc_v.footnotes[0].text == "vấn để bài giảng"
+    assert doc_v.transcript_segments[0].text == "ừm và và vấn để bài giảng"
+
+    # Kiểm tra trực tiếp normalize_text(..., preserve_verbatim=True):
+    # bỏ qua _BROKEN_COMMA_RX, VIETNAMESE_OCR_FIXES, _ASR_FILLER_RX, _STUTTER_RX và auto-cap,
+    # nhưng vẫn chuẩn hóa kỹ thuật (NFC, zero-width, PUA, dehyphen, khoảng trắng dấu câu) và lexicon/custom tường minh
+    explicit_lex = PersonalLexicon(tmp_path / "explicit_lex.json")
+    explicit_lex.add_rule("từ_cũ", "từ_mới", save=False)
+    verbatim_out, _ = normalize_text(
+        "ho\u0323c. nhưng vấn để \uf061 ngu-\nyên\u200b ( thử ) từ_cũ mã_x",
+        mode="ocr",
+        preserve_verbatim=True,
+        lexicon=explicit_lex,
+        custom_replacements=[(r"mã_x", "MÃ_Y")],
+    )
+    assert verbatim_out == "học. nhưng vấn để α nguyên (thử) từ_mới MÃ_Y"
+
+    # Đối chứng: khi preserve_verbatim=False và use_default_lexicon=True, từ điển mặc định trên đĩa SẼ được áp dụng
+    doc_default_lex = CanonicalDocument(
+        metadata=DocumentMetadata(title="Đối chứng lexicon", source_type="audio_transcript"),
+        blocks=[DocBlock(block_type=BlockType.TRANSCRIPT_TURN, text="bài giảng")],
+    )
+    doc_default_lex_norm, _ = normalize_document(doc_default_lex, preserve_verbatim=False, use_default_lexicon=True)
+    assert doc_default_lex_norm.blocks[0].text == "BÀI_GIẢNG_SỬA"
+
+    # Kiểm tra multi-run casing ở chế độ ASR thông thường (preserve_verbatim=False):
+    # chỉ run đầu tiên được viết hoa, các run giữa câu giữ nguyên chữ thường (kể cả khi run có zero-width ở biên)
+    doc2 = CanonicalDocument(
+        metadata=DocumentMetadata(title="Kiểm thử multi-run ASR", source_type="audio_transcript"),
+        blocks=[
+            DocBlock(
+                block_type=BlockType.PARAGRAPH,
+                text="khái niệm phồn thực trong văn hóa",
+                runs=[
+                    InlineRun(text="khái niệm "),
+                    InlineRun(text="phồn thực", italic=True),
+                    InlineRun(text="\u200b trong văn hóa"),
+                ],
+            ),
+            DocBlock(
+                block_type=BlockType.PARAGRAPH,
+                text="x là biến",
+                runs=[
+                    InlineRun(text="x", code=True),
+                    InlineRun(text=" là biến"),
+                ],
+            ),
+        ],
+    )
+    doc2_norm, _ = normalize_document(doc2, mode="asr", preserve_verbatim=False, use_default_lexicon=False)
+    assert [r.text for r in doc2_norm.blocks[0].runs] == ["Khái niệm ", "phồn thực", " trong văn hóa"]
+    assert doc2_norm.blocks[0].text == "Khái niệm phồn thực trong văn hóa"
+    assert [r.text for r in doc2_norm.blocks[1].runs] == ["x", " là biến"]
+    assert doc2_norm.blocks[1].text == "x là biến"
