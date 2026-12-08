@@ -116,4 +116,5 @@ kas desktop --browser --stdlib && kas mcp config --client claude
   - [Báo cáo Kiểm toán Bảo mật & Chất lượng G0–G6 (M10)](docs/migration/M10_HARDENING_AND_G6_READINESS_REPORT.md)
   - [Nhật ký thay đổi KAS NEXT (`CHANGELOG_KAS_NEXT.md`)](CHANGELOG_KAS_NEXT.md)
   - [Bộ 15 Quyết định Kiến trúc (`docs/adr/`)](docs/adr/README.md)
+  - [**Khu kết nối AI Agent thuần Python cho Antigravity & Claude Code (`python_mcp_hub/`)**](python_mcp_hub/README.md)
 

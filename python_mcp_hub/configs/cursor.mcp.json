@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "karius-academic-system": {
+      "command": "python3",
+      "args": [
+        "<REPO_ROOT>/python_mcp_hub/server.py",
+        "serve",
+        "--stdio",
+        "--policy",
+        "read_only"
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "PYTHONPATH": "<REPO_ROOT>/src"
+      }
+    }
+  }
+}
