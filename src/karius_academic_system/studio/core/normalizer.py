@@ -206,6 +206,8 @@ _BROKEN_COMMA_RX = re.compile(
 _ASR_FILLER_RX = re.compile(r"(?:^|(?<=\s))(?:ừm+|ờm+|à\s+thì|kiểu\s+như\s+là|uh+|um+)(?=[,\.\s]|$)", re.I)
 _STUTTER_RX = re.compile(r"\b(\w{2,})\s+\1\b", re.I | re.UNICODE)
 _DEHYPHEN_RX = re.compile(r"([A-Za-zÀ-Ỹà-ỹĐđ]{2,})-\s*\n\s*([a-zà-ỹđ]{2,})")
+_ZERO_WIDTH_RX = re.compile(r"[\ufeff\u200b-\u200d\u2060]")
+_CTRL_ZERO_WIDTH_RX = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufeff\u200b-\u200d\u2060]")
 
 
 @dataclass
@@ -387,6 +389,8 @@ def normalize_text(
     custom_replacements: Optional[Sequence[Tuple[str, str]]] = None,
     lexicon: Optional[PersonalLexicon] = None,
     audit_log: Optional[List[Dict[str, str]]] = None,
+    preserve_verbatim: bool = False,
+    capitalize_start: bool = True,
 ) -> Tuple[str, Dict[str, int]]:
     """Chuẩn hóa một khối văn bản mà bảo toàn tối đa ngữ nghĩa & ký tự đa ngôn ngữ."""
     stats = {"pua": 0, "dehyphen": 0, "ortho": 0, "punct": 0, "asr": 0, "total": 0}
@@ -395,7 +399,7 @@ def normalize_text(
 
     s = unicodedata.normalize("NFC", text)
     # Xoá ký tự điều khiển ẩn / BOM / zero-width
-    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufeff\u200b-\u200d\u2060]", "", s)
+    s = _CTRL_ZERO_WIDTH_RX.sub("", s)
 
     s, pua_cnt = map_symbol_pua(s)
     stats["pua"] += pua_cnt
@@ -408,7 +412,7 @@ def normalize_text(
     s = re.sub(r"\n{3,}", "\n\n", s).strip()
 
     # Sửa lỗi dấu phẩy bị OCR đọc nhầm thành dấu chấm
-    if mode in {"ocr", "htr"} and not is_heading:
+    if not preserve_verbatim and mode in {"ocr", "htr"} and not is_heading:
         def _comma_repl(m: re.Match[str]) -> str:
             stats["punct"] += 1
             if audit_log is not None and len(audit_log) < 60:
@@ -418,7 +422,7 @@ def normalize_text(
         s = _BROKEN_COMMA_RX.sub(_comma_repl, s)
 
     # Sửa chính tả theo ngữ cảnh tiếng Việt học thuật
-    if mode in {"ocr", "htr", "asr", "generic"}:
+    if not preserve_verbatim and mode in {"ocr", "htr", "asr", "generic"}:
         for rx, repl in VIETNAMESE_OCR_FIXES:
             new_s, n = rx.subn(repl, s)
             if n > 0:
@@ -447,7 +451,7 @@ def normalize_text(
                 stats["ortho"] += n
 
     # Làm sạch riêng cho bản gỡ băng ghi âm (ASR)
-    if mode == "asr":
+    if not preserve_verbatim and mode == "asr":
         if remove_asr_fillers:
             new_s, n = _ASR_FILLER_RX.subn("", s)
             if n > 0:
@@ -459,7 +463,7 @@ def normalize_text(
             s = new_s
             stats["asr"] += n_stut
         # Viết hoa chữ cái đầu đoạn nói nếu chưa hoa
-        if s and s[0].islower():
+        if capitalize_start and s and s[0].islower():
             s = s[0].upper() + s[1:]
             stats["asr"] += 1
 
@@ -486,10 +490,11 @@ def normalize_document(
     custom_replacements: Optional[Sequence[Tuple[str, str]]] = None,
     lexicon: Optional[PersonalLexicon] = None,
     use_default_lexicon: bool = True,
+    preserve_verbatim: bool = False,
 ) -> Tuple[CanonicalDocument, NormalizationReport]:
     """Chuẩn hóa toàn bộ một `CanonicalDocument` (bảo toàn code/equation nguyên gốc)."""
     eff_lex = lexicon
-    if eff_lex is None and use_default_lexicon:
+    if eff_lex is None and use_default_lexicon and not preserve_verbatim:
         default_p = get_default_lexicon_path()
         if default_p.is_file():
             eff_lex = PersonalLexicon(default_p)
@@ -527,13 +532,22 @@ def normalize_document(
                         custom_replacements=custom_replacements,
                         lexicon=eff_lex,
                         audit_log=report.sample_repairs,
+                        preserve_verbatim=preserve_verbatim,
                     )
                     _accumulate(report, st)
                     norm_row.append(nc)
                 new_rows.append(norm_row)
             blk.table_data.rows = new_rows
             if blk.table_data.caption:
-                blk.table_data.caption, st = normalize_text(blk.table_data.caption, mode=eff_mode, is_heading=True, lexicon=eff_lex)
+                blk.table_data.caption, st = normalize_text(
+                    blk.table_data.caption,
+                    mode=eff_mode,
+                    is_heading=True,
+                    custom_replacements=custom_replacements,
+                    lexicon=eff_lex,
+                    audit_log=report.sample_repairs,
+                    preserve_verbatim=preserve_verbatim,
+                )
                 _accumulate(report, st)
             report.blocks_processed += 1
             new_blocks.append(blk)
@@ -541,8 +555,11 @@ def normalize_document(
 
         if blk.runs:
             new_runs: List[InlineRun] = []
+            saw_start_content = False
             for r in blk.runs:
                 if r.code or r.footnote_ref:
+                    if r.text.strip():
+                        saw_start_content = True
                     new_runs.append(r)
                 else:
                     nt, st = normalize_text(
@@ -553,11 +570,18 @@ def normalize_document(
                         custom_replacements=custom_replacements,
                         lexicon=eff_lex,
                         audit_log=report.sample_repairs,
+                        preserve_verbatim=preserve_verbatim,
+                        capitalize_start=not saw_start_content,
                     )
-                    # Giữ khoảng trắng đầu/cuối run để không dính chữ giữa các run
-                    lead = " " if r.text.startswith(" ") and not nt.startswith(" ") else ""
-                    trail = " " if r.text.endswith(" ") and not nt.endswith(" ") else ""
-                    r.text = f"{lead}{nt}{trail}"
+                    raw_vis = _CTRL_ZERO_WIDTH_RX.sub("", r.text)
+                    if nt:
+                        saw_start_content = True
+                        # Giữ khoảng trắng đầu/cuối run để không dính chữ giữa các run
+                        lead = " " if raw_vis.startswith(" ") and not nt.startswith(" ") else ""
+                        trail = " " if raw_vis.endswith(" ") and not nt.endswith(" ") else ""
+                        r.text = f"{lead}{nt}{trail}"
+                    else:
+                        r.text = " " if (raw_vis.startswith(" ") or raw_vis.endswith(" ")) else ""
                     _accumulate(report, st)
                     new_runs.append(r)
             blk.runs = new_runs
@@ -574,6 +598,7 @@ def normalize_document(
             custom_replacements=custom_replacements,
             lexicon=eff_lex,
             audit_log=report.sample_repairs,
+            preserve_verbatim=preserve_verbatim,
         )
         blk.text = norm_txt
         _accumulate(report, st)
@@ -581,7 +606,14 @@ def normalize_document(
         new_blocks.append(blk)
 
     for fn in doc.footnotes:
-        fn.text, st = normalize_text(fn.text, mode=eff_mode, lexicon=eff_lex, audit_log=report.sample_repairs)
+        fn.text, st = normalize_text(
+            fn.text,
+            mode=eff_mode,
+            custom_replacements=custom_replacements,
+            lexicon=eff_lex,
+            audit_log=report.sample_repairs,
+            preserve_verbatim=preserve_verbatim,
+        )
         _accumulate(report, st)
 
     for seg in doc.transcript_segments:
@@ -592,6 +624,7 @@ def normalize_document(
             custom_replacements=custom_replacements,
             lexicon=eff_lex,
             audit_log=report.sample_repairs,
+            preserve_verbatim=preserve_verbatim,
         )
         _accumulate(report, st)
 
@@ -620,6 +653,7 @@ def normalize_v6_filename(
     """Chuẩn hóa tên tệp theo quy ước Chuẩn V6 của KAS: `Tiêu Đề - Tác Giả - Năm.ext`."""
     def _clean_part(val: str) -> str:
         s = unicodedata.normalize("NFC", val or "")
+        s = _ZERO_WIDTH_RX.sub("", s)
         s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", s)
         s = re.sub(r"\s+", " ", s).strip(" .-_")
         return s
@@ -635,5 +669,5 @@ def normalize_v6_filename(
     stem = " - ".join(parts)
     if len(stem) > max_len:
         stem = stem[:max_len].rstrip(" .-_")
-    clean_ext = ext.lstrip(".").lower().strip()
+    clean_ext = re.sub(r"[\x00-\x1f]", "", _ZERO_WIDTH_RX.sub("", ext)).lstrip(".").lower().strip()
     return f"{stem}.{clean_ext}" if clean_ext else stem

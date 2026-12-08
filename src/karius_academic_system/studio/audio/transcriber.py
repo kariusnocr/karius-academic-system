@@ -208,6 +208,7 @@ def segments_to_canonical_document(
     duration_sec: float = 0.0,
     remove_fillers: bool = False,
     merge_consecutive_speaker: bool = True,
+    preserve_verbatim: bool = False,
 ) -> CanonicalDocument:
     """Chuyển đổi danh sách phân đoạn gỡ băng thành `CanonicalDocument` chuẩn hóa sẵn sàng xuất Word/PDF/PPTX."""
     chapters = segment_transcript_chapters(segments)
@@ -269,7 +270,12 @@ def segments_to_canonical_document(
         blocks=blocks,
         transcript_segments=list(segments),
     )
-    doc, _ = normalize_document(doc, mode="asr", remove_asr_fillers=remove_fillers)
+    doc, _ = normalize_document(
+        doc,
+        mode="asr",
+        remove_asr_fillers=remove_fillers,
+        preserve_verbatim=preserve_verbatim,
+    )
     return doc
 
 
@@ -403,13 +409,26 @@ def transcribe_audio_file(
     max_chunk_sec: float = 600.0,
     max_api_bytes: int = 18 * 1024 * 1024,
     vision_client: Optional[VisionLLMClient] = None,
+    start_sec: Optional[float] = None,
+    end_sec: Optional[float] = None,
+    preserve_verbatim: bool = False,
 ) -> Tuple[CanonicalDocument, TranscriptionResult]:
     """Gỡ băng trọn gói tệp âm thanh/video hoặc chuẩn hóa phụ đề `.srt`/`.vtt` → `(CanonicalDocument, TranscriptionResult)`."""
     p = Path(source_path).resolve()
     warnings: List[str] = []
+    windowed = start_sec is not None or end_sec is not None
 
     if p.suffix.lower() in {".srt", ".vtt"}:
         sub_segs = parse_srt_or_vtt(p.read_text(encoding="utf-8", errors="replace"))
+        if windowed:
+            win_st = max(0.0, float(start_sec or 0.0))
+            if end_sec is not None and float(end_sec) <= win_st:
+                raise ValueError(f"Cửa sổ thời gian không hợp lệ: start_sec={win_st}, end_sec={end_sec}")
+            sub_segs = [
+                s
+                for s in sub_segs
+                if s.end_sec > win_st and (end_sec is None or s.start_sec < float(end_sec))
+            ]
         dur = max((s.end_sec for s in sub_segs), default=0.0)
         if diarize:
             sub_segs = diarize_segments(sub_segs, num_speakers=num_speakers, speaker_map=speaker_map)
@@ -430,6 +449,7 @@ def transcribe_audio_file(
             engine_used=tr.engine_used,
             duration_sec=dur,
             remove_fillers=remove_fillers,
+            preserve_verbatim=preserve_verbatim,
         )
         return doc, tr
 
@@ -451,10 +471,21 @@ def transcribe_audio_file(
 
     work_audio = p
     tmp_dir: Optional[Path] = None
-    if denoise and find_cli_tool("ffmpeg"):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="kas_asr_"))
-        work_audio = prepare_speech_wav(p, tmp_dir / "speech_16k.wav", denoise=True)
+    window_offset = 0.0
+    win_start = max(0.0, float(start_sec or 0.0)) if windowed else 0.0
+    win_end = float(end_sec) if end_sec is not None else analysis.duration_sec
+    if windowed:
+        if end_sec is not None and float(end_sec) <= win_start:
+            raise ValueError(f"Cửa sổ thời gian không hợp lệ: start_sec={win_start}, end_sec={end_sec}")
+        if analysis.duration_sec > 0:
+            if win_start >= analysis.duration_sec:
+                raise ValueError(
+                    f"Mốc bắt đầu {win_start}s vượt quá thời lượng tệp âm thanh ({analysis.duration_sec}s)."
+                )
+            win_end = min(win_end, analysis.duration_sec)
 
+    active_analysis = analysis
+    active_dur = dur
     segs: List[TranscriptSegment] = []
     det_lang = language or "vi"
     eng_label = chosen
@@ -462,10 +493,10 @@ def transcribe_audio_file(
     def _prepare_api_chunks(audio_file: Path) -> List[Tuple[float, Path]]:
         nonlocal tmp_dir
         file_sz = audio_file.stat().st_size if audio_file.is_file() else 0
-        need_chunk = (dur > max_chunk_sec > 0) or (file_sz > max_api_bytes > 0)
+        need_chunk = (active_dur > max_chunk_sec > 0) or (file_sz > max_api_bytes > 0)
         if not need_chunk:
             return [(0.0, audio_file)]
-        ranges = plan_audio_chunks(analysis.speech_intervals, dur, max_chunk_sec=max_chunk_sec)
+        ranges = plan_audio_chunks(active_analysis.speech_intervals, active_dur, max_chunk_sec=max_chunk_sec)
         if len(ranges) <= 1:
             return [(0.0, audio_file)]
         if tmp_dir is None:
@@ -473,9 +504,26 @@ def transcribe_audio_file(
         return slice_audio_chunks(audio_file, ranges, tmp_dir / "chunks")
 
     try:
+        if windowed and win_end > win_start:
+            tmp_dir = Path(tempfile.mkdtemp(prefix="kas_asr_"))
+            win_fmt = "aac" if (p.suffix.lower() != ".wav" and not find_cli_tool("ffmpeg")) else "wav"
+            sliced_win = slice_audio_chunks(p, [(win_start, win_end)], tmp_dir / "window", output_format=win_fmt)
+            if sliced_win:
+                win_off, win_path = sliced_win[0]
+                if win_path != p and win_path.is_file():
+                    work_audio = win_path
+                    window_offset = float(win_off)
+                    active_analysis = analyze_audio_file(work_audio)
+                    active_dur = active_analysis.duration_sec or round(win_end - win_start, 2)
+
+        if denoise and find_cli_tool("ffmpeg"):
+            if tmp_dir is None:
+                tmp_dir = Path(tempfile.mkdtemp(prefix="kas_asr_"))
+            work_audio = prepare_speech_wav(work_audio, tmp_dir / "speech_16k.wav", denoise=True)
+
         if chosen == "faster_whisper" and has_python_module("faster_whisper"):
             segs, det_lang, w_dur = _transcribe_faster_whisper(work_audio, language=language, model_size=model_size)
-            dur = dur or w_dur
+            active_dur = active_dur or w_dur
             eng_label = f"faster-whisper({model_size})"
         elif chosen == "whisper_cli" and (find_cli_tool("whisper-cli") or find_cli_tool("whisper")):
             wbin = find_cli_tool("whisper-cli") or find_cli_tool("whisper") or "whisper"
@@ -496,7 +544,7 @@ def transcribe_audio_file(
                     sg.start_sec = round(sg.start_sec + offset_s, 2)
                     sg.end_sec = round(sg.end_sec + offset_s, 2)
                     segs.append(sg)
-                dur = max(dur, offset_s + c_dur)
+                active_dur = max(active_dur, offset_s + c_dur)
             eng_label = f"openai_whisper_api({len(chunk_files)}ch)" if len(chunk_files) > 1 else "openai_whisper_api"
         elif chosen == "gemini_audio":
             chunk_files = _prepare_api_chunks(work_audio)
@@ -513,18 +561,33 @@ def transcribe_audio_file(
                 "Chưa cài động cơ gỡ băng (`faster-whisper`, `whisper-cli`) và chưa cấu hình `OPENAI_API_KEY` / `GEMINI_API_KEY`. "
                 "Đã chạy phân tích VAD để đánh dấu các mốc tiếng nói."
             )
-            for idx, iv in enumerate(analysis.speech_intervals, 1):
+            for idx, iv in enumerate(active_analysis.speech_intervals, 1):
+                disp_st = round(iv.start_sec + window_offset, 2)
+                disp_en = round(iv.end_sec + window_offset, 2)
                 segs.append(
                     TranscriptSegment(
                         start_sec=iv.start_sec,
                         end_sec=iv.end_sec,
-                        text=f"[Đoạn tiếng nói #{idx} — {format_timestamp(iv.start_sec)} → {format_timestamp(iv.end_sec)}, cần gỡ băng]",
+                        text=f"[Đoạn tiếng nói #{idx} — {format_timestamp(disp_st)} → {format_timestamp(disp_en)}, cần gỡ băng]",
                         confidence=0.0,
                     )
                 )
     finally:
         if tmp_dir is not None:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    if window_offset > 0.0 and segs:
+        for sg in segs:
+            sg.start_sec = round(sg.start_sec + window_offset, 2)
+            sg.end_sec = round(sg.end_sec + window_offset, 2)
+    elif windowed and work_audio == p and segs:
+        segs = [
+            sg
+            for sg in segs
+            if sg.end_sec > win_start and (win_end <= win_start or sg.start_sec < win_end)
+        ]
+
+    final_dur = active_dur if windowed else (dur or active_dur)
 
     if diarize and segs:
         segs = diarize_segments(segs, num_speakers=num_speakers, speaker_map=speaker_map)
@@ -535,7 +598,7 @@ def transcribe_audio_file(
         source_path=str(p),
         engine_used=eng_label,
         language=det_lang,
-        duration_sec=dur,
+        duration_sec=final_dur,
         speakers_detected=speakers,
         segments=segs,
         chapters=chapters,
@@ -547,7 +610,8 @@ def transcribe_audio_file(
         source_path=str(p),
         language=det_lang,
         engine_used=eng_label,
-        duration_sec=dur,
+        duration_sec=final_dur,
         remove_fillers=remove_fillers,
+        preserve_verbatim=preserve_verbatim,
     )
     return doc, tr

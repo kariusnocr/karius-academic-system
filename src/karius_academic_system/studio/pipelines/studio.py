@@ -384,6 +384,9 @@ def ingest_to_canonical(
     work_dir: Optional[Path] = None,
     page_from: int = 1,
     page_to: Optional[int] = None,
+    start_sec: Optional[float] = None,
+    end_sec: Optional[float] = None,
+    preserve_verbatim: bool = False,
     auto_deskew: bool = True,
     hybrid_verify: bool = False,
     extract_figures: bool = False,
@@ -428,7 +431,15 @@ def ingest_to_canonical(
             )
         return doc, kind
     if force_mode == "asr":
-        doc, _ = transcribe_audio_file(p, title=title, engine=engine, vision_client=vision_client)
+        doc, _ = transcribe_audio_file(
+            p,
+            title=title,
+            engine=engine,
+            vision_client=vision_client,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            preserve_verbatim=preserve_verbatim,
+        )
         return doc, "audio"
     if force_mode == "lecture":
         doc, _ = video_to_lecture_document(p, title=title, work_dir=work_dir, subtitle_path=subtitle_path, asr_engine=engine)
@@ -481,7 +492,15 @@ def ingest_to_canonical(
         )
         return doc, kind
     if kind in {"audio", "subtitle"}:
-        doc, _ = transcribe_audio_file(p, title=title, engine=engine, vision_client=vision_client)
+        doc, _ = transcribe_audio_file(
+            p,
+            title=title,
+            engine=engine,
+            vision_client=vision_client,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            preserve_verbatim=preserve_verbatim,
+        )
         return doc, kind
     if kind == "video":
         doc, _ = video_to_lecture_document(p, title=title, work_dir=work_dir, subtitle_path=subtitle_path, asr_engine=engine)
@@ -511,6 +530,9 @@ def run_studio_pipeline(
     extract_figures: bool = False,
     page_from: int = 1,
     page_to: Optional[int] = None,
+    start_sec: Optional[float] = None,
+    end_sec: Optional[float] = None,
+    preserve_verbatim: bool = False,
     max_workers: int = 2,
     progress_callback: Optional[Callable[[int, int, str], None]] = None,
     subtitle_path: Optional[Path] = None,
@@ -533,6 +555,9 @@ def run_studio_pipeline(
         work_dir=out_dir / "_work",
         page_from=page_from,
         page_to=page_to,
+        start_sec=start_sec,
+        end_sec=end_sec,
+        preserve_verbatim=preserve_verbatim,
         auto_deskew=auto_deskew,
         hybrid_verify=hybrid_verify,
         extract_figures=extract_figures,
@@ -548,7 +573,7 @@ def run_studio_pipeline(
     if progress_callback:
         progress_callback(2, 5, "Đang chuẩn hóa Unicode, chính tả tiếng Việt & Từ điển cá nhân")
 
-    doc, norm_rep = normalize_document(doc, mode="auto")
+    doc, norm_rep = normalize_document(doc, mode="auto", preserve_verbatim=preserve_verbatim)
 
     base_name = normalize_v6_filename(doc.metadata.title or src.stem, max_len=80)
     ir_path = doc.save(out_dir / f"{base_name}.kasdoc.json")
