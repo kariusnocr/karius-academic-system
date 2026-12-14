@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KAS Skill Registry Entry v1",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "path",
+    "status",
+    "capabilities",
+    "dependencies"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "edition": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "validated",
+        "active",
+        "deprecated",
+        "blocked",
+        "retired"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "required",
+              "optional",
+              "conflicts_with"
+            ]
+          },
+          "version_range": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "risk_level": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "platform_constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

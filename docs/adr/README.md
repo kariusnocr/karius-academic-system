@@ -20,3 +20,5 @@
 | [ADR-013](ADR-013-native-ffi-multimodal-processing.md) | Rust FFI PoC (M2.5), `pdfrx` PDF Engine & Python Compatibility Worker cho OCR/HTR/ASR | `Accepted` | M2.5 / M6 |
 | [ADR-014](ADR-014-dart-mcp-server-and-security.md) | Dart MCP `2026-07-28` Server (stdio + Streamable HTTP) & Phòng thủ 3 Lớp Hoàn chỉnh | `Accepted` | M9 |
 | [ADR-015](ADR-015-dart-plugin-sdk-capability-model.md) | Dart Plugin SDK & Mô hình Capability Ít Đặc Quyền (Thay Dynamic Python Execution) | `Accepted` | M9 |
+| [ADR-016](ADR-016-digitizer-ssot-multichannel-and-self-evolution.md) | KAS – Digitizer Studio SSOT Đa Kênh (4 Phương Thức), Canonical IR v2.2, Lưu Mã Nguồn Dự Án & Tự Hoàn Thiện 4 Tầng | `Accepted` | R0–R7 |
+

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas:digitizer-studio:schemas:evaluation-case",
+  "title": "KAS Evaluation Case",
+  "type": "object",
+  "required": [
+    "case_id",
+    "level",
+    "task",
+    "expected_properties",
+    "prohibited_behaviors",
+    "severity"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string"
+    },
+    "level": {
+      "enum": [
+        "skill",
+        "workflow",
+        "system"
+      ]
+    },
+    "task": {
+      "type": "string"
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "expected_properties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "prohibited_behaviors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "rubric": {
+      "type": "object"
+    },
+    "environment": {
+      "type": "object"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,16 @@
+{
+  "case_id": "example-001",
+  "level": "skill",
+  "task": "Describe a representative task.",
+  "fixtures": [],
+  "expected_properties": [
+    "Expected behavior"
+  ],
+  "prohibited_behaviors": [
+    "Prohibited behavior"
+  ],
+  "severity": "medium",
+  "rubric": {},
+  "environment": {},
+  "tags": []
+}

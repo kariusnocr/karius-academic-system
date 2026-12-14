@@ -1,0 +1,21 @@
+{
+  "task_id": "task-001",
+  "goal": "user-defined outcome",
+  "status": "planned",
+  "acceptance_criteria": [],
+  "constraints": [],
+  "tasks": [
+    {
+      "id": "step-001",
+      "name": "inspect inputs",
+      "status": "queued",
+      "depends_on": [],
+      "required_capabilities": [],
+      "output_artifacts": [],
+      "verification": []
+    }
+  ],
+  "approval_gates": [],
+  "risks": [],
+  "checkpoints": []
+}

@@ -1,0 +1,45 @@
+{
+  "job_id": "replace-with-stable-id",
+  "package_version": "2.3.0",
+  "ir_schema_version": "2.2.0",
+  "created_at": null,
+  "status": "planned",
+  "profile": ["academic"],
+  "inputs": [
+    {
+      "asset_id": "asset-001",
+      "source_name": "source-file-name",
+      "media_type": "application/pdf",
+      "size_bytes": null,
+      "sha256": null,
+      "page_count_or_duration": null,
+      "language_hints": [],
+      "processing_location": "unknown",
+      "immutable": true
+    }
+  ],
+  "scope": {
+    "requested_outputs": ["docx"],
+    "destination": "user-specified",
+    "external_processing_authorized": false,
+    "overwrite_authorized": false
+  },
+  "capabilities": {},
+  "plan": [],
+  "engines_used": [],
+  "coverage": {
+    "units_total": null,
+    "processed": 0,
+    "skipped": 0,
+    "failed": 0,
+    "not_attempted": 0
+  },
+  "quality": {
+    "gates": [],
+    "metrics": [],
+    "review_open": 0,
+    "limitations": []
+  },
+  "outputs": [],
+  "events": []
+}

@@ -1,0 +1,720 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas:digitizer-studio:canonical-ir:2.2.0",
+  "title": "Portable Digitizer Document IR 2.2",
+  "description": "Platform-neutral document interchange schema for multimodal extraction, provenance, review and academic preservation.",
+  "type": "object",
+  "required": [
+    "ir_version",
+    "document_id",
+    "created_at",
+    "source_assets",
+    "content"
+  ],
+  "properties": {
+    "ir_version": {
+      "const": "2.2.0"
+    },
+    "document_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edition": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "publisher": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "publication_year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "isbn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "source_assets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/sourceAsset"
+      }
+    },
+    "content": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/contentUnit"
+      }
+    },
+    "review_events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reviewEvent"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "extensions": {
+      "type": "object"
+    },
+    "language_profile": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "primary_language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "languages_present": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scripts_present": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Latn",
+              "Hans",
+              "Hant",
+              "Hani",
+              "Hira",
+              "Kana",
+              "Hang",
+              "Other"
+            ]
+          }
+        },
+        "chinese_variety": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "script_status": {
+          "enum": [
+            "observed",
+            "inferred",
+            "user_specified",
+            "unknown"
+          ]
+        },
+        "writing_direction": {
+          "enum": [
+            "horizontal_ltr",
+            "vertical_rtl_columns",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "segmentation_profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conversion_applied": {
+          "const": false
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "sourceAsset": {
+      "type": "object",
+      "required": [
+        "asset_id",
+        "media_type",
+        "name"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "media_type": {
+          "enum": [
+            "application/pdf",
+            "image",
+            "audio",
+            "video",
+            "text",
+            "other"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "uri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "page_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "language_hints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "script_hints": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Latn",
+              "Hans",
+              "Hant",
+              "Hani",
+              "Hira",
+              "Kana",
+              "Hang",
+              "Other"
+            ]
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "contentUnit": {
+      "type": "object",
+      "required": [
+        "unit_id",
+        "unit_type",
+        "blocks"
+      ],
+      "properties": {
+        "unit_id": {
+          "type": "string"
+        },
+        "unit_type": {
+          "enum": [
+            "page",
+            "audio_segment",
+            "video_segment",
+            "document_section",
+            "other"
+          ]
+        },
+        "page_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "printed_page_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "frame_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "block": {
+      "type": "object",
+      "required": [
+        "block_id",
+        "block_type",
+        "reading_order",
+        "provenance"
+      ],
+      "properties": {
+        "block_id": {
+          "type": "string"
+        },
+        "block_type": {
+          "enum": [
+            "title",
+            "heading",
+            "paragraph",
+            "list",
+            "list_item",
+            "table",
+            "table_cell",
+            "figure",
+            "caption",
+            "equation",
+            "footnote",
+            "endnote",
+            "citation",
+            "bibliography_entry",
+            "transcript",
+            "speaker_label",
+            "header",
+            "footer",
+            "page_number",
+            "marginalia",
+            "other"
+          ]
+        },
+        "reading_order": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text_raw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text_normalized": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bbox": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "parent_block_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        },
+        "structure": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "review_status": {
+          "enum": [
+            "unreviewed",
+            "flagged",
+            "approved",
+            "corrected",
+            "rejected"
+          ]
+        },
+        "script": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "Latn",
+            "Hans",
+            "Hant",
+            "Hani",
+            "Hira",
+            "Kana",
+            "Hang",
+            "Other",
+            null
+          ]
+        },
+        "text_transliterated": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text_translation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "segmentation": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "start_char": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "end_char": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "token_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "confidence": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "raw_score": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "score_scale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "calibrated_probability": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "calibration_profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "asset_id"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "page_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "printed_page_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "frame_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "bbox": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unit_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transformations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "details": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "writing_direction": {
+          "enum": [
+            "horizontal_ltr",
+            "vertical_rtl_columns",
+            "mixed",
+            "unknown"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "reviewEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "block_id",
+        "decision",
+        "timestamp"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "block_id": {
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "accept",
+            "edit",
+            "reject_suggestion",
+            "defer"
+          ]
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewer_role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

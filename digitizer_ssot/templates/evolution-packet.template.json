@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "packet_id": "evo-example-001",
+  "project_id": "proj-example-001",
+  "created_at": "2026-12-14T00:00:00Z",
+  "kas_ssot_version": "1.2.0",
+  "delivery_channel": "kas_app",
+  "redaction_verified": true,
+  "metrics": {
+    "unit_count": 0,
+    "source_chars": 0,
+    "output_chars": 0,
+    "fpr": 1.0,
+    "estimated_cer": null,
+    "estimated_wer": null,
+    "tokens_estimated": null,
+    "tokens_actual": null,
+    "vlm_escalation_rate": null
+  },
+  "recurring_defects": [],
+  "candidate_improvements": []
+}

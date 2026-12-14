@@ -1,0 +1,22 @@
+{
+  "adapter_id": "example-file-reader",
+  "version": "1.0.0",
+  "capability": "file.read",
+  "provider": "host",
+  "operation": "read_file",
+  "input_schema": {
+    "type": "object"
+  },
+  "output_schema": {
+    "type": "object"
+  },
+  "auth_scope": [
+    "files.read"
+  ],
+  "side_effects": false,
+  "idempotency": "idempotent",
+  "timeout": 30000,
+  "retry_policy": "bounded-transient-only",
+  "availability": "unknown",
+  "error_mapping": {}
+}
