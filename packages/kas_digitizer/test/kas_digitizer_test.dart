@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:kas_core/kas_core.dart';
 import 'package:kas_digitizer/kas_digitizer.dart';
 import 'package:test/test.dart';
 
@@ -25,20 +26,27 @@ void main() {
   });
 
   group(
-    'PythonDigitizerWorkerClient (Real Dart <-> Python stdio JSON-RPC)',
+    'PythonDigitizerWorkerClient (Real Dart <-> Python stdio JSON-RPC v2)',
     () {
       test(
-          'handshakes protocol v1, runs isolated digitizer job, exports IR v2 Markdown, and shuts down cleanly',
+          'handshakes protocol v2, streams progress, emits IR v2.2 + IPLCP snapshot, enforces VaultRootJail, and shuts down cleanly',
           () async {
         final workerScript = File('../../scripts/kas_digitizer_worker.py');
         expect(workerScript.existsSync(), isTrue);
 
         final tmp = await Directory.systemTemp.createTemp(
-          'kas_digitizer_test_',
+          'kas_digitizer_v2_',
         );
         addTearDown(() => tmp.delete(recursive: true));
-        final sampleTxt = File('${tmp.path}/scan_page_1.txt')
-          ..writeAsStringSync('Chương 1: Giới hạn và liên tục của hàm số.');
+        final vaultDir = Directory('${tmp.path}/vault')..createSync();
+        final outsideDir = Directory('${tmp.path}/outside')..createSync();
+        final sampleTxt = File('${vaultDir.path}/scan_page_1.txt')
+          ..writeAsStringSync(
+            '# Chương 1\n\nGiới hạn và liên tục của hàm số năm 2026.',
+          );
+        final outsideFile = File('${outsideDir.path}/secret.txt')
+          ..writeAsStringSync('Outside vault secret.');
+        final projectDir = Directory('${vaultDir.path}/proj_r1');
 
         final client = PythonDigitizerWorkerClient(
           pythonExecutable: Platform.isWindows ? 'python' : 'python3',
@@ -53,27 +61,71 @@ void main() {
           reason: handshake.failureOrNull?.toString(),
         );
         final caps = handshake.valueOrNull!;
-        expect(caps.protocolVersion, 1);
+        expect(caps.protocolVersion, 2);
+        expect(caps.canonicalIrVersion, '2.2.0');
+        expect(caps.egressDefault, 'offline');
         expect(
           caps.supportedPipelines,
-          containsAll(['ocr', 'htr', 'asr', 'vad']),
+          containsAll(['ocr', 'htr', 'asr', 'vad', 'multimodal']),
         );
 
-        final jobRes = await client.runJob(
+        final budgetRes = await client.estimateBudget(
+          estimatedChars: 120000,
+          pageCount: 50,
+          edition: 'normal',
+          sourceKind: 'pdf_scan',
+        );
+        expect(budgetRes.isOk, isTrue);
+        expect(
+          budgetRes.valueOrNull!['orchestration_mode'],
+          'orchestrator_workers',
+        );
+
+        final progressStages = <String>[];
+        final v22Res = await client.runJobV22(
           sourcePath: sampleTxt.path,
           pipeline: DigitizerPipelineKind.ocr,
           language: 'vi',
+          vaultRoot: vaultDir.path,
+          projectDir: projectDir.path,
+          deliveryChannel: 'kas_cli',
+          onProgress: (ev) => progressStages.add(ev.stage),
         );
-        expect(jobRes.isOk, isTrue, reason: jobRes.failureOrNull?.toString());
-        final ir = jobRes.valueOrNull!;
-        expect(ir.schemaVersion, '2.0');
-        expect(ir.blocks.single.text, contains('Giới hạn và liên tục'));
-        expect(ir.toMarkdown(), contains('digitizer_ir: "2.0"'));
+        expect(v22Res.isOk, isTrue, reason: v22Res.failureOrNull?.toString());
+        final jobOut = v22Res.valueOrNull!;
+        expect(jobOut.irV22.irVersion, '2.2.0');
+        expect(jobOut.irV22.allBlocks.length, 2);
+        expect(jobOut.legacyIrV20.schemaVersion, '2.0');
+        expect(
+            jobOut.legacyIrV20.toMarkdown(), contains('Giới hạn và liên tục'));
+        expect(progressStages, containsAll(['start', 'snapshot', 'complete']));
+        expect(
+          File(
+            '${projectDir.path}/04_source_code_snapshot/snapshot_manifest.json',
+          ).existsSync(),
+          isTrue,
+        );
+        expect(
+          File('${projectDir.path}/05_evolution_packet/telemetry_summary.json')
+              .existsSync(),
+          isTrue,
+        );
 
-        // Missing source file returns structured error without crashing worker process!
-        final missingRes = await client.runJob(
-          sourcePath: '${tmp.path}/missing.pdf',
+        // VaultRootJail rejects files outside vaultRoot with KasPermissionFailure.
+        final jailRes = await client.runJobV22(
+          sourcePath: outsideFile.path,
           pipeline: DigitizerPipelineKind.ocr,
+          vaultRoot: vaultDir.path,
+        );
+        expect(jailRes.isErr, isTrue);
+        expect(jailRes.failureOrNull, isA<KasPermissionFailure>());
+        expect(client.isRunning, isTrue);
+
+        // Missing source file inside vault returns structured error without crashing worker.
+        final missingRes = await client.runJob(
+          sourcePath: '${vaultDir.path}/missing.pdf',
+          pipeline: DigitizerPipelineKind.ocr,
+          vaultRoot: vaultDir.path,
         );
         expect(missingRes.isErr, isTrue);
         expect(client.isRunning, isTrue);

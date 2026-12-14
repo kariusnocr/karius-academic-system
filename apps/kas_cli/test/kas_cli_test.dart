@@ -210,4 +210,97 @@ void main() {
     final kas = servers['karius-academic-system'] as Map<String, dynamic>;
     expect(kas['args'], containsAll(['mcp', 'serve', '--stdio', 'read_only']));
   });
+
+  test(
+      'kas digitizer runs E2E via Python Worker v2 with IR v2.2, IPLCP snapshot & VaultRootJail',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('kas_cli_digitizer_');
+    addTearDown(() => tmp.delete(recursive: true));
+    final vault = Directory('${tmp.path}/vault')..createSync();
+    final outside = Directory('${tmp.path}/outside')..createSync();
+    final doc = File('${vault.path}/bai_giang.md')
+      ..writeAsStringSync('# Bài 1\n\nNội dung chuẩn hóa học thuật năm 2026.');
+    final outsideFile = File('${outside.path}/escape.txt')
+      ..writeAsStringSync('blocked');
+    final projDir = Directory('${vault.path}/proj_cli_e2e');
+
+    // 1. Budget estimation
+    final budgetOut = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'budget',
+          '--chars',
+          '110000',
+          '--pages',
+          '44',
+          '--source-kind',
+          'office',
+        ],
+        out: budgetOut,
+        err: StringBuffer(),
+      ),
+      0,
+    );
+    final budgetJson = jsonDecode(budgetOut.toString()) as Map<String, dynamic>;
+    expect(budgetJson['orchestration_mode'], 'orchestrator_workers');
+
+    // 2. Worker v2 handshake
+    final engOut = StringBuffer();
+    final engErr = StringBuffer();
+    expect(
+      await runKasCli(
+        ['--json', 'digitizer', 'engines'],
+        out: engOut,
+        err: engErr,
+      ),
+      0,
+      reason: engErr.toString(),
+    );
+    final engJson = jsonDecode(engOut.toString()) as Map<String, dynamic>;
+    expect(engJson['protocol_version'], 2);
+    expect(engJson['canonical_ir_version'], '2.2.0');
+
+    // 3. E2E run inside VaultRootJail + IPLCP snapshot creation
+    final runOut = StringBuffer();
+    final runErr = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'run',
+          '--vault-root',
+          vault.path,
+          '--project-dir',
+          projDir.path,
+          doc.path,
+        ],
+        out: runOut,
+        err: runErr,
+      ),
+      0,
+      reason: runErr.toString(),
+    );
+    final runJson = jsonDecode(runOut.toString()) as Map<String, dynamic>;
+    final irV22 = runJson['ir_v22'] as Map<String, dynamic>;
+    expect(irV22['ir_version'], '2.2.0');
+    expect(
+      File('${projDir.path}/04_source_code_snapshot/snapshot_manifest.json')
+          .existsSync(),
+      isTrue,
+    );
+
+    // 4. VaultRootJail blocks escape outside vault with exit code 13 (EACCES)
+    final denyErr = StringBuffer();
+    final denyCode = await runKasCli(
+      ['digitizer', 'run', '--vault-root', vault.path, outsideFile.path],
+      out: StringBuffer(),
+      err: denyErr,
+    );
+    expect(denyCode, 13);
+    expect(denyErr.toString(), contains('VAULT_ROOT_JAIL_DENIED'));
+  });
 }

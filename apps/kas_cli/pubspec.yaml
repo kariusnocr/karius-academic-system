@@ -18,6 +18,8 @@ dependencies:
     path: ../../packages/kas_core
   kas_database:
     path: ../../packages/kas_database
+  kas_digitizer:
+    path: ../../packages/kas_digitizer
   kas_domain:
     path: ../../packages/kas_domain
   kas_ffi:

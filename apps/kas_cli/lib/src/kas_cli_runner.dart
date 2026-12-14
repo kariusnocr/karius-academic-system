@@ -8,6 +8,7 @@ import 'package:kas_application/kas_application.dart';
 import 'package:kas_brain/kas_brain.dart';
 import 'package:kas_core/kas_core.dart';
 import 'package:kas_database/kas_database.dart';
+import 'package:kas_digitizer/kas_digitizer.dart';
 import 'package:kas_domain/kas_domain.dart';
 import 'package:kas_ffi/kas_ffi.dart';
 import 'package:kas_mcp/kas_mcp.dart';
@@ -86,6 +87,7 @@ final class KasCliRunner extends CommandRunner<int> {
     addCommand(_SearchCommand(this));
     addCommand(_GraphCommand(this));
     addCommand(_McpCommand(this));
+    addCommand(_DigitizerCommand(this));
   }
 
   final StringSink out;
@@ -924,6 +926,233 @@ final class _McpServeSubcommand extends Command<int> {
       return 0;
     } finally {
       await db.close();
+    }
+  }
+}
+
+String _resolveDigitizerWorkerScript(String? explicitPath) {
+  if (explicitPath != null && explicitPath.trim().isNotEmpty) {
+    return explicitPath.trim();
+  }
+  final envPath = Platform.environment['KAS_DIGITIZER_WORKER'];
+  if (envPath != null && envPath.trim().isNotEmpty) {
+    return envPath.trim();
+  }
+  for (final candidate in const [
+    'scripts/kas_digitizer_worker.py',
+    '../../scripts/kas_digitizer_worker.py',
+  ]) {
+    if (File(candidate).existsSync()) return candidate;
+  }
+  return 'scripts/kas_digitizer_worker.py';
+}
+
+final class _DigitizerCommand extends Command<int> {
+  _DigitizerCommand(KasCliRunner cli) {
+    addSubcommand(_DigitizerEnginesSubcommand(cli));
+    addSubcommand(_DigitizerBudgetSubcommand(cli));
+    addSubcommand(_DigitizerRunSubcommand(cli));
+  }
+
+  @override
+  String get name => 'digitizer';
+
+  @override
+  List<String> get aliases => const ['studio', 'sohoa'];
+
+  @override
+  String get description =>
+      'KAS Digitizer Studio CLI (Canonical IR v2.2, Token Budget, IPLCP Snapshot & Python Worker v2).';
+}
+
+final class _DigitizerEnginesSubcommand extends Command<int> {
+  _DigitizerEnginesSubcommand(this._cli) {
+    argParser.addOption(
+      'worker-script',
+      help: 'Optional path to scripts/kas_digitizer_worker.py.',
+    );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'engines';
+
+  @override
+  String get description =>
+      'Handshake with Python Digitizer Worker v2 and inspect available engines.';
+
+  @override
+  Future<int> run() async {
+    final script =
+        _resolveDigitizerWorkerScript(argResults?['worker-script'] as String?);
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: script,
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final caps = hs.valueOrNull!;
+      if (_cli.jsonMode) {
+        _cli.writeJson(caps.toJson());
+      } else {
+        _cli.out.writeln(
+          'Worker: ${caps.workerName} (protocol v${caps.protocolVersion}, IR v${caps.canonicalIrVersion}, egress=${caps.egressDefault})',
+        );
+        _cli.out.writeln('Pipelines: ${caps.supportedPipelines.join(', ')}');
+      }
+      return 0;
+    } finally {
+      await client.stop();
+    }
+  }
+}
+
+final class _DigitizerBudgetSubcommand extends Command<int> {
+  _DigitizerBudgetSubcommand(this._cli) {
+    argParser
+      ..addOption('chars', defaultsTo: '10000', help: 'Estimated characters.')
+      ..addOption('pages', defaultsTo: '10', help: 'Page count.')
+      ..addOption('media', defaultsTo: '0', help: 'Non-verbal media count.')
+      ..addOption(
+        'edition',
+        allowed: const ['compact', 'normal', 'advanced'],
+        defaultsTo: 'normal',
+      )
+      ..addOption(
+        'source-kind',
+        allowed: const [
+          'pdf_text',
+          'pdf_scan',
+          'handwriting',
+          'audio',
+          'video',
+          'office',
+        ],
+        defaultsTo: 'pdf_text',
+      );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'budget';
+
+  @override
+  String get description =>
+      'Deterministically estimate token budget and single- vs multi-agent orchestration.';
+
+  @override
+  Future<int> run() async {
+    final plan = TokenBudgetEstimator.estimate(
+      estimatedChars: int.tryParse(argResults?['chars'] as String? ?? '') ?? 0,
+      pageCount: int.tryParse(argResults?['pages'] as String? ?? '') ?? 1,
+      mediaAssetCount: int.tryParse(argResults?['media'] as String? ?? '') ?? 0,
+      edition: (argResults?['edition'] as String?) ?? 'normal',
+      sourceKind: (argResults?['source-kind'] as String?) ?? 'pdf_text',
+    );
+    if (_cli.jsonMode) {
+      _cli.writeJson(plan.toJson());
+    } else {
+      _cli.out.writeln(
+        'Mode=${plan.orchestrationMode} | Units=${plan.recommendedUnits} | TotalTokens=${plan.totalTokensWithMargin}',
+      );
+    }
+    return 0;
+  }
+}
+
+final class _DigitizerRunSubcommand extends Command<int> {
+  _DigitizerRunSubcommand(this._cli) {
+    argParser
+      ..addOption(
+        'pipeline',
+        allowed: const ['ocr', 'htr', 'asr', 'vad'],
+        defaultsTo: 'ocr',
+      )
+      ..addOption('lang', defaultsTo: 'vi')
+      ..addOption('vault-root',
+          help: 'Enforce VaultRootJail inside this directory.')
+      ..addOption(
+        'project-dir',
+        help:
+            'Optional project archive dir for unit IR + IPLCP 04_source_code_snapshot/.',
+      )
+      ..addOption(
+        'worker-script',
+        help: 'Optional path to scripts/kas_digitizer_worker.py.',
+      )
+      ..addFlag(
+        'allow-cloud-egress',
+        negatable: false,
+        defaultsTo: false,
+        help:
+            'Explicit opt-in for cloud Vision/Audio egress (default: offline).',
+      );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'run';
+
+  @override
+  String get description =>
+      'Run end-to-end digitization through Python Worker v2 and emit Canonical IR v2.2.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 1) {
+      usageException(
+        'Usage: kas digitizer run [--pipeline ocr] [--vault-root <dir>] [--project-dir <dir>] <source_path>',
+      );
+    }
+    final script =
+        _resolveDigitizerWorkerScript(argResults?['worker-script'] as String?);
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: script,
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final res = await client.runJobV22(
+        sourcePath: rest.single,
+        pipeline: DigitizerPipelineKind.fromWireName(
+          (argResults?['pipeline'] as String?) ?? 'ocr',
+        ),
+        language: (argResults?['lang'] as String?) ?? 'vi',
+        vaultRoot: argResults?['vault-root'] as String?,
+        projectDir: argResults?['project-dir'] as String?,
+        deliveryChannel: 'kas_cli',
+        allowCloudEgress: (argResults?['allow-cloud-egress'] as bool?) ?? false,
+      );
+      return res.fold<int>(
+        onOk: (out) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(out.toJson());
+          } else {
+            _cli.out.writeln(
+              'Job=${out.jobId} | Engine=${out.engineName} | IR=${out.irV22.irVersion} | Blocks=${out.irV22.allBlocks.length}',
+            );
+          }
+          return 0;
+        },
+        onErr: (f) {
+          _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
+          return f is KasPermissionFailure ? 13 : 1;
+        },
+      );
+    } finally {
+      await client.stop();
     }
   }
 }

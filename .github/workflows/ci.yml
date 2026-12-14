@@ -54,9 +54,11 @@ jobs:
 
       - name: Kiểm tra cú pháp Python, JS (`node --check`), Lint (`ruff`) & Kiểu (`mypy src`)
         run: |
-          python3 -m py_compile $(find src tests packaging -name '*.py')
-          ruff check src tests packaging
+          python3 -m py_compile $(find src tests packaging digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench -name '*.py')
+          ruff check src tests packaging digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench
           mypy src
+          python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
+          python3 benchmarks/kas_vn_docbench/run_benchmark.py
           for f in src/karius_academic_system/web/static/app.js src/karius_academic_system/web/static/sw.js src/karius_academic_system/web/static/js/*.js website/js/*.js website/data/*.js; do
             node --check "$f"
           done
