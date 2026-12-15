@@ -76,8 +76,11 @@ def vietnamese_diacritic_ratio(text: str) -> float:
 
 
 def run_synthetic_suite() -> Dict[str, Any]:
-    """Run deterministic offline synthetic benchmark across Groups A–E."""
+    """Run deterministic offline synthetic benchmark across Groups A–E + R2."""
     boot = _load_bootstrap()
+    src_dir = REPO_ROOT / "src"
+    if src_dir.is_dir() and str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
     fixtures_dir = BENCH_ROOT / "fixtures"
     cases = json.loads((fixtures_dir / "synthetic_cases.json").read_text(encoding="utf-8"))
     results: List[Dict[str, Any]] = []
@@ -111,6 +114,77 @@ def run_synthetic_suite() -> Dict[str, Any]:
             )
             ok = est["orchestration_mode"] == case["expect_mode"]
             results.append({"id": cid, "group": group, "kind": kind, "ok": ok, "estimate": est})
+        elif kind == "r2_dual_track_clean":
+            from karius_academic_system.studio.core.faithful_cleaner import clean_text_dual_track
+
+            cleaned, txs = clean_text_dual_track(case["raw_text"])
+            ok_inc = all(s in cleaned for s in case.get("expect_contains", []))
+            ok_exc = all(s not in cleaned for s in case.get("expect_not_contains", []))
+            ok = ok_inc and ok_exc and len(txs) >= 3
+            results.append({"id": cid, "group": group, "kind": kind, "ok": ok, "transforms": len(txs)})
+        elif kind == "r2_patch_guard":
+            from karius_academic_system.studio.core.faithful_cleaner import (
+                DiffOnlyPatch,
+                validate_and_apply_diff_only_patches,
+            )
+
+            gp = case["good_patch"]
+            patches = [
+                DiffOnlyPatch("blk-1", gp["before"], gp["after"], "valid fix", float(gp["certainty"])),
+                *[
+                    DiffOnlyPatch("blk-1", bp["before"], bp["after"], "bad fix", float(bp["certainty"]))
+                    for bp in case.get("bad_patches", [])
+                ],
+            ]
+            out_txt, decs, _ = validate_and_apply_diff_only_patches("blk-1", case["text"], patches)
+            accepted = sum(1 for d in decs if d.accepted)
+            rejected = sum(1 for d in decs if not d.accepted)
+            ok = accepted == 1 and rejected == len(case.get("bad_patches", [])) and gp["after"] in out_txt
+            results.append({"id": cid, "group": group, "kind": kind, "ok": ok, "accepted": accepted, "rejected": rejected})
+        elif kind == "r2_escalation_savings":
+            from karius_academic_system.studio.vision.hybrid_perception import (
+                PerceptionRegion,
+                run_confidence_gated_perception,
+            )
+
+            # 10 regions: 8 clean Tier-0/Tier-1 + 2 noisy handwritten regions -> must save >= 40% vision tokens!
+            sample_regions = [
+                PerceptionRegion(
+                    region_id=f"r-{i}",
+                    page_index=i,
+                    text="Nội dung giáo trình tiếng Việt có dấu đầy đủ phục vụ kiểm thử bảo toàn nguyên văn năm 2026.",
+                    confidence=0.95,
+                    source_tier="tier0_digital" if i < 5 else "tier1_local_ocr",
+                )
+                for i in range(8)
+            ] + [
+                PerceptionRegion(
+                    region_id=f"r-hw-{j}",
+                    page_index=8 + j,
+                    text="takenote viet tay mat dau rat nang can leo thang vlm crop kiem chung",
+                    confidence=0.61,
+                    source_tier="tier1_local_ocr",
+                    handwriting_probability=0.82,
+                    media_kind="handwriting",
+                )
+                for j in range(2)
+            ]
+            _, rep = run_confidence_gated_perception(sample_regions, allow_cloud_egress=False)
+            ok = (
+                rep.tier0_kept == 5
+                and rep.tier1_kept == 3
+                and rep.flagged_offline_count == 2
+                and rep.vision_token_savings_ratio >= float(case.get("min_savings_ratio", 0.40))
+            )
+            results.append(
+                {
+                    "id": cid,
+                    "group": group,
+                    "kind": kind,
+                    "ok": ok,
+                    "savings_ratio": rep.vision_token_savings_ratio,
+                }
+            )
         else:
             results.append({"id": cid, "group": group, "kind": kind, "ok": False, "error": "unknown kind"})
         if results[-1]["ok"]:
