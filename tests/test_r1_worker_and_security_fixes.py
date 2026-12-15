@@ -18,14 +18,37 @@ from karius_academic_system.studio.vision.vision_llm import VisionLLMClient, Vis
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+_ISOLATED_AI_ENV_KEYS = (
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENAI_API_KEY",
+    "OLLAMA_HOST",
+    "KAS_AI_PROVIDER",
+    "KAS_FCC_URL",
+    "FCC_BASE_URL",
+    "KAS_ALLOW_VISION_CLOUD_EGRESS",
+    "KAS_ALLOW_AUDIO_CLOUD_EGRESS",
+    "KAS_ALLOW_CLOUD_EGRESS",
+    "KAS_WHISPER_CPP_MODEL",
+)
+
+
+def _clean_ai_env(overrides: dict[str, str]) -> dict[str, str]:
+    base = {k: v for k, v in os.environ.items() if k not in _ISOLATED_AI_ENV_KEYS}
+    base.update(overrides)
+    return base
+
+
 def test_r21_vision_llm_blocks_silent_cloud_egress_in_auto_mode(tmp_path: pathlib.Path) -> None:
     img = tmp_path / "note.png"
     img.write_bytes(b"\x89PNG\r\n\x1a\n")
 
-    env_with_keys = {
-        "GEMINI_API_KEY": "AIzaSyFakeKeyForTest1234567890",
-        "OPENAI_API_KEY": "sk-fakekeyfortest1234567890",
-    }
+    env_with_keys = _clean_ai_env(
+        {
+            "GEMINI_API_KEY": "AIzaSyFakeKeyForTest1234567890",
+            "OPENAI_API_KEY": "sk-fakekeyfortest1234567890",
+        }
+    )
     with mock.patch.dict(os.environ, env_with_keys, clear=True):
         # Default 'auto' MUST NOT silently resolve to cloud Gemini/OpenAI!
         client_default = VisionLLMClient()
@@ -70,7 +93,7 @@ def test_r1_whisper_cli_flags_distinguish_whisper_cpp_vs_openai_whisper(tmp_path
     out_dir.mkdir()
 
     # whisper-cli without model returns helpful warning instead of broken Python flags.
-    with mock.patch.dict(os.environ, {}, clear=True):
+    with mock.patch.dict(os.environ, _clean_ai_env({}), clear=True):
         cmd_missing, warn = build_whisper_cli_command("/usr/bin/whisper-cli", audio, out_dir, language="vi")
         assert cmd_missing == []
         assert warn is not None and "KAS_WHISPER_CPP_MODEL" in warn
@@ -106,7 +129,7 @@ def test_r21_transcribe_auto_blocks_silent_cloud_asr(tmp_path: pathlib.Path) -> 
         wf.setframerate(16000)
         wf.writeframes(b"\x00\x00" * 1600)
 
-    env_with_keys = {"OPENAI_API_KEY": "sk-fake1234567890123456", "GEMINI_API_KEY": "AIzaSyFake123456789012345"}
+    env_with_keys = _clean_ai_env({"OPENAI_API_KEY": "sk-fake1234567890123456", "GEMINI_API_KEY": "AIzaSyFake123456789012345"})
     with mock.patch.dict(os.environ, env_with_keys, clear=True):
         with mock.patch("karius_academic_system.studio.audio.transcriber.has_python_module", return_value=False):
             with mock.patch("karius_academic_system.studio.audio.transcriber.find_cli_tool", return_value=None):
