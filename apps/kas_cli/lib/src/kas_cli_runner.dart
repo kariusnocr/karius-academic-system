@@ -951,6 +951,7 @@ final class _DigitizerCommand extends Command<int> {
   _DigitizerCommand(KasCliRunner cli) {
     addSubcommand(_DigitizerEnginesSubcommand(cli));
     addSubcommand(_DigitizerBudgetSubcommand(cli));
+    addSubcommand(_DigitizerPlanSubcommand(cli));
     addSubcommand(_DigitizerRunSubcommand(cli));
   }
 
@@ -1154,5 +1155,67 @@ final class _DigitizerRunSubcommand extends Command<int> {
     } finally {
       await client.stop();
     }
+  }
+}
+
+final class _DigitizerPlanSubcommand extends Command<int> {
+  _DigitizerPlanSubcommand(this._cli) {
+    argParser
+      ..addOption(
+        'edition',
+        allowed: const ['compact', 'normal', 'advanced'],
+        defaultsTo: 'normal',
+      )
+      ..addOption(
+        'source-kind',
+        allowed: const [
+          'pdf_text',
+          'pdf_scan',
+          'handwriting',
+          'audio',
+          'video',
+          'office',
+        ],
+        defaultsTo: 'pdf_text',
+      )
+      ..addOption('pages', defaultsTo: '1', help: 'Estimated page count.')
+      ..addOption(
+        'outputs',
+        defaultsTo: 'docx,pdf,pptx',
+        help: 'Comma-separated output formats.',
+      );
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'plan';
+
+  @override
+  String get description =>
+      'Compute progressive skill selection and bounded orchestration plan (R3 / ADR-016).';
+
+  @override
+  Future<int> run() async {
+    final outputs = ((argResults?['outputs'] as String?) ?? 'docx,pdf')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    final plan = SkillRuntimeRouter.route(
+      edition: (argResults?['edition'] as String?) ?? 'normal',
+      sourceKind: (argResults?['source-kind'] as String?) ?? 'pdf_text',
+      outputFormats: outputs,
+      pageCount: int.tryParse(argResults?['pages'] as String? ?? '') ?? 1,
+    );
+    if (_cli.jsonMode) {
+      _cli.writeJson(plan.toJson());
+    } else {
+      _cli.out.writeln(
+        'Edition=${plan.edition} | Mode=${plan.orchestrationMode} | Skills=${plan.selectedSkillIds.length} | Savings=${(plan.estimatedSavingsRatio * 100).toStringAsFixed(1)}%',
+      );
+      _cli.out.writeln('Selected: ${plan.selectedSkillIds.join(', ')}');
+    }
+    return 0;
   }
 }

@@ -354,5 +354,48 @@ void main() {
         expect(lex.entries, isEmpty);
       },
     );
+
+    test(
+      'R3 SkillRuntimeRouter, WorkflowCheckpointV1 & bounded security policy',
+      () {
+        final route = SkillRuntimeRouter.route(
+          edition: 'normal',
+          sourceKind: 'pdf_scan',
+          outputFormats: const ['docx', 'pdf', 'pptx'],
+          pageCount: 240,
+        );
+        expect(route.orchestrationMode, 'orchestrator_workers');
+        expect(route.boundedWorkers, lessThanOrEqualTo(8));
+        expect(route.estimatedSavingsRatio, greaterThanOrEqualTo(0.65));
+        expect(
+          route.selectedSkillIds,
+          containsAll([
+            'kas-state-checkpointing',
+            'kas-project-snapshot-preservation',
+          ]),
+        );
+
+        final violations = SkillRuntimeRouter.checkSecurityPolicy(
+          requestedWorkers: 20,
+          grantedScope: 'read_only',
+          requestedScope: 'full_local',
+          allowSelfPromotion: true,
+        );
+        expect(violations.length, 3);
+
+        const ckpt = WorkflowCheckpointV1(
+          taskId: 'book-240p',
+          stepId: 'unit_12',
+          status: 'awaiting_approval',
+          updatedAt: '2026-12-14T00:00:00Z',
+          idempotencyKey: 'abc123',
+        );
+        expect(ckpt.isResumablePause, isTrue);
+        final rt = WorkflowCheckpointV1.fromJson(ckpt.toJson());
+        expect(rt.taskId, 'book-240p');
+        expect(rt.stepId, 'unit_12');
+        expect(rt.idempotencyKey, 'abc123');
+      },
+    );
   });
 }

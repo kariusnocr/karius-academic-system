@@ -239,6 +239,20 @@ final class PythonDigitizerWorkerClient {
         'source_kind': sourceKind,
       });
 
+  /// Queries the SSOT Progressive Skill Loader & Plan Graph v1 from the worker (`R3`).
+  Future<Result<Map<String, dynamic>>> planSkills({
+    String edition = 'normal',
+    String sourceKind = 'pdf_text',
+    List<String> outputFormats = const ['docx', 'pdf'],
+    int pageCount = 1,
+  }) =>
+      _call('digitizer.plan_skills', {
+        'edition': edition,
+        'source_kind': sourceKind,
+        'output_formats': outputFormats,
+        'page_count': pageCount,
+      });
+
   /// Backward-compatible v2.0 dispatch helper (wraps [runJobV22]).
   Future<Result<DigitizerDocumentIr>> runJob({
     required String sourcePath,

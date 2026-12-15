@@ -536,6 +536,66 @@ def _handle_estimate_budget(params: Dict[str, Any]) -> Dict[str, Any]:
     )
 
 
+def _handle_plan_skills(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.skill_runtime import SkillRegistryLoader
+
+    loader = SkillRegistryLoader()
+    selection = loader.select_skills_for_task(
+        edition=str(params.get("edition", "normal")),
+        source_kind=str(params.get("source_kind", "pdf_text")),
+        output_formats=list(params.get("output_formats") or ["docx", "pdf"]),
+        page_count=int(params.get("page_count", 1)),
+        require_privacy_redaction=bool(params.get("require_privacy_redaction", True)),
+        require_snapshot=bool(params.get("require_snapshot", True)),
+        goal=str(params.get("goal") or "Số hóa, làm sạch và chuẩn hóa tài liệu theo quy chuẩn KAS"),
+    )
+    return selection.to_dict()
+
+
+def _handle_run_chunked_project(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.unit_orchestrator import (
+        ResumableUnitOrchestrator,
+        plan_toc_units,
+    )
+
+    vault_root = params.get("vault_root")
+    proj_dir = _enforce_vault_root_jail(str(params.get("project_dir") or ""), vault_root, label="project_dir")
+    pages = [str(p) for p in (params.get("pages_text") or [])]
+    if not pages:
+        src_raw = str(params.get("source_path") or "").strip()
+        if src_raw:
+            src = _enforce_vault_root_jail(src_raw, vault_root, label="source_path")
+            if not src.is_file():
+                raise FileNotFoundError(f"source file not found: {src.name}")
+            if src.suffix.lower() == ".pdf" and shutil.which("pdftotext"):
+                proc = subprocess.run(["pdftotext", str(src), "-"], capture_output=True, text=True, timeout=90, check=False)
+                pages = [p for p in proc.stdout.split("\f") if p.strip()]
+            else:
+                pages = [src.read_text(encoding="utf-8", errors="replace")]
+    if not pages:
+        raise ValueError("pages_text or readable source_path is required")
+
+    project_id = str(params.get("project_id") or f"proj-{uuid.uuid4().hex[:8]}")
+    plan = plan_toc_units(
+        pages,
+        project_id=project_id,
+        max_pages_per_unit=int(params.get("max_pages_per_unit", 10)),
+        max_chars_per_unit=int(params.get("max_chars_per_unit", 28000)),
+        glossary_snapshot=dict(params.get("glossary_snapshot") or {}),
+    )
+    hard_cap_raw = params.get("hard_token_cap")
+    hard_cap = int(hard_cap_raw) if hard_cap_raw is not None else None
+    orch = ResumableUnitOrchestrator(proj_dir)
+    res = orch.run(
+        pages,
+        plan,
+        source_name=str(params.get("source_name") or "document.pdf"),
+        language=str(params.get("language") or "vi"),
+        hard_token_cap=hard_cap,
+    )
+    return {"plan": plan.to_dict(), "result": res.to_dict()}
+
+
 def main() -> int:
     for raw_line in sys.stdin:
         line = raw_line.strip()
@@ -553,6 +613,10 @@ def main() -> int:
                 result = _detect_engines_summary()
             elif method == "digitizer.estimate_budget":
                 result = _handle_estimate_budget(params)
+            elif method == "digitizer.plan_skills":
+                result = _handle_plan_skills(params)
+            elif method == "digitizer.run_chunked_project":
+                result = _handle_run_chunked_project(params)
             elif method == "digitizer.run_job":
                 result = _handle_run_job(params)
             elif method == "worker.shutdown":
