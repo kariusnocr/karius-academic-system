@@ -284,6 +284,74 @@ final class PythonDigitizerWorkerClient {
         timeout: timeout,
       );
 
+  /// Audits IPLCP `04_source_code_snapshot/` integrity & redaction (`R5`).
+  Future<Result<Map<String, dynamic>>> inspectProject({
+    required String projectDir,
+    String? vaultRoot,
+    Duration? timeout,
+  }) =>
+      _call(
+        'digitizer.inspect_project',
+        {
+          'project_dir': projectDir,
+          if (vaultRoot != null && vaultRoot.isNotEmpty)
+            'vault_root': vaultRoot,
+        },
+        timeout: timeout,
+      );
+
+  /// Compares preserved project subprograms against live `digitizer_ssot/` (`R5`).
+  Future<Result<Map<String, dynamic>>> diffProject({
+    required String projectDir,
+    String? vaultRoot,
+    Duration? timeout,
+  }) =>
+      _call(
+        'digitizer.diff_project',
+        {
+          'project_dir': projectDir,
+          if (vaultRoot != null && vaultRoot.isNotEmpty)
+            'vault_root': vaultRoot,
+        },
+        timeout: timeout,
+      );
+
+  /// Deterministically replays a project archive from its preserved IR v2.2 & lexicon delta (`R5`).
+  Future<Result<Map<String, dynamic>>> replayProject({
+    required String projectDir,
+    required String outputDir,
+    String? vaultRoot,
+    Duration? timeout,
+  }) =>
+      _call(
+        'digitizer.replay_project',
+        {
+          'project_dir': projectDir,
+          'output_dir': outputDir,
+          if (vaultRoot != null && vaultRoot.isNotEmpty)
+            'vault_root': vaultRoot,
+        },
+        timeout: timeout,
+      );
+
+  /// Harvests redacted `05_evolution_packet/` telemetry and creates Tier 2–4 draft proposals (`R5`).
+  Future<Result<Map<String, dynamic>>> evolveHarvest({
+    required List<String> projectDirs,
+    String? storeDir,
+    String? vaultRoot,
+    Duration? timeout,
+  }) =>
+      _call(
+        'digitizer.evolve_harvest',
+        {
+          'project_dirs': projectDirs,
+          if (storeDir != null && storeDir.isNotEmpty) 'store_dir': storeDir,
+          if (vaultRoot != null && vaultRoot.isNotEmpty)
+            'vault_root': vaultRoot,
+        },
+        timeout: timeout,
+      );
+
   /// Backward-compatible v2.0 dispatch helper (wraps [runJobV22]).
   Future<Result<DigitizerDocumentIr>> runJob({
     required String sourcePath,

@@ -632,6 +632,76 @@ def _handle_build_outputs(params: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _handle_inspect_project(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.iplcp_explorer import inspect_project_snapshot
+
+    vault_root = params.get("vault_root")
+    proj_dir = _enforce_vault_root_jail(str(params.get("project_dir") or ""), vault_root, label="project_dir")
+    return inspect_project_snapshot(proj_dir).to_dict()
+
+
+def _handle_diff_project(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.iplcp_explorer import diff_project_against_ssot
+
+    vault_root = params.get("vault_root")
+    proj_dir = _enforce_vault_root_jail(str(params.get("project_dir") or ""), vault_root, label="project_dir")
+    return diff_project_against_ssot(proj_dir).to_dict()
+
+
+def _handle_replay_project(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.iplcp_explorer import replay_project_from_snapshot
+
+    vault_root = params.get("vault_root")
+    proj_dir = _enforce_vault_root_jail(str(params.get("project_dir") or ""), vault_root, label="project_dir")
+    out_dir = _enforce_vault_root_jail(str(params.get("output_dir") or ""), vault_root, label="output_dir")
+    formats = list(params.get("formats") or ["docx", "pdf", "pptx", "md"])
+    products = list(params.get("products") or ["second_brain_fsrs", "outline", "exam_bank", "mindmap", "video_script"])
+    return replay_project_from_snapshot(
+        proj_dir,
+        out_dir,
+        formats=formats,
+        products=products,
+        allow_tampered=bool(params.get("allow_tampered", False)),
+    ).to_dict()
+
+
+def _handle_evolve_harvest(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.core.self_evolution_engine import (
+        GovernedEvolutionEngine,
+        harvest_evolution_packets,
+    )
+
+    vault_root = params.get("vault_root")
+    raw_dirs = params.get("project_dirs") or []
+    if isinstance(raw_dirs, str):
+        raw_dirs = [raw_dirs]
+    proj_dirs = [
+        _enforce_vault_root_jail(str(d), vault_root, label="project_dir")
+        for d in raw_dirs
+        if str(d).strip()
+    ]
+    harvest = harvest_evolution_packets(proj_dirs)
+    created_proposals: List[Dict[str, Any]] = []
+    store_raw = str(params.get("store_dir") or "").strip()
+    if store_raw and harvest.candidate_improvements:
+        store_dir = _enforce_vault_root_jail(store_raw, vault_root, label="store_dir")
+        engine = GovernedEvolutionEngine(store_dir=store_dir)
+        for cand in harvest.candidate_improvements:
+            if cand.get("tier") != "tier1_auto_local":
+                prop = engine.create_proposal(
+                    tier=str(cand["tier"]),
+                    target=str(cand["target"]),
+                    rationale=str(cand["rationale"]),
+                    patch_summary=f"Harvested {cand.get('kind')} for {cand['target']}",
+                    source_project_ids=[str(cand.get("project_id") or "")],
+                )
+                created_proposals.append(prop)
+    return {
+        "harvest": harvest.to_dict(),
+        "created_proposals": created_proposals,
+    }
+
+
 def main() -> int:
     for raw_line in sys.stdin:
         line = raw_line.strip()
@@ -655,6 +725,14 @@ def main() -> int:
                 result = _handle_run_chunked_project(params)
             elif method == "digitizer.build_outputs":
                 result = _handle_build_outputs(params)
+            elif method == "digitizer.inspect_project":
+                result = _handle_inspect_project(params)
+            elif method == "digitizer.diff_project":
+                result = _handle_diff_project(params)
+            elif method == "digitizer.replay_project":
+                result = _handle_replay_project(params)
+            elif method == "digitizer.evolve_harvest":
+                result = _handle_evolve_harvest(params)
             elif method == "digitizer.run_job":
                 result = _handle_run_job(params)
             elif method == "worker.shutdown":

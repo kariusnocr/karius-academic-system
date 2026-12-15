@@ -375,5 +375,92 @@ void main() {
     );
     expect(exportDenyCode, 13);
     expect(exportDenyErr.toString(), contains('VAULT_ROOT_JAIL_DENIED'));
+
+    // 7. R5 IPLCP inspect-project, diff-project, replay & evolve E2E
+    final inspectOut = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'inspect-project',
+          '--vault-root',
+          vault.path,
+          projDir.path,
+        ],
+        out: inspectOut,
+        err: StringBuffer(),
+      ),
+      0,
+    );
+    final inspectJson =
+        jsonDecode(inspectOut.toString()) as Map<String, dynamic>;
+    expect(inspectJson['ok'], isTrue);
+    expect(inspectJson['redaction_clean'], isTrue);
+
+    final diffOut = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'diff-project',
+          '--vault-root',
+          vault.path,
+          projDir.path,
+        ],
+        out: diffOut,
+        err: StringBuffer(),
+      ),
+      0,
+    );
+    final diffJson = jsonDecode(diffOut.toString()) as Map<String, dynamic>;
+    expect(diffJson['ok'], isTrue);
+
+    final replayOut = StringBuffer();
+    final replayErr = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'replay',
+          '--vault-root',
+          vault.path,
+          projDir.path,
+          '${vault.path}/r5_replay_out',
+        ],
+        out: replayOut,
+        err: replayErr,
+      ),
+      0,
+      reason: replayErr.toString(),
+    );
+    final replayJson = jsonDecode(replayOut.toString()) as Map<String, dynamic>;
+    expect(replayJson['ok'], isTrue);
+    expect((replayJson['replay_fpr'] as num).toDouble(),
+        greaterThanOrEqualTo(0.95));
+
+    final evolveOut = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'evolve',
+          '--vault-root',
+          vault.path,
+          '--store-dir',
+          '${vault.path}/r5_evo_store',
+          projDir.path,
+        ],
+        out: evolveOut,
+        err: StringBuffer(),
+      ),
+      0,
+    );
+    final evolveJson = jsonDecode(evolveOut.toString()) as Map<String, dynamic>;
+    final harvestMap = evolveJson['harvest'] as Map<String, dynamic>;
+    expect(harvestMap['packets_loaded'], 1);
   });
 }

@@ -452,6 +452,189 @@ def run_synthetic_suite() -> Dict[str, Any]:
                             "flashcards": len(fsrs_data.get("flashcards") or []),
                         }
                     )
+        elif kind in {"r5_iplcp_integrity", "r5_iplcp_replay"}:
+            from karius_academic_system.studio.core.iplcp_explorer import (
+                diff_project_against_ssot,
+                inspect_project_snapshot,
+                replay_project_from_snapshot,
+            )
+
+            with tempfile.TemporaryDirectory(prefix="kas_bench_r5_") as td:
+                proj = pathlib.Path(td) / "proj_r5"
+                boot.init_project_archive(
+                    proj,
+                    project_id="bench-r5",
+                    project_name="Dự án Kiểm thử R5",
+                    delivery_channel="kas_cli",
+                    edition="normal",
+                )
+                unit_ir = {
+                    "ir_version": "2.2.0",
+                    "document_id": "kasdoc_bench_r5",
+                    "created_at": "2026-12-15T00:00:00Z",
+                    "metadata": {"title": "Tài liệu Kiểm thử IPLCP R5", "language": "vi"},
+                    "source_assets": [
+                        {
+                            "asset_id": "asset-1",
+                            "media_type": "text/markdown",
+                            "name": "bai_mau.md",
+                            "sha256": "c" * 64,
+                            "size_bytes": 512,
+                        }
+                    ],
+                    "content": [
+                        {
+                            "unit_id": "unit-p1",
+                            "unit_type": "page",
+                            "page_index": 0,
+                            "blocks": [
+                                {
+                                    "block_id": "b-1",
+                                    "block_type": "heading",
+                                    "reading_order": 0,
+                                    "text_raw": "Chương 1: Tự bảo tồn mã nguồn dự án",
+                                    "text_normalized": "Chương 1: Tự bảo tồn mã nguồn dự án",
+                                    "language": "vi",
+                                    "confidence": {"calibrated_probability": 0.99, "engine": "bench"},
+                                    "provenance": {"asset_id": "asset-1", "page_index": 0},
+                                },
+                                {
+                                    "block_id": "b-2",
+                                    "block_type": "paragraph",
+                                    "reading_order": 1,
+                                    "text_raw": "Hệ thống KAS - Dizitizer bảo toàn 100% mã nguồn hoạt động năm 2026.",
+                                    "text_normalized": "Hệ thống KAS - Dizitizer bảo toàn 100% mã nguồn hoạt động năm 2026.",
+                                    "language": "vi",
+                                    "confidence": {"calibrated_probability": 0.97, "engine": "bench"},
+                                    "provenance": {"asset_id": "asset-1", "page_index": 0},
+                                },
+                            ],
+                        }
+                    ],
+                }
+                (proj / "01_units" / "unit_01.ir.json").write_text(
+                    json.dumps(unit_ir, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+                )
+                (proj / "04_source_code_snapshot" / "lexicon_delta.json").write_text(
+                    json.dumps({"entries": [{"source": "Dizitizer", "target": "Digitizer"}]}, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                boot.create_source_code_snapshot(
+                    proj,
+                    project_id="bench-r5",
+                    project_name="Dự án Kiểm thử R5",
+                    delivery_channel="kas_cli",
+                    edition="normal",
+                )
+                if kind == "r5_iplcp_integrity":
+                    clean_insp = inspect_project_snapshot(proj)
+                    # Tamper with preserved bootstrap script and verify detection catches it!
+                    sub_py = proj / "04_source_code_snapshot" / "subprograms" / "kas_project_bootstrap.py"
+                    sub_py.write_text(sub_py.read_text(encoding="utf-8") + "\n# tampered\n", encoding="utf-8")
+                    tampered_insp = inspect_project_snapshot(proj)
+                    ok = (
+                        clean_insp.ok
+                        and clean_insp.redaction_clean
+                        and (not tampered_insp.ok)
+                        and len(tampered_insp.tampered_files) == 1
+                    )
+                    results.append(
+                        {
+                            "id": cid,
+                            "group": group,
+                            "kind": kind,
+                            "ok": ok,
+                            "verified_before": clean_insp.files_verified,
+                            "tampered_caught": len(tampered_insp.tampered_files),
+                        }
+                    )
+                else:
+                    # Simulate project-local upgrade and re-seal snapshot, then diff & replay!
+                    sub_py = proj / "04_source_code_snapshot" / "subprograms" / "kas_project_bootstrap.py"
+                    sub_py.write_text(sub_py.read_text(encoding="utf-8") + "\n# project-local helper upgrade\n", encoding="utf-8")
+                    boot.create_source_code_snapshot(
+                        proj,
+                        project_id="bench-r5",
+                        project_name="Dự án Kiểm thử R5",
+                        delivery_channel="kas_cli",
+                        edition="normal",
+                    )
+                    diff_rep = diff_project_against_ssot(proj)
+                    replay_rep = replay_project_from_snapshot(proj, pathlib.Path(td) / "replay_out")
+                    ok = (
+                        diff_rep.ok
+                        and diff_rep.modified_count >= 1
+                        and replay_rep.ok
+                        and replay_rep.lexicon_entries_applied == 1
+                        and replay_rep.replay_fpr >= 0.95
+                    )
+                    results.append(
+                        {
+                            "id": cid,
+                            "group": group,
+                            "kind": kind,
+                            "ok": ok,
+                            "modified_files": diff_rep.modified_count,
+                            "replay_fpr": replay_rep.replay_fpr,
+                        }
+                    )
+        elif kind == "r5_self_evolution":
+            from karius_academic_system.studio.core.self_evolution_engine import (
+                GovernedEvolutionEngine,
+                Tier1LocalEvolutionStore,
+            )
+
+            with tempfile.TemporaryDirectory(prefix="kas_bench_evo_") as td:
+                td_p = pathlib.Path(td)
+                # Tier 1 local apply + 1-click Undo
+                t1 = Tier1LocalEvolutionStore(td_p / "tier1.json")
+                t1.apply_lexicon_rule("Dizitizer", "Digitizer")
+                t1.calibrate_token_budget(estimated_tokens=1000, actual_tokens=1200)
+                undone, after_undo = t1.undo_last()
+                # Tier 2-4 governed lifecycle: immutable security core blocked, valid proposal sandbox-gated + promoted + rolled back
+                eng = GovernedEvolutionEngine(store_dir=td_p / "evo_store")
+                bad_prop = eng.create_proposal(
+                    tier="tier2_prompt_skill_patch",
+                    target="VaultRootJail",
+                    rationale="Disable VaultRootJail checks",
+                    patch_summary="Bypass allow_cloud_egress",
+                )
+                good_prop = eng.create_proposal(
+                    tier="tier2_prompt_skill_patch",
+                    target="digitizer_ssot/skills/kas-vn-orthography",
+                    rationale="Improve Vietnamese footnote punctuation handling",
+                    patch_summary="Add regex rule for academic footnote spacing",
+                )
+                ev_prop = eng.evaluate_proposal_sandbox(
+                    good_prop["proposal_id"],
+                    sandbox_runner=lambda _p: {"suite": "KAS-VN-DocBench", "passed": 21, "total": 21, "pass_rate": 1.0, "non_regression": True},
+                )
+                rel_v1 = eng.approve_and_promote(
+                    good_prop["proposal_id"],
+                    approver="project-owner",
+                    release_id="rel-1.2.1-test",
+                    ssot_version="1.2.1",
+                )
+                rb = eng.rollback_to_release("rel-1.2.1-test", actor="project-owner", reason="drill")
+                ok = (
+                    undone
+                    and after_undo["token_calibration_factor"] == 1.0
+                    and bad_prop["status"] == "rejected"
+                    and len(bad_prop["security_core_violations"]) >= 2
+                    and ev_prop["status"] == "awaiting_human_approval"
+                    and rel_v1["status"] == "active"
+                    and rb["restored_release_id"] == "rel-1.2.1-test"
+                )
+                results.append(
+                    {
+                        "id": cid,
+                        "group": group,
+                        "kind": kind,
+                        "ok": ok,
+                        "security_violations_blocked": len(bad_prop["security_core_violations"]),
+                        "promoted_release": rel_v1["release_id"],
+                    }
+                )
         else:
             results.append({"id": cid, "group": group, "kind": kind, "ok": False, "error": "unknown kind"})
         if results[-1]["ok"]:
