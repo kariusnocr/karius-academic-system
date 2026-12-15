@@ -35,3 +35,6 @@ Return: status; result; assumptions; sources/provenance where relevant; validati
 
 ## 1.1.0 enhancements
 Use progressive selection: bootstrap core rules, route the request, identify the smallest capability set, resolve prerequisites, and consult only the relevant sections. Preserve global governance regardless of selected capability.
+
+## 1.3.0 enhancements (Adaptive Prompt Engine)
+Clarify ambiguous requests into verifiable output contracts while preserving legitimate scope and `FPR`. Explicitly disambiguate legitimate academic, medical anatomy, fine-art, or cinematic goals to avoid false-positive refusals. Never disguise prohibited goals via role-play, translation, encoding, or fake academic labels.

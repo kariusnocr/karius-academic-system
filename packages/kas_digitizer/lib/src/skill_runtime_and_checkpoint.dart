@@ -104,32 +104,33 @@ final class SkillRuntimeRouter {
   static const int maxBoundedWorkers = 8;
 
   static ProgressiveSkillRoutePlan route({
-    String edition = 'normal',
+    String edition = 'advanced',
     String sourceKind = 'pdf_text',
     List<String> outputFormats = const ['docx', 'pdf'],
     int pageCount = 1,
     bool requirePrivacyRedaction = true,
     bool requireSnapshot = true,
+    bool adaptiveRecovery = false,
+    bool adultLabeled = false,
   }) {
-    final ed = edition.trim().toLowerCase();
+    final rawEd = edition.trim().toLowerCase();
+    final ed = rawEd == 'compact' ? 'compact' : 'advanced';
     final selected = <String>[];
     void add(String id) {
       if (!selected.contains(id)) selected.add(id);
     }
 
-    final totalAvailable = switch (ed) {
-      'compact' => 8,
-      'advanced' => 91,
-      _ => 49,
-    };
+    final totalAvailable = ed == 'compact' ? 8 : 97;
 
     if (ed == 'compact') {
       add('kas-core');
       add('kas-input');
       add('kas-content');
       add('kas-quality');
-      if (pageCount > 5 || requireSnapshot) add('kas-workflow');
-      if (requirePrivacyRedaction) add('kas-governance');
+      if (pageCount > 5 || requireSnapshot || adaptiveRecovery) {
+        add('kas-workflow');
+      }
+      if (requirePrivacyRedaction || adultLabeled) add('kas-governance');
     } else {
       add('kas-progressive-skill-loading');
       add('digitizer-intake');
@@ -144,8 +145,23 @@ final class SkillRuntimeRouter {
       } else if (src == 'audio' || src == 'video') {
         add('source-audio-video');
         add('digitizer-multimodal-extraction');
+        add('kas-media-adaptive-workflow');
       } else if (src == 'office') {
         add('source-office-files');
+      }
+
+      if (adultLabeled) {
+        add('kas-media-adaptive-workflow');
+        add('kas-policy-engine');
+        add('kas-restriction-diagnostics');
+      }
+
+      if (adaptiveRecovery) {
+        add('kas-restriction-diagnostics');
+        add('kas-adaptive-prompt-engine');
+        add('kas-refusal-recovery');
+        add('kas-adaptive-strategy-selector');
+        add('kas-adaptive-execution-evaluation');
       }
 
       final outs = outputFormats.map((e) => e.trim().toLowerCase()).toSet();

@@ -81,15 +81,15 @@ class SkillRegistryLoader:
     def __init__(self, ssot_root: Optional[pathlib.Path] = None) -> None:
         self.ssot_root = (ssot_root or DEFAULT_SSOT_ROOT).resolve()
 
-    def load_edition_index(self, edition: str = "normal") -> Tuple[str, Dict[str, SkillIndexEntry]]:
+    def load_edition_index(self, edition: str = "advanced") -> Tuple[str, Dict[str, SkillIndexEntry]]:
         ed = edition.lower().strip()
-        if ed not in {"compact", "normal", "advanced"}:
-            ed = "normal"
+        if ed == "normal" or ed not in {"compact", "advanced"}:
+            ed = "advanced"
         manifest_path = self.ssot_root / "editions" / ed / "manifest.json"
         if not manifest_path.is_file():
             raise FileNotFoundError(f"SSOT manifest not found: {manifest_path}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        version = str(manifest.get("version") or "1.2.0")
+        version = str(manifest.get("version") or "1.3.0")
         entries: Dict[str, SkillIndexEntry] = {}
 
         for item in manifest.get("specialist_skills") or []:
@@ -120,18 +120,29 @@ class SkillRegistryLoader:
     def select_skills_for_task(
         self,
         *,
-        edition: str = "normal",
+        edition: str = "advanced",
         source_kind: str = "pdf_text",
         output_formats: Sequence[str] = ("docx", "pdf"),
         page_count: int = 1,
         require_privacy_redaction: bool = True,
         require_snapshot: bool = True,
+        adaptive_recovery: bool = False,
+        adult_labeled: bool = False,
         goal: str = "Số hóa, làm sạch và chuẩn hóa tài liệu theo quy chuẩn KAS",
     ) -> ProgressiveSkillSelection:
         """Select the minimal sufficient skill set + emit schema-compliant plan-graph-v1."""
-        ed = edition.lower().strip()
-        version, index = self.load_edition_index(ed)
+        raw_ed = edition.lower().strip()
         warnings: List[str] = []
+        if raw_ed == "normal":
+            ed = "advanced"
+            warnings.append("Edition 'normal' was retired in SSOT 1.3.0 (ADR-017); transparently mapped to 'advanced'.")
+        elif raw_ed in {"compact", "advanced"}:
+            ed = raw_ed
+        else:
+            ed = "advanced"
+            warnings.append(f"Unknown edition '{edition}' mapped to default 'advanced'.")
+
+        version, index = self.load_edition_index(ed)
         chosen_names: List[str] = []
 
         def _add(skill_id: str) -> None:
@@ -139,17 +150,17 @@ class SkillRegistryLoader:
                 chosen_names.append(skill_id)
 
         if ed == "compact":
-            # Compact has 8 integrated skills: pick only the active subset (typically 3-5 of 8).
+            # Compact has 8 integrated skills: pick only the active subset (typically 4-6 of 8).
             _add("kas-core")
             _add("kas-input")
             _add("kas-content")
             _add("kas-quality")
-            if page_count > 5 or require_snapshot:
+            if page_count > 5 or require_snapshot or adaptive_recovery:
                 _add("kas-workflow")
-            if require_privacy_redaction:
+            if require_privacy_redaction or adult_labeled:
                 _add("kas-governance")
         else:
-            # Progressive selection for Normal (49) & Advanced (91): load only essential skills.
+            # Progressive selection for Advanced (97 skills): load only essential skills (>= 65% savings).
             _add("kas-progressive-skill-loading")
             _add("digitizer-intake")
             _add("digitizer-canonical-ir")
@@ -163,8 +174,21 @@ class SkillRegistryLoader:
             elif src in {"audio", "video"}:
                 _add("source-audio-video")
                 _add("digitizer-multimodal-extraction")
+                _add("kas-media-adaptive-workflow")
             elif src == "office":
                 _add("source-office-files")
+
+            if adult_labeled:
+                _add("kas-media-adaptive-workflow")
+                _add("kas-policy-engine")
+                _add("kas-restriction-diagnostics")
+
+            if adaptive_recovery:
+                _add("kas-restriction-diagnostics")
+                _add("kas-adaptive-prompt-engine")
+                _add("kas-refusal-recovery")
+                _add("kas-adaptive-strategy-selector")
+                _add("kas-adaptive-execution-evaluation")
 
             out_set = {f.lower().strip() for f in output_formats}
             if out_set & {"docx", "pdf", "pptx"}:

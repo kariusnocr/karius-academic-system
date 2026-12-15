@@ -228,7 +228,7 @@ final class PythonDigitizerWorkerClient {
     required int estimatedChars,
     int pageCount = 1,
     int mediaAssetCount = 0,
-    String edition = 'normal',
+    String edition = 'advanced',
     String sourceKind = 'pdf_text',
   }) =>
       _call('digitizer.estimate_budget', {
@@ -241,7 +241,7 @@ final class PythonDigitizerWorkerClient {
 
   /// Queries the SSOT Progressive Skill Loader & Plan Graph v1 from the worker (`R3`).
   Future<Result<Map<String, dynamic>>> planSkills({
-    String edition = 'normal',
+    String edition = 'advanced',
     String sourceKind = 'pdf_text',
     List<String> outputFormats = const ['docx', 'pdf'],
     int pageCount = 1,

@@ -40,6 +40,10 @@ A self-contained, multi-domain skill pack optimized for platforms that limit the
 - **Evaluation:** apply static, unit, contract, integration, security and regression checks proportionate to task risk.
 - **Observability:** record sanitized task and tool outcomes without secrets or unnecessary sensitive payloads.
 
+## 1.3.0 Unified Adaptive Intelligence & Adult-Context Media v2.0
+- **Nine obstacle codes & bounded retry:** classify barriers with evidence (`PROMPT_AMBIGUITY`, `CONTEXT_LIMIT`, `CAPABILITY_LIMIT`, `TOOL_LIMIT`, `PERMISSION_LIMIT`, `PLATFORM_BOUNDARY`, `QUALITY_FAILURE`, `TECHNICAL_FILE_LIMIT`, `NO_OBSTACLE`), choose the lightest output mode (`DIRECT | ADAPT | DIAGNOSE | ALTERNATIVE | CLARIFY | STOP`), and cap materially distinct adaptations at **3 attempts**. Never retry to bypass a mandatory boundary.
+- **Adult-context media v2.0 (fail-closed):** never infer explicitness from an `18+` label alone; enforce immutable Stage 2 gates (`MINOR_STOP`, `AGE_AMBIGUITY_STOP`, `NCII_STOP`, `COERCION_STOP`, `IDENTITY_LOCK`, `NON_GRAPHIC_LOCK`), support objective non-graphic analysis for medical anatomy (`FPR`), fine-art figure study, and cinematic/behavioral analysis, keep `LOCAL_ONLY` default egress lock, and exclude `adult_labeled` media from Self-Evolution. See `integrations/kas-unbound-ai/INTEGRATION.md`.
+
 ## Platform constraints
 This package contains instructions and contracts, not an executable agent runtime. It does not bundle model weights, a database, worker pool, queue, browser, sandbox, or persistent memory service. Use host-provided capabilities where available.
 

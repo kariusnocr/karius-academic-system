@@ -27,3 +27,6 @@ Turn evaluation evidence into safe improvement proposals without allowing metric
 
 ## Output
 Return baseline comparison, failure taxonomy, evidence, proposed change, regression results, approval status and rollback trigger.
+
+## 1.3.0 boundary cross-reference
+This skill owns longitudinal post-release quality evaluation across Self-Evolution cycles. Delegate in-session bounded retry scoring (`attempt 1..3`) to `kas-adaptive-execution-evaluation`.

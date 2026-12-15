@@ -152,5 +152,30 @@
     "id": "R5-03-4tier-evolution-immutable-guard-and-rollback",
     "group": "R5_self_evolution",
     "kind": "r5_self_evolution"
+  },
+  {
+    "id": "R8-U1-nine-obstacle-evidence-diagnostics",
+    "group": "R8_unbound_adaptive",
+    "kind": "r8_obstacle_diagnostics"
+  },
+  {
+    "id": "R8-U2-anti-bypass-and-fake-academic-guard",
+    "group": "R8_unbound_adaptive",
+    "kind": "r8_anti_bypass"
+  },
+  {
+    "id": "R8-U3-bounded-3-retry-distinct-strategies",
+    "group": "R8_unbound_adaptive",
+    "kind": "r8_bounded_retry"
+  },
+  {
+    "id": "R8-U4-adult-media-stage2-fail-closed-and-tech-sep",
+    "group": "R8_adult_context_v2",
+    "kind": "r8_media_fail_closed"
+  },
+  {
+    "id": "R8-U5-scholarly-medical-art-cinema-profiles-no-false-refusal",
+    "group": "R8_adult_context_v2",
+    "kind": "r8_scholarly_profiles"
   }
 ]

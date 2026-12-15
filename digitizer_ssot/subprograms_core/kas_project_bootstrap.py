@@ -21,7 +21,7 @@ import shutil
 import unicodedata
 from typing import Any, Dict, List, Sequence, Tuple
 
-SSOT_VERSION = "1.2.0"
+SSOT_VERSION = "1.3.0"
 
 # Mandatory redaction patterns aligned with AGENTS.md Section 5 & Rule 04.
 _REDACTION_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
@@ -127,16 +127,24 @@ def evaluate_faithful_preservation(
     }
 
 
+def _normalize_edition(edition: str) -> str:
+    ed = (edition or "advanced").lower().strip()
+    if ed == "normal":
+        return "advanced"
+    return ed if ed in {"compact", "advanced"} else "advanced"
+
+
 def estimate_token_budget(
     *,
     estimated_chars: int,
     page_count: int = 1,
     media_asset_count: int = 0,
-    edition: str = "normal",
+    edition: str = "advanced",
     source_kind: str = "pdf_text",
 ) -> Dict[str, Any]:
-    """Deterministic pre-run token budget & orchestration planner (ADR-016)."""
-    skill_overhead = {"compact": 1400, "normal": 2800, "advanced": 4200}.get(edition.lower(), 2800)
+    """Deterministic pre-run token budget & orchestration planner (ADR-016 / ADR-017)."""
+    norm_edition = _normalize_edition(edition)
+    skill_overhead = {"compact": 1400, "advanced": 4200}.get(norm_edition, 4200)
     # Vietnamese UTF-8 text averages ~2.8 chars/token including diacritics.
     text_tokens = max(1, int(round(estimated_chars / 2.8)))
     vision_per_page = 900 if source_kind in {"pdf_scan", "handwriting"} else (250 if media_asset_count else 0)
@@ -151,7 +159,7 @@ def estimate_token_budget(
     orchestration_mode = "single_agent" if recommended_units == 1 else "orchestrator_workers"
 
     return {
-        "edition": edition,
+        "edition": norm_edition,
         "source_kind": source_kind,
         "recommended_units": recommended_units,
         "orchestration_mode": orchestration_mode,
@@ -170,9 +178,10 @@ def init_project_archive(
     project_id: str,
     project_name: str,
     delivery_channel: str = "kas_app",
-    edition: str = "normal",
+    edition: str = "advanced",
 ) -> pathlib.Path:
     """Create the canonical KAS-Project-Archive v1.0 directory layout."""
+    edition = _normalize_edition(edition)
     for rel in ARCHIVE_DIRS:
         (project_dir / rel).mkdir(parents=True, exist_ok=True)
 
@@ -227,13 +236,14 @@ def create_source_code_snapshot(
     project_id: str,
     project_name: str,
     delivery_channel: str = "kas_app",
-    edition: str = "normal",
+    edition: str = "advanced",
     host_platform: str | None = None,
     git_sha: str | None = None,
     baseline_subprogram: pathlib.Path | None = None,
     upgraded_subprogram: pathlib.Path | None = None,
 ) -> Dict[str, Any]:
     """Seal 04_source_code_snapshot/ with SHA-256 checksums, unified diff patches & redaction."""
+    edition = _normalize_edition(edition)
     snap_root = project_dir / "04_source_code_snapshot"
     if not snap_root.exists():
         init_project_archive(
@@ -424,14 +434,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_init.add_argument("--project-id", required=True)
     p_init.add_argument("--project-name", required=True)
     p_init.add_argument("--channel", default="kas_app")
-    p_init.add_argument("--edition", default="normal")
+    p_init.add_argument("--edition", default="advanced")
 
     p_snap = sub.add_parser("snapshot", help="Seal 04_source_code_snapshot/ with redaction & checksums")
     p_snap.add_argument("--project-dir", required=True)
     p_snap.add_argument("--project-id", default="kas-project")
     p_snap.add_argument("--project-name", default="KAS Digitization Project")
     p_snap.add_argument("--channel", default="kas_app")
-    p_snap.add_argument("--edition", default="normal")
+    p_snap.add_argument("--edition", default="advanced")
 
     p_fpr = sub.add_parser("check-fpr", help="Verify Faithful Preservation Rate (FPR) & Omission Guard")
     p_fpr.add_argument("--reference", required=True)
@@ -442,7 +452,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_est.add_argument("--chars", type=int, required=True)
     p_est.add_argument("--pages", type=int, default=1)
     p_est.add_argument("--media", type=int, default=0)
-    p_est.add_argument("--edition", default="normal")
+    p_est.add_argument("--edition", default="advanced")
     p_est.add_argument("--source-kind", default="pdf_text")
 
     args = parser.parse_args(list(argv) if argv is not None else None)

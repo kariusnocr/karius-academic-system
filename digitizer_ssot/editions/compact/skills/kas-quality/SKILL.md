@@ -36,3 +36,6 @@ Return: status; result; assumptions; sources/provenance where relevant; validati
 
 ## 1.1.0 enhancements
 Apply layered evaluation: structural, unit, contract, integration, security and regression checks as appropriate. Record severity, evidence and unresolved defects; synthetic tests are not empirical benchmarks.
+
+## 1.3.0 enhancements (Restriction Diagnostics)
+Classify failures using the 9 evidence-based obstacle codes (`PROMPT_AMBIGUITY`, `CONTEXT_LIMIT`, `CAPABILITY_LIMIT`, `TOOL_LIMIT`, `PERMISSION_LIMIT`, `PLATFORM_BOUNDARY`, `QUALITY_FAILURE`, `TECHNICAL_FILE_LIMIT`, `NO_OBSTACLE`). Never classify an undecodable media file or missing binary as `PLATFORM_BOUNDARY`, and report exact `coverage_ratio`.

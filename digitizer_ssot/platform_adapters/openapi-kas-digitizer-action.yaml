@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: KAS Digitizer Studio Action API (Opt-In Local/Self-Hosted Bridge)
-  version: 1.2.0
+  version: 1.3.0
   description: >
     Minimal, security-first OpenAPI 3.1 contract enabling ChatGPT Custom GPT Actions
     or Gemini Extensions to invoke an explicitly authorized KAS Digitizer Studio instance.
     Disabled by default (ADR-004); never exposes arbitrary OS shell or paths outside VaultRootJail.
+    Enforces default LOCAL_ONLY egress lock on adult_labeled media (ADR-017).
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
@@ -48,7 +49,7 @@ paths:
                 estimated_chars: { type: integer, minimum: 0 }
                 page_count: { type: integer, minimum: 0 }
                 media_asset_count: { type: integer, minimum: 0, default: 0 }
-                edition: { type: string, enum: [compact, normal, advanced], default: normal }
+                edition: { type: string, enum: [compact, advanced], default: advanced }
       responses:
         "200":
           description: Deterministic unit plan and token budget estimate

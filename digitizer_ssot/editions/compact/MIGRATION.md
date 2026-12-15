@@ -1,7 +1,6 @@
-# Migration 1.0.0 → 1.1.0
+# Migration 1.2.0 → 1.3.0 (Compact Edition)
 
-- Keep the eight existing integrated skill IDs and file layout.
-- Apply progressive selection within the integrated skill files; no external loader is required.
-- Connect runtime adapters only to verified host tools.
-- Persist checkpoints only when the host supports storage; reconcile side effects before resume.
-- Run the included structural checks and representative host-driven behavior tests.
+- **8-skill footprint preserved:** All eight existing Compact skill IDs (`kas-core`, `kas-input`, `kas-research`, `kas-content`, `kas-data`, `kas-quality`, `kas-workflow`, `kas-governance`) remain unchanged with zero breaking changes.
+- **Edition consolidation:** The former `Normal` edition is retired in `1.3.0`. Choose **`Compact` (8 skills)** for constrained upload surfaces (Gemini Gems, ChatGPT Custom GPT) or **`Advanced` (97 skills)** for full progressive skill loading.
+- **New contracts included:** `integrations/kas-unbound-ai/INTEGRATION.md` and `references/adaptive-execution-and-media-boundaries.md` are bundled automatically by `kas_dist_compiler.py`.
+- **Canonical IR v2.2.0** remains unchanged. Run `python3 tests/validate_package.py` after upgrading.

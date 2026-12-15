@@ -124,7 +124,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('rel-1.2.1-prop-vn-footnote-01'),
+      find.textContaining('rel-1.3.1-prop-vn-footnote-01'),
       findsWidgets,
     );
 
@@ -136,7 +136,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('studio_evo_rollback_btn')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('rel-1.2.0-r5'), findsWidgets);
+    expect(find.textContaining('rel-1.3.0-unbound'), findsWidgets);
   });
 
   testWidgets(

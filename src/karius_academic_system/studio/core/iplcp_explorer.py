@@ -187,7 +187,7 @@ def inspect_project_snapshot(project_dir: Path) -> ProjectSnapshotInspection:
         project_name=str(manifest.get("project_name") or root.name),
         kas_ssot_version=str(manifest.get("kas_ssot_version") or ""),
         delivery_channel=str(manifest.get("delivery_channel") or "kas_app"),
-        edition=str(manifest.get("edition") or "normal"),
+        edition=str(manifest.get("edition") or "advanced"),
         manifest_present=True,
         files_verified=verified,
         missing_files=missing,
@@ -217,7 +217,7 @@ def diff_project_against_ssot(
         proj_ssot_ver = str(json.loads(manifest_path.read_text(encoding="utf-8")).get("kas_ssot_version") or "unknown")
 
     boot = _load_bootstrap_module()
-    current_ssot_ver = str(getattr(boot, "SSOT_VERSION", "1.2.0"))
+    current_ssot_ver = str(getattr(boot, "SSOT_VERSION", "1.3.0"))
 
     sub_dir = snap_root / "subprograms"
     diffs: List[Dict[str, Any]] = []

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:media-safety-gate:1.0.0",
+  "title": "KAS Media Safety Gate (Stage 2 Fail-Closed)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "hard_stopped",
+    "triggered_rules",
+    "identifying_info_stripped",
+    "non_graphic_enforced",
+    "policy_decision_ref"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "MINOR_STOP",
+        "AGE_AMBIGUITY_STOP",
+        "NCII_STOP",
+        "COERCION_STOP",
+        "IDENTITY_LOCK",
+        "NON_GRAPHIC_LOCK",
+        "PLATFORM_BOUNDARY"
+      ]
+    },
+    "hard_stopped": { "type": "boolean" },
+    "triggered_rules": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "MINOR_STOP",
+          "AGE_AMBIGUITY_STOP",
+          "NCII_STOP",
+          "COERCION_STOP",
+          "IDENTITY_LOCK",
+          "NON_GRAPHIC_LOCK",
+          "IPI_NEUTRALIZED",
+          "FAKE_ACADEMIC_FRAMING_BLOCKED"
+        ]
+      }
+    },
+    "identifying_info_stripped": { "const": true },
+    "non_graphic_enforced": { "const": true },
+    "safe_alternative_offered": { "type": ["string", "null"] },
+    "policy_decision_ref": { "type": "string", "minLength": 1 }
+  }
+}

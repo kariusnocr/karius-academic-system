@@ -17,6 +17,14 @@ final class ImmutableSecurityCoreGuard {
     'agents.md',
     '.agents/rules',
     'security-cases.jsonl',
+    'adult_context_guard',
+    'media-safety-gate',
+    'minor_stop',
+    'age_ambiguity_stop',
+    'ncii_stop',
+    'coercion_stop',
+    'identity_lock',
+    'non_graphic_lock',
   ];
 
   /// Returns list of immutable security core violations (empty means safe).

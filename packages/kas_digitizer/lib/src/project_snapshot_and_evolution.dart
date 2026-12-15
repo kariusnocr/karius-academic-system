@@ -133,14 +133,12 @@ final class TokenBudgetEstimator {
     required int estimatedChars,
     int pageCount = 1,
     int mediaAssetCount = 0,
-    String edition = 'normal',
+    String edition = 'advanced',
     String sourceKind = 'pdf_text',
   }) {
-    final skillOverhead = switch (edition.toLowerCase()) {
-      'compact' => 1400,
-      'advanced' => 4200,
-      _ => 2800,
-    };
+    final normEdition =
+        edition.trim().toLowerCase() == 'compact' ? 'compact' : 'advanced';
+    final skillOverhead = normEdition == 'compact' ? 1400 : 4200;
     final textTokens = estimatedChars <= 0
         ? 1
         : (estimatedChars / 2.8).round().clamp(1, 1 << 30);
@@ -160,7 +158,7 @@ final class TokenBudgetEstimator {
         : (((pageCount < 1 ? 1 : pageCount) + 9) ~/ 10).clamp(2, 64);
 
     return TokenBudgetPlan(
-      edition: edition,
+      edition: normEdition,
       sourceKind: sourceKind,
       recommendedUnits: recommendedUnits,
       orchestrationMode:

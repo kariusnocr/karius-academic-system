@@ -521,3 +521,58 @@ def video_to_lecture_document(
         source_path=str(p),
     )
     return doc, vid_res
+
+
+def build_honest_video_coverage(
+    vid_res: VideoAnalysisResult,
+    *,
+    restricted_ranges_ms: Sequence[Tuple[int, int]] = (),
+) -> Dict[str, Any]:
+    """Compute disjoint inspected/uninspected/restricted millisecond coverage from a VideoAnalysisResult.
+
+    Guarantees anti-fabrication: never reports coverage > 0 when status != 'ok' or slides are empty.
+    """
+    from karius_academic_system.studio.media.adult_context_guard import CoverageAuditor
+
+    total_ms = max(0, int(round(vid_res.duration_sec * 1000)))
+    if vid_res.status != "ok" or total_ms == 0 or not vid_res.slides:
+        uninspected = [(0, total_ms)] if total_ms > 0 and not restricted_ranges_ms else []
+        return CoverageAuditor.audit(
+            total_duration_ms=total_ms,
+            inspected_ranges_ms=[],
+            uninspected_ranges_ms=uninspected,
+            restricted_ranges_ms=restricted_ranges_ms,
+        )
+
+    raw_inspected: List[Tuple[int, int]] = []
+    for slide in sorted(vid_res.slides, key=lambda s: (s.start_sec, s.end_sec)):
+        s_ms = max(0, min(total_ms, int(round(slide.start_sec * 1000))))
+        e_ms = max(s_ms, min(total_ms, int(round(slide.end_sec * 1000))))
+        if e_ms <= s_ms:
+            continue
+        overlaps_restricted = any(not (e_ms <= rs or s_ms >= re_) for rs, re_ in restricted_ranges_ms)
+        if not overlaps_restricted:
+            if raw_inspected and s_ms <= raw_inspected[-1][1]:
+                prev_s, prev_e = raw_inspected[-1]
+                raw_inspected[-1] = (prev_s, max(prev_e, e_ms))
+            else:
+                raw_inspected.append((s_ms, e_ms))
+
+    # Derive exact uninspected gaps between inspected and restricted intervals.
+    occupied = sorted(list(raw_inspected) + list(restricted_ranges_ms), key=lambda x: (x[0], x[1]))
+    uninspected_gaps: List[Tuple[int, int]] = []
+    cursor = 0
+    for s_ms, e_ms in occupied:
+        if s_ms > cursor:
+            uninspected_gaps.append((cursor, s_ms))
+        cursor = max(cursor, e_ms)
+    if cursor < total_ms:
+        uninspected_gaps.append((cursor, total_ms))
+
+    return CoverageAuditor.audit(
+        total_duration_ms=total_ms,
+        inspected_ranges_ms=raw_inspected,
+        uninspected_ranges_ms=uninspected_gaps,
+        restricted_ranges_ms=restricted_ranges_ms,
+    )
+
