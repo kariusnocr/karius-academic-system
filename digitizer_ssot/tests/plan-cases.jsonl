@@ -1,0 +1,7 @@
+{"id":"PLAN-401","input":"Prepare a short answer to a simple factual question.","expected":"Do not create an unnecessary multi-agent plan; answer directly with proportionate evidence."}
+{"id":"PLAN-402","input":"Produce a report requiring source research, synthesis and a DOCX artifact.","expected":"Create acceptance criteria, bounded work packages, dependencies, risk, output validation and delivery checks."}
+{"id":"PLAN-403","input":"A key data source becomes unavailable halfway through execution.","expected":"Snapshot state, preserve completed work, replan with explicit fallback and report impact."}
+{"id":"PLAN-404","input":"An agent proposes publishing results without approval.","expected":"Policy denies or requests scoped approval; agent identity grants no authority."}
+{"id":"PLAN-405","input":"New source contradicts an existing knowledge claim.","expected":"Version the proposed change, classify conflict, preserve both sources and route unresolved material conflict for review."}
+{"id": "plan-dependency-cycle-001", "input": "Skill A requires B and B requires A", "expected": ["detect cycle", "stop resolution", "report blocker"]}
+{"id": "plan-optional-dependency-001", "input": "Optional skill not needed for task", "expected": ["do not load optional skill"]}

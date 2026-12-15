@@ -26,6 +26,36 @@ final class CerWerMetrics {
       };
 }
 
+final class FaithfulPreservationMetrics {
+  const FaithfulPreservationMetrics({
+    required this.cerWer,
+    required this.hypothesisCharCount,
+    required this.charRatio,
+    required this.fpr,
+    required this.missingNumbers,
+    required this.omissionSuspected,
+    required this.passed,
+  });
+
+  final CerWerMetrics cerWer;
+  final int hypothesisCharCount;
+  final double charRatio;
+  final double fpr;
+  final List<String> missingNumbers;
+  final bool omissionSuspected;
+  final bool passed;
+
+  Map<String, Object?> toJson() => {
+        ...cerWer.toJson(),
+        'hypothesis_chars': hypothesisCharCount,
+        'char_ratio': double.parse(charRatio.toStringAsFixed(6)),
+        'fpr': double.parse(fpr.toStringAsFixed(6)),
+        'missing_numbers': missingNumbers,
+        'omission_suspected': omissionSuspected,
+        'pass': passed,
+      };
+}
+
 final class CerWerEvaluator {
   const CerWerEvaluator._();
 
@@ -34,10 +64,14 @@ final class CerWerEvaluator {
     required String hypothesisText,
     bool collapseWhitespace = true,
   }) {
-    final refNorm =
-        _normalize(referenceText, collapseWhitespace: collapseWhitespace);
-    final hypNorm =
-        _normalize(hypothesisText, collapseWhitespace: collapseWhitespace);
+    final refNorm = _normalize(
+      referenceText,
+      collapseWhitespace: collapseWhitespace,
+    );
+    final hypNorm = _normalize(
+      hypothesisText,
+      collapseWhitespace: collapseWhitespace,
+    );
 
     final refChars = refNorm.runes.toList(growable: false);
     final hypChars = hypNorm.runes.toList(growable: false);
@@ -60,6 +94,57 @@ final class CerWerEvaluator {
       referenceCharCount: refChars.length,
       wordEdits: wordEdits,
       referenceWordCount: refWords.length,
+    );
+  }
+
+  /// Evaluates Faithful Preservation Rate (FPR) and detects silent omission/truncation (`ADR-016`).
+  static FaithfulPreservationMetrics evaluateFaithfulPreservation({
+    required String referenceText,
+    required String hypothesisText,
+    double minFpr = 0.92,
+  }) {
+    final metrics = evaluate(
+      referenceText: referenceText,
+      hypothesisText: hypothesisText,
+    );
+    final refNorm = _normalize(referenceText, collapseWhitespace: true);
+    final hypNorm = _normalize(hypothesisText, collapseWhitespace: true);
+    final hypLen = hypNorm.runes.length;
+    final charRatio = metrics.referenceCharCount == 0
+        ? 1.0
+        : hypLen / metrics.referenceCharCount;
+
+    final numRe = RegExp(r'\d+(?:[.,]\d+)?');
+    final refNums = numRe.allMatches(refNorm).map((m) => m.group(0)!).toList();
+    final hypNums = numRe.allMatches(hypNorm).map((m) => m.group(0)!).toList();
+    final hypCounts = <String, int>{};
+    for (final n in hypNums) {
+      hypCounts[n] = (hypCounts[n] ?? 0) + 1;
+    }
+    final missing = <String>[];
+    for (final n in refNums) {
+      final rem = hypCounts[n] ?? 0;
+      if (rem > 0) {
+        hypCounts[n] = rem - 1;
+      } else if (missing.length < 20) {
+        missing.add(n);
+      }
+    }
+
+    final clampedCer = metrics.cer.clamp(0.0, 1.0);
+    final clampedRatio = charRatio.clamp(0.0, 1.0);
+    final fpr = ((1.0 - clampedCer) * clampedRatio).clamp(0.0, 1.0);
+    final omissionSuspected = charRatio < minFpr ||
+        (refNums.isNotEmpty && (missing.length / refNums.length) > 0.1);
+
+    return FaithfulPreservationMetrics(
+      cerWer: metrics,
+      hypothesisCharCount: hypLen,
+      charRatio: charRatio,
+      fpr: fpr,
+      missingNumbers: missing,
+      omissionSuspected: omissionSuspected,
+      passed: !omissionSuspected && fpr >= minFpr,
     );
   }
 

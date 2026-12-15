@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:knowledge-change:1.0.0",
+  "title": "KAS Knowledge Change",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "change_id",
+    "change_type",
+    "target_refs",
+    "source_refs",
+    "status",
+    "impact"
+  ],
+  "properties": {
+    "change_id": {
+      "type": "string"
+    },
+    "change_type": {
+      "enum": [
+        "add",
+        "corroborate",
+        "qualify",
+        "supersede",
+        "contradict",
+        "retract",
+        "no-op"
+      ]
+    },
+    "target_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "under_review",
+        "accepted",
+        "rejected",
+        "deferred"
+      ]
+    },
+    "impact": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "conflict_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stale_outputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rollback_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

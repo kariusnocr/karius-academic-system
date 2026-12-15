@@ -64,8 +64,11 @@ final class PythonDigitizerWorkerClient {
 
   Future<Result<WorkerCapabilities>> startAndHandshake() async {
     if (!File(workerScriptPath).existsSync()) {
-      return Err(KasNotFoundFailure(
-          'Digitizer worker script not found: $workerScriptPath'));
+      return Err(
+        KasNotFoundFailure(
+          'Digitizer worker script not found: $workerScriptPath',
+        ),
+      );
     }
     try {
       final proc = await Process.start(
@@ -173,8 +176,13 @@ final class PythonDigitizerWorkerClient {
     _process = null;
     if (proc != null) {
       try {
-        proc.stdin.writeln(jsonEncode(
-            {'jsonrpc': '2.0', 'id': _nextId++, 'method': 'worker.shutdown'}));
+        proc.stdin.writeln(
+          jsonEncode({
+            'jsonrpc': '2.0',
+            'id': _nextId++,
+            'method': 'worker.shutdown',
+          }),
+        );
         await proc.stdin.flush();
       } on Object {
         // Ignore broken pipe during shutdown.
@@ -197,8 +205,10 @@ final class PythonDigitizerWorkerClient {
     final proc = _process;
     if (proc == null) {
       return const Err(
-        KasNativeFailure('Python digitizer worker is not running',
-            code: 'WORKER_NOT_RUNNING'),
+        KasNativeFailure(
+          'Python digitizer worker is not running',
+          code: 'WORKER_NOT_RUNNING',
+        ),
       );
     }
     final id = _nextId++;
@@ -227,14 +237,20 @@ final class PythonDigitizerWorkerClient {
     } on TimeoutException {
       _pending.remove(id);
       return Err(
-        KasNativeFailure('Worker RPC "$method" timed out',
-            code: 'WORKER_TIMEOUT'),
+        KasNativeFailure(
+          'Worker RPC "$method" timed out',
+          code: 'WORKER_TIMEOUT',
+        ),
       );
     } on KasFailure catch (f) {
       return Err(f);
     } on Object catch (e) {
-      return Err(KasNativeFailure(KasLogRedactor.redact('Worker RPC error: $e'),
-          cause: e));
+      return Err(
+        KasNativeFailure(
+          KasLogRedactor.redact('Worker RPC error: $e'),
+          cause: e,
+        ),
+      );
     }
   }
 

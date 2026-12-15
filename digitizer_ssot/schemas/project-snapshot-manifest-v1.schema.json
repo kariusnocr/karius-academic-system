@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:project-snapshot-manifest:1.0.0",
+  "title": "KAS Project Source Code Snapshot Manifest (IPLCP v1.0)",
+  "description": "Manifest capturing the active source code, prompts, skills, helper subprograms, patches, and environment checksums preserved inside every digitization-standardization project for 100% reproducibility and upstream evolution harvesting.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "project_name",
+    "created_at",
+    "kas_ssot_version",
+    "delivery_channel",
+    "redaction_verified",
+    "source_assets",
+    "preserved_files"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "kas_ssot_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kas_app_git_sha": {
+      "type": ["string", "null"]
+    },
+    "delivery_channel": {
+      "enum": [
+        "kas_app",
+        "kas_cli",
+        "ai_plugin_skill",
+        "prompt_text",
+        "prompt_file"
+      ]
+    },
+    "host_platform": {
+      "type": ["string", "null"]
+    },
+    "edition": {
+      "enum": ["compact", "normal", "advanced", "custom", null]
+    },
+    "redaction_verified": {
+      "type": "boolean"
+    },
+    "redaction_findings_stripped": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "source_assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "sha256", "size_bytes"],
+        "properties": {
+          "name": { "type": "string" },
+          "media_type": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+          "size_bytes": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": true
+      }
+    },
+    "preserved_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["relative_path", "kind", "sha256", "size_bytes"],
+        "properties": {
+          "relative_path": { "type": "string" },
+          "kind": {
+            "enum": [
+              "active_instruction",
+              "subprogram",
+              "patch",
+              "lexicon_delta",
+              "checkpoint",
+              "reproduce_guide",
+              "schema"
+            ]
+          },
+          "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "upgraded_in_project": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "reproduce_command": {
+      "type": ["string", "null"]
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  }
+}

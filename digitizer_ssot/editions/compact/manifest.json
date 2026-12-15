@@ -1,0 +1,53 @@
+{
+  "name": "KAS Digitizer Studio Compact",
+  "display_name": "KAS Digitizer Studio Compact",
+  "version": "1.2.0",
+  "description": "Eight-file integrated, domain-agnostic skill edition with 1.1.0 progressive routing, adapter contracts, checkpointing, evaluation and governance guidance.",
+  "license": "Apache-2.0",
+  "entrypoint": "SKILL.md",
+  "specialist_skills": [
+    {
+      "name": "kas-core",
+      "path": "skills/kas-core/SKILL.md"
+    },
+    {
+      "name": "kas-input",
+      "path": "skills/kas-input/SKILL.md"
+    },
+    {
+      "name": "kas-research",
+      "path": "skills/kas-research/SKILL.md"
+    },
+    {
+      "name": "kas-content",
+      "path": "skills/kas-content/SKILL.md"
+    },
+    {
+      "name": "kas-data",
+      "path": "skills/kas-data/SKILL.md"
+    },
+    {
+      "name": "kas-quality",
+      "path": "skills/kas-quality/SKILL.md"
+    },
+    {
+      "name": "kas-workflow",
+      "path": "skills/kas-workflow/SKILL.md"
+    },
+    {
+      "name": "kas-governance",
+      "path": "skills/kas-governance/SKILL.md"
+    }
+  ],
+  "architecture": {
+    "loading_strategy": "integrated",
+    "runtime_strategy": "host-adapter-contract",
+    "state_strategy": "checkpoint-when-supported",
+    "canonical_ir_compatibility": "2.2"
+  },
+  "validation": {
+    "static": "required",
+    "behavioral": "manual or host-driven",
+    "note": "Compact includes package contracts and tests but no executable agent runtime."
+  }
+}

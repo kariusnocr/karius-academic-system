@@ -1,0 +1,33 @@
+{
+  "graph_schema_version": "1.0",
+  "graph_id": "replace-with-graph-id",
+  "sources": [],
+  "nodes": [
+    {
+      "id": "claim-001",
+      "type": "Claim",
+      "label": "Atomic proposition",
+      "attributes": {
+        "polarity": "positive",
+        "modality": "asserted",
+        "scope": null,
+        "time": null
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-001",
+      "source": "evidence-001",
+      "target": "claim-001",
+      "type": "supports",
+      "evidence": {
+        "source_id": "asset-001",
+        "locator": {"page": 1, "section": null, "timestamp": null},
+        "extract_ref": "extract-001"
+      },
+      "rationale": "Evidence supports the proposition",
+      "strength": "unassessed"
+    }
+  ]
+}

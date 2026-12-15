@@ -1,0 +1,16 @@
+{
+  "name": "example-skill",
+  "version": "1.0.0",
+  "description": "Describe the skill's purpose and scope.",
+  "triggers": [],
+  "inputs": [],
+  "outputs": [],
+  "capabilities": [],
+  "dependencies": [],
+  "conflicts": [],
+  "risk_class": "low",
+  "platform_constraints": [],
+  "tests": [],
+  "owner": "unassigned",
+  "status": "draft"
+}

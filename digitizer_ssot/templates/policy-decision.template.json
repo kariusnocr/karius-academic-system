@@ -1,0 +1,14 @@
+{
+  "decision_id": "policy-001",
+  "actor": "<actor>",
+  "action": "<action>",
+  "resource": "<resource>",
+  "data_class": null,
+  "authority": null,
+  "outcome": "defer",
+  "rationale": "<reason>",
+  "scope": null,
+  "approver": null,
+  "expires_at": null,
+  "policy_version": null
+}

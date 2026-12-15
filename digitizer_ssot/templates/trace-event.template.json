@@ -1,0 +1,15 @@
+{
+  "trace_id": "trace-001",
+  "run_id": "run-001",
+  "task_id": "task-001",
+  "work_unit_id": "unit-001",
+  "timestamp": "<RFC3339>",
+  "actor": "<actor>",
+  "operation": "<operation>",
+  "resource_ref": null,
+  "outcome": "<status>",
+  "duration_ms": null,
+  "retry": 0,
+  "policy_decision_ref": null,
+  "artifact_hash": null
+}

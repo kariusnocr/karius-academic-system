@@ -107,7 +107,8 @@ final class DigitizerDocumentIr {
         schemaVersion: (map['schema_version'] as String?) ?? '2.0',
         sourcePath: (map['source_path'] as String?) ?? '',
         pipeline: DigitizerPipelineKind.fromWireName(
-            (map['pipeline'] as String?) ?? 'ocr'),
+          (map['pipeline'] as String?) ?? 'ocr',
+        ),
         language: (map['language'] as String?) ?? 'vi',
         engineName: (map['engine'] as String?) ?? 'python_compat_worker',
         blocks: (map['blocks'] as List<dynamic>? ?? const <dynamic>[])

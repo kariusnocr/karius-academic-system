@@ -1,0 +1,17 @@
+{
+  "memory_id": "mem-001",
+  "memory_class": "episodic",
+  "content": "<minimal-memory-content>",
+  "source": "<source-reference>",
+  "created_at": null,
+  "last_verified_at": null,
+  "confidence": null,
+  "sensitivity": "internal",
+  "consent_basis": null,
+  "access_scope": [
+    "<scope>"
+  ],
+  "retention_until": null,
+  "supersedes": null,
+  "deletion_status": "active"
+}

@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: KAS Digitizer Studio Action API (Opt-In Local/Self-Hosted Bridge)
+  version: 1.2.0
+  description: >
+    Minimal, security-first OpenAPI 3.1 contract enabling ChatGPT Custom GPT Actions
+    or Gemini Extensions to invoke an explicitly authorized KAS Digitizer Studio instance.
+    Disabled by default (ADR-004); never exposes arbitrary OS shell or paths outside VaultRootJail.
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+servers:
+  - url: https://your-authorized-kas-endpoint.example/api/digitizer/v1
+    description: User-configured HTTPS endpoint with Bearer token authentication
+security:
+  - bearerAuth: []
+paths:
+  /capabilities:
+    get:
+      operationId: getDigitizerCapabilities
+      summary: Inspect available local OCR/HTR/ASR/Builder engines and SSOT version
+      responses:
+        "200":
+          description: Verified runtime capabilities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ssot_version, ir_version, engines, egress_mode]
+                properties:
+                  ssot_version: { type: string }
+                  ir_version: { type: string, const: "2.2.0" }
+                  engines: { type: array, items: { type: string } }
+                  egress_mode: { type: string, enum: [offline, opt_in_cloud] }
+  /estimate-budget:
+    post:
+      operationId: estimateTokenBudget
+      summary: Estimate unit decomposition, token budget, and cost before running digitization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_kind, estimated_chars, page_count]
+              properties:
+                source_kind: { type: string, enum: [pdf_text, pdf_scan, handwriting, audio, video, office] }
+                estimated_chars: { type: integer, minimum: 0 }
+                page_count: { type: integer, minimum: 0 }
+                media_asset_count: { type: integer, minimum: 0, default: 0 }
+                edition: { type: string, enum: [compact, normal, advanced], default: normal }
+      responses:
+        "200":
+          description: Deterministic unit plan and token budget estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recommended_units, orchestration_mode, total_tokens_with_margin]
+                properties:
+                  recommended_units: { type: integer }
+                  orchestration_mode: { type: string, enum: [single_agent, orchestrator_workers] }
+                  total_tokens_with_margin: { type: integer }
+  /jobs:
+    post:
+      operationId: submitDigitizerJob
+      summary: Submit a vault-scoped digitization and standardization job (requires explicit write scope)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vault_relative_path, pipeline, output_formats]
+              properties:
+                vault_relative_path: { type: string }
+                pipeline: { type: string, enum: [ocr, htr, asr, vad, multimodal] }
+                output_formats:
+                  type: array
+                  items: { type: string, enum: [ir_v22, docx, pdf, pptx, markdown, mindmap, outline, quiz] }
+                preserve_source_snapshot: { type: boolean, default: true }
+      responses:
+        "202":
+          description: Accepted job with checkpoint ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id, status]
+                properties:
+                  job_id: { type: string }
+                  status: { type: string, enum: [queued, running] }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer

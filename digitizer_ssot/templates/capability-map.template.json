@@ -1,0 +1,15 @@
+{
+  "environment_id": "current-session",
+  "checked_at": null,
+  "capabilities": [
+    {
+      "logical_capability": "file.read",
+      "status": "unknown",
+      "actual_tool": null,
+      "permission": "unknown",
+      "side_effect": "read_only",
+      "limits": [],
+      "fallback": null
+    }
+  ]
+}
