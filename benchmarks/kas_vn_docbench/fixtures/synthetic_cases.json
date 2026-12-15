@@ -103,5 +103,24 @@
     "group": "R2_hybrid_perception",
     "kind": "r2_escalation_savings",
     "min_savings_ratio": 0.40
+  },
+  {
+    "id": "R3-01-progressive-skill-savings",
+    "group": "R3_skill_runtime",
+    "kind": "r3_progressive_skills",
+    "edition": "normal",
+    "min_savings_ratio": 0.60
+  },
+  {
+    "id": "R3-02-resumable-240p-checkpoint",
+    "group": "R3_orchestrator",
+    "kind": "r3_resumable_book",
+    "pages": 240,
+    "interrupt_after_units": 12
+  },
+  {
+    "id": "R3-03-ssot-security-policy-guard",
+    "group": "R3_security_policy",
+    "kind": "r3_security_policy"
   }
 ]

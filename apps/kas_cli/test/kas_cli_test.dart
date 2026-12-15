@@ -302,5 +302,30 @@ void main() {
     );
     expect(denyCode, 13);
     expect(denyErr.toString(), contains('VAULT_ROOT_JAIL_DENIED'));
+
+    // 5. R3 progressive skill routing plan
+    final planOut = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'plan',
+          '--edition',
+          'normal',
+          '--source-kind',
+          'pdf_scan',
+          '--pages',
+          '240',
+        ],
+        out: planOut,
+        err: StringBuffer(),
+      ),
+      0,
+    );
+    final planJson = jsonDecode(planOut.toString()) as Map<String, dynamic>;
+    expect(planJson['orchestration_mode'], 'orchestrator_workers');
+    expect((planJson['estimated_savings_ratio'] as num).toDouble(),
+        greaterThanOrEqualTo(0.65));
   });
 }
