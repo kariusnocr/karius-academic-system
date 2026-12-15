@@ -451,6 +451,20 @@ def _handle_run_job(params: Dict[str, Any]) -> Dict[str, Any]:
         job_id=job_id,
     )
 
+    # R2 Dual-Track Faithful Cleaning + Adaptive Domain Lexicon + Omission Guard.
+    r2_summary: Dict[str, Any] = {}
+    if _has_legacy_studio():
+        _emit_progress(job_id, "clean_r2", 70, "Running R2 Dual-Track Faithful Cleaner & Omission Guard")
+        from karius_academic_system.studio.core.faithful_cleaner import (
+            AdaptiveDomainLexicon,
+            clean_ir_v22_dual_track,
+        )
+
+        raw_domains = params.get("lexicon_domains") or ["general_academic_vi"]
+        lex = AdaptiveDomainLexicon(domains=tuple(str(d) for d in raw_domains))
+        ir_v22, r2_summary = clean_ir_v22_dual_track(ir_v22, lexicon=lex)
+        legacy_blocks = _ir_v22_to_legacy_blocks(ir_v22)
+
     snapshot_manifest: Optional[Dict[str, Any]] = None
     if project_dir_raw:
         proj_dir = _enforce_vault_root_jail(project_dir_raw, vault_root, label="project_dir")
@@ -474,15 +488,17 @@ def _handle_run_job(params: Dict[str, Any]) -> Dict[str, Any]:
                 edition="normal",
                 host_platform=platform.system().lower(),
             )
-            total_chars = sum(len(str(b.get("text") or "")) for b in legacy_blocks)
+            total_raw = int(r2_summary.get("total_raw_chars") or sum(len(str(b.get("text") or "")) for b in legacy_blocks))
+            total_norm = int(r2_summary.get("total_normalized_chars") or total_raw)
+            fpr_val = float(r2_summary.get("char_preservation_ratio", 1.0))
             boot.emit_evolution_packet(
                 proj_dir,
                 project_id=job_id,
                 delivery_channel=delivery_channel,
                 unit_count=len(ir_v22.get("content") or []),
-                source_chars=total_chars,
-                output_chars=total_chars,
-                fpr=1.0,
+                source_chars=total_raw,
+                output_chars=total_norm,
+                fpr=fpr_val,
             )
 
     _emit_progress(job_id, "complete", 100, f"Completed with engine={engine_name}")
@@ -497,6 +513,7 @@ def _handle_run_job(params: Dict[str, Any]) -> Dict[str, Any]:
         "ir_v22": ir_v22,
         "warnings": warnings,
         "snapshot_manifest": snapshot_manifest,
+        "r2_cleaning_summary": r2_summary,
         "metadata": {
             "size_bytes": src.stat().st_size,
             "legacy_studio": _has_legacy_studio(),

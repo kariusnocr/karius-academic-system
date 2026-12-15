@@ -101,8 +101,14 @@ EXTRA_ACADEMIC_FIXES: List[Tuple[re.Pattern[str], str]] = [
 def audit_and_refine_unit_blocks(
     unit: ContentUnit,
     blocks: List[DocumentBlock],
+    *,
+    domains: Tuple[str, ...] = ("general_academic_vi", "philosophy_vi"),
+    use_legacy_regex: bool = True,
 ) -> Tuple[List[DocumentBlock], Dict[str, Any]]:
-    """Hậu kiểm tiêu đề phân cấp, khử trùng lặp tiêu đề và kiểm chứng chống thiếu hụt ký tự."""
+    """Hậu kiểm tiêu đề phân cấp, khử trùng lặp tiêu đề và kiểm chứng chống thiếu hụt ký tự (hỗ trợ AdaptiveDomainLexicon R2)."""
+    from karius_academic_system.studio.core.faithful_cleaner import AdaptiveDomainLexicon, clean_text_dual_track
+
+    lex = AdaptiveDomainLexicon(domains=domains)
     expected_h2 = [e for e in unit.toc_entries if e.level == 2]
     found_h2_titles = set()
     deduped_blocks: List[DocumentBlock] = []
@@ -121,10 +127,12 @@ def audit_and_refine_unit_blocks(
 
     for b in deduped_blocks:
         if b.text:
-            txt = b.text
-            for rx, rep in EXTRA_ACADEMIC_FIXES:
-                txt, n = rx.subn(rep, txt)
-                extra_fixes += n
+            txt, txs = clean_text_dual_track(b.text, lexicon=lex)
+            extra_fixes += len(txs)
+            if use_legacy_regex:
+                for rx, rep in EXTRA_ACADEMIC_FIXES:
+                    txt, n = rx.subn(rep, txt)
+                    extra_fixes += n
             b.text = txt.strip()
 
         if b.block_type == "paragraph" and b.text:
