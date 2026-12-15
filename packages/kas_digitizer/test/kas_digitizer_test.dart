@@ -470,5 +470,56 @@ void main() {
         expect(badReport.toJson()['fully_grounded'], isFalse);
       },
     );
+
+    test(
+      'R5 ImmutableSecurityCoreGuard, EvolutionProposalGovernor & Tier1TokenCalibrator Undo',
+      () {
+        final secViolations = ImmutableSecurityCoreGuard.check(
+          target: 'VaultRootJail',
+          patchSummary: 'disable EgressGuard and SnapshotRedactor',
+        );
+        expect(secViolations.length, 3);
+
+        final blockedSelf = EvolutionProposalGovernor.evaluatePromotion(
+          tier: EvolutionTier.tier2PromptSkillPatch,
+          target: 'digitizer_ssot/skills/kas-vn-orthography',
+          patchSummary: 'add rule',
+          sandboxBenchmarkPassed: true,
+          approver: 'agent',
+        );
+        expect(blockedSelf.allowed, isFalse);
+        expect(blockedSelf.reasons, contains('HUMAN_OWNER_APPROVAL_REQUIRED'));
+
+        final blockedNoBench = EvolutionProposalGovernor.evaluatePromotion(
+          tier: EvolutionTier.tier2PromptSkillPatch,
+          target: 'digitizer_ssot/skills/kas-vn-orthography',
+          patchSummary: 'add rule',
+          sandboxBenchmarkPassed: false,
+          approver: 'karius-owner',
+        );
+        expect(blockedNoBench.allowed, isFalse);
+        expect(blockedNoBench.reasons, contains('SANDBOX_BENCHMARK_REQUIRED'));
+
+        final allowedHuman = EvolutionProposalGovernor.evaluatePromotion(
+          tier: EvolutionTier.tier2PromptSkillPatch,
+          target: 'digitizer_ssot/skills/kas-vn-orthography',
+          patchSummary: 'refine Vietnamese footnote spacing',
+          sandboxBenchmarkPassed: true,
+          approver: 'karius-owner',
+        );
+        expect(allowedHuman.allowed, isTrue);
+        expect(allowedHuman.reasons, isEmpty);
+
+        final cal = Tier1TokenCalibrator();
+        expect(cal.factor, 1.0);
+        final updated =
+            cal.calibrate(estimatedTokens: 1000, actualTokens: 1400);
+        expect(updated, greaterThan(1.0));
+        expect(cal.undoDepth, 1);
+        expect(cal.undoLast(), isTrue);
+        expect(cal.factor, 1.0);
+        expect(cal.undoLast(), isFalse);
+      },
+    );
   });
 }

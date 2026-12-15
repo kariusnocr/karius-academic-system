@@ -137,5 +137,20 @@
     "id": "R4-03-fsrs45-and-mindmap-export",
     "group": "R4_study_3b",
     "kind": "r4_fsrs_mindmap"
+  },
+  {
+    "id": "R5-01-iplcp-integrity-and-tamper-detect",
+    "group": "R5_iplcp",
+    "kind": "r5_iplcp_integrity"
+  },
+  {
+    "id": "R5-02-iplcp-diff-and-replay-fidelity",
+    "group": "R5_iplcp",
+    "kind": "r5_iplcp_replay"
+  },
+  {
+    "id": "R5-03-4tier-evolution-immutable-guard-and-rollback",
+    "group": "R5_self_evolution",
+    "kind": "r5_self_evolution"
   }
 ]

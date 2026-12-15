@@ -954,6 +954,10 @@ final class _DigitizerCommand extends Command<int> {
     addSubcommand(_DigitizerPlanSubcommand(cli));
     addSubcommand(_DigitizerRunSubcommand(cli));
     addSubcommand(_DigitizerExportSubcommand(cli));
+    addSubcommand(_DigitizerInspectProjectSubcommand(cli));
+    addSubcommand(_DigitizerDiffProjectSubcommand(cli));
+    addSubcommand(_DigitizerReplaySubcommand(cli));
+    addSubcommand(_DigitizerEvolveSubcommand(cli));
   }
 
   @override
@@ -1295,6 +1299,265 @@ final class _DigitizerExportSubcommand extends Command<int> {
             );
           }
           return (data['ok'] == true) ? 0 : 1;
+        },
+        onErr: (f) {
+          _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
+          return f is KasPermissionFailure ? 13 : 1;
+        },
+      );
+    } finally {
+      await client.stop();
+    }
+  }
+}
+
+final class _DigitizerInspectProjectSubcommand extends Command<int> {
+  _DigitizerInspectProjectSubcommand(this._cli) {
+    argParser
+      ..addOption('vault-root',
+          help: 'Enforce VaultRootJail inside this directory.')
+      ..addOption('worker-script',
+          help: 'Optional path to kas_digitizer_worker.py.');
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'inspect-project';
+
+  @override
+  String get description =>
+      'Audit IPLCP 04_source_code_snapshot/ SHA-256 integrity, redaction cleanliness & units.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 1) {
+      usageException(
+        'Usage: kas digitizer inspect-project [--vault-root <dir>] <project_dir>',
+      );
+    }
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: _resolveDigitizerWorkerScript(
+          argResults?['worker-script'] as String?),
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final res = await client.inspectProject(
+        projectDir: rest.first,
+        vaultRoot: argResults?['vault-root'] as String?,
+      );
+      return res.fold<int>(
+        onOk: (data) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(data);
+          } else {
+            _cli.out.writeln(
+              'Project=${data['project_id']} | ok=${data['ok']} | verified=${data['files_verified']} | redaction_clean=${data['redaction_clean']}',
+            );
+          }
+          return (data['ok'] == true) ? 0 : 1;
+        },
+        onErr: (f) {
+          _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
+          return f is KasPermissionFailure ? 13 : 1;
+        },
+      );
+    } finally {
+      await client.stop();
+    }
+  }
+}
+
+final class _DigitizerDiffProjectSubcommand extends Command<int> {
+  _DigitizerDiffProjectSubcommand(this._cli) {
+    argParser
+      ..addOption('vault-root',
+          help: 'Enforce VaultRootJail inside this directory.')
+      ..addOption('worker-script',
+          help: 'Optional path to kas_digitizer_worker.py.');
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'diff-project';
+
+  @override
+  String get description =>
+      'Compare a project IPLCP snapshot subprograms against the current digitizer_ssot baseline.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 1) {
+      usageException(
+        'Usage: kas digitizer diff-project [--vault-root <dir>] <project_dir>',
+      );
+    }
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: _resolveDigitizerWorkerScript(
+          argResults?['worker-script'] as String?),
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final res = await client.diffProject(
+        projectDir: rest.first,
+        vaultRoot: argResults?['vault-root'] as String?,
+      );
+      return res.fold<int>(
+        onOk: (data) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(data);
+          } else {
+            _cli.out.writeln(
+              'Compared=${data['compared_files']} | modified=${data['modified_count']} | ssot=${data['project_ssot_version']}->${data['current_ssot_version']}',
+            );
+          }
+          return (data['ok'] == true) ? 0 : 1;
+        },
+        onErr: (f) {
+          _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
+          return f is KasPermissionFailure ? 13 : 1;
+        },
+      );
+    } finally {
+      await client.stop();
+    }
+  }
+}
+
+final class _DigitizerReplaySubcommand extends Command<int> {
+  _DigitizerReplaySubcommand(this._cli) {
+    argParser
+      ..addOption('vault-root',
+          help: 'Enforce VaultRootJail inside this directory.')
+      ..addOption('worker-script',
+          help: 'Optional path to kas_digitizer_worker.py.');
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'replay';
+
+  @override
+  String get description =>
+      'Deterministically replay a project archive from its preserved IR v2.2 & lexicon delta.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException(
+        'Usage: kas digitizer replay [--vault-root <dir>] <project_dir> <output_dir>',
+      );
+    }
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: _resolveDigitizerWorkerScript(
+          argResults?['worker-script'] as String?),
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final res = await client.replayProject(
+        projectDir: rest[0],
+        outputDir: rest[1],
+        vaultRoot: argResults?['vault-root'] as String?,
+      );
+      return res.fold<int>(
+        onOk: (data) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(data);
+          } else {
+            _cli.out.writeln(
+              'Replay ok=${data['ok']} | units=${data['units_replayed']} | replay_fpr=${data['replay_fpr']}',
+            );
+          }
+          return (data['ok'] == true) ? 0 : 1;
+        },
+        onErr: (f) {
+          _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
+          return f is KasPermissionFailure ? 13 : 1;
+        },
+      );
+    } finally {
+      await client.stop();
+    }
+  }
+}
+
+final class _DigitizerEvolveSubcommand extends Command<int> {
+  _DigitizerEvolveSubcommand(this._cli) {
+    argParser
+      ..addOption('store-dir',
+          help: 'Optional vault-local evolution store directory for proposals.')
+      ..addOption('vault-root',
+          help: 'Enforce VaultRootJail inside this directory.')
+      ..addOption('worker-script',
+          help: 'Optional path to kas_digitizer_worker.py.');
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'evolve';
+
+  @override
+  String get description =>
+      'Harvest redacted 05_evolution_packet telemetry and stage governed Tier 2–4 draft proposals.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.isEmpty) {
+      usageException(
+        'Usage: kas digitizer evolve [--store-dir <dir>] [--vault-root <dir>] <project_dir> [more_project_dirs...]',
+      );
+    }
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: _resolveDigitizerWorkerScript(
+          argResults?['worker-script'] as String?),
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final res = await client.evolveHarvest(
+        projectDirs: rest,
+        storeDir: argResults?['store-dir'] as String?,
+        vaultRoot: argResults?['vault-root'] as String?,
+      );
+      return res.fold<int>(
+        onOk: (data) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(data);
+          } else {
+            final h = data['harvest'] as Map<String, dynamic>? ?? const {};
+            final props =
+                data['created_proposals'] as List<dynamic>? ?? const [];
+            _cli.out.writeln(
+              'Harvested packets=${h['packets_loaded']} | avg_fpr=${h['avg_fpr']} | proposals=${props.length}',
+            );
+          }
+          return 0;
         },
         onErr: (f) {
           _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
