@@ -953,6 +953,7 @@ final class _DigitizerCommand extends Command<int> {
     addSubcommand(_DigitizerBudgetSubcommand(cli));
     addSubcommand(_DigitizerPlanSubcommand(cli));
     addSubcommand(_DigitizerRunSubcommand(cli));
+    addSubcommand(_DigitizerExportSubcommand(cli));
   }
 
   @override
@@ -1217,5 +1218,91 @@ final class _DigitizerPlanSubcommand extends Command<int> {
       _cli.out.writeln('Selected: ${plan.selectedSkillIds.join(', ')}');
     }
     return 0;
+  }
+}
+
+final class _DigitizerExportSubcommand extends Command<int> {
+  _DigitizerExportSubcommand(this._cli) {
+    argParser
+      ..addOption('formats', defaultsTo: 'docx,pdf,pptx,md')
+      ..addOption(
+        'products',
+        defaultsTo: 'second_brain_fsrs,outline,exam_bank,mindmap,video_script',
+      )
+      ..addOption('base-name', defaultsTo: 'tai_lieu_chuan_hoa')
+      ..addOption('vault-root',
+          help: 'Enforce VaultRootJail inside this directory.')
+      ..addOption('worker-script',
+          help: 'Optional path to kas_digitizer_worker.py.');
+  }
+
+  final KasCliRunner _cli;
+
+  @override
+  String get name => 'export';
+
+  @override
+  String get description =>
+      'Export Canonical IR v2.2 into Stage 3A (.docx/.pdf/.pptx/.md) & Stage 3B study products.';
+
+  @override
+  Future<int> run() async {
+    final rest = argResults?.rest ?? const <String>[];
+    if (rest.length != 2) {
+      usageException(
+        'Usage: kas digitizer export [--formats docx,pdf,pptx,md] [--products ...] <ir_json_path> <output_dir>',
+      );
+    }
+    final formats = ((argResults?['formats'] as String?) ?? 'docx,pdf,pptx,md')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    final products = ((argResults?['products'] as String?) ??
+            'second_brain_fsrs,outline,exam_bank,mindmap,video_script')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    final script =
+        _resolveDigitizerWorkerScript(argResults?['worker-script'] as String?);
+    final client = PythonDigitizerWorkerClient(
+      pythonExecutable: Platform.isWindows ? 'python' : 'python3',
+      workerScriptPath: script,
+    );
+    try {
+      final hs = await client.startAndHandshake();
+      if (hs.isErr) {
+        _cli.err.writeln('ERROR: ${hs.failureOrNull}');
+        return 1;
+      }
+      final res = await client.buildOutputs(
+        irPath: rest[0],
+        outputDir: rest[1],
+        vaultRoot: argResults?['vault-root'] as String?,
+        baseName: (argResults?['base-name'] as String?) ?? 'tai_lieu_chuan_hoa',
+        formats: formats,
+        products: products,
+      );
+      return res.fold<int>(
+        onOk: (data) {
+          if (_cli.jsonMode) {
+            _cli.writeJson(data);
+          } else {
+            final s3b = data['stage_3b'] as Map<String, dynamic>? ?? const {};
+            _cli.out.writeln(
+              'Export ok=${data['ok']} | ProvenanceCoverage=${s3b['provenance_coverage']}',
+            );
+          }
+          return (data['ok'] == true) ? 0 : 1;
+        },
+        onErr: (f) {
+          _cli.err.writeln('ERROR [${f.code}]: ${f.message}');
+          return f is KasPermissionFailure ? 13 : 1;
+        },
+      );
+    } finally {
+      await client.stop();
+    }
   }
 }

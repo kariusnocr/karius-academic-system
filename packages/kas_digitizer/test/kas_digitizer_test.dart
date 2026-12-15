@@ -397,5 +397,78 @@ void main() {
         expect(rt.idempotencyKey, 'abc123');
       },
     );
+
+    test(
+      'R4 ProvenanceCoverageValidator enforces 100% source_block_ids grounding',
+      () {
+        const ir = CanonicalIrV22(
+          documentId: 'kasdoc_r4_dart',
+          createdAt: '2026-12-15T00:00:00Z',
+          metadata: {'title': 'Kiểm thử truy xuất nguồn gốc 3B'},
+          sourceAssets: [
+            IrSourceAsset(
+              assetId: 'asset-1',
+              mediaType: 'application/pdf',
+              name: 'mau.pdf',
+              sha256: 'abc123',
+            ),
+          ],
+          content: [
+            IrContentUnit(
+              unitId: 'unit-p1',
+              unitType: 'page',
+              pageIndex: 0,
+              blocks: [
+                IrBlock(
+                  blockId: 'blk-1',
+                  blockType: 'heading',
+                  readingOrder: 0,
+                  textRaw: 'Chương 1',
+                  textNormalized: 'Chương 1',
+                  language: 'vi',
+                  confidence: IrConfidence(calibratedProbability: 0.99),
+                  provenance: IrProvenance(assetId: 'asset-1'),
+                ),
+                IrBlock(
+                  blockId: 'blk-2',
+                  blockType: 'paragraph',
+                  readingOrder: 1,
+                  textRaw: 'Nội dung học thuật cốt lõi.',
+                  textNormalized: 'Nội dung học thuật cốt lõi.',
+                  language: 'vi',
+                  confidence: IrConfidence(calibratedProbability: 0.97),
+                  provenance: IrProvenance(assetId: 'asset-1'),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final okReport = ProvenanceCoverageValidator.validate(
+          sourceIr: ir,
+          itemSourceBlockIds: const [
+            ['blk-1'],
+            ['blk-2'],
+            ['blk-1', 'blk-2'],
+          ],
+        );
+        expect(okReport.isFullyGrounded, isTrue);
+        expect(okReport.coverage, 1.0);
+        expect(okReport.ungroundedItems, 0);
+
+        final badReport = ProvenanceCoverageValidator.validate(
+          sourceIr: ir,
+          itemSourceBlockIds: const [
+            ['blk-1'],
+            ['blk-999-hallucinated'],
+            [],
+          ],
+        );
+        expect(badReport.isFullyGrounded, isFalse);
+        expect(badReport.groundedItems, 1);
+        expect(badReport.ungroundedItems, 2);
+        expect(badReport.toJson()['fully_grounded'], isFalse);
+      },
+    );
   });
 }
