@@ -388,6 +388,103 @@ def _transcribe_gemini_audio(
     return [TranscriptSegment(start_sec=0.0, end_sec=0.0, text=raw, confidence=85.0)]
 
 
+def _is_audio_cloud_egress_allowed(allow_cloud_egress: bool) -> bool:
+    if allow_cloud_egress:
+        return True
+    for env_name in ("KAS_ALLOW_AUDIO_CLOUD_EGRESS", "KAS_ALLOW_CLOUD_EGRESS"):
+        if os.environ.get(env_name, "").strip().lower() in ("1", "true", "yes", "on"):
+            return True
+    return False
+
+
+def build_whisper_cli_command(
+    binary_path: str,
+    audio_path: Path,
+    out_dir: Path,
+    *,
+    language: Optional[str] = None,
+    model_path: Optional[str] = None,
+) -> Tuple[List[str], Optional[str]]:
+    """Sinh lệnh đúng cờ cho cả `whisper-cli` (`whisper.cpp`) lẫn `whisper` (`openai-whisper`)."""
+    bin_name = Path(binary_path).name.lower()
+    is_whisper_cpp = bin_name in {"whisper-cli", "whisper-cli.exe", "whisper-cpp", "whisper-cpp.exe"} or "whisper-cli" in bin_name
+    if is_whisper_cpp:
+        resolved_model = (model_path or os.environ.get("KAS_WHISPER_CPP_MODEL") or "").strip()
+        if not resolved_model or not Path(resolved_model).is_file():
+            return (
+                [],
+                "Phát hiện `whisper-cli` (whisper.cpp) nhưng chưa chỉ định tệp mô hình GGML/GGUF (`KAS_WHISPER_CPP_MODEL`).",
+            )
+        cmd = [
+            binary_path,
+            "-m",
+            resolved_model,
+            "-f",
+            str(audio_path),
+            "-osrt",
+            "-of",
+            str(out_dir / "transcript"),
+        ]
+        if language:
+            cmd.extend(["-l", language])
+        return cmd, None
+
+    # Python `openai-whisper` CLI
+    cmd = [
+        binary_path,
+        str(audio_path),
+        "--output_format",
+        "srt",
+        "--output_dir",
+        str(out_dir),
+    ]
+    if language:
+        cmd.extend(["--language", language])
+    return cmd, None
+
+
+def _try_pyannote_diarization(
+    audio_path: Path,
+    segments: List[TranscriptSegment],
+    *,
+    num_speakers: Optional[int] = None,
+) -> Tuple[List[TranscriptSegment], bool]:
+    """Thử phân tách diễn giả bằng `pyannote.audio` nếu đã cài đặt & cấu hình token; fallback an toàn nếu chưa có."""
+    if not segments or not has_python_module("pyannote.audio"):
+        return segments, False
+    token = (os.environ.get("KAS_PYANNOTE_TOKEN") or os.environ.get("HF_TOKEN") or "").strip()
+    if not token:
+        return segments, False
+    try:
+        from pyannote.audio import Pipeline  # type: ignore
+
+        pipeline = Pipeline.from_pretrained("pyannote/speaker-diarization-3.1", use_auth_token=token)
+        diar_kwargs: Dict[str, Any] = {}
+        if num_speakers and num_speakers > 0:
+            diar_kwargs["num_speakers"] = int(num_speakers)
+        diarization = pipeline(str(audio_path), **diar_kwargs)
+        turns: List[Tuple[float, float, str]] = [
+            (float(turn.start), float(turn.end), str(spk))
+            for turn, _, spk in diarization.itertracks(yield_label=True)
+        ]
+        if not turns:
+            return segments, False
+        updated = [TranscriptSegment(**s.to_dict()) for s in segments]
+        for seg in updated:
+            best_spk = ""
+            best_overlap = 0.0
+            for t_start, t_end, spk in turns:
+                overlap = max(0.0, min(seg.end_sec, t_end) - max(seg.start_sec, t_start))
+                if overlap > best_overlap:
+                    best_overlap = overlap
+                    best_spk = spk
+            if best_spk:
+                seg.speaker = best_spk
+        return updated, True
+    except Exception:
+        return segments, False
+
+
 def transcribe_audio_file(
     source_path: Path,
     *,
@@ -403,6 +500,8 @@ def transcribe_audio_file(
     max_chunk_sec: float = 600.0,
     max_api_bytes: int = 18 * 1024 * 1024,
     vision_client: Optional[VisionLLMClient] = None,
+    allow_cloud_egress: bool = False,
+    whisper_model_path: Optional[str] = None,
 ) -> Tuple[CanonicalDocument, TranscriptionResult]:
     """Gỡ băng trọn gói tệp âm thanh/video hoặc chuẩn hóa phụ đề `.srt`/`.vtt` → `(CanonicalDocument, TranscriptionResult)`."""
     p = Path(source_path).resolve()
@@ -435,6 +534,7 @@ def transcribe_audio_file(
 
     analysis = analyze_audio_file(p)
     dur = analysis.duration_sec
+    cloud_allowed = _is_audio_cloud_egress_allowed(allow_cloud_egress)
 
     chosen = engine.lower().strip()
     if chosen == "auto":
@@ -442,9 +542,13 @@ def transcribe_audio_file(
             chosen = "faster_whisper"
         elif find_cli_tool("whisper-cli") or find_cli_tool("whisper"):
             chosen = "whisper_cli"
-        elif os.environ.get("OPENAI_API_KEY"):
+        elif cloud_allowed and os.environ.get("OPENAI_API_KEY"):
             chosen = "openai_api"
-        elif (vision_client and vision_client.is_configured()) or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
+        elif cloud_allowed and (
+            (vision_client and vision_client.is_configured())
+            or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
+        ):
             chosen = "gemini_audio"
         else:
             chosen = "vad_only"
@@ -481,10 +585,22 @@ def transcribe_audio_file(
             wbin = find_cli_tool("whisper-cli") or find_cli_tool("whisper") or "whisper"
             out_tmp = Path(tempfile.mkdtemp(prefix="kas_wcli_"))
             try:
-                subprocess.run([wbin, str(work_audio), "--output_format", "srt", "--output_dir", str(out_tmp)], capture_output=True, timeout=600)
-                srts = list(out_tmp.glob("*.srt"))
-                if srts:
-                    segs = parse_srt_or_vtt(srts[0].read_text(encoding="utf-8", errors="replace"))
+                cmd, cmd_warn = build_whisper_cli_command(
+                    wbin,
+                    work_audio,
+                    out_tmp,
+                    language=language,
+                    model_path=whisper_model_path,
+                )
+                if cmd_warn:
+                    warnings.append(cmd_warn)
+                elif cmd:
+                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                    srts = sorted(out_tmp.glob("*.srt"))
+                    if srts:
+                        segs = parse_srt_or_vtt(srts[0].read_text(encoding="utf-8", errors="replace"))
+                    elif proc.returncode != 0:
+                        warnings.append(f"whisper_cli thoát với mã {proc.returncode}.")
             finally:
                 shutil.rmtree(out_tmp, ignore_errors=True)
         elif chosen == "openai_api":
@@ -510,7 +626,7 @@ def transcribe_audio_file(
         else:
             eng_label = "vad_only"
             warnings.append(
-                "Chưa cài động cơ gỡ băng (`faster-whisper`, `whisper-cli`) và chưa cấu hình `OPENAI_API_KEY` / `GEMINI_API_KEY`. "
+                "Chưa cài động cơ gỡ băng cục bộ (`faster-whisper`, `whisper-cli`) và đang tắt cloud egress mặc định (ADR-004). "
                 "Đã chạy phân tích VAD để đánh dấu các mốc tiếng nói."
             )
             for idx, iv in enumerate(analysis.speech_intervals, 1):
@@ -527,7 +643,10 @@ def transcribe_audio_file(
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
     if diarize and segs:
+        segs, used_pyannote = _try_pyannote_diarization(p, segs, num_speakers=num_speakers)
         segs = diarize_segments(segs, num_speakers=num_speakers, speaker_map=speaker_map)
+        if used_pyannote:
+            eng_label = f"{eng_label}+pyannote"
 
     chapters = segment_transcript_chapters(segs)
     speakers = sorted({s.speaker for s in segs if s.speaker})

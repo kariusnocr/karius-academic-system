@@ -48,13 +48,40 @@ PROMPT_TRANSCRIBE_AUDIO = (
 
 @dataclass
 class VisionLLMConfig:
-    """Cấu hình gọi Multimodal LLM (tự động đọc biến môi trường nếu để trống)."""
+    """Cấu hình gọi Multimodal LLM — tuân thủ Zero-Silent-Egress (ADR-004 / R-21)."""
 
     provider: str = "auto"  # auto | gemini | openai | ollama | free_claude_code
     model: str = ""
     api_key: str = ""
     base_url: str = ""
     timeout_sec: int = 90
+    allow_cloud_egress: Optional[bool] = None
+
+
+_CLOUD_VISION_PROVIDERS = frozenset({"gemini", "openai"})
+
+
+def _is_cloud_vision_egress_allowed(cfg: VisionLLMConfig) -> bool:
+    """Kiểm tra chính sách opt-in tường minh trước khi gửi ảnh/âm thanh ra dịch vụ AI đám mây (R-21)."""
+    if cfg.allow_cloud_egress is not None:
+        return bool(cfg.allow_cloud_egress)
+    prov = (cfg.provider or "auto").lower().strip()
+    # Nếu người dùng/lời gọi chủ động chỉ định provider đám mây tường minh (không phải 'auto'), coi là opt-in có chủ đích.
+    if prov in _CLOUD_VISION_PROVIDERS:
+        return True
+    for env_name in ("KAS_ALLOW_VISION_CLOUD_EGRESS", "KAS_ALLOW_CLOUD_EGRESS"):
+        if os.environ.get(env_name, "").strip().lower() in ("1", "true", "yes", "on"):
+            return True
+    return False
+
+
+def _redact_vision_error(raw: str) -> str:
+    import re
+
+    out = re.sub(r"([?&](?:key|api_?key|token)=)[^&\s\"']+", r"\1[REDACTED]", str(raw))
+    out = re.sub(r"(?i)(authorization\s*[:=]\s*(?:bearer|basic)\s+)[^\s\"']+", r"\1[REDACTED]", out)
+    out = re.sub(r"\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{16,})\b", "[REDACTED_KEY]", out)
+    return out
 
 
 def _guess_mime(path: Path, default: str = "image/png") -> str:
@@ -79,15 +106,19 @@ class VisionLLMClient:
         if prov in ("fcc", "free_claude_code"):
             return "free_claude_code"
         if prov != "auto":
+            if prov in _CLOUD_VISION_PROVIDERS and not _is_cloud_vision_egress_allowed(self.config):
+                return None
             return prov
+        # Ở chế độ 'auto': luôn ưu tiên cục bộ (FCC/Ollama); KHÔNG tự gửi dữ liệu kho lên cloud chỉ vì có env API key (R-21).
         if os.environ.get("KAS_AI_PROVIDER", "").strip().lower() in ("fcc", "free_claude_code") or os.environ.get("KAS_FCC_URL") or os.environ.get("FCC_BASE_URL"):
             return "free_claude_code"
-        if self.config.api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
-            return "gemini"
-        if os.environ.get("OPENAI_API_KEY"):
-            return "openai"
         if os.environ.get("OLLAMA_HOST"):
             return "ollama"
+        if _is_cloud_vision_egress_allowed(self.config):
+            if self.config.api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
+                return "gemini"
+            if os.environ.get("OPENAI_API_KEY"):
+                return "openai"
         return None
 
     def is_configured(self) -> bool:
@@ -102,7 +133,7 @@ class VisionLLMClient:
                 raw = resp.read().decode("utf-8", errors="replace")
                 return json.loads(raw)
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            detail = _redact_vision_error(exc.read().decode("utf-8", errors="replace")[:500])
             raise RuntimeError(f"VisionLLM HTTP {exc.code}: {detail}") from exc
 
     def analyze_image(
@@ -123,7 +154,10 @@ class VisionLLMClient:
                 "ok": False,
                 "provider": "",
                 "text": "",
-                "error": "Chưa cấu hình Vision-LLM (đặt GEMINI_API_KEY, OPENAI_API_KEY, OLLAMA_HOST hoặc KAS_FCC_URL).",
+                "error": (
+                    "Vision-LLM đang ở chế độ cục bộ/tắt egress (ADR-004). "
+                    "Hãy cấu hình OLLAMA_HOST cục bộ hoặc bật opt-in `allow_cloud_egress=True` / `KAS_ALLOW_VISION_CLOUD_EGRESS=1`."
+                ),
             }
 
         b64 = base64.b64encode(p.read_bytes()).decode("ascii")
@@ -203,13 +237,22 @@ class VisionLLMClient:
 
             return {"ok": False, "provider": provider, "text": "", "error": f"Nhà cung cấp Vision-LLM không hỗ trợ: {provider}"}
         except Exception as exc:
-            return {"ok": False, "provider": provider, "text": "", "error": str(exc)}
+            return {"ok": False, "provider": provider, "text": "", "error": _redact_vision_error(str(exc))}
 
     def transcribe_audio_gemini(self, audio_path: Path, prompt: str = PROMPT_TRANSCRIBE_AUDIO) -> Dict[str, Any]:
-        """Gỡ băng âm thanh bằng Gemini Multimodal API (hỗ trợ trực tiếp MP3/WAV/M4A/OGG)."""
+        """Gỡ băng âm thanh bằng Gemini Multimodal API (chỉ chạy khi được opt-in egress hợp lệ)."""
         p = Path(audio_path)
         if not p.is_file():
             return {"ok": False, "provider": "gemini", "text": "", "error": f"Không tìm thấy tệp âm thanh: {p}"}
+        if self.config.allow_cloud_egress is False or (
+            self.config.provider.lower().strip() == "auto" and not _is_cloud_vision_egress_allowed(self.config)
+        ):
+            return {
+                "ok": False,
+                "provider": "gemini",
+                "text": "",
+                "error": "Bị chặn bởi chính sách Zero-Silent-Egress (ADR-004): cần bật `allow_cloud_egress=True` để gửi âm thanh lên Gemini.",
+            }
         api_key = self.config.api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
         if not api_key and self._transport is self._default_http_post_json:
             return {"ok": False, "provider": "gemini", "text": "", "error": "Chưa cấu hình GEMINI_API_KEY."}
@@ -239,4 +282,4 @@ class VisionLLMClient:
             text = "\n".join(str(pt.get("text") or "") for pt in parts if isinstance(pt, dict)).strip()
             return {"ok": bool(text), "provider": "gemini", "model": model, "text": text, "raw": data}
         except Exception as exc:
-            return {"ok": False, "provider": "gemini", "text": "", "error": str(exc)}
+            return {"ok": False, "provider": "gemini", "text": "", "error": _redact_vision_error(str(exc))}

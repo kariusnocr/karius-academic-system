@@ -184,7 +184,7 @@ def _run_builtin_offline_agent(
     trace: List[Dict[str, Any]] = []
 
     def _call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-        out = execute_agent_tool(name, args)
+        out = execute_agent_tool(name, args, enforce_vault_jail=True)
         trace.append({"tool": name, "arguments": args, "result": out})
         return out
 
@@ -513,7 +513,7 @@ def _chat_openai_compat(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[
                 t_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
             except Exception:
                 t_args = {}
-            out = execute_agent_tool(t_name, t_args)
+            out = execute_agent_tool(t_name, t_args, enforce_vault_jail=True)
             trace.append({"tool": t_name, "arguments": t_args, "result": out})
             conv.append(
                 {
@@ -568,7 +568,7 @@ def _chat_gemini(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[str, Li
         for fc in fcalls:
             t_name = str(fc.get("name") or "")
             t_args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
-            out = execute_agent_tool(t_name, t_args)
+            out = execute_agent_tool(t_name, t_args, enforce_vault_jail=True)
             trace.append({"tool": t_name, "arguments": t_args, "result": out})
             resp_parts.append({"functionResponse": {"name": t_name, "response": {"result": out}}})
         contents.append({"role": "user", "parts": resp_parts})
@@ -613,7 +613,7 @@ def _chat_anthropic(cfg: AIConfig, messages: List[Dict[str, Any]]) -> Tuple[str,
         for tu in tool_uses:
             t_name = str(tu.get("name") or "")
             t_args = tu.get("input") if isinstance(tu.get("input"), dict) else {}
-            out = execute_agent_tool(t_name, t_args)
+            out = execute_agent_tool(t_name, t_args, enforce_vault_jail=True)
             trace.append({"tool": t_name, "arguments": t_args, "result": out})
             res_blocks.append(
                 {

@@ -211,6 +211,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  kas_digitizer:
+    dependency: "direct main"
+    description:
+      path: "../../packages/kas_digitizer"
+      relative: true
+    source: path
+    version: "0.1.0"
   kas_domain:
     dependency: "direct main"
     description:
