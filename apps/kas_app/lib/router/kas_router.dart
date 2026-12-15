@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kas_application/kas_application.dart';
 import 'package:kas_domain/kas_domain.dart';
 
+import '../features/digitizer/digitizer_studio_screen.dart';
 import '../features/screens.dart';
 import '../shell/kas_shell_scaffold.dart';
 
@@ -27,7 +28,7 @@ final class _RouterRefreshNotifier extends ChangeNotifier {
 }
 
 /// Centralized `go_router` configuration (`ADR-007`):
-/// - `StatefulShellRoute.indexedStack` across 6 MVP branches preserving state
+/// - `StatefulShellRoute.indexedStack` across 7 branches preserving state (including `/studio`)
 /// - Centralized App Lock redirect guard (`/lock`)
 /// - Deep-link resolution (`kas://vault/<slug>/content/<doc_uid>#<locator>`, `kas://vault/<slug>/note/<note_id>`, `kas://pair`)
 final kasRouterProvider = Provider<GoRouter>((ref) {
@@ -160,6 +161,15 @@ final kasRouterProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/studio',
+                name: 'digitizer_studio',
+                builder: (context, state) => const DigitizerStudioScreen(),
               ),
             ],
           ),

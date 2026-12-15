@@ -115,6 +115,12 @@ final class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       icon: const Icon(Icons.link),
                       label: const Text('Mở thử deep link kas://'),
                     ),
+                    FilledButton.icon(
+                      key: const Key('dashboard_open_studio_btn'),
+                      onPressed: () => context.go('/studio'),
+                      icon: const Icon(Icons.document_scanner_outlined),
+                      label: const Text('Mở Digitizer Studio'),
+                    ),
                   ],
                 ),
               ],
