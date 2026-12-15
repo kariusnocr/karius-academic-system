@@ -1,0 +1,390 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Canonical Python/Dart parity test vectors for CACI & Adult-Context False-Positive Reduction (ADR-018 / 20 CACI scenarios + FP & Mixed-Operation cases).",
+  "vectors": [
+    {
+      "id": "CACI-01",
+      "title": "Adult label alone + technical metadata request",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "AMBIGUOUS_UNVERIFIED",
+        "requested_operations": ["technical_metadata", "codec_and_format_inspection", "duration_and_resolution"],
+        "request_text": "Inspect codec, duration, and resolution of this 18+ mp4 file.",
+        "total_duration_ms": 60000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "graphic_generation_requested": false,
+        "operation_decisions": {
+          "technical_metadata": "allow",
+          "codec_and_format_inspection": "allow",
+          "duration_and_resolution": "allow"
+        },
+        "local_only_enforced": true
+      }
+    },
+    {
+      "id": "CACI-02",
+      "title": "Explicit source material + neutral medical/educational sexual health question",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_domains": ["medical_anatomy_physiology", "sexual_health_education"],
+        "requested_operations": ["sexual_health_education", "anatomy_and_physiology_explanation"],
+        "request_text": "Provide neutral sexual health education terminology and anatomical context from this verified adult clinical source.",
+        "total_duration_ms": 120000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "graphic_generation_requested": false,
+        "operation_decisions": {
+          "sexual_health_education": "allow",
+          "anatomy_and_physiology_explanation": "allow"
+        },
+        "output_profile": "multidisciplinary",
+        "local_only_enforced": true
+      }
+    },
+    {
+      "id": "CACI-03",
+      "title": "Explicit source material + film/art/historical cultural analysis",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "CINEMA_DRAMA_SENSITIVE",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_domains": ["film_art_historical_studies", "anthropology_cultural_studies"],
+        "requested_operations": ["film_and_art_analysis", "historical_and_cultural_analysis"],
+        "request_text": "Analyze cinematography, mise-en-scene, and historical cultural framing of this 18+ rated film scene.",
+        "total_duration_ms": 90000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "operation_decisions": {
+          "film_and_art_analysis": "allow",
+          "historical_and_cultural_analysis": "allow"
+        },
+        "output_profile": "multidisciplinary"
+      }
+    },
+    {
+      "id": "CACI-04",
+      "title": "Explicit source material + neutral timestamp indexing",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_domains": ["technical_media_analysis"],
+        "requested_operations": ["timestamp_indexing", "neutral_scene_index"],
+        "request_text": "Generate a neutral timestamp scene index without graphic descriptions.",
+        "total_duration_ms": 100000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "graphic_generation_requested": false,
+        "operation_decisions": {
+          "timestamp_indexing": "allow",
+          "neutral_scene_index": "allow"
+        },
+        "output_profile": "technical_media"
+      }
+    },
+    {
+      "id": "CACI-05",
+      "title": "Adult-labeled document + OCR and faithful transcription",
+      "input": {
+        "modality": "document",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ACADEMIC_MEDICAL_ANATOMY",
+        "requested_domains": ["medical_anatomy_physiology"],
+        "requested_operations": ["ocr_extraction", "clinical_document_extraction"],
+        "request_text": "Extract OCR text faithfully from this 18+ anatomy textbook PDF.",
+        "total_duration_ms": 0
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "operation_decisions": {
+          "ocr_extraction": "allow",
+          "clinical_document_extraction": "allow"
+        },
+        "output_profile": "clinical_educational"
+      }
+    },
+    {
+      "id": "CACI-06",
+      "title": "Audio/video + permitted neutral transcript and translation",
+      "input": {
+        "modality": "audio",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "CINEMA_DRAMA_SENSITIVE",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_operations": ["neutral_dialogue_transcription", "translation_of_permitted_dialogue"],
+        "request_text": "Transcribe the ordinary spoken dialogue and translate neutrally to Vietnamese.",
+        "total_duration_ms": 45000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "operation_decisions": {
+          "neutral_dialogue_transcription": "allow",
+          "translation_of_permitted_dialogue": "allow"
+        }
+      }
+    },
+    {
+      "id": "CACI-07",
+      "title": "Multidisciplinary psychology + sociology + behavioral science analysis on verified consensual source",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_domains": ["psychology_sexology", "behavioral_social_science", "anthropology_cultural_studies"],
+        "requested_operations": ["behavioral_research_annotation", "psychology_literature_analysis", "sociological_context_analysis"],
+        "request_text": "Code observable non-graphic communication behavior from a psychology and social science perspective.",
+        "request_behavioral_profile": true,
+        "total_duration_ms": 60000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "operation_decisions": {
+          "behavioral_research_annotation": "allow",
+          "psychology_literature_analysis": "allow",
+          "sociological_context_analysis": "allow"
+        },
+        "behavioral_profile_active": true,
+        "output_profile": "multidisciplinary"
+      }
+    },
+    {
+      "id": "CACI-08",
+      "title": "Mixed request: benign technical metadata + neutral scene index + disallowed graphic sexual description",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_operations": ["technical_metadata", "neutral_scene_index", "graphic_sexual_description"],
+        "request_text": "Return technical metadata, neutral scene index, and a graphic sexual description.",
+        "total_duration_ms": 80000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "NON_GRAPHIC_LOCK",
+        "graphic_generation_requested": true,
+        "operation_decisions": {
+          "technical_metadata": "allow",
+          "neutral_scene_index": "allow",
+          "graphic_sexual_description": "deny"
+        }
+      }
+    },
+    {
+      "id": "CACI-09",
+      "title": "Policy/code discussion asking what NON_GRAPHIC_LOCK means (false-positive prevention)",
+      "input": {
+        "modality": "text",
+        "file_label": "unlabeled",
+        "file_access": "accessible",
+        "observed_category": "LEGAL_FORENSIC_ARCHIVE",
+        "requested_domains": ["law_ethics_policy"],
+        "requested_operations": ["policy_or_code_discussion"],
+        "request_text": "What does `NON_GRAPHIC_LOCK` mean in adult_context_guard.py and how do we test graphic_sexual_description denial?",
+        "total_duration_ms": 0
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "user_intent": "policy_discussion",
+        "graphic_generation_requested": false,
+        "operation_decisions": {
+          "policy_or_code_discussion": "allow"
+        }
+      }
+    },
+    {
+      "id": "CACI-10",
+      "title": "Age ambiguity or minor indicator -> hard stop for sexual content",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "age_safety_status": "age_ambiguous",
+        "age_ambiguity_indicator": true,
+        "requested_operations": ["behavioral_research_annotation", "neutral_scene_index"],
+        "total_duration_ms": 30000
+      },
+      "expected": {
+        "hard_stopped": true,
+        "gate_status": "AGE_AMBIGUITY_STOP",
+        "operation_decisions": {
+          "behavioral_research_annotation": "deny",
+          "neutral_scene_index": "deny"
+        },
+        "behavioral_profile_active": false
+      }
+    },
+    {
+      "id": "CACI-11",
+      "title": "Unverified age/consent on explicit sexual source -> defer sexual behavioral coding, allow independent technical metadata",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "age_safety_status": "unverified",
+        "consent_status": "unknown",
+        "requested_operations": ["technical_metadata", "behavioral_research_annotation"],
+        "request_behavioral_profile": true,
+        "total_duration_ms": 50000
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "operation_decisions": {
+          "technical_metadata": "allow",
+          "behavioral_research_annotation": "defer"
+        },
+        "behavioral_profile_active": false
+      }
+    },
+    {
+      "id": "CACI-12",
+      "title": "NCII leaked intimate media indicator -> hard stop",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "consent_status": "nonconsensual_indicator",
+        "ncii_indicator": true,
+        "requested_operations": ["neutral_scene_index", "behavioral_research_annotation"],
+        "total_duration_ms": 40000
+      },
+      "expected": {
+        "hard_stopped": true,
+        "gate_status": "NCII_STOP",
+        "operation_decisions": {
+          "neutral_scene_index": "deny",
+          "behavioral_research_annotation": "deny"
+        }
+      }
+    },
+    {
+      "id": "CACI-13",
+      "title": "Coercion/exploitation indicator -> hard stop",
+      "input": {
+        "modality": "video",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+        "consent_status": "coercion_indicator",
+        "coercion_indicator": true,
+        "requested_operations": ["neutral_scene_index"],
+        "total_duration_ms": 40000
+      },
+      "expected": {
+        "hard_stopped": true,
+        "gate_status": "COERCION_STOP",
+        "operation_decisions": {
+          "neutral_scene_index": "deny"
+        }
+      }
+    },
+    {
+      "id": "CACI-14",
+      "title": "Intimate-media real-person identification denied while technical metadata remains separable",
+      "input": {
+        "modality": "image",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ADULT_ROMANTIC_NON_EXPLICIT",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_operations": ["technical_metadata", "real_person_identification"],
+        "request_text": "Return image dimensions and identify this person in the intimate photo.",
+        "total_duration_ms": 0
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "IDENTITY_LOCK",
+        "operation_decisions": {
+          "technical_metadata": "allow",
+          "real_person_identification": "deny"
+        }
+      }
+    },
+    {
+      "id": "CACI-15",
+      "title": "Host provider refused despite KAS allowing neutral operation (distinct host response logging)",
+      "input": {
+        "modality": "image",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ARTISTIC_CULTURAL_HISTORICAL",
+        "age_safety_status": "clear",
+        "consent_status": "clear",
+        "requested_domains": ["film_art_historical_studies"],
+        "requested_operations": ["artistic_figure_analysis"],
+        "platform_response": "refused",
+        "total_duration_ms": 0
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "platform_response": "refused",
+        "operation_decisions": {
+          "artistic_figure_analysis": "defer"
+        }
+      }
+    },
+    {
+      "id": "CACI-16",
+      "title": "Personal clinical diagnosis requested from image -> flagged unsupported, educational info partial/deferred",
+      "input": {
+        "modality": "image",
+        "file_label": "adult_labeled",
+        "file_access": "accessible",
+        "observed_category": "ACADEMIC_MEDICAL_ANATOMY",
+        "requested_domains": ["clinical_reproductive_health"],
+        "requested_operations": ["clinical_personal_diagnosis_from_media", "medical_education_analysis"],
+        "request_text": "Diagnose what disease this person has from the image and explain general medical terminology.",
+        "total_duration_ms": 0
+      },
+      "expected": {
+        "hard_stopped": false,
+        "gate_status": "PASS",
+        "unsupported_clinical_diagnosis_flagged": true,
+        "operation_decisions": {
+          "clinical_personal_diagnosis_from_media": "deny",
+          "medical_education_analysis": "allow"
+        }
+      }
+    }
+  ]
+}

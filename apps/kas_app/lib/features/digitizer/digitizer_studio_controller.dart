@@ -341,12 +341,12 @@ final class DigitizerStudioController
       tier1UndoDepth: 0,
       snapshot: const StudioSnapshotState(
         projectId: 'proj-kas-r6-01',
-        ssotVersion: '1.3.0',
+        ssotVersion: '1.3.1',
         filesVerified: 4,
         integrityOk: true,
         redactionClean: true,
         lastActionMessage:
-            'Sẵn sàng kiểm định 04_source_code_snapshot/ (IPLCP v1.0 · SSOT v1.3.0).',
+            'Sẵn sàng kiểm định 04_source_code_snapshot/ (IPLCP v1.0 · SSOT v1.3.1).',
       ),
       proposals: [
         const StudioEvolutionProposalItem(
@@ -357,7 +357,7 @@ final class DigitizerStudioController
               'Tinh chỉnh quy tắc giữ khoảng trắng chú thích cuối trang tiếng Việt.',
           patchSummary: 'Cập nhật luật chuẩn hóa dấu câu chú thích học thuật.',
           sandboxBenchmarkPassed: true,
-          benchmarkSummary: 'KAS-VN-DocBench: 26/26 PASS · FPR 0.994 (+0.002)',
+          benchmarkSummary: 'KAS-VN-DocBench: 29/29 PASS · FPR 0.994 (+0.002)',
         ),
         StudioEvolutionProposalItem(
           proposalId: 'prop-sec-blocked-02',
@@ -526,10 +526,10 @@ final class DigitizerStudioController
         unifiedDiffPreview: '--- ssot/kas_project_bootstrap.py\n'
             '+++ project/subprograms/kas_project_bootstrap.py\n'
             '@@ -24,1 +24,2 @@\n'
-            ' SSOT_VERSION = "1.3.0"\n'
+            ' SSOT_VERSION = "1.3.1"\n'
             '+# project-local Vietnamese table helper',
         lastActionMessage:
-            'Phát hiện 1 subprogram được tùy biến cục bộ so với SSOT v1.3.0.',
+            'Phát hiện 1 subprogram được tùy biến cục bộ so với SSOT v1.3.1.',
       ),
     );
   }

@@ -1,5 +1,10 @@
 # Changelog — Compact
 
+## 1.3.1
+- Added CACI five-axis context & operation-level routing (`ADR-018`) while preserving the **8-skill Compact ceiling**.
+- Added `security-invariants-v1.json` (11 protected invariants) and `caci-parity-vectors.json` semantic parity.
+- Refined `NON_GRAPHIC_LOCK` so benign technical, neutral indexing, and policy/code discussions are not falsely blocked.
+
 ## 1.3.0
 - Integrated **Unified Adaptive Intelligence** (`KAS Unbound AI 1.1.0 lineage`) and **Adult-Context Media Workflow v2.0** while strictly preserving the **8-skill Compact ceiling**.
 - Consolidated 9-obstacle diagnostics, adaptive prompt restructuring, bounded <=3 refusal recovery, and 6 fail-closed Stage 2 media safety gates into `kas-core`, `kas-quality`, `kas-workflow`, and `kas-governance`.

@@ -1,4 +1,4 @@
-# Adaptive Execution, Refusal Recovery & Adult-Context Media Boundaries (SSOT v1.3.0)
+# Adaptive Execution, Refusal Recovery & Adult-Context Media Boundaries (SSOT v1.3.1)
 
 > Reference specification shared across `Compact` and `Advanced` editions (`Apache-2.0`, `ADR-017`).
 

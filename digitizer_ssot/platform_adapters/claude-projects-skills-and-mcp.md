@@ -1,7 +1,7 @@
 # Platform Adapter: Anthropic Claude (Skills, Projects, Claude Desktop & Claude Code + MCP)
 
 - **Priority:** P0 (Primary MCP & Skill target per ADR-016 & ADR-017)
-- **Recommended Editions:** `Compact` (8 skills — Claude Projects) or `Advanced` (97 skills with progressive loading — Claude Skills / Claude Code + Local KAS MCP)
+- **Recommended Editions:** `Compact` (8 skills — Claude Projects) or `Advanced` (98 skills with progressive loading — Claude Skills / Claude Code + Local KAS MCP)
 - **MCP Integration:** Connect directly to KAS Dart MCP Server (`packages/kas_mcp`) or `python_mcp_hub` (protocol `2026-07-28`, 50 tools including `kas_studio_*`)
 
 ## Capability Mapping

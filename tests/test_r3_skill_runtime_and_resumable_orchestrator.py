@@ -28,7 +28,7 @@ def test_r3_progressive_skill_loader_across_two_editions_and_legacy_normal_compa
     assert sel_compact.total_available_skills == 8
     assert 4 <= len(sel_compact.selected_skills) <= 6
 
-    # Legacy 'normal' caller -> transparently mapped to Advanced (97 skills) with deprecation warning
+    # Legacy 'normal' caller -> transparently mapped to Advanced (98 skills) with deprecation warning
     sel_legacy_normal = loader.select_skills_for_task(
         edition="normal",
         source_kind="pdf_scan",
@@ -36,7 +36,7 @@ def test_r3_progressive_skill_loader_across_two_editions_and_legacy_normal_compa
         page_count=200,
     )
     assert sel_legacy_normal.edition == "advanced"
-    assert sel_legacy_normal.total_available_skills == 97
+    assert sel_legacy_normal.total_available_skills == 98
     assert sel_legacy_normal.context_savings_ratio >= 0.75
     assert any("retired in SSOT 1.3.0" in w for w in sel_legacy_normal.warnings)
     assert "kas-project-snapshot-preservation" in sel_legacy_normal.dependency_order
@@ -44,14 +44,14 @@ def test_r3_progressive_skill_loader_across_two_editions_and_legacy_normal_compa
     assert sel_legacy_normal.plan_graph["plan_id"] == "plan-kas-advanced-pdf_scan"
     assert len(sel_legacy_normal.plan_graph["tasks"]) == 4
 
-    # Advanced (97 skills) -> progressive loading achieves >= 75% context token savings
+    # Advanced (98 skills) -> progressive loading achieves >= 75% context token savings
     sel_adv = loader.select_skills_for_task(
         edition="advanced",
         source_kind="audio",
         output_formats=("docx", "outline", "quiz"),
         page_count=12,
     )
-    assert sel_adv.total_available_skills == 97
+    assert sel_adv.total_available_skills == 98
     assert sel_adv.context_savings_ratio >= 0.75
     assert "source-audio-video" in sel_adv.dependency_order
     assert "kas-media-adaptive-workflow" in sel_adv.dependency_order

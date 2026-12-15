@@ -120,7 +120,7 @@ final class SkillRuntimeRouter {
       if (!selected.contains(id)) selected.add(id);
     }
 
-    final totalAvailable = ed == 'compact' ? 8 : 97;
+    final totalAvailable = ed == 'compact' ? 8 : 98;
 
     if (ed == 'compact') {
       add('kas-core');
@@ -151,6 +151,7 @@ final class SkillRuntimeRouter {
       }
 
       if (adultLabeled) {
+        add('kas-caci-multidisciplinary-analysis');
         add('kas-media-adaptive-workflow');
         add('kas-policy-engine');
         add('kas-restriction-diagnostics');

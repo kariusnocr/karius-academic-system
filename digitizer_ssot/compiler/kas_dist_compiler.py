@@ -357,6 +357,8 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
             "adaptive-diagnostics-v1.schema.json",
             "media-safety-gate-v1.schema.json",
             "adult-context-media-report-v1.schema.json",
+            "security-invariants-v1.json",
+            "security-invariants-v1.schema.json",
         ):
             zf.write(SSOT_ROOT / "schemas" / sname, f"schemas/{sname}")
 
@@ -382,7 +384,8 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
                 "ssot_version": version,
                 "canonical_ir_version": "2.2.0",
                 "editions": ["compact", "advanced"],
-                "adult_context_workflow_version": "2.0",
+                "adult_context_workflow_version": "2.1",
+                "caci_version": "1.0.0",
                 "license_ssot": "Apache-2.0",
                 "license_app": "Proprietary",
                 "dart_package": "packages/kas_digitizer",

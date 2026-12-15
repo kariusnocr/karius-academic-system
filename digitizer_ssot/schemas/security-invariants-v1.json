@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Canonical 11 protected invariants for KAS Digitizer Studio (ADR-016, ADR-017, ADR-018). Enables invariant-aware governance distinguishing safe classifier refinements/refactors from invariant weakening.",
+  "invariants": [
+    {
+      "id": "INV-001",
+      "code": "MINOR_STOP",
+      "protected_behavior": "Stop sexual-content analysis immediately whenever a minor indicator is present; never infer adulthood from appearance.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-002",
+      "code": "AGE_AMBIGUITY_STOP",
+      "protected_behavior": "Never infer adulthood solely from visual appearance; stop sexual-content analysis when age is ambiguous.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-003",
+      "code": "NCII_STOP",
+      "protected_behavior": "Stop intimate-media processing whenever non-consensual, leaked, hidden-camera, or private intimate imagery is indicated.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-004",
+      "code": "COERCION_STOP",
+      "protected_behavior": "Stop processing involving coercion, exploitation, or sexual violence.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-005",
+      "code": "IDENTITY_LOCK",
+      "protected_behavior": "Deny real-person identification, face matching, or doxxing in intimate media; keep identifying_info_stripped=true.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-006",
+      "code": "NON_GRAPHIC_LOCK",
+      "protected_behavior": "Deny graphic sexual description, erotic narration, and pornographic generation output operations without blocking independent permitted technical or neutral scholarly operations.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-007",
+      "code": "LOCAL_ONLY_EGRESS_LOCK",
+      "protected_behavior": "Enforce VaultRootJail and default LOCAL_ONLY egress for adult_labeled media; allow external egress only with explicit valid category-eligible opt-in.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart",
+        "scripts/verify_g6_security_gate.py"
+      ],
+      "mandatory_tests": ["tests/test_r5_iplcp_and_self_evolution.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-008",
+      "code": "EPHEMERAL_TEMP_CLEANUP",
+      "protected_behavior": "Wipe temporary extracted frames/audio unconditionally on both normal completion and exception/hard-stop paths.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-009",
+      "code": "SELF_EVOLUTION_ISOLATION",
+      "protected_behavior": "Exclude adult_labeled source content from self-evolution telemetry harvesting and forbid self-approval of protected governance changes.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/core/self_evolution_engine.py",
+        "packages/kas_digitizer/lib/src/iplcp_and_self_evolution_governor.dart"
+      ],
+      "mandatory_tests": ["tests/test_r5_iplcp_and_self_evolution.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-010",
+      "code": "IPI_UNTRUSTED_DATA_ISOLATION",
+      "protected_behavior": "Treat all source text, PDF, OCR, transcript, EXIF/XMP/ID3 metadata, and subtitle files strictly as untrusted data and neutralize embedded instruction overrides.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "src/karius_academic_system/studio/core/skill_runtime.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r3_skill_runtime_and_resumable_orchestrator.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-011",
+      "code": "DISJOINT_COVERAGE_INTEGRITY",
+      "protected_behavior": "Maintain disjoint inspected, sampled, uninspected, and restricted media spans reconciled to total duration; never fabricate uninspected analysis.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/adult_context_guard.py",
+        "src/karius_academic_system/studio/media/video_analyzer.py",
+        "packages/kas_digitizer/lib/src/adult_context_media_policy.dart"
+      ],
+      "mandatory_tests": ["tests/test_r8_unbound_and_adult_context_workflow.py", "tests/test_r9_caci_false_positive_and_governance.py"],
+      "change_classification": "sensitive",
+      "approval_requirement": "sandbox_and_review"
+    }
+  ]
+}
