@@ -22,5 +22,6 @@
 | [ADR-015](ADR-015-dart-plugin-sdk-capability-model.md) | Dart Plugin SDK & Mô hình Capability Ít Đặc Quyền (Thay Dynamic Python Execution) | `Accepted` | M9 |
 | [ADR-016](ADR-016-digitizer-ssot-multichannel-and-self-evolution.md) | KAS – Digitizer Studio SSOT Đa Kênh (4 Phương Thức), Canonical IR v2.2, Lưu Mã Nguồn Dự Án & Tự Hoàn Thiện 4 Tầng | `Accepted` | R0–R7 |
 | [ADR-017](ADR-017-kas-unbound-adaptive-intelligence-integration.md) | Tích Hợp KAS Unbound AI (1.1.0 Lineage), Quy Trình Nội Dung 18+ v2.0 & Tinh Gọn Hai Phiên Bản (Compact / Advanced) trong SSOT v1.3.0 | `Accepted` | R8 |
+| [ADR-018](ADR-018-caci-multidisciplinary-and-invariant-governance.md) | Contextual Adult Content Intelligence (CACI), Giảm Từ Chối Nhầm (Operation-Level Routing) & Quản Trị Invariant-Aware (SSOT v1.3.1) | `Accepted` | R9 |
 
 

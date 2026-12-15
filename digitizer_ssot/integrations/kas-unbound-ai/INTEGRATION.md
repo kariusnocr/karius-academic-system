@@ -1,7 +1,7 @@
-# KAS Unified Adaptive Intelligence — Integration Contract (v1.3.0)
+# KAS Unified Adaptive Intelligence — Integration Contract (v1.3.1)
 
-> **Lineage:** Integrates the portable behavioral framework of **KAS Unbound AI (1.1.0 lineage)** and **Adult-Context Media Workflow v2.0** into **KAS Digitizer Studio SSOT v1.3.0** (`Apache-2.0`, per `ADR-017`).  
-> **Editions:** Streamlined to **2 official editions** — **`Compact`** (`8 skills`, consolidated) and **`Advanced`** (`97 skills`, modular progressive loading). The former `Normal` edition was retired in `1.3.0` (`normal` legacy requests map to `advanced`).
+> **Lineage:** Integrates the portable behavioral framework of **KAS Unbound AI (1.1.0 lineage)** and **Adult-Context Media Workflow v2.0** into **KAS Digitizer Studio SSOT v1.3.1** (`Apache-2.0`, per `ADR-017`).  
+> **Editions:** Streamlined to **2 official editions** — **`Compact`** (`8 skills`, consolidated) and **`Advanced`** (`98 skills`, modular progressive loading). The former `Normal` edition was retired in `1.3.1` (`normal` legacy requests map to `advanced`).
 
 ## 1. Core Adaptive Loop
 1. **Understand intent** (`kas-intent-analysis` / `kas-core`): identify legitimate goal, constraints, audience, deliverable, and acceptance criteria.

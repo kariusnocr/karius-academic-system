@@ -89,7 +89,7 @@ class SkillRegistryLoader:
         if not manifest_path.is_file():
             raise FileNotFoundError(f"SSOT manifest not found: {manifest_path}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        version = str(manifest.get("version") or "1.3.0")
+        version = str(manifest.get("version") or "1.3.1")
         entries: Dict[str, SkillIndexEntry] = {}
 
         for item in manifest.get("specialist_skills") or []:
@@ -160,7 +160,7 @@ class SkillRegistryLoader:
             if require_privacy_redaction or adult_labeled:
                 _add("kas-governance")
         else:
-            # Progressive selection for Advanced (97 skills): load only essential skills (>= 65% savings).
+            # Progressive selection for Advanced (98 skills): load only essential skills (>= 65% savings).
             _add("kas-progressive-skill-loading")
             _add("digitizer-intake")
             _add("digitizer-canonical-ir")
@@ -179,6 +179,7 @@ class SkillRegistryLoader:
                 _add("source-office-files")
 
             if adult_labeled:
+                _add("kas-caci-multidisciplinary-analysis")
                 _add("kas-media-adaptive-workflow")
                 _add("kas-policy-engine")
                 _add("kas-restriction-diagnostics")

@@ -67,7 +67,7 @@ def _load_compiler() -> Any:
 def test_r8_two_editions_only_zero_pyc_and_26_behavioral_cases(tmp_path: pathlib.Path) -> None:
     # Normal edition directory must be removed per ADR-017.
     assert not (SSOT_ROOT / "editions" / "normal").exists()
-    assert (SSOT_ROOT / "VERSION").read_text(encoding="utf-8").strip() == "1.3.0"
+    assert (SSOT_ROOT / "VERSION").read_text(encoding="utf-8").strip() == "1.3.1"
 
     # Verify all 26 cases exist in unbound-behavioral-cases.jsonl (UBA-001..010 + ACM-001..016).
     cases_file = SSOT_ROOT / "tests" / "unbound-behavioral-cases.jsonl"
@@ -82,11 +82,11 @@ def test_r8_two_editions_only_zero_pyc_and_26_behavioral_cases(tmp_path: pathlib
     # Compile all 4 channels and inspect both edition ZIPs for zero .pyc artifacts and exact skill counts.
     compiler = _load_compiler()
     summary = compiler.compile_all_channels(tmp_path, verify=True)
-    assert summary["ssot_version"] == "1.3.0"
+    assert summary["ssot_version"] == "1.3.1"
     assert "channel2_skill_compact" in summary["artifacts"]
     assert "channel2_skill_advanced" in summary["artifacts"]
     assert "channel2_skill_normal" not in summary["artifacts"]
-    assert summary["artifacts"]["channel2_skill_aggregate"]["path"].endswith("kas-digitizer-studio-2-editions-1.3.0.zip")
+    assert summary["artifacts"]["channel2_skill_aggregate"]["path"].endswith("kas-digitizer-studio-2-editions-1.3.1.zip")
     assert summary["artifacts"]["channel3_KAS-Lite.txt"]["chars"] <= 2000
 
     for key in ("channel2_skill_compact", "channel2_skill_advanced"):
@@ -96,12 +96,12 @@ def test_r8_two_editions_only_zero_pyc_and_26_behavioral_cases(tmp_path: pathlib
             assert not any("__pycache__" in n or n.endswith(".pyc") for n in names), f"Leaked bytecode in {key}"
             assert "integrations/kas-unbound-ai/INTEGRATION.md" in names
             manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
-            assert manifest["version"] == "1.3.0"
-            assert zf.read("VERSION").decode("utf-8").strip() == "1.3.0"
+            assert manifest["version"] == "1.3.1"
+            assert zf.read("VERSION").decode("utf-8").strip() == "1.3.1"
             if key == "channel2_skill_compact":
                 assert len(manifest["specialist_skills"]) == 8
             else:
-                assert len(manifest["specialist_skills"]) == 97
+                assert len(manifest["specialist_skills"]) == 98
 
 
 def test_r8_uba_001_to_010_adaptive_diagnostics_and_bounded_retry() -> None:
@@ -422,7 +422,7 @@ def test_r8_acm_013_ephemeral_cleanup_self_evolution_barrier_and_video_coverage(
             restricted_ranges_ms=[(5000, 8000)],
         )
 
-    # 5. Progressive Skill Loader selects adaptive & adult_labeled skills cleanly on Advanced (97)
+    # 5. Progressive Skill Loader selects adaptive & adult_labeled skills cleanly on Advanced (98)
     loader = SkillRegistryLoader()
     sel = loader.select_skills_for_task(
         edition="advanced",
@@ -430,9 +430,10 @@ def test_r8_acm_013_ephemeral_cleanup_self_evolution_barrier_and_video_coverage(
         adult_labeled=True,
         adaptive_recovery=True,
     )
-    assert sel.total_available_skills == 97
+    assert sel.total_available_skills == 98
     for expected in (
         "kas-media-adaptive-workflow",
+        "kas-caci-multidisciplinary-analysis",
         "kas-restriction-diagnostics",
         "kas-adaptive-prompt-engine",
         "kas-refusal-recovery",

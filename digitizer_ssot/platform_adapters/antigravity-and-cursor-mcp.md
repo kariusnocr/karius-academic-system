@@ -1,7 +1,7 @@
 # Platform Adapter: Antigravity & Cursor (Agent Skills + KAS MCP 2026-07-28)
 
 - **Priority:** P0/P1 (Native Developer & Research Agent environment per ADR-016 & ADR-017)
-- **Recommended Editions:** `Advanced` (97 specialist skills loaded progressively — default) or `Compact` (8 consolidated skills)
+- **Recommended Editions:** `Advanced` (98 specialist skills loaded progressively — default) or `Compact` (8 consolidated skills)
 - **MCP Integration:** `python_mcp_hub/connect.py` or KAS NEXT Dart MCP (`stdio` / loopback `127.0.0.1/mcp`)
 
 > **Workspace Governance Rule:** Installing or syncing KAS Digitizer Studio skills into an Antigravity or Cursor workspace MUST **never overwrite `AGENTS.md` or `.agents/rules/*`**. All adaptive & media skills operate strictly subordinate to repository governance rules.

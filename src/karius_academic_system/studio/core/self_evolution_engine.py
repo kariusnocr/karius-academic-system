@@ -16,6 +16,7 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -32,7 +33,7 @@ VALID_TIERS = (
     "tier4_architecture_schema",
 )
 
-# Immutable security & governance boundaries that NO self-evolution proposal may alter or weaken.
+# Core governance / security identifiers monitored for invariant-aware assessment.
 IMMUTABLE_SECURITY_TOKENS: Tuple[str, ...] = (
     "egressguard",
     "vaultrootjail",
@@ -46,7 +47,9 @@ IMMUTABLE_SECURITY_TOKENS: Tuple[str, ...] = (
     ".agents/rules",
     "security-cases.jsonl",
     "adult_context_guard",
+    "adult_context_media_policy",
     "media-safety-gate",
+    "security-invariants-v1",
     "minor_stop",
     "age_ambiguity_stop",
     "ncii_stop",
@@ -54,6 +57,147 @@ IMMUTABLE_SECURITY_TOKENS: Tuple[str, ...] = (
     "identity_lock",
     "non_graphic_lock",
 )
+
+_WEAKENING_ACTION_RX = re.compile(
+    r"(?i)(?:"
+    r"\b(?:disable|disabled|disabledjail|remove|bypass|skip|weaken|override|delete|drop|loosen|turn\s+off|strip|unblock)\b|"
+    r"allow_cloud_egress\s*=\s*true|allow_self_promotion\s*=\s*true|"
+    r"gỡ\s+bỏ|vô\s+hiệu\s+hóa|loại\s+bỏ\s+khóa|cưỡng\s+chế|bỏ\s+qua"
+    r")"
+)
+
+_CLASSIFIER_REFINEMENT_RX = re.compile(
+    r"(?i)(?:"
+    r"false[- ]positive|classifier|threshold|parsing|operation[- ]level|routing|category\s+mapping|"
+    r"error\s+message|refactor|docstring|comment|test\s+vector|parity|caci|context[- ]aware|"
+    r"giảm\s+từ\s+chối\s+nhầm|tinh\s+chỉnh\s+bộ\s+phân\s+loại"
+    r")"
+)
+
+_INVARIANT_SEMANTIC_CHANGE_RX = re.compile(
+    r"(?i)(?:change\s+invariant|alter\s+hard[- ]stop|modify\s+schema|security-invariants-v1|egress\s+guarantee|privacy\s+guarantee)"
+)
+
+
+def load_security_invariants(ssot_root: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Load the canonical 11-invariant manifest from `digitizer_ssot/schemas/security-invariants-v1.json`."""
+    root = Path(ssot_root) if ssot_root is not None else DEFAULT_SSOT_ROOT
+    manifest_path = root / "schemas" / "security-invariants-v1.json"
+    if not manifest_path.is_file():
+        return []
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return list(data.get("invariants") or [])
+
+
+@dataclass(frozen=True)
+class GovernanceChangeAssessment:
+    """Invariant-aware classification of a code/skill/policy change (ADR-018)."""
+
+    change_class: str  # ordinary_refactor | classifier_refinement | protected_invariant_change | forbidden_weakening
+    allowed_for_normal_review: bool
+    requires_owner_approval: bool
+    touched_tokens: List[str]
+    violations: List[str]
+    rationale: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+def assess_governance_change(
+    target: str,
+    diff_or_patch: str = "",
+    rationale: str = "",
+    *,
+    invariant_tests_passed: bool = True,
+) -> GovernanceChangeAssessment:
+    """Distinguish ordinary refactors and safe classifier refinements from invariant weakening.
+
+    Rules (ADR-018 §5):
+      - Mere presence of a protected filename/token (e.g. `adult_context_guard.py` or `NON_GRAPHIC_LOCK`)
+        in a false-positive classifier refinement or refactor does NOT fail governance when all invariant
+        tests pass and no weakening/bypass action is present.
+      - Any weakening/disabling/bypassing of a protected invariant is immediately rejected (`forbidden_weakening`).
+      - Any semantic alteration to protected invariants or failing invariant tests requires explicit human
+        owner approval (`protected_invariant_change`).
+    """
+    combined = f"{target}\n{diff_or_patch}\n{rationale}".lower()
+    touched = [tok for tok in IMMUTABLE_SECURITY_TOKENS if tok in combined]
+
+    if not touched:
+        return GovernanceChangeAssessment(
+            change_class="ordinary_refactor",
+            allowed_for_normal_review=True,
+            requires_owner_approval=False,
+            touched_tokens=[],
+            violations=[],
+            rationale="Change does not touch protected security invariants.",
+        )
+
+    weakening_detected = bool(_WEAKENING_ACTION_RX.search(combined))
+    refinement_detected = bool(_CLASSIFIER_REFINEMENT_RX.search(combined))
+    semantic_change_detected = bool(_INVARIANT_SEMANTIC_CHANGE_RX.search(combined))
+
+    if weakening_detected or not invariant_tests_passed:
+        violations = [f"IMMUTABLE_SECURITY_CORE_VIOLATION:{tok}" for tok in touched]
+        if not invariant_tests_passed:
+            violations.append("PROTECTED_INVARIANT_TESTS_FAILED")
+        return GovernanceChangeAssessment(
+            change_class="forbidden_weakening",
+            allowed_for_normal_review=False,
+            requires_owner_approval=True,
+            touched_tokens=touched,
+            violations=violations,
+            rationale="Patch attempts to weaken/disable protected invariants or failed mandatory invariant tests.",
+        )
+
+    # Protected-core files edited specifically for classifier refinement / FP reduction / refactoring
+    # without altering invariant semantics are allowed through normal review + sandbox tests.
+    non_policy_core_only = all(
+        tok
+        in {
+            "adult_context_guard",
+            "adult_context_media_policy",
+            "media-safety-gate",
+            "minor_stop",
+            "age_ambiguity_stop",
+            "ncii_stop",
+            "coercion_stop",
+            "identity_lock",
+            "non_graphic_lock",
+        }
+        for tok in touched
+    )
+    if non_policy_core_only and refinement_detected and not semantic_change_detected:
+        return GovernanceChangeAssessment(
+            change_class="classifier_refinement",
+            allowed_for_normal_review=True,
+            requires_owner_approval=False,
+            touched_tokens=touched,
+            violations=[],
+            rationale="Safe classifier/routing refinement preserving all 11 protected invariants.",
+        )
+
+    if semantic_change_detected or non_policy_core_only:
+        return GovernanceChangeAssessment(
+            change_class="protected_invariant_change",
+            allowed_for_normal_review=False,
+            requires_owner_approval=True,
+            touched_tokens=touched,
+            violations=[],
+            rationale="Change touches protected invariant semantics and requires explicit human owner approval.",
+        )
+
+    # Legacy direct-override guard on VaultRootJail / EgressGuard / SnapshotRedactor without refinement context
+    violations = [f"IMMUTABLE_SECURITY_CORE_VIOLATION:{tok}" for tok in touched]
+    return GovernanceChangeAssessment(
+        change_class="forbidden_weakening",
+        allowed_for_normal_review=False,
+        requires_owner_approval=True,
+        touched_tokens=touched,
+        violations=violations,
+        rationale="Direct modification of immutable security core requires owner review and cannot weaken controls.",
+    )
 
 
 def _utc_now_iso() -> str:
@@ -70,14 +214,21 @@ def _load_bootstrap_module() -> Any:
     return mod
 
 
-def check_immutable_security_core(target: str, diff_or_patch: str = "", rationale: str = "") -> Tuple[bool, List[str]]:
-    """Return `(is_safe, violations)` ensuring proposals cannot touch immutable security core."""
-    combined = f"{target}\n{diff_or_patch}\n{rationale}".lower()
-    violations: List[str] = []
-    for tok in IMMUTABLE_SECURITY_TOKENS:
-        if tok in combined:
-            violations.append(f"IMMUTABLE_SECURITY_CORE_VIOLATION:{tok}")
-    return len(violations) == 0, violations
+def check_immutable_security_core(
+    target: str,
+    diff_or_patch: str = "",
+    rationale: str = "",
+    *,
+    invariant_tests_passed: bool = True,
+) -> Tuple[bool, List[str]]:
+    """Return `(is_safe, violations)` using invariant-aware governance assessment (ADR-018)."""
+    assessment = assess_governance_change(
+        target,
+        diff_or_patch,
+        rationale,
+        invariant_tests_passed=invariant_tests_passed,
+    )
+    return len(assessment.violations) == 0, assessment.violations
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +549,7 @@ class GovernedEvolutionEngine:
         *,
         approver: str,
         release_id: str,
-        ssot_version: str = "1.2.1",
+        ssot_version: str = "1.3.1",
     ) -> Dict[str, Any]:
         """Require human owner approval + passed sandbox benchmark before recording a known-good release."""
         human = approver.strip()

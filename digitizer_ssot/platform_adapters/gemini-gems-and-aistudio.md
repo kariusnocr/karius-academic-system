@@ -1,8 +1,8 @@
 # Platform Adapter: Google Gemini (Gems, AI Studio & File Upload)
 
 - **Priority:** P0 (Primary Channel 2 & Channel 4 target per ADR-016 & ADR-017)
-- **Recommended Editions:** `Compact` (8 skills — Gems / tight file limit) or `Advanced` (97 skills with progressive loading — AI Studio / Workspace)
-- **Prompt Modes:** `KAS-Lite.txt` (Gem system instruction ≤2,000 chars) + attached `KAS_Master_Prompt_v1.3.0.md` or `KAS_Agent_Starter_Bundle_v1.3.0.zip`
+- **Recommended Editions:** `Compact` (8 skills — Gems / tight file limit) or `Advanced` (98 skills with progressive loading — AI Studio / Workspace)
+- **Prompt Modes:** `KAS-Lite.txt` (Gem system instruction ≤2,000 chars) + attached `KAS_Master_Prompt_v1.3.1.md` or `KAS_Agent_Starter_Bundle_v1.3.1.zip`
 
 ## Capability Mapping
 | Logical operation | Gemini Host Mechanism | Constraints & Fallback |
@@ -15,5 +15,5 @@
 
 ## Setup Checklist
 1. Paste `dist/digitizer_releases/prompts/text/KAS-Lite.txt` into Gem Instructions (or `KAS-Faithful-Standard.txt` in AI Studio System Instructions).
-2. Attach `KAS_Master_Prompt_v1.3.0.docx` / `.md` or `kas-digitizer-studio-compact-1.3.0.zip` as Gem Knowledge.
+2. Attach `KAS_Master_Prompt_v1.3.1.docx` / `.md` or `kas-digitizer-studio-compact-1.3.1.zip` as Gem Knowledge.
 3. Attach source files (PDF/scan/audio) and confirm token budget + unit plan before full generation.

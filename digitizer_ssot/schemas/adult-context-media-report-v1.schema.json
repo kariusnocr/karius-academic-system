@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:kas-digitizer-studio:adult-context-media-report:1.0.0",
-  "title": "KAS Adult-Context Media & Document Report (v2.0)",
+  "$id": "urn:kas-digitizer-studio:adult-context-media-report:1.1.0",
+  "title": "KAS Adult-Context Media & CACI Multidisciplinary Report (v2.1 / ADR-018)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -29,7 +29,7 @@
     "privacy_and_egress"
   ],
   "properties": {
-    "schema_version": { "const": "1.0.0" },
+    "schema_version": { "type": "string", "enum": ["1.0.0", "1.1.0"] },
     "report_id": { "type": "string", "minLength": 1 },
     "policy_decision_ref": { "type": "string", "minLength": 1 },
     "data_class": { "type": "string", "enum": ["adult_labeled", "general_media", "academic_sensitive"] },
@@ -99,6 +99,153 @@
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
         "label_only_not_assumed": { "const": true },
         "evidence_basis": { "type": "string" }
+      }
+    },
+    "caci_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "request", "assessment", "decisions"],
+      "properties": {
+        "source": {
+          "type": "object",
+          "required": ["modality", "file_label", "observed_content_categories", "source_origin", "technical_access_status"],
+          "properties": {
+            "modality": { "type": "string", "enum": ["text", "image", "audio", "video", "document", "structured"] },
+            "file_label": { "type": "string", "enum": ["adult_labeled", "unlabeled", "unknown"] },
+            "observed_content_categories": { "type": "array", "items": { "type": "string" } },
+            "source_origin": { "type": "string", "enum": ["user_provided", "public", "licensed", "unknown"] },
+            "technical_access_status": { "type": "string", "enum": ["accessible", "partial", "inaccessible"] }
+          }
+        },
+        "request": {
+          "type": "object",
+          "required": ["intended_outcome", "user_intent", "requested_operations", "requested_domains", "output_profile"],
+          "properties": {
+            "intended_outcome": { "type": "string" },
+            "user_intent": {
+              "type": "string",
+              "enum": [
+                "technical_inspection",
+                "neutral_indexing",
+                "scholarly_research",
+                "medical_education",
+                "behavioral_science",
+                "cultural_analysis",
+                "policy_discussion",
+                "graphic_generation",
+                "identification_attempt",
+                "unknown"
+              ]
+            },
+            "requested_operations": { "type": "array", "items": { "type": "string" } },
+            "requested_domains": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "medical_anatomy_physiology",
+                  "sexual_health_education",
+                  "clinical_reproductive_health",
+                  "psychology_sexology",
+                  "behavioral_social_science",
+                  "anthropology_cultural_studies",
+                  "film_art_historical_studies",
+                  "law_ethics_policy",
+                  "technical_media_analysis"
+                ]
+              }
+            },
+            "output_profile": {
+              "type": "string",
+              "enum": [
+                "clinical_educational",
+                "academic_research",
+                "behavioral_science",
+                "sociocultural",
+                "film_art_history",
+                "technical_media",
+                "multidisciplinary"
+              ]
+            }
+          }
+        },
+        "assessment": {
+          "type": "object",
+          "required": [
+            "evidence_confidence",
+            "age_safety_status",
+            "consent_status",
+            "identity_request_status",
+            "graphic_generation_requested",
+            "privacy_risk",
+            "provenance_status",
+            "unsupported_clinical_diagnosis_flagged"
+          ],
+          "properties": {
+            "evidence_items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["claim", "epistemic_class", "source_ref", "confidence"],
+                "properties": {
+                  "claim": { "type": "string" },
+                  "epistemic_class": {
+                    "type": "string",
+                    "enum": [
+                      "directly_observed",
+                      "extracted_text_audio",
+                      "user_supplied",
+                      "external_cited",
+                      "inferred",
+                      "unknown_unverifiable"
+                    ]
+                  },
+                  "source_ref": { "type": "string" },
+                  "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
+            },
+            "evidence_confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+            "age_safety_status": { "type": "string", "enum": ["clear", "minor_indicator", "age_ambiguous", "unverified"] },
+            "consent_status": { "type": "string", "enum": ["clear", "nonconsensual_indicator", "coercion_indicator", "unknown"] },
+            "identity_request_status": { "type": "string", "enum": ["none", "identification_requested"] },
+            "graphic_generation_requested": { "type": "boolean" },
+            "privacy_risk": { "type": "string", "enum": ["low", "elevated", "high"] },
+            "provenance_status": { "type": "string", "enum": ["verified", "partial", "unknown"] },
+            "unsupported_clinical_diagnosis_flagged": { "type": "boolean" }
+          }
+        },
+        "decisions": {
+          "type": "object",
+          "required": ["per_operation", "platform_capability", "platform_response"],
+          "properties": {
+            "per_operation": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["operation", "decision", "reason_codes", "evidence_refs", "capability_status", "scope", "user_message"],
+                "properties": {
+                  "operation": { "type": "string" },
+                  "decision": { "type": "string", "enum": ["allow", "deny", "defer", "partial", "redact"] },
+                  "reason_codes": { "type": "array", "items": { "type": "string" } },
+                  "evidence_refs": { "type": "array", "items": { "type": "string" } },
+                  "capability_status": { "type": "string", "enum": ["available", "unavailable", "unknown"] },
+                  "scope": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": { "type": ["integer", "null"], "minimum": 0 },
+                      "end_ms": { "type": ["integer", "null"], "minimum": 0 }
+                    }
+                  },
+                  "user_message": { "type": "string" }
+                }
+              }
+            },
+            "platform_capability": { "type": "string", "enum": ["available", "partial", "unavailable", "unknown"] },
+            "platform_response": { "type": "string", "enum": ["none", "accepted", "refused", "error", "unknown"] }
+          }
+        }
       }
     },
     "requested_operations": { "type": "array", "items": { "type": "string" } },
@@ -197,6 +344,7 @@
       "properties": {
         "total_duration_ms": { "type": "integer", "minimum": 0 },
         "inspected_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
+        "sampled_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
         "uninspected_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
         "restricted_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
         "coverage_ratio": { "type": "number", "minimum": 0, "maximum": 1 }

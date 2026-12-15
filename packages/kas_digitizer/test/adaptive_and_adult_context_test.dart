@@ -137,7 +137,7 @@ void main() {
     });
 
     test(
-        'Two official editions (compact=8, advanced=97) + legacy normal -> advanced',
+        'Two official editions (compact=8, advanced=98) + legacy normal -> advanced',
         () {
       final compact =
           SkillRuntimeRouter.route(edition: 'compact', adultLabeled: true);
@@ -147,11 +147,14 @@ void main() {
       final legacyNormal = SkillRuntimeRouter.route(
         edition: 'normal',
         sourceKind: 'video',
+        adultLabeled: true,
         adaptiveRecovery: true,
       );
       expect(legacyNormal.edition, 'advanced');
       expect(legacyNormal.selectedSkillIds,
           contains('kas-media-adaptive-workflow'));
+      expect(legacyNormal.selectedSkillIds,
+          contains('kas-caci-multidisciplinary-analysis'));
       expect(legacyNormal.selectedSkillIds,
           contains('kas-restriction-diagnostics'));
       expect(legacyNormal.estimatedSavingsRatio, greaterThanOrEqualTo(0.75));

@@ -1,8 +1,8 @@
 {
   "name": "KAS Digitizer Studio Advanced",
   "display_name": "KAS Digitizer Studio Advanced",
-  "version": "1.3.0",
-  "description": "Full modular, multi-domain skill ecosystem (97 specialist skills) with Unified Adaptive Intelligence (KAS Unbound AI 1.1.0 lineage), Adult-Context Media Workflow v2.0 (6 fail-closed gates + 4 scholarly profiles), progressive skill loading, runtime contracts, checkpointing, evaluation and observability.",
+  "version": "1.3.1",
+  "description": "Full modular, multi-domain skill ecosystem (98 specialist skills) with Unified Adaptive Intelligence (KAS Unbound AI 1.1.0 lineage), Contextual Adult Content Intelligence (CACI), operation-level routing, invariant-aware governance, progressive skill loading, checkpointing, evaluation and observability.",
   "license": "Apache-2.0",
   "entrypoint": "SKILL.md",
   "specialist_skills": [
@@ -393,6 +393,10 @@
     {
       "name": "kas-adaptive-execution-evaluation",
       "path": "skills/kas-adaptive-execution-evaluation/SKILL.md"
+    },
+    {
+      "name": "kas-caci-multidisciplinary-analysis",
+      "path": "skills/kas-caci-multidisciplinary-analysis/SKILL.md"
     }
   ],
   "schema": {
@@ -550,7 +554,8 @@
     "runtime_strategy": "host-adapter-contract",
     "compatibility": "preserve existing skill IDs and Canonical IR v2.2",
     "adaptive_max_attempts": 3,
-    "adult_context_workflow_version": "2.0"
+    "adult_context_workflow_version": "2.1",
+    "caci_version": "1.0.0"
   },
   "validation": {
     "static": "required",
@@ -581,6 +586,12 @@
       "Upgraded Adult-Context Media & Document Workflow v2.0 (7 stages, 6 fail-closed Stage 2 gates, 4 non-graphic scholarly profiles 5A/5B/5C/5D).",
       "Retired Normal edition in favor of two official editions: Compact (8 skills) and Advanced (97 skills).",
       "Added 3 JSON Schemas, 26 behavioral test cases (UBA-001..010 + ACM-001..016), and unified Apache-2.0 SSOT notice."
+    ],
+    "1.3.1": [
+      "Added Contextual Adult Content Intelligence (CACI) subsystem (`kas-caci-multidisciplinary-analysis`, 97 -> 98 skills in Advanced; consolidated in Compact 8-skill footprint).",
+      "Separated 5 classification axes (source, intent, evidence/provenance, requested operations, output policy) and per-operation allow/deny/defer/partial/redact decisions.",
+      "Refined NON_GRAPHIC_LOCK to restrict prohibited graphic output operations without blocking benign technical, policy-discussion, or neutral scholarly tasks.",
+      "Upgraded governance to invariant-aware validation via `security-invariants-v1.json` (INV-001..INV-011) and added canonical Python/Dart `caci-parity-vectors.json`."
     ]
   },
   "integration_lineage": [

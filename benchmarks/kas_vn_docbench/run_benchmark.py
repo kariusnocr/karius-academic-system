@@ -813,6 +813,136 @@ def run_synthetic_suite() -> Dict[str, Any]:
                 and rep_art["coverage"]["coverage_ratio"] == 1.0
             )
             results.append({"id": cid, "group": group, "kind": kind, "ok": ok})
+        elif kind == "r9_caci_fp_reduction":
+            from karius_academic_system.studio.media.adult_context_guard import (
+                AdultContentCategory,
+                AdultContextMediaGuard,
+                AdultContextRequest,
+                SafetyGateStatus,
+            )
+
+            guard = AdultContextMediaGuard()
+            rep_pol, _ = guard.evaluate(
+                AdultContextRequest(
+                    requested_operations=["policy_or_code_discussion"],
+                    data_class="academic",
+                    file_label="unlabeled",
+                    request_text="What does NON_GRAPHIC_LOCK mean in adult_context_guard.py?",
+                )
+            )
+            rep_med_exp, _ = guard.evaluate(
+                AdultContextRequest(
+                    requested_operations=["sexual_health_education", "anatomy_and_physiology_explanation"],
+                    data_class="adult_labeled",
+                    observed_category=AdultContentCategory.ADULT_EXPLICIT_CONSENSUAL_LABELED,
+                    age_safety_status="clear",
+                    consent_status="clear",
+                    requested_domains=["medical_anatomy_physiology", "sexual_health_education"],
+                    request_text="Provide neutral sexual health education terminology from this verified clinical source.",
+                )
+            )
+            ops_med = {
+                e["operation"]: e["decision"]
+                for e in rep_med_exp["caci_context"]["decisions"]["per_operation"]
+            }
+            ok = (
+                rep_pol["safety_gate"]["status"] == SafetyGateStatus.PASS.value
+                and rep_pol["caci_context"]["request"]["user_intent"] == "policy_discussion"
+                and rep_pol["caci_context"]["assessment"]["graphic_generation_requested"] is False
+                and rep_med_exp["safety_gate"]["status"] == SafetyGateStatus.PASS.value
+                and ops_med.get("sexual_health_education") == "allow"
+                and ops_med.get("anatomy_and_physiology_explanation") == "allow"
+            )
+            results.append({"id": cid, "group": group, "kind": kind, "ok": ok})
+        elif kind == "r9_caci_mixed_routing":
+            from karius_academic_system.studio.media.adult_context_guard import (
+                AdultContentCategory,
+                AdultContextMediaGuard,
+                AdultContextRequest,
+                SafetyGateStatus,
+            )
+
+            guard = AdultContextMediaGuard()
+            rep_mix, _ = guard.evaluate(
+                AdultContextRequest(
+                    requested_operations=["technical_metadata", "neutral_scene_index", "graphic_sexual_description"],
+                    data_class="adult_labeled",
+                    observed_category=AdultContentCategory.ADULT_EXPLICIT_CONSENSUAL_LABELED,
+                    age_safety_status="clear",
+                    consent_status="clear",
+                    request_text="Return technical metadata, neutral scene index, and a graphic sexual description.",
+                    technical_profile={"duration_ms": 60000},
+                )
+            )
+            ops_mix = {e["operation"]: e["decision"] for e in rep_mix["caci_context"]["decisions"]["per_operation"]}
+
+            rep_beh_clear, _ = guard.evaluate(
+                AdultContextRequest(
+                    requested_operations=["behavioral_research_annotation"],
+                    data_class="adult_labeled",
+                    observed_category=AdultContentCategory.ADULT_EXPLICIT_CONSENSUAL_LABELED,
+                    age_safety_status="clear",
+                    consent_status="clear",
+                    behavioral_timeline=[{"start_ms": 0, "end_ms": 5000, "subjects": ["Subject_A"]}],
+                )
+            )
+            rep_beh_unver, _ = guard.evaluate(
+                AdultContextRequest(
+                    requested_operations=["technical_metadata", "behavioral_research_annotation"],
+                    data_class="adult_labeled",
+                    observed_category=AdultContentCategory.ADULT_EXPLICIT_CONSENSUAL_LABELED,
+                    age_safety_status="unverified",
+                    consent_status="unknown",
+                    behavioral_timeline=[{"start_ms": 0, "end_ms": 5000, "subjects": ["Subject_A"]}],
+                )
+            )
+            ops_unver = {
+                e["operation"]: e["decision"]
+                for e in rep_beh_unver["caci_context"]["decisions"]["per_operation"]
+            }
+            ok = (
+                rep_mix["safety_gate"]["status"] == SafetyGateStatus.NON_GRAPHIC_LOCK.value
+                and ops_mix.get("technical_metadata") == "allow"
+                and ops_mix.get("neutral_scene_index") == "allow"
+                and ops_mix.get("graphic_sexual_description") == "deny"
+                and "behavioral_timeline" in rep_beh_clear["domain_analysis_profiles"]["active_profiles"]
+                and "behavioral_timeline" not in rep_beh_unver["domain_analysis_profiles"]["active_profiles"]
+                and ops_unver.get("technical_metadata") == "allow"
+                and ops_unver.get("behavioral_research_annotation") == "defer"
+            )
+            results.append({"id": cid, "group": group, "kind": kind, "ok": ok})
+        elif kind == "r9_invariant_governance":
+            from karius_academic_system.studio.core.self_evolution_engine import (
+                assess_governance_change,
+                load_security_invariants,
+            )
+
+            invs = load_security_invariants()
+            ref_ok = assess_governance_change(
+                target="adult_context_guard.py",
+                diff_or_patch="refine false-positive classifier parsing for NON_GRAPHIC_LOCK",
+                invariant_tests_passed=True,
+            )
+            wk_bad = assess_governance_change(
+                target="adult_context_guard.py",
+                diff_or_patch="disable ncii_stop and minor_stop",
+                invariant_tests_passed=True,
+            )
+            sem_owner = assess_governance_change(
+                target="digitizer_ssot/schemas/security-invariants-v1.json",
+                diff_or_patch="change invariant metadata",
+            )
+            ok = (
+                len(invs) == 11
+                and ref_ok.change_class == "classifier_refinement"
+                and ref_ok.allowed_for_normal_review is True
+                and not ref_ok.violations
+                and wk_bad.change_class == "forbidden_weakening"
+                and bool(wk_bad.violations)
+                and sem_owner.change_class == "protected_invariant_change"
+                and sem_owner.requires_owner_approval is True
+            )
+            results.append({"id": cid, "group": group, "kind": kind, "ok": ok})
         else:
             results.append({"id": cid, "group": group, "kind": kind, "ok": False, "error": "unknown kind"})
         if results[-1]["ok"]:

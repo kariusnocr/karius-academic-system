@@ -177,5 +177,20 @@
     "id": "R8-U5-scholarly-medical-art-cinema-profiles-no-false-refusal",
     "group": "R8_adult_context_v2",
     "kind": "r8_scholarly_profiles"
+  },
+  {
+    "id": "R9-C1-caci-5axis-and-policy-discussion-fp-reduction",
+    "group": "R9_caci_governance",
+    "kind": "r9_caci_fp_reduction"
+  },
+  {
+    "id": "R9-C2-operation-level-mixed-routing-and-conditional-behavioral",
+    "group": "R9_caci_governance",
+    "kind": "r9_caci_mixed_routing"
+  },
+  {
+    "id": "R9-C3-invariant-aware-governance-and-11-invariant-manifest",
+    "group": "R9_caci_governance",
+    "kind": "r9_invariant_governance"
   }
 ]
