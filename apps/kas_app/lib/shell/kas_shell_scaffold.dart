@@ -44,7 +44,14 @@ final class KasShellScaffold extends ConsumerWidget {
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings
     ),
+    (
+      label: 'Số hóa',
+      icon: Icons.document_scanner_outlined,
+      selectedIcon: Icons.document_scanner
+    ),
   ];
+
+  static const int _studioBranchIndex = 6;
 
   void _onSelect(int index) {
     navigationShell.goBranch(
@@ -59,6 +66,9 @@ final class KasShellScaffold extends ConsumerWidget {
     final vaults = ref.watch(availableVaultsProvider);
     final width = MediaQuery.sizeOf(context).width;
     final isDesktopLayout = width >= desktopBreakpoint;
+    final mobileDestinations = _destinations.take(6).toList(growable: false);
+
+    final isStudioSelected = navigationShell.currentIndex == _studioBranchIndex;
 
     final appBar = AppBar(
       title: Row(
@@ -68,26 +78,38 @@ final class KasShellScaffold extends ConsumerWidget {
           const Text('KAS'),
           const SizedBox(width: 10),
           Flexible(
-            child: PopupMenuButton<VaultContext>(
-              tooltip: 'Chuyển kho tài liệu',
-              initialValue: activeVault,
-              onSelected: (next) => ref
-                  .read(activeVaultContextProvider.notifier)
-                  .selectVault(next),
-              itemBuilder: (context) => [
-                for (final summary in vaults)
-                  PopupMenuItem<VaultContext>(
-                    value: summary.context,
-                    child: Text(
-                      '${summary.context.displayName} (${summary.context.backendKind.name})',
+            child: Semantics(
+              header: false,
+              button: true,
+              label: 'Chuyển kho tài liệu: ${activeVault.displayName}',
+              child: PopupMenuButton<VaultContext>(
+                tooltip: 'Chuyển kho tài liệu',
+                initialValue: activeVault,
+                onSelected: (next) => ref
+                    .read(activeVaultContextProvider.notifier)
+                    .selectVault(next),
+                itemBuilder: (context) => [
+                  for (final summary in vaults)
+                    PopupMenuItem<VaultContext>(
+                      value: summary.context,
+                      child: Text(
+                        '${summary.context.displayName} (${summary.context.backendKind.name})',
+                      ),
+                    ),
+                ],
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  child: Center(
+                    widthFactor: 1.0,
+                    child: Chip(
+                      avatar: const Icon(Icons.storage_outlined, size: 16),
+                      label: Text(
+                        activeVault.displayName,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
-              ],
-              child: Chip(
-                avatar: const Icon(Icons.storage_outlined, size: 16),
-                label: Text(
-                  activeVault.displayName,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -95,6 +117,20 @@ final class KasShellScaffold extends ConsumerWidget {
         ],
       ),
       actions: [
+        Semantics(
+          selected: isStudioSelected,
+          child: IconButton(
+            key: const Key('kas_studio_action_button'),
+            isSelected: isStudioSelected,
+            tooltip: isStudioSelected
+                ? 'KAS Digitizer Studio (đang mở — nhấn để về Tổng quan)'
+                : 'Mở KAS Digitizer Studio',
+            icon: const Icon(Icons.document_scanner_outlined),
+            selectedIcon: const Icon(Icons.document_scanner),
+            onPressed: () =>
+                _onSelect(isStudioSelected ? 0 : _studioBranchIndex),
+          ),
+        ),
         IconButton(
           key: const Key('kas_lock_action_button'),
           tooltip: 'Khóa ứng dụng',
@@ -113,25 +149,39 @@ final class KasShellScaffold extends ConsumerWidget {
         appBar: appBar,
         body: Row(
           children: [
-            NavigationRail(
-              key: const Key('kas_desktop_navigation_rail'),
-              selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: _onSelect,
-              extended: width >= 1180,
-              labelType: width >= 1180
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              destinations: [
-                for (final d in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
-                    label: Text(d.label),
+            FocusTraversalGroup(
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints:
+                        BoxConstraints(minHeight: constraints.maxHeight),
+                    child: IntrinsicHeight(
+                      child: NavigationRail(
+                        key: const Key('kas_desktop_navigation_rail'),
+                        selectedIndex: navigationShell.currentIndex,
+                        onDestinationSelected: _onSelect,
+                        extended: width >= 1180,
+                        labelType: width >= 1180
+                            ? NavigationRailLabelType.none
+                            : NavigationRailLabelType.all,
+                        destinations: [
+                          for (final d in _destinations)
+                            NavigationRailDestination(
+                              icon: Icon(d.icon),
+                              selectedIcon: Icon(d.selectedIcon),
+                              label: Text(d.label),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-              ],
+                ),
+              ),
             ),
             const VerticalDivider(width: 1),
-            Expanded(child: navigationShell),
+            Expanded(
+              child: FocusTraversalGroup(child: navigationShell),
+            ),
           ],
         ),
       );
@@ -140,19 +190,23 @@ final class KasShellScaffold extends ConsumerWidget {
     return Scaffold(
       appBar: appBar,
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        key: const Key('kas_mobile_navigation_bar'),
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: _onSelect,
-        destinations: [
-          for (final d in _destinations)
-            NavigationDestination(
-              icon: Icon(d.icon),
-              selectedIcon: Icon(d.selectedIcon),
-              label: d.label,
+      // On mobile, hide the 6-tab bottom bar while Digitizer Studio is open so no tab
+      // falsely announces "selected" (WCAG 4.1.2) and mobile viewport gains vertical room.
+      bottomNavigationBar: isStudioSelected
+          ? null
+          : NavigationBar(
+              key: const Key('kas_mobile_navigation_bar'),
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: _onSelect,
+              destinations: [
+                for (final d in mobileDestinations)
+                  NavigationDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selectedIcon),
+                    label: d.label,
+                  ),
+              ],
             ),
-        ],
-      ),
     );
   }
 }
