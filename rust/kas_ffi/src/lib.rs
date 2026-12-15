@@ -308,6 +308,204 @@ pub unsafe extern "C" fn kas_ffi_vector_knn_f32(
     }))
 }
 
+#[derive(Debug, Deserialize)]
+struct EvalFprPair {
+    reference: String,
+    hypothesis: String,
+    #[serde(default = "default_min_fpr")]
+    min_fpr: f64,
+}
+
+fn default_min_fpr() -> f64 {
+    0.92
+}
+
+#[derive(Debug, Deserialize)]
+struct EvalFprBatchRequest {
+    pairs: Vec<EvalFprPair>,
+}
+
+#[derive(Debug, Serialize)]
+struct EvalFprItemResult {
+    reference_chars: usize,
+    hypothesis_chars: usize,
+    char_edits: usize,
+    word_edits: usize,
+    cer: f64,
+    wer: f64,
+    char_ratio: f64,
+    fpr: f64,
+    missing_numbers: Vec<String>,
+    omission_suspected: bool,
+    pass: bool,
+}
+
+fn collapse_ws(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_ws = false;
+    for ch in input.trim().chars() {
+        if ch.is_whitespace() {
+            if !in_ws {
+                out.push(' ');
+                in_ws = true;
+            }
+        } else {
+            out.push(ch);
+            in_ws = false;
+        }
+    }
+    out
+}
+
+fn levenshtein_slice<T: PartialEq>(a: &[T], b: &[T]) -> usize {
+    if a.is_empty() {
+        return b.len();
+    }
+    if b.is_empty() {
+        return a.len();
+    }
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let mut prev: Vec<usize> = (0..=short.len()).collect();
+    let mut curr = vec![0_usize; short.len() + 1];
+    for item_l in long {
+        curr[0] = prev[0] + 1;
+        for (j, item_s) in short.iter().enumerate() {
+            let cost = usize::from(item_l != item_s);
+            let del = prev[j + 1] + 1;
+            let ins = curr[j] + 1;
+            let sub = prev[j] + cost;
+            curr[j + 1] = del.min(ins).min(sub);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[short.len()]
+}
+
+fn extract_numbers(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut nums = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let start = i;
+            i += 1;
+            while i < chars.len() {
+                let is_sep = (chars[i] == '.' || chars[i] == ',')
+                    && i + 1 < chars.len()
+                    && chars[i + 1].is_ascii_digit();
+                if chars[i].is_ascii_digit() || is_sep {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            nums.push(chars[start..i].iter().collect());
+        } else {
+            i += 1;
+        }
+    }
+    nums
+}
+
+fn round6(v: f64) -> f64 {
+    (v * 1_000_000.0).round() / 1_000_000.0
+}
+
+fn eval_single_fpr(pair: &EvalFprPair) -> EvalFprItemResult {
+    let ref_norm = collapse_ws(&pair.reference);
+    let hyp_norm = collapse_ws(&pair.hypothesis);
+
+    let ref_chars: Vec<char> = ref_norm.chars().collect();
+    let hyp_chars: Vec<char> = hyp_norm.chars().collect();
+    let char_edits = levenshtein_slice(&ref_chars, &hyp_chars);
+    let cer = if ref_chars.is_empty() && hyp_chars.is_empty() {
+        0.0
+    } else if ref_chars.is_empty() {
+        1.0
+    } else {
+        char_edits as f64 / ref_chars.len() as f64
+    };
+
+    let ref_words: Vec<&str> = if ref_norm.is_empty() {
+        Vec::new()
+    } else {
+        ref_norm.split(' ').collect()
+    };
+    let hyp_words: Vec<&str> = if hyp_norm.is_empty() {
+        Vec::new()
+    } else {
+        hyp_norm.split(' ').collect()
+    };
+    let word_edits = levenshtein_slice(&ref_words, &hyp_words);
+    let wer = if ref_words.is_empty() && hyp_words.is_empty() {
+        0.0
+    } else if ref_words.is_empty() {
+        1.0
+    } else {
+        word_edits as f64 / ref_words.len() as f64
+    };
+
+    let char_ratio = if ref_chars.is_empty() {
+        1.0
+    } else {
+        hyp_chars.len() as f64 / ref_chars.len() as f64
+    };
+
+    let ref_nums = extract_numbers(&ref_norm);
+    let hyp_nums = extract_numbers(&hyp_norm);
+    let mut hyp_counts: HashMap<&str, usize> = HashMap::new();
+    for n in &hyp_nums {
+        *hyp_counts.entry(n.as_str()).or_insert(0) += 1;
+    }
+    let mut ref_counts: HashMap<&str, usize> = HashMap::new();
+    for n in &ref_nums {
+        *ref_counts.entry(n.as_str()).or_insert(0) += 1;
+    }
+    let mut missing_numbers = Vec::new();
+    for n in &ref_nums {
+        let rc = ref_counts.get(n.as_str()).copied().unwrap_or(0);
+        let hc = hyp_counts.get(n.as_str()).copied().unwrap_or(0);
+        if hc < rc && missing_numbers.len() < 20 {
+            missing_numbers.push(n.clone());
+        }
+    }
+
+    let fpr = ((1.0 - cer.min(1.0)) * char_ratio.min(1.0)).clamp(0.0, 1.0);
+    let omission_suspected = char_ratio < pair.min_fpr
+        || (!ref_nums.is_empty() && (missing_numbers.len() as f64 / ref_nums.len() as f64) > 0.1);
+    let pass = (!omission_suspected) && fpr >= pair.min_fpr;
+
+    EvalFprItemResult {
+        reference_chars: ref_chars.len(),
+        hypothesis_chars: hyp_chars.len(),
+        char_edits,
+        word_edits,
+        cer: round6(cer),
+        wer: round6(wer),
+        char_ratio: round6(char_ratio),
+        fpr: round6(fpr),
+        missing_numbers,
+        omission_suspected,
+        pass,
+    }
+}
+
+/// Coarse-grained native Rust batch Faithful Preservation Rate (FPR) & CER/WER evaluator (`ADR-013` Pha 2 / `R7`).
+///
+/// # Safety
+/// `request_json` must be a valid NUL-terminated UTF-8 C string.
+/// The returned pointer must be released with `kas_ffi_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn kas_ffi_eval_fpr_batch(request_json: *const c_char) -> *mut c_char {
+    ffi_guard(AssertUnwindSafe(|| {
+        let raw = read_c_str(request_json)?;
+        let req: EvalFprBatchRequest =
+            serde_json::from_str(&raw).map_err(|e| ("INVALID_JSON", e.to_string()))?;
+        let results: Vec<EvalFprItemResult> = req.pairs.iter().map(eval_single_fpr).collect();
+        Ok(results)
+    }))
+}
+
 /// Frees a UTF-8 C string previously allocated and returned by `kas_ffi_*`.
 ///
 /// # Safety
@@ -489,6 +687,29 @@ mod tests {
             ));
             assert!(null_knn.contains(r#""ok":false"#));
             assert!(null_knn.contains("NULL_POINTER"));
+        }
+    }
+
+    #[test]
+    fn ffi_eval_fpr_batch_faithful_and_omission_guard() {
+        unsafe {
+            let req = CString::new(
+                r#"{"pairs":[
+                    {"reference":"Chương 1 (năm 1010): Lý Công Uẩn dời đô về Thăng Long gồm 214 chữ Hán.","hypothesis":"Chương 1 (năm 1010): Lý Công Uẩn dời đô về Thăng Long gồm 214 chữ Hán.","min_fpr":0.95},
+                    {"reference":"Chương 1 (năm 1010): Lý Công Uẩn dời đô về Thăng Long gồm 214 chữ Hán.","hypothesis":"Lý Công Uẩn dời đô.","min_fpr":0.92}
+                ]}"#,
+            )
+            .expect("cstr");
+            let resp = take_string(kas_ffi_eval_fpr_batch(req.as_ptr()));
+            assert!(resp.contains(r#""ok":true"#));
+            assert!(resp.contains(r#""fpr":1.0"#));
+            assert!(resp.contains(r#""omission_suspected":true"#));
+            assert!(resp.contains(r#""1010""#));
+            assert!(resp.contains(r#""214""#));
+
+            let null_resp = take_string(kas_ffi_eval_fpr_batch(std::ptr::null()));
+            assert!(null_resp.contains(r#""ok":false"#));
+            assert!(null_resp.contains("NULL_POINTER"));
         }
     }
 }
