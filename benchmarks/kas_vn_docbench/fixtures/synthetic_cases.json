@@ -122,5 +122,20 @@
     "id": "R3-03-ssot-security-policy-guard",
     "group": "R3_security_policy",
     "kind": "r3_security_policy"
+  },
+  {
+    "id": "R4-01-academic-3a-xml-gate",
+    "group": "R4_academic_3a",
+    "kind": "r4_academic_3a"
+  },
+  {
+    "id": "R4-02-study-3b-provenance-100pct",
+    "group": "R4_study_3b",
+    "kind": "r4_study_3b"
+  },
+  {
+    "id": "R4-03-fsrs45-and-mindmap-export",
+    "group": "R4_study_3b",
+    "kind": "r4_fsrs_mindmap"
   }
 ]

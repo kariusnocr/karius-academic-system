@@ -1,5 +1,6 @@
 library;
 
+export 'src/academic_export_and_study.dart';
 export 'src/canonical_ir_v22.dart';
 export 'src/cer_wer_evaluator.dart';
 export 'src/digitizer_ir.dart';

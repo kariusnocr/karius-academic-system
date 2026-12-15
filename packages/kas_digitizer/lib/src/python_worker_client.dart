@@ -253,6 +253,37 @@ final class PythonDigitizerWorkerClient {
         'page_count': pageCount,
       });
 
+  /// Builds Stage 3A academic documents (.docx/.pdf/.pptx/.md) & Stage 3B provenance-grounded
+  /// study products (Second Brain + FSRS-4.5, Outline, Bloom Exam Bank, Mind Map, Video Script).
+  Future<Result<Map<String, dynamic>>> buildOutputs({
+    required String irPath,
+    required String outputDir,
+    String? vaultRoot,
+    String baseName = 'tai_lieu_chuan_hoa',
+    List<String> formats = const ['docx', 'pdf', 'pptx', 'md'],
+    List<String> products = const [
+      'second_brain_fsrs',
+      'outline',
+      'exam_bank',
+      'mindmap',
+      'video_script',
+    ],
+    Duration? timeout,
+  }) =>
+      _call(
+        'digitizer.build_outputs',
+        {
+          'ir_path': irPath,
+          'output_dir': outputDir,
+          'base_name': baseName,
+          'formats': formats,
+          'products': products,
+          if (vaultRoot != null && vaultRoot.isNotEmpty)
+            'vault_root': vaultRoot,
+        },
+        timeout: timeout,
+      );
+
   /// Backward-compatible v2.0 dispatch helper (wraps [runJobV22]).
   Future<Result<DigitizerDocumentIr>> runJob({
     required String sourcePath,

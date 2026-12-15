@@ -273,6 +273,185 @@ def run_synthetic_suite() -> Dict[str, Any]:
             )
             ok = ok_clean and not v_clean and (not ok_bad) and len(v_bad) == 4
             results.append({"id": cid, "group": group, "kind": kind, "ok": ok, "violations_caught": len(v_bad)})
+        elif kind in {"r4_academic_3a", "r4_study_3b", "r4_fsrs_mindmap"}:
+            from karius_academic_system.studio.builders.academic_3a_exporter import export_academic_3a_bundle
+            from karius_academic_system.studio.builders.study_products_3b import (
+                FSRS_SCHEDULER_VERSION,
+                export_study_3b_bundle,
+                verify_study_products_provenance,
+            )
+
+            sample_ir: Dict[str, Any] = {
+                "ir_version": "2.2.0",
+                "document_id": "kasdoc_bench_r4",
+                "created_at": "2026-12-15T00:00:00Z",
+                "metadata": {"title": "Giáo trình Chuẩn hóa Tài liệu Học thuật KAS", "language": "vi"},
+                "source_assets": [
+                    {
+                        "asset_id": "asset-1",
+                        "media_type": "application/pdf",
+                        "name": "giao_trinh_mau.pdf",
+                        "sha256": "a" * 64,
+                        "size_bytes": 4096,
+                    }
+                ],
+                "content": [
+                    {
+                        "unit_id": "unit-p1",
+                        "unit_type": "page",
+                        "page_index": 0,
+                        "blocks": [
+                            {
+                                "block_id": "b-h1",
+                                "block_type": "heading",
+                                "reading_order": 0,
+                                "text_raw": "Chương 1: Nguyên tắc Bảo toàn Nguyên văn",
+                                "text_normalized": "Chương 1: Nguyên tắc Bảo toàn Nguyên văn",
+                                "language": "vi",
+                                "confidence": {"calibrated_probability": 0.99, "engine": "bench"},
+                                "provenance": {"asset_id": "asset-1", "page_index": 0},
+                            },
+                            {
+                                "block_id": "b-p1",
+                                "block_type": "paragraph",
+                                "reading_order": 1,
+                                "text_raw": "Số hoá tài liệu học thuật : phải bảo toàn 100% số liệu năm 2026.",
+                                "text_normalized": "Số hóa tài liệu học thuật: phải bảo toàn 100% số liệu năm 2026.",
+                                "language": "vi",
+                                "confidence": {"calibrated_probability": 0.96, "engine": "bench"},
+                                "provenance": {
+                                    "asset_id": "asset-1",
+                                    "page_index": 0,
+                                    "transformations": [{"name": "r2_vn_orthography", "details": "hoá -> hóa"}],
+                                },
+                            },
+                            {
+                                "block_id": "b-p2",
+                                "block_type": "paragraph",
+                                "reading_order": 2,
+                                "text_raw": "Tiêu chuẩn trình bày: phông chữ Times New Roman cỡ 12pt màu đen căn đều hai bên.",
+                                "text_normalized": "Tiêu chuẩn trình bày: phông chữ Times New Roman cỡ 12pt màu đen căn đều hai bên.",
+                                "language": "vi",
+                                "confidence": {"calibrated_probability": 0.98, "engine": "bench"},
+                                "provenance": {"asset_id": "asset-1", "page_index": 0},
+                            },
+                        ],
+                    },
+                    {
+                        "unit_id": "unit-p2",
+                        "unit_type": "page",
+                        "page_index": 1,
+                        "blocks": [
+                            {
+                                "block_id": "b-h2",
+                                "block_type": "heading",
+                                "reading_order": 3,
+                                "text_raw": "Chương 2: Hệ sinh thái Học tập & FSRS-4.5",
+                                "text_normalized": "Chương 2: Hệ sinh thái Học tập & FSRS-4.5",
+                                "language": "vi",
+                                "confidence": {"calibrated_probability": 0.99, "engine": "bench"},
+                                "provenance": {"asset_id": "asset-1", "page_index": 1},
+                            },
+                            {
+                                "block_id": "b-p3",
+                                "block_type": "paragraph",
+                                "reading_order": 4,
+                                "text_raw": "Thẻ ghi nhớ FSRS-4.5 sử dụng thuật toán fsrs_4_5_upstream gắn chặt với mã khối gốc.",
+                                "text_normalized": "Thẻ ghi nhớ FSRS-4.5 sử dụng thuật toán fsrs_4_5_upstream gắn chặt với mã khối gốc.",
+                                "language": "vi",
+                                "confidence": {"calibrated_probability": 0.97, "engine": "bench"},
+                                "provenance": {"asset_id": "asset-1", "page_index": 1},
+                            },
+                            {
+                                "block_id": "b-p4",
+                                "block_type": "paragraph",
+                                "reading_order": 5,
+                                "text_raw": "Ngân hàng đề thi phân loại theo thang Bloom gồm nhớ, hiểu, vận dụng và phân tích.",
+                                "text_normalized": "Ngân hàng đề thi phân loại theo thang Bloom gồm nhớ, hiểu, vận dụng và phân tích.",
+                                "language": "vi",
+                                "confidence": {"calibrated_probability": 0.97, "engine": "bench"},
+                                "provenance": {"asset_id": "asset-1", "page_index": 1},
+                            },
+                        ],
+                    },
+                ],
+            }
+            with tempfile.TemporaryDirectory(prefix="kas_bench_r4_") as td:
+                td_path = pathlib.Path(td)
+                if kind == "r4_academic_3a":
+                    rep3a = export_academic_3a_bundle(sample_ir, td_path / "3a")
+                    docx_v = rep3a.verifications.get("docx") or {}
+                    ok = (
+                        rep3a.ok
+                        and bool(docx_v.get("has_times_new_roman"))
+                        and bool(docx_v.get("has_12pt_body"))
+                        and bool(docx_v.get("has_justified_alignment"))
+                        and bool((rep3a.verifications.get("pdf") or {}).get("ok"))
+                        and bool((rep3a.verifications.get("pptx") or {}).get("ok"))
+                        and rep3a.provenance_appendix_rows >= 1
+                    )
+                    results.append(
+                        {
+                            "id": cid,
+                            "group": group,
+                            "kind": kind,
+                            "ok": ok,
+                            "formats": sorted(rep3a.artifacts.keys()),
+                            "provenance_appendix_rows": rep3a.provenance_appendix_rows,
+                        }
+                    )
+                elif kind == "r4_study_3b":
+                    rep3b = export_study_3b_bundle(sample_ir, td_path / "3b")
+                    tampered_cov, tampered_ungrounded, _ = verify_study_products_provenance(
+                        sample_ir,
+                        exam_bank={"questions": [{"source_block_ids": ["nonexistent-block-id"]}]},
+                    )
+                    ok = (
+                        rep3b.ok
+                        and rep3b.provenance_coverage == 1.0
+                        and rep3b.ungrounded_items == 0
+                        and len(rep3b.products_generated) == 5
+                        and tampered_ungrounded == 1
+                        and tampered_cov < 1.0
+                    )
+                    results.append(
+                        {
+                            "id": cid,
+                            "group": group,
+                            "kind": kind,
+                            "ok": ok,
+                            "provenance_coverage": rep3b.provenance_coverage,
+                            "products": rep3b.products_generated,
+                        }
+                    )
+                else:
+                    rep3b = export_study_3b_bundle(
+                        sample_ir,
+                        td_path / "3b_fsrs",
+                        products=("second_brain_fsrs", "mindmap", "video_script"),
+                    )
+                    fsrs_data = json.loads(pathlib.Path(rep3b.artifacts["fsrs_4_5_flashcards"]).read_text(encoding="utf-8"))
+                    mm_root = ET.fromstring(pathlib.Path(rep3b.artifacts["mindmap_freemind"]).read_text(encoding="utf-8"))
+                    srt_txt = pathlib.Path(rep3b.artifacts["video_subtitles_srt"]).read_text(encoding="utf-8")
+                    vtt_txt = pathlib.Path(rep3b.artifacts["video_subtitles_vtt"]).read_text(encoding="utf-8")
+                    ok = (
+                        rep3b.ok
+                        and fsrs_data.get("scheduler_version") == FSRS_SCHEDULER_VERSION
+                        and len(fsrs_data.get("flashcards") or []) >= 4
+                        and mm_root.tag == "map"
+                        and "-->" in srt_txt
+                        and vtt_txt.startswith("WEBVTT")
+                    )
+                    results.append(
+                        {
+                            "id": cid,
+                            "group": group,
+                            "kind": kind,
+                            "ok": ok,
+                            "scheduler_version": fsrs_data.get("scheduler_version"),
+                            "flashcards": len(fsrs_data.get("flashcards") or []),
+                        }
+                    )
         else:
             results.append({"id": cid, "group": group, "kind": kind, "ok": False, "error": "unknown kind"})
         if results[-1]["ok"]:

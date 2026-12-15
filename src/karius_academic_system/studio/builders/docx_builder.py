@@ -77,6 +77,25 @@ DOCX_THEMES: Dict[str, DocxTheme] = {
         margin_top_dxa=1417,    # 2.5 cm
         margin_bottom_dxa=1417, # 2.5 cm
     ),
+    "kas_academic_12pt": DocxTheme(
+        name="kas_academic_12pt",
+        font_body="Times New Roman",
+        font_code="Consolas",
+        body_size_pt=12.0,
+        primary_hex="000000",
+        secondary_hex="000000",
+        accent_hex="000000",
+        muted_hex="333333",
+        table_header_bg="E8ECEF",
+        table_header_fg="000000",
+        table_zebra_bg="F8F9FA",
+        first_indent_cm=1.0,
+        line_mult=1.30,
+        margin_left_dxa=1701,   # 3.0 cm
+        margin_right_dxa=1134,  # 2.0 cm
+        margin_top_dxa=1417,    # 2.5 cm
+        margin_bottom_dxa=1417, # 2.5 cm
+    ),
     "report": DocxTheme(
         name="report",
         font_body="Calibri",

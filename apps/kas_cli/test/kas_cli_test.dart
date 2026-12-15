@@ -327,5 +327,53 @@ void main() {
     expect(planJson['orchestration_mode'], 'orchestrator_workers');
     expect((planJson['estimated_savings_ratio'] as num).toDouble(),
         greaterThanOrEqualTo(0.65));
+
+    // 6. R4 Stage 3A & 3B export from persisted unit IR v2.2 + VaultRootJail check
+    final exportDir = Directory('${vault.path}/r4_exports');
+    final exportOut = StringBuffer();
+    final exportErr = StringBuffer();
+    expect(
+      await runKasCli(
+        [
+          '--json',
+          'digitizer',
+          'export',
+          '--vault-root',
+          vault.path,
+          '${projDir.path}/01_units/unit_01.ir.json',
+          exportDir.path,
+        ],
+        out: exportOut,
+        err: exportErr,
+      ),
+      0,
+      reason: exportErr.toString(),
+    );
+    final exportJson = jsonDecode(exportOut.toString()) as Map<String, dynamic>;
+    expect(exportJson['ok'], isTrue);
+    final s3a = exportJson['stage_3a'] as Map<String, dynamic>;
+    final s3b = exportJson['stage_3b'] as Map<String, dynamic>;
+    final s3aArts = s3a['artifacts'] as Map<String, dynamic>;
+    expect(File(s3aArts['docx'] as String).existsSync(), isTrue);
+    expect(File(s3aArts['pdf'] as String).existsSync(), isTrue);
+    expect(File(s3aArts['pptx'] as String).existsSync(), isTrue);
+    expect((s3b['provenance_coverage'] as num).toDouble(), 1.0);
+    expect(s3b['ungrounded_items'], 0);
+
+    final exportDenyErr = StringBuffer();
+    final exportDenyCode = await runKasCli(
+      [
+        'digitizer',
+        'export',
+        '--vault-root',
+        vault.path,
+        '${projDir.path}/01_units/unit_01.ir.json',
+        '${outside.path}/blocked_exports',
+      ],
+      out: StringBuffer(),
+      err: exportDenyErr,
+    );
+    expect(exportDenyCode, 13);
+    expect(exportDenyErr.toString(), contains('VAULT_ROOT_JAIL_DENIED'));
   });
 }

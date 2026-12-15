@@ -596,6 +596,42 @@ def _handle_run_chunked_project(params: Dict[str, Any]) -> Dict[str, Any]:
     return {"plan": plan.to_dict(), "result": res.to_dict()}
 
 
+def _handle_build_outputs(params: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.studio.builders.academic_3a_exporter import export_academic_3a_bundle
+    from karius_academic_system.studio.builders.study_products_3b import export_study_3b_bundle
+
+    vault_root = params.get("vault_root")
+    out_dir = _enforce_vault_root_jail(str(params.get("output_dir") or ""), vault_root, label="output_dir")
+    ir_payload = params.get("ir_v22")
+    if not isinstance(ir_payload, dict):
+        ir_path = _enforce_vault_root_jail(str(params.get("ir_path") or ""), vault_root, label="ir_path")
+        if not ir_path.is_file():
+            raise FileNotFoundError(f"IR v2.2 file not found: {ir_path.name}")
+        ir_payload = json.loads(ir_path.read_text(encoding="utf-8"))
+
+    formats = list(params.get("formats") or ["docx", "pdf", "pptx", "md"])
+    products = list(params.get("products") or ["second_brain_fsrs", "outline", "exam_bank", "mindmap", "video_script"])
+    base_name = str(params.get("base_name") or "tai_lieu_chuan_hoa")
+
+    rep_3a = export_academic_3a_bundle(
+        ir_payload,
+        out_dir / "stage_3a_documents",
+        base_name=base_name,
+        formats=formats,
+        docx_preset=str(params.get("docx_preset") or "kas_academic_12pt"),
+    )
+    rep_3b = export_study_3b_bundle(
+        ir_payload,
+        out_dir / "stage_3b_study_products",
+        products=products,
+    )
+    return {
+        "ok": bool(rep_3a.ok and rep_3b.ok),
+        "stage_3a": rep_3a.to_dict(),
+        "stage_3b": rep_3b.to_dict(),
+    }
+
+
 def main() -> int:
     for raw_line in sys.stdin:
         line = raw_line.strip()
@@ -617,6 +653,8 @@ def main() -> int:
                 result = _handle_plan_skills(params)
             elif method == "digitizer.run_chunked_project":
                 result = _handle_run_chunked_project(params)
+            elif method == "digitizer.build_outputs":
+                result = _handle_build_outputs(params)
             elif method == "digitizer.run_job":
                 result = _handle_run_job(params)
             elif method == "worker.shutdown":
