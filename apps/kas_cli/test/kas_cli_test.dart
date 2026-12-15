@@ -312,7 +312,7 @@ void main() {
           'digitizer',
           'plan',
           '--edition',
-          'normal',
+          'advanced',
           '--source-kind',
           'pdf_scan',
           '--pages',

@@ -1,7 +1,7 @@
-# License Notice — KAS Digitizer Studio SSOT (Dual-Track Licensing per ADR-016)
+# License Notice — KAS Digitizer Studio SSOT (Dual-Track Licensing per ADR-016 & ADR-017)
 
 - **SPDX License Identifier:** `Apache-2.0`
-- **Applies to:** All portable skill specifications, JSON schemas, templates, platform adapters, text/file prompt packs, and portable bootstrap helpers distributed under `digitizer_ssot/` (including the `Compact`, `Normal`, and `Advanced` editions).
+- **Applies to:** All portable skill specifications, JSON schemas, templates, prompts, references, integration contracts (including assets developed from the `KAS Unbound AI 1.1.0 lineage`), platform adapters, text/file prompt packs, and portable bootstrap helpers distributed under `digitizer_ssot/` (covering the two official editions: `Compact` and `Advanced`).
 - **Exclusions:** Core Karius Academic System application code (`apps/`, `packages/`, `src/`, `rust/` in `kariusnocr/karius-academic-system`) remains licensed under the repository's `Proprietary` license declared in `pyproject.toml`.
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use files in this portable SSOT distribution except in compliance with the License. You may obtain a copy of the License at:

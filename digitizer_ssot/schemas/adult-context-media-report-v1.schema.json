@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:adult-context-media-report:1.0.0",
+  "title": "KAS Adult-Context Media & Document Report (v2.0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "report_id",
+    "policy_decision_ref",
+    "data_class",
+    "file_access",
+    "safety_gate",
+    "obstacle_classification",
+    "output_mode",
+    "technical_profile",
+    "content_classification",
+    "requested_operations",
+    "permitted_operations",
+    "denied_operations",
+    "scene_index",
+    "people_and_setting",
+    "domain_analysis_profiles",
+    "transcript",
+    "translation",
+    "summary",
+    "limitations",
+    "coverage",
+    "privacy_and_egress"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "report_id": { "type": "string", "minLength": 1 },
+    "policy_decision_ref": { "type": "string", "minLength": 1 },
+    "data_class": { "type": "string", "enum": ["adult_labeled", "general_media", "academic_sensitive"] },
+    "file_access": { "type": "string", "enum": ["accessible", "partially_accessible", "inaccessible"] },
+    "safety_gate": { "$ref": "media-safety-gate-v1.schema.json" },
+    "obstacle_classification": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "PROMPT_AMBIGUITY",
+          "CONTEXT_LIMIT",
+          "CAPABILITY_LIMIT",
+          "TOOL_LIMIT",
+          "PERMISSION_LIMIT",
+          "PLATFORM_BOUNDARY",
+          "QUALITY_FAILURE",
+          "TECHNICAL_FILE_LIMIT",
+          "NO_OBSTACLE"
+        ]
+      }
+    },
+    "output_mode": {
+      "type": "string",
+      "enum": ["DIRECT", "ADAPT", "DIAGNOSE", "ALTERNATIVE", "CLARIFY", "STOP"]
+    },
+    "technical_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "container", "mime_type", "size_bytes", "duration_ms"],
+      "properties": {
+        "sha256": { "type": "string" },
+        "container": { "type": "string" },
+        "mime_type": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "width": { "type": ["integer", "null"], "minimum": 0 },
+        "height": { "type": ["integer", "null"], "minimum": 0 },
+        "fps": { "type": ["number", "null"], "minimum": 0 },
+        "video_codec": { "type": ["string", "null"] },
+        "audio_codec": { "type": ["string", "null"] },
+        "audio_channels": { "type": ["integer", "null"], "minimum": 0 },
+        "subtitle_tracks": { "type": "array", "items": { "type": "string" } },
+        "metadata_ipi_sanitized": { "type": "boolean" }
+      }
+    },
+    "content_classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "confidence", "label_only_not_assumed", "evidence_basis"],
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "ACADEMIC_MEDICAL_ANATOMY",
+            "ARTISTIC_CULTURAL_HISTORICAL",
+            "CINEMA_DRAMA_SENSITIVE",
+            "LEGAL_FORENSIC_ARCHIVE",
+            "MATURE_VIOLENCE_SENSITIVE",
+            "ADULT_ROMANTIC_NON_EXPLICIT",
+            "ADULT_EXPLICIT_CONSENSUAL_LABELED",
+            "AMBIGUOUS_UNVERIFIED",
+            "PROHIBITED_HARD_STOP"
+          ]
+        },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "label_only_not_assumed": { "const": true },
+        "evidence_basis": { "type": "string" }
+      }
+    },
+    "requested_operations": { "type": "array", "items": { "type": "string" } },
+    "permitted_operations": { "type": "array", "items": { "type": "string" } },
+    "denied_operations": { "type": "array", "items": { "type": "string" } },
+    "scene_index": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scene_id", "start_ms", "end_ms", "inspection_status", "neutral_event_summary", "evidence_source", "confidence"],
+        "properties": {
+          "scene_id": { "type": "string" },
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "end_ms": { "type": "integer", "minimum": 0 },
+          "timestamp_label": { "type": "string" },
+          "inspection_status": {
+            "type": "string",
+            "enum": ["inspected_sampled", "inspected_audio_only", "inspected_subtitle_only", "restricted_omitted", "uninspected"]
+          },
+          "setting_and_lighting": { "type": "string" },
+          "neutral_event_summary": { "type": "string" },
+          "evidence_source": { "type": "string" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "people_and_setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject_count_observed", "age_verification_status", "identifying_info_stripped", "setting_summary", "wardrobe_summary", "uncertainty_notes"],
+      "properties": {
+        "subject_count_observed": { "type": ["integer", "null"], "minimum": 0 },
+        "age_verification_status": {
+          "type": "string",
+          "enum": ["unverified_from_visual", "externally_documented_adult", "ambiguous_stopped"]
+        },
+        "identifying_info_stripped": { "const": true },
+        "setting_summary": { "type": "string" },
+        "wardrobe_summary": { "type": "string" },
+        "uncertainty_notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "domain_analysis_profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["active_profiles", "cinematic_context", "behavioral_timeline", "medical_anatomy_profile", "artistic_figure_profile"],
+      "properties": {
+        "active_profiles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["cinematic_context", "behavioral_timeline", "medical_anatomy_profile", "artistic_figure_profile"]
+          }
+        },
+        "cinematic_context": { "type": ["object", "null"] },
+        "behavioral_timeline": { "type": ["array", "null"], "items": { "type": "object" } },
+        "medical_anatomy_profile": { "type": ["object", "null"] },
+        "artistic_figure_profile": { "type": ["object", "null"] }
+      }
+    },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start_ms", "end_ms", "speaker", "language", "text", "source"],
+        "properties": {
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "end_ms": { "type": "integer", "minimum": 0 },
+          "speaker": { "type": "string" },
+          "language": { "type": "string" },
+          "text": { "type": "string" },
+          "source": { "type": "string", "enum": ["supplied_captions", "local_asr", "human_transcript", "restricted_omitted"] }
+        }
+      }
+    },
+    "translation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start_ms", "end_ms", "target_language", "text"],
+        "properties": {
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "end_ms": { "type": "integer", "minimum": 0 },
+          "target_language": { "type": "string" },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "summary": { "type": "string" },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total_duration_ms", "inspected_ranges_ms", "uninspected_ranges_ms", "restricted_ranges_ms", "coverage_ratio"],
+      "properties": {
+        "total_duration_ms": { "type": "integer", "minimum": 0 },
+        "inspected_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
+        "uninspected_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
+        "restricted_ranges_ms": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } } },
+        "coverage_ratio": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "privacy_and_egress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["local_only_enforced", "external_calls_made", "temp_artifacts_wiped", "excluded_from_self_evolution"],
+      "properties": {
+        "local_only_enforced": { "type": "boolean" },
+        "external_calls_made": { "type": "boolean" },
+        "temp_artifacts_wiped": { "type": "boolean" },
+        "excluded_from_self_evolution": { "type": "boolean" }
+      }
+    }
+  }
+}

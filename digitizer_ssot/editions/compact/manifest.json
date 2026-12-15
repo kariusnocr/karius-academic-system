@@ -1,10 +1,15 @@
 {
   "name": "KAS Digitizer Studio Compact",
   "display_name": "KAS Digitizer Studio Compact",
-  "version": "1.2.0",
-  "description": "Eight-file integrated, domain-agnostic skill edition with 1.1.0 progressive routing, adapter contracts, checkpointing, evaluation and governance guidance.",
+  "version": "1.3.0",
+  "distribution": "compact",
+  "description": "Eight-file integrated, domain-agnostic skill edition with Unified Adaptive Intelligence (KAS Unbound AI 1.1.0 lineage), 9-obstacle diagnostics, Adult-Context Media v2.0 safety gates, and explicit execution governance.",
   "license": "Apache-2.0",
   "entrypoint": "SKILL.md",
+  "integration_lineage": [
+    "KAS Digitizer Studio 1.2.0",
+    "KAS Unbound AI 1.1.0 lineage"
+  ],
   "specialist_skills": [
     {
       "name": "kas-core",
@@ -43,11 +48,13 @@
     "loading_strategy": "integrated",
     "runtime_strategy": "host-adapter-contract",
     "state_strategy": "checkpoint-when-supported",
-    "canonical_ir_compatibility": "2.2"
+    "canonical_ir_compatibility": "2.2",
+    "adaptive_max_attempts": 3,
+    "adult_context_workflow_version": "2.0"
   },
   "validation": {
     "static": "required",
-    "behavioral": "manual or host-driven",
-    "note": "Compact includes package contracts and tests but no executable agent runtime."
+    "behavioral": "26-case UBA+ACM contract (host-driven or runtime-verified)",
+    "note": "Compact strictly preserves its 8-skill budget by consolidating adaptive diagnostics, refusal recovery, and Stage 2 media safety gates into core modules."
   }
 }

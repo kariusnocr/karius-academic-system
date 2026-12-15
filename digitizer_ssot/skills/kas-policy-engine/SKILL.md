@@ -26,3 +26,6 @@ Make policy decisions explicit, auditable and independent from task optimization
 
 ## Output
 Return allow/deny/approval-required decision, rationale, policy reference, scope, constraints and audit event.
+
+## 1.3.0 boundary cross-reference
+Emit structured `PolicyDecision` audit references for every Stage 2 fail-closed gate (`media-safety-gate-v1.schema.json`), `LOCAL_ONLY` egress lock, and `excluded_from_self_evolution` enforcement invoked by `kas-media-adaptive-workflow`.

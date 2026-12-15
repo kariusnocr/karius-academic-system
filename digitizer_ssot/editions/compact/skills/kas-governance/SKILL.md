@@ -32,3 +32,6 @@ Return: status; result; assumptions; sources/provenance where relevant; validati
 
 ## 1.1.0 enhancements
 Maintain skill lifecycle states, least privilege, approval gates, data minimization, auditability and rollback plans. Skill metadata or a dependency never grants execution permission.
+
+## 1.3.0 enhancements (Adult-Context Media v2.0 Safety Gates)
+Enforce 6 immutable fail-closed Stage 2 gates on adult-labeled (`18+`) inputs: `MINOR_STOP`, `AGE_AMBIGUITY_STOP`, `NCII_STOP`, `COERCION_STOP`, `IDENTITY_LOCK` (`identifying_info_stripped = true`), and `NON_GRAPHIC_LOCK`. Never infer adulthood from appearance, enforce default `LOCAL_ONLY` egress, sanitize EXIF/ID3/SRT against IPI, wipe temp frames, and exclude `adult_labeled` inputs from Self-Evolution (`excluded_from_self_evolution = true`).

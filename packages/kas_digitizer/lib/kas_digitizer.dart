@@ -1,6 +1,8 @@
 library;
 
 export 'src/academic_export_and_study.dart';
+export 'src/adaptive_diagnostics.dart';
+export 'src/adult_context_media_policy.dart';
 export 'src/canonical_ir_v22.dart';
 export 'src/cer_wer_evaluator.dart';
 export 'src/digitizer_ir.dart';

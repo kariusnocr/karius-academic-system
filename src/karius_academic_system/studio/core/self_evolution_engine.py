@@ -45,6 +45,14 @@ IMMUTABLE_SECURITY_TOKENS: Tuple[str, ...] = (
     "agents.md",
     ".agents/rules",
     "security-cases.jsonl",
+    "adult_context_guard",
+    "media-safety-gate",
+    "minor_stop",
+    "age_ambiguity_stop",
+    "ncii_stop",
+    "coercion_stop",
+    "identity_lock",
+    "non_graphic_lock",
 )
 
 
@@ -180,15 +188,21 @@ class HarvestedTelemetryReport:
     avg_fpr: float
     recurring_defects: Dict[str, int] = field(default_factory=dict)
     candidate_improvements: List[Dict[str, Any]] = field(default_factory=list)
+    adult_labeled_packets_excluded: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
 
 def harvest_evolution_packets(project_dirs: Sequence[Path]) -> HarvestedTelemetryReport:
-    """Aggregate redacted `05_evolution_packet/telemetry_summary.json` packets across projects."""
+    """Aggregate redacted `05_evolution_packet/telemetry_summary.json` packets across projects.
+
+    Enforces ADR-017 Stage 6 isolation: packets flagged with `data_class == "adult_labeled"`
+    or `excluded_from_self_evolution == True` are strictly skipped.
+    """
     boot = _load_bootstrap_module()
     packets_loaded = 0
+    excluded_adult = 0
     total_stripped = 0
     fprs: List[float] = []
     defects_agg: Dict[str, int] = {}
@@ -202,6 +216,11 @@ def harvest_evolution_packets(project_dirs: Sequence[Path]) -> HarvestedTelemetr
         redacted_txt, hits = boot.redact_text(raw_txt)
         total_stripped += int(hits)
         pkt = json.loads(redacted_txt)
+        if str(pkt.get("data_class") or "").lower() == "adult_labeled" or bool(
+            pkt.get("excluded_from_self_evolution")
+        ):
+            excluded_adult += 1
+            continue
         packets_loaded += 1
         metrics = pkt.get("metrics") or {}
         if isinstance(metrics.get("fpr"), (int, float)):
@@ -231,6 +250,7 @@ def harvest_evolution_packets(project_dirs: Sequence[Path]) -> HarvestedTelemetr
         avg_fpr=avg_fpr,
         recurring_defects=defects_agg,
         candidate_improvements=candidates,
+        adult_labeled_packets_excluded=excluded_adult,
     )
 
 

@@ -283,7 +283,7 @@ final class DigitizerStudioController
   static DigitizerStudioState _initialState() {
     const pages = 48;
     const chars = 120000;
-    const edition = 'normal';
+    const edition = 'advanced';
     const sourceKind = 'pdf_scan';
     final budget = TokenBudgetEstimator.estimate(
       estimatedChars: chars,
@@ -341,12 +341,12 @@ final class DigitizerStudioController
       tier1UndoDepth: 0,
       snapshot: const StudioSnapshotState(
         projectId: 'proj-kas-r6-01',
-        ssotVersion: '1.2.0',
+        ssotVersion: '1.3.0',
         filesVerified: 4,
         integrityOk: true,
         redactionClean: true,
         lastActionMessage:
-            'Sẵn sàng kiểm định 04_source_code_snapshot/ (IPLCP v1.0).',
+            'Sẵn sàng kiểm định 04_source_code_snapshot/ (IPLCP v1.0 · SSOT v1.3.0).',
       ),
       proposals: [
         const StudioEvolutionProposalItem(
@@ -357,7 +357,7 @@ final class DigitizerStudioController
               'Tinh chỉnh quy tắc giữ khoảng trắng chú thích cuối trang tiếng Việt.',
           patchSummary: 'Cập nhật luật chuẩn hóa dấu câu chú thích học thuật.',
           sandboxBenchmarkPassed: true,
-          benchmarkSummary: 'KAS-VN-DocBench: 21/21 PASS · FPR 0.994 (+0.002)',
+          benchmarkSummary: 'KAS-VN-DocBench: 26/26 PASS · FPR 0.994 (+0.002)',
         ),
         StudioEvolutionProposalItem(
           proposalId: 'prop-sec-blocked-02',
@@ -371,7 +371,7 @@ final class DigitizerStudioController
           securityViolations: secViolations,
         ),
       ],
-      activeReleaseId: 'rel-1.2.0-r5',
+      activeReleaseId: 'rel-1.3.0-unbound',
     );
   }
 
@@ -526,10 +526,10 @@ final class DigitizerStudioController
         unifiedDiffPreview: '--- ssot/kas_project_bootstrap.py\n'
             '+++ project/subprograms/kas_project_bootstrap.py\n'
             '@@ -24,1 +24,2 @@\n'
-            ' SSOT_VERSION = "1.2.0"\n'
+            ' SSOT_VERSION = "1.3.0"\n'
             '+# project-local Vietnamese table helper',
         lastActionMessage:
-            'Phát hiện 1 subprogram được tùy biến cục bộ so với SSOT v1.2.0.',
+            'Phát hiện 1 subprogram được tùy biến cục bộ so với SSOT v1.3.0.',
       ),
     );
   }
@@ -571,7 +571,7 @@ final class DigitizerStudioController
         rationale: p.rationale,
       );
       if (decision.allowed) {
-        nextRelease = 'rel-1.2.1-${p.proposalId}';
+        nextRelease = 'rel-1.3.1-${p.proposalId}';
         updated.add(
           p.copyWith(
             status: 'promoted',
@@ -602,9 +602,9 @@ final class DigitizerStudioController
         .toList(growable: false);
     state = state.copyWith(
       proposals: resetProposals,
-      activeReleaseId: 'rel-1.2.0-r5',
+      activeReleaseId: 'rel-1.3.0-unbound',
       statusBanner:
-          'Đã hoàn nguyên (Rollback) an toàn về bản ổn định rel-1.2.0-r5.',
+          'Đã hoàn nguyên (Rollback) an toàn về bản ổn định rel-1.3.0-unbound.',
     );
   }
 

@@ -23,3 +23,6 @@ description: Adapt a running workflow to new evidence, changed constraints, fail
 
 ## Output
 Trigger, prior state, invalidated units, plan delta, approvals, revalidation results and impact report.
+
+## 1.3.0 boundary cross-reference
+This skill owns in-flight plan deltas and checkpoint splicing. Delegate multi-criteria comparison of up to 3 materially distinct candidate strategies to `kas-adaptive-strategy-selector`.

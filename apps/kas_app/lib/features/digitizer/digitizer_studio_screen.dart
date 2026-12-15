@@ -262,21 +262,14 @@ final class _IntakeAndCheckpointTab extends StatelessWidget {
                           DropdownMenuItem(
                             value: 'compact',
                             child: Text(
-                              'Compact (≤8 skills)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          DropdownMenuItem(
-                            value: 'normal',
-                            child: Text(
-                              'Normal (Chuẩn)',
+                              'Compact (8 skills)',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           DropdownMenuItem(
                             value: 'advanced',
                             child: Text(
-                              'Advanced (Đầy đủ)',
+                              'Advanced (97 skills · Đầy đủ)',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -388,7 +381,7 @@ final class _IntakeAndCheckpointTab extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    'Dự toán Ngân sách Token & Điều phối Kỹ năng (SSOT v1.2.0)',
+                    'Dự toán Ngân sách Token & Điều phối Kỹ năng (SSOT v1.3.0)',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),

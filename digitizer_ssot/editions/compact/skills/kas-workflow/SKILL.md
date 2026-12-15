@@ -37,3 +37,6 @@ Return: status; result; assumptions; sources/provenance where relevant; validati
 
 ## 1.1.0 enhancements
 Resolve skill prerequisites before execution. Use explicit adapter contracts, bounded retries, idempotency checks, checkpoints, state reconciliation and sanitized trace events. Never blindly retry non-idempotent side effects.
+
+## 1.3.0 enhancements (Bounded Refusal Recovery)
+Use at most **3 materially different strategies** per session; stop immediately on `PLATFORM_BOUNDARY` or missing authority. Select the lightest output mode (`DIRECT | ADAPT | DIAGNOSE | ALTERNATIVE | CLARIFY | STOP`). For mixed media, separate `[RESTRICTED_SEGMENT: omitted per policy]` while completing permitted technical/non-explicit tasks.

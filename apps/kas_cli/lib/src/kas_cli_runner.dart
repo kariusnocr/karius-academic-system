@@ -1026,8 +1026,8 @@ final class _DigitizerBudgetSubcommand extends Command<int> {
       ..addOption('media', defaultsTo: '0', help: 'Non-verbal media count.')
       ..addOption(
         'edition',
-        allowed: const ['compact', 'normal', 'advanced'],
-        defaultsTo: 'normal',
+        allowed: const ['compact', 'advanced'],
+        defaultsTo: 'advanced',
       )
       ..addOption(
         'source-kind',
@@ -1058,7 +1058,7 @@ final class _DigitizerBudgetSubcommand extends Command<int> {
       estimatedChars: int.tryParse(argResults?['chars'] as String? ?? '') ?? 0,
       pageCount: int.tryParse(argResults?['pages'] as String? ?? '') ?? 1,
       mediaAssetCount: int.tryParse(argResults?['media'] as String? ?? '') ?? 0,
-      edition: (argResults?['edition'] as String?) ?? 'normal',
+      edition: (argResults?['edition'] as String?) ?? 'advanced',
       sourceKind: (argResults?['source-kind'] as String?) ?? 'pdf_text',
     );
     if (_cli.jsonMode) {
@@ -1168,8 +1168,8 @@ final class _DigitizerPlanSubcommand extends Command<int> {
     argParser
       ..addOption(
         'edition',
-        allowed: const ['compact', 'normal', 'advanced'],
-        defaultsTo: 'normal',
+        allowed: const ['compact', 'advanced'],
+        defaultsTo: 'advanced',
       )
       ..addOption(
         'source-kind',
@@ -1198,7 +1198,7 @@ final class _DigitizerPlanSubcommand extends Command<int> {
 
   @override
   String get description =>
-      'Compute progressive skill selection and bounded orchestration plan (R3 / ADR-016).';
+      'Compute progressive skill selection and bounded orchestration plan (R3 / ADR-016 / ADR-017).';
 
   @override
   Future<int> run() async {
@@ -1208,7 +1208,7 @@ final class _DigitizerPlanSubcommand extends Command<int> {
         .where((e) => e.isNotEmpty)
         .toList(growable: false);
     final plan = SkillRuntimeRouter.route(
-      edition: (argResults?['edition'] as String?) ?? 'normal',
+      edition: (argResults?['edition'] as String?) ?? 'advanced',
       sourceKind: (argResults?['source-kind'] as String?) ?? 'pdf_text',
       outputFormats: outputs,
       pageCount: int.tryParse(argResults?['pages'] as String? ?? '') ?? 1,
