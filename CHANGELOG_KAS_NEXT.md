@@ -2,6 +2,20 @@
 
 > Tracks the parallel re-engineering milestones (`M0`–`M11`) on `reengineering/kas-next` targeting **Windows 10/11 (x64)**, **Android 8.0–15+ (`arm64-v8a` + `x86_64`, `targetSdk 35`, 16 KB ELF)**, and **Full Dart CLI (`apps/kas_cli`)**.
 
+## `4.0.0` (2026-12-25 — Official GA Release · Signed Windows x64 & Android API 35)
+
+### Highlights & Production Readiness
+- **Official General Availability (`versionCode 40010`):** Promoted KAS NEXT (`Flutter/Dart + Rust`) to the official `Latest` release while keeping legacy KAS v3.0.0 (`src/`, `packaging/`) preserved side-by-side for zero-risk rollback.
+- **KAS Digitizer Studio Complete (R0–R7, ADR-016..018, SSOT 1.3.1):** Full hybrid perception, dual-track faithful cleaner, executable skill runtime & resumable 240p TOC orchestrator, 3A academic exporters (DOCX/PDF/PPTX) & 3B provenance-grounded study products, IPLCP explorer + 4-tier governed self-evolution, Flutter Digitizer Studio UI + Android LAN Offload + WCAG accessibility, Rust FPR accelerator (**3.84×** vs Dart), and CACI multidisciplinary routing.
+- **Pure-Python AI Agent MCP Hub (`python_mcp_hub/`):** Dedicated 1-click pure-Python MCP bridge (stdio NDJSON/LSP + Streamable HTTP `/mcp`) for **Antigravity**, **Claude Code**, **Claude Desktop**, and **Cursor**.
+- **End-to-End Signed Release Artifacts:**
+  - **Windows x64:** Authenticode SHA-256 + DigiCert RFC 3161 timestamping across `kas_app.exe`, `kas_ffi.dll`, `pdfium.dll`, and `kas.exe` with exported public `.cer` (`Thumbprint: B75F6DD2A755E9173219470C54946885D5D5A9E4`).
+  - **Android API 35 (`arm64-v8a` + `x86_64`, 16 KB ELF):** Permanent `io.github.kariusnocr.kas` release keystore verified via `apksigner` v2/v3 (`SHA-1: FF:D4:BA:CE:...`).
+  - **Signing Operations Docs:** Added `docs/CODE_SIGNING_GUIDE.md` and `docs/releases/v4.0.0.md`.
+
+## `4.0.0-beta.2` (2026-12-25 — Signed Windows x64 & Android API 35 Pre-Release)
+- Enabled automated Windows x64 Authenticode PFX signing + DigiCert RFC 3161 timestamping + public `.cer` export in `build_and_sign_msix.ps1` and `kas-next-release.yml`; verified 4/4 CI release jobs end-to-end (`versionCode 40002`).
+
 ## `4.0.0-beta.1` (2026-12-07 — M11 Option A Parallel Cutover Candidate)
 
 ### Architecture & Governance (`M0`–`M1`)

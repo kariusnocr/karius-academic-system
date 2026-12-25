@@ -1,17 +1,26 @@
-name: KAS NEXT Release Candidate (Windows x64 + Android API 35)
+name: KAS NEXT Release (Windows x64 + Android API 35)
 
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Pre-release tag (e.g. v4.0.0-beta.2)"
+        description: "Release tag (e.g. v4.0.0 or v4.0.0-beta.2)"
         required: true
-        default: "v4.0.0-beta.2"
+        default: "v4.0.0"
       publish_github_release:
-        description: "Publish GitHub Pre-Release (keeps v3.0.0 as Latest)"
+        description: "Publish GitHub Release"
         type: boolean
         required: false
         default: true
+      is_prerelease:
+        description: "Mark as Pre-Release (uncheck for Official Latest Release)"
+        type: boolean
+        required: false
+        default: false
+      notes_file:
+        description: "Path to release notes Markdown file"
+        required: false
+        default: "docs/releases/v4.0.0.md"
 
 permissions:
   contents: write
@@ -70,7 +79,7 @@ jobs:
       - name: Package & Sign Windows Release Binaries (Trusted Signing / Authenticode)
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.2' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0' }}
           AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
           AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
           AZURE_TRUSTED_SIGNING_CERT_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_CERT_PROFILE }}
@@ -139,7 +148,7 @@ jobs:
       - name: Build Signed Android API 35 Release APK & Verify 16 KB ELF + Permanent Keystore
         working-directory: apps/kas_app
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.2' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0' }}
           KAS_ANDROID_KEYSTORE_B64: ${{ secrets.KAS_ANDROID_KEYSTORE_B64 || secrets.KAS_ANDROID_KEYSTORE_BASE64 }}
           KAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KAS_ANDROID_KEYSTORE_PASS || secrets.KAS_ANDROID_KEYSTORE_PASSWORD }}
           KAS_ANDROID_KEY_ALIAS: ${{ secrets.KAS_ANDROID_KEY_ALIAS }}
@@ -165,8 +174,8 @@ jobs:
           name: kas-next-android-apk
           path: kas-next-android-*.apk
 
-  publish-prerelease:
-    name: Publish GitHub Pre-Release + SHA256SUMS
+  publish-release:
+    name: Publish GitHub Release + SHA256SUMS
     needs: [release-windows-x64, release-android-api35]
     if: ${{ inputs.publish_github_release != false }}
     runs-on: ubuntu-latest
@@ -176,21 +185,34 @@ jobs:
         with:
           path: release_assets
           merge-multiple: true
-      - name: Generate SHA256SUMS and Publish Pre-Release (preserves v3.0.0 as Latest)
+      - name: Generate SHA256SUMS and Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.2' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0' }}
+          IS_PRERELEASE: ${{ inputs.is_prerelease }}
+          NOTES_PATH: ${{ inputs.notes_file || 'docs/releases/v4.0.0.md' }}
         run: |
           cd release_assets
           sha256sum kas-next-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          NOTES_FILE="../docs/migration/M11_CUTOVER_AND_ROLLBACK_RUNBOOK.md"
+          NOTES_FILE="../${NOTES_PATH}"
+          if [ ! -f "${NOTES_FILE}" ]; then
+            NOTES_FILE="../docs/migration/M11_CUTOVER_AND_ROLLBACK_RUNBOOK.md"
+          fi
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            RELEASE_FLAGS=(--prerelease)
+            RELEASE_TITLE="KAS NEXT ${RELEASE_TAG} — Signed Windows x64 & Android API 35 Candidate"
+          else
+            RELEASE_FLAGS=(--latest)
+            RELEASE_TITLE="KAS NEXT ${RELEASE_TAG} — Official Release (Windows x64 & Android API 35)"
+          fi
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" * --clobber
+            gh release edit "${RELEASE_TAG}" "${RELEASE_FLAGS[@]}" --title "${RELEASE_TITLE}" --notes-file "${NOTES_FILE}"
           else
             gh release create "${RELEASE_TAG}" * \
-              --prerelease \
+              "${RELEASE_FLAGS[@]}" \
               --target main \
-              --title "KAS NEXT ${RELEASE_TAG} — Signed Windows x64 & Android API 35 Candidate" \
+              --title "${RELEASE_TITLE}" \
               --notes-file "${NOTES_FILE}"
           fi
