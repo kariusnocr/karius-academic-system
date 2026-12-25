@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Pre-release tag (e.g. v4.0.0-beta.1)"
+        description: "Pre-release tag (e.g. v4.0.0-beta.2)"
         required: true
-        default: "v4.0.0-beta.1"
+        default: "v4.0.0-beta.2"
       publish_github_release:
         description: "Publish GitHub Pre-Release (keeps v3.0.0 as Latest)"
         type: boolean
@@ -70,7 +70,7 @@ jobs:
       - name: Package & Sign Windows Release Binaries (Trusted Signing / Authenticode)
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.1' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.2' }}
           AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
           AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
           AZURE_TRUSTED_SIGNING_CERT_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_CERT_PROFILE }}
@@ -86,13 +86,19 @@ jobs:
           if ($env:KAS_AUTHENTICODE_PFX_PATH -and (Test-Path $env:KAS_AUTHENTICODE_PFX_PATH)) {
             Remove-Item $env:KAS_AUTHENTICODE_PFX_PATH -Force
           }
+          $pubCer = "apps\kas_app\build\windows\x64\runner\Release\kas-next-windows-codesign-public.cer"
+          if (Test-Path $pubCer) {
+            Copy-Item $pubCer "kas-next-windows-codesign-public-$($env:RELEASE_TAG).cer" -Force
+          }
           $zipName = "kas-next-windows-x64-$($env:RELEASE_TAG).zip"
           Compress-Archive -Path "apps\kas_app\build\windows\x64\runner\Release\*" -DestinationPath $zipName -Force
           Get-FileHash $zipName -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
           name: kas-next-windows-x64
-          path: kas-next-windows-x64-*.zip
+          path: |
+            kas-next-windows-x64-*.zip
+            kas-next-windows-codesign-public-*.cer
 
   release-android-api35:
     name: Android API 35 Signed Release APK (arm64-v8a + x86_64, 16 KB ELF, Permanent SHA-1)
@@ -133,7 +139,7 @@ jobs:
       - name: Build Signed Android API 35 Release APK & Verify 16 KB ELF + Permanent Keystore
         working-directory: apps/kas_app
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.1' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.2' }}
           KAS_ANDROID_KEYSTORE_B64: ${{ secrets.KAS_ANDROID_KEYSTORE_B64 || secrets.KAS_ANDROID_KEYSTORE_BASE64 }}
           KAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KAS_ANDROID_KEYSTORE_PASS || secrets.KAS_ANDROID_KEYSTORE_PASSWORD }}
           KAS_ANDROID_KEY_ALIAS: ${{ secrets.KAS_ANDROID_KEY_ALIAS }}
@@ -173,10 +179,10 @@ jobs:
       - name: Generate SHA256SUMS and Publish Pre-Release (preserves v3.0.0 as Latest)
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.1' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-beta.2' }}
         run: |
           cd release_assets
-          sha256sum * > SHA256SUMS.txt
+          sha256sum kas-next-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
           NOTES_FILE="../docs/migration/M11_CUTOVER_AND_ROLLBACK_RUNBOOK.md"
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
@@ -185,6 +191,6 @@ jobs:
             gh release create "${RELEASE_TAG}" * \
               --prerelease \
               --target main \
-              --title "KAS NEXT ${RELEASE_TAG} — Flutter/Dart + Rust Parallel Cutover Candidate" \
+              --title "KAS NEXT ${RELEASE_TAG} — Signed Windows x64 & Android API 35 Candidate" \
               --notes-file "${NOTES_FILE}"
           fi

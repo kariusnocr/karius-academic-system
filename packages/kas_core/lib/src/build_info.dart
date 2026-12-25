@@ -3,8 +3,8 @@ final class KasBuildInfo {
   const KasBuildInfo._();
 
   static const String appName = 'Karius Academic System (KAS NEXT)';
-  static const String appVersion = '4.0.0-beta.1';
-  static const int androidVersionCode = 40000;
+  static const String appVersion = '4.0.0-beta.2';
+  static const int androidVersionCode = 40002;
   static const String androidApplicationId = 'io.github.kariusnocr.kas';
   static const int targetSchemaVersion = 10;
   static const int expectedFfiApiVersion = 1;

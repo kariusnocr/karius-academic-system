@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.kariusnocr.kas"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40000
-        versionName = "4.0.0-beta.1"
+        versionCode = 40002
+        versionName = "4.0.0-beta.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
