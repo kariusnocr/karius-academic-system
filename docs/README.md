@@ -18,6 +18,7 @@ Cổng tra cứu tài liệu chính thức cho **Karius Academic System (`v1.0.0
 | Tài liệu | Nội dung chính |
 | :--- | :--- |
 | [`architecture/KAS_ARCHITECTURE.md`](architecture/KAS_ARCHITECTURE.md) | Bản thiết kế kiến trúc tổng thể: sơ đồ C4, luồng dữ liệu đầu-cuối, DAG 7 tầng (`L0..L6`), lược đồ ER SQLite WAL, Plugin API v2.1 (8 hooks) và cổng kiểm định CI tự động. |
+| [`ROADMAP.md`](ROADMAP.md) | Định hướng phát triển chiến lược `KAS v1.1 -> v2.0` (12–18 tháng): 6 trục tiến hóa, ma trận tương thích ngược, đặc tả từng phiên bản, KPIs nghiệm thu, sổ rủi ro và 5 rào chắn chống phình phạm vi. |
 | [`adr/README.md`](adr/README.md) | Bộ 6 Quyết định Kiến trúc Khởi nguyên (`ADR-001`..`ADR-006`) cho `KAS v1.0.0`. |
 | [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md) | Hướng dẫn nhà phát triển: cấu trúc 7 tầng, chuẩn mã sạch (`<= 850 LOC`, `CC <= 18`), `VaultContext` DI, `schema_v1.py`, phát triển Plugin API v2.1 và kiểm thử CI. |
 | [`../AGENTS.md`](../AGENTS.md) | Hiến chương kỹ thuật, quy trình bắt buộc, bất biến bảo mật MCP 3 lớp, Zero-Leak Experience Gate và Quality Gates. |

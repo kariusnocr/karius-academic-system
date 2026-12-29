@@ -2,7 +2,7 @@
 
 100% Pure-Python AI-Platform-First Academic Knowledge Platform, MCP `2026-07-28` Hub, Scientific Formula & Multilingual Digitizer Studio, Unified GraphRAG v2, and Accumulated Experience Vault for **Antigravity**, **OpenAI Codex**, **Claude Code / Desktop**, **Cursor**, **Gemini CLI**, **ChatGPT**, and **Windsurf**.
 
-[Website](https://kariusnocr.github.io/karius-academic-system/) · [Releases](https://github.com/kariusnocr/karius-academic-system/releases) · [Architecture](docs/architecture/KAS_ARCHITECTURE.md) · [ADRs](docs/adr/README.md) · [Docs](docs/README.md) · [Governance](AGENTS.md)
+[Website](https://kariusnocr.github.io/karius-academic-system/) · [Releases](https://github.com/kariusnocr/karius-academic-system/releases) · [Architecture](docs/architecture/KAS_ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [ADRs](docs/adr/README.md) · [Docs](docs/README.md) · [Governance](AGENTS.md)
 
 ---
 
@@ -61,7 +61,7 @@ karius-academic-system/
 ├── benchmarks/                 # KAS-VN-DocBench (incl. OMML/SI/NFC) & rag_scale_bench.py
 ├── scripts/                    # AST DAG + LOC + Security gate, CycloneDX SBOM & catalog sync
 ├── website/                    # Bilingual VI/EN GitHub Pages site
-└── docs/                       # Architecture Blueprint, ADR-001..006, User/Dev Guides & V7/V8 Specs
+└── docs/                       # Architecture Blueprint, Roadmap, ADR-001..006, User/Dev Guides & V7/V8 Specs
 ```
 
 ---
@@ -77,5 +77,5 @@ karius-academic-system/
 
 ## 6. Documentation & Quality Gates
 
-- **Architecture & ADRs:** [`docs/architecture/KAS_ARCHITECTURE.md`](docs/architecture/KAS_ARCHITECTURE.md) · [`docs/adr/README.md`](docs/adr/README.md) (`ADR-001`..`ADR-006`)
+- **Architecture, Roadmap & ADRs:** [`docs/architecture/KAS_ARCHITECTURE.md`](docs/architecture/KAS_ARCHITECTURE.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/adr/README.md`](docs/adr/README.md) (`ADR-001`..`ADR-006`)
 - **Guides & Governance:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) · [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) · [`AGENTS.md`](AGENTS.md)
