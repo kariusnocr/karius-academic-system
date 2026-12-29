@@ -17,12 +17,19 @@
 8. [Đặc Tả Lược Đồ SQLite Mở Rộng (`v1.2 -> v2.0` Additive DDL)](#8-đặc-tả-lược-đồ-sqlite-mở-rộng-v12---v20-additive-ddl)
 9. [Đặc Tả Tiến Hóa Bề Mặt CLI (`25` Lệnh) & MCP (`<= 55` Tools)](#9-đặc-tả-tiến-hóa-bề-mặt-cli-25-lệnh--mcp--55-tools)
 10. [Lộ Trình Đa Ngôn Ngữ 16 Hệ Chữ, Công Thức Khoa Học & Phương Tiện](#10-lộ-trình-đa-ngôn-ngữ-16-hệ-chữ-công-thức-khoa-học--phương-tiện)
-11. [Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars & Cổng OAuth 2.1 (`v2.0.0`)](#11-kiến-trúc-bảo-mật-cho-4-mcp-apps-sidecars--cổng-oauth-21-v200)
+11. [Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars, OAuth 2.1 (`RFC 9728/8707`) & OWASP Agentic AI Top 10](#11-kiến-trúc-bảo-mật-cho-4-mcp-apps-sidecars-oauth-21-rfc-97288707--đối-chiếu-owasp-agentic-ai-top-10)
 12. [Lộ Trình Track-2 `Digitizer SSOT` (`Apache-2.0`) & Hệ Sinh Thái Plugin](#12-lộ-trình-track-2-digitizer-ssot-apache-20--hệ-sinh-thái-plugin)
 13. [Chiến Lược Benchmark Thực Nghiệm, Ngân Sách Tài Nguyên & 4 Tầng Phần Cứng](#13-chiến-lược-benchmark-thực-nghiệm-ngân-sách-tài-nguyên--4-tầng-phần-cứng)
 14. [Đồ Thị Phụ Thuộc Gói Công Việc (`WP DAG`) & Đặc Tả `WP-1.1 -> WP-4.4`](#14-đồ-thị-phụ-thuộc-gói-công-việc-wp-dag--đặc-tả-wp-11---wp-44)
 15. [Sổ Đăng Ký Rủi Ro & Bảng Chỉ Số Sức Khỏe Bắc Đẩu (`Scorecard`)](#15-sổ-đăng-ký-rủi-ro--bảng-chỉ-số-sức-khỏe-bắc-đẩu-scorecard)
-16. [Năm Rào Chắn Chống Phình Phạm Vi, Quản Trị SemVer & Checklist Sprint `v1.1.0`](#16-năm-rào-chắn-chống-phình-phạm-vi-quản-trị-semver--checklist-sprint-v110)
+16. [Bảo Tồn Dữ Liệu Học Thuật Dài Hạn (10–30 Năm) & Chiến Lược Thoát Khóa](#16-bảo-tồn-dữ-liệu-học-thuật-dài-hạn-1030-năm--chiến-lược-thoát-khóa)
+17. [Liêm Chính Học Thuật, Đạo Đức AI, Bản Quyền & Quyền Riêng Tư Dữ Liệu](#17-liêm-chính-học-thuật-đạo-đức-ai-bản-quyền--quyền-riêng-tư-dữ-liệu)
+18. [Chuẩn Xuất Bản Học Thuật Quốc Tế & Quy Trình Biên Tập Thực Tiễn](#18-chuẩn-xuất-bản-học-thuật-quốc-tế--quy-trình-biên-tập-thực-tiễn)
+19. [Trải Nghiệm Người Dùng (UX/DX), Tiếp Cận `WCAG 2.2 AA` & Tương Thích Đa Hệ Điều Hành](#19-trải-nghiệm-người-dùng-uxdx-tiếp-cận-wcag-22-aa--tương-thích-đa-hệ-điều-hành)
+20. [Vận Hành Bền Bỉ, Quan Sát Cục Bộ, Sao Lưu & Khôi Phục Thảm Họa (`RPO/RTO`)](#20-vận-hành-bền-bỉ-quan-sát-cục-bộ-sao-lưu--khôi-phục-thảm-họa-rporto)
+21. [Kinh Tế Token & Tối Ưu Chi Phí Vận Hành AI (`Token FinOps`)](#21-kinh-tế-token--tối-ưu-chi-phí-vận-hành-ai-token-finops)
+22. [Cộng Đồng, Tài Liệu Sống (`Cookbook`) & Mô Hình Bền Vững Dài Hạn](#22-cộng-đồng-tài-liệu-sống-cookbook--mô-hình-bền-vững-dài-hạn)
+23. [Năm Rào Chắn Anti-Bloat, Cổng Chuyển Pha `Go/No-Go`, SemVer & Checklist Sprint `v1.1.0`](#23-năm-rào-chắn-anti-bloat-cổng-chuyển-pha-gono-go-semver--checklist-sprint-v110)
 
 ---
 
@@ -609,7 +616,7 @@ flowchart TD
 | 4 | **Phình schema MCP làm giảm trí thông minh chọn tool** | Trung bình | Khóa trần `<= 55` tools, bật Progressive Discovery (`3.1 KB`, `-92.5%`), đẩy ngữ cảnh tham chiếu sang MCP Resources. |
 | 5 | **Khác biệt render OMML giữa MS Word & LibreOffice Writer** | Trung bình | Kiểm định DOM qua `verify_docx()`, đo round-trip trên `KAS-VN-DocBench Real`, nhánh rơi an toàn Cambria Math Unicode. |
 | 6 | **Import nhầm thư viện AI nặng ở đỉnh tệp làm chậm khởi động** | Trung bình | Nạp lười trong thân hàm + bài kiểm thử CI bắt buộc `import karius_academic_system < 25 ms`. |
-| 7 | **Trượt phạm vi (Scope Creep) về lại mô hình ứng dụng đa năng cũ** | Trung bình | Áp dụng 5 rào chắn Anti-Bloat tại Mục 16 và bắt buộc phê duyệt ADR trước mọi nhánh kiến trúc mới. |
+| 7 | **Trượt phạm vi (Scope Creep) về lại mô hình ứng dụng đa năng cũ** | Trung bình | Áp dụng 5 rào chắn Anti-Bloat tại Mục 23 và bắt buộc phê duyệt ADR trước mọi nhánh kiến trúc mới. |
 
 ### 15.2. Bảng Chỉ Số Sức Khỏe Bắc Đẩu (`North-Star Engineering Scorecard`)
 
@@ -626,21 +633,136 @@ flowchart TD
 
 ---
 
-## 16. Năm Rào Chắn Chống Phình Phạm Vi, Quản Trị SemVer & Checklist Sprint `v1.1.0`
+## 16. Bảo Tồn Dữ Liệu Học Thuật Dài Hạn (10–30 Năm) & Chiến Lược Thoát Khóa
 
-### 16.1. Năm Rào Chắn Bất Biến (Anti-Bloat Guardrails)
+Một kho tri thức học thuật có vòng đời dài hơn bất kỳ phần mềm hay mô hình AI cụ thể nào. Do đó, KAS cam kết **tuyệt đối không khóa chặt dữ liệu người dùng (Zero Vendor/Format Lock-In)**:
+
+1. **Chuẩn Định Dạng Lưu Trữ Mở & Trường Tồn (Archival Standards):**
+   - **Văn bản & Ghi chú:** 100% UTF-8 chuẩn **Unicode NFC** Markdown + YAML Frontmatter (`notes`, `experience_store`).
+   - **Thư mục Trích dẫn:** Xuất chuẩn **BibTeX (`.bib`)**, **RIS (`.ris`)** và **CSL-JSON** (`v1.2`) đọc thẳng trên Zotero, JabRef, Pandoc, LaTeX.
+   - **Ấn phẩm & Hình ảnh:** Word **OOXML `.docx`** chuẩn ISO/IEC 29500-1 (OMML), **HTML5 + MathML** không phụ thuộc CDN, **SVG vector** độc lập, và **PDF/A-2b** (khi bật `ocrmypdf`) phục vụ lưu trữ thư viện dài hạn.
+   - **Gói Nghiên cứu Tái lập (`v1.3` — `RO-Crate` / `BagIt`):** Bổ sung lệnh `kas vault export-archive --format ro-crate` đóng gói toàn bộ tài liệu, ghi chú, trích dẫn, sơ đồ và đồ thị tri thức kèm `ro-crate-metadata.json` + bảng kiểm toàn vẹn **SHA-256** (`manifest-sha256.txt`) đạt chuẩn khoa học mở (FAIR Data: Findable, Accessible, Interoperable, Reusable).
+2. **Chiến Lược Thoát Khóa 1 Lệnh (Guaranteed Exit Strategy):**
+   - Ngay cả khi không còn cài đặt KAS sau 10–20 năm, `100%` tài liệu gốc, ghi chú liên kết `[[wikilinks]]`, bài học kinh nghiệm, trích dẫn `.bib`, bảng biểu `.xlsx` và sơ đồ `.svg` vẫn đọc, tìm kiếm và biên tập nguyên vẹn bằng công cụ hệ điều hành tiêu chuẩn, Obsidian, Zotero hoặc Microsoft Word/LibreOffice.
+
+---
+
+## 17. Liêm Chính Học Thuật, Đạo Đức AI, Bản Quyền & Quyền Riêng Tư Dữ Liệu
+
+Trong môi trường đại học và viện nghiên cứu, tính xác thực, đạo đức dữ liệu và tuân thủ pháp lý là điều kiện tiên quyết để được tin dùng:
+
+1. **Chuỗi Truy Xuất Nguồn Gốc Bất Biến (Zero-Fabrication Provenance):**
+   - Mọi kết quả truy hồi RAG, ô trong Ma trận Tổng quan Tài liệu (`Literature Matrix`), đoạn dịch thuật và trích xuất `kg_triples` đều bắt buộc gắn tọa độ nguồn kiểm chứng được (`doc_uid`, `sha256`, `page`, `chunk_id` hoặc mốc `[HH:MM:SS]`).
+   - Nghiêm cấm tự ý bịa trích dẫn (hallucinated DOI/citation) hoặc tóm tắt lược bỏ ngầm (được kiểm soát tự động bằng `Omission Guard` & `FPR >= 0.92` trong `faithful_cleaner.py` và `kas_project_bootstrap.py`).
+2. **Ẩn Danh Dữ Liệu Nghiên Cứu & Tuân Thủ Pháp Lý Dữ Liệu Cá Nhân (`GDPR` / `Nghị định 13/2023/NĐ-CP`):**
+   - Mở rộng `foundation/redaction.py` ở `v1.2` thêm chế độ tùy chọn **Academic PII Anonymization** (`--anonymize-pii`): tự động thay thế tên đối tượng phỏng vấn, số điện thoại, số CCCD/CMND, email, địa chỉ trong biên bản gỡ băng điền dã/y tế/xã hội học thành mã giả danh nhất quán (`[INFORMANT_01]`, `[PHONE_REDACTED]`) trước khi đưa qua bước dịch thuật hoặc xử lý AI, đáp ứng nguyên tắc bảo vệ dữ liệu nghiên cứu theo **Nghị định 13/2023/NĐ-CP (Việt Nam)** và **Điều 89 GDPR**.
+3. **Quản Trị Bản Quyền Tập Dữ Liệu Kiểm Thử (`KAS-VN-DocBench Real`):**
+   - Mọi mẫu tài liệu thật đưa vào `benchmarks/kas_vn_docbench/real_corpus/` (`v1.2`) bắt buộc thuộc giấy phép mở (**CC0**, **CC-BY 4.0**, **Public Domain**) hoặc do tác giả đóng góp có ghi rõ nguồn trong `THIRD_PARTY_NOTICES.md`; cấm tuyệt đối đưa sách giáo trình hay bài báo thương mại có bản quyền vào kho git.
+4. **Ranh Giới Đóng Góp Bản Quyền Hai Luồng (`ADR-005`):**
+   - Track 2 (`digitizer_ssot/`, **Apache-2.0**) giữ độc lập hoàn toàn với Track 1 (`src/`, `python_mcp_hub/`, `plugins/`, **Proprietary**); mọi đóng góp vào `digitizer_ssot/` tuân thủ tiêu chuẩn DCO (Developer Certificate of Origin) và chỉ dùng thư viện chuẩn Python.
+
+---
+
+## 18. Chuẩn Xuất Bản Học Thuật Quốc Tế & Quy Trình Biên Tập Thực Tiễn
+
+Để đầu ra của KAS đi thẳng vào luận văn, bài báo tạp chí và hồ sơ khoa học mà không cần định dạng lại thủ công:
+
+| Chuẩn xuất bản / Nhận diện | Hỗ trợ ở `v1.0.0` | Hoàn thiện ở `v1.1 -> v1.3` |
+| --- | --- | --- |
+| **Chuẩn Hành chính & Luận văn VN (Nghị định 30/2020/NĐ-CP & TCVN)** | Preset `academic_vn` (Times New Roman 13pt, A4, lề 3-2-2.5-2.5 cm, `kas_academic_12pt`) | Bổ sung mẫu tiêu đề chương/mục lục bảng biểu/mục lục hình vẽ tự động chuẩn đại học Việt Nam và kiểm tra lỗi chính tả thanh điệu hiện đại/cổ điển. |
+| **Chuẩn Bảng & Trích dẫn APA 7th** | Bảng 3 đường kẻ APA 7th (`DOCX/XLSX/PDF/HTML/MD/LaTeX`), xuất BibTeX/APA7 cơ bản | Đồng bộ trọn bộ **CSL-JSON** (`v1.2`), hỗ trợ thêm định dạng trích dẫn **IEEE**, **Chicago/Turabian** và **Vancouver** (y sinh). |
+| **Định danh Bền vững Học thuật (PIDs)** | Trích DOI, arXiv, ISBN cục bộ | Mở rộng nhận diện & liên kết **ORCID** (tác giả), **ISSN** (tạp chí), **ROR** (viện/trường) qua OpenAlex opt-in để hợp nhất tên tác giả trùng nhau trong đồ thị tri thức. |
+| **Luồng Bài báo -> Thuyết trình & Tổng quan** | Xuất PPTX qua `kas-plugin-publishers`, bảng ma trận tài liệu cơ bản | Tự động hóa chuỗi 1 lệnh: `Tập PDF/Zotero` -> `Literature Review Matrix (.xlsx/.docx)` + `Sơ đồ tiến triển lịch sử (Timeline SVG)` + `Bộ slide bảo vệ (.pptx)`. |
+
+---
+
+## 19. Trải Nghiệm Người Dùng (UX/DX), Tiếp Cận `WCAG 2.2 AA` & Tương Thích Đa Hệ Điều Hành
+
+### 19.1. Ma Trận Tương Thích Đa Nền Tảng (Cross-OS Engineering Parity)
+
+| Nền tảng / Môi trường | Thách thức đặc thù | Cam kết kỹ thuật của KAS (`v1.0 -> v2.0`) |
+| --- | --- | --- |
+| **Windows 11 (kể cả Smart App Control)** | Chặn tệp `.exe`/`.dll` không ký số, giới hạn đường dẫn `260` ký tự, bảng mã CP1252/CP1258, khóa tệp SQLite (`WinError 32`) | Lõi 100% Pure Python không nhị phân rời; hỗ trợ tiền tố đường dẫn dài `\\?\` (`v1.1`); ép `UTF-8` toàn cục; đóng handle SQLite an toàn trong `try/except`; CI chạy thật trên `windows-latest` mọi PR. |
+| **macOS (Apple Silicon M-series)** | Đường dẫn `/Users/...`, phông chữ hệ thống, tận dụng Metal/CoreML | Chuẩn hóa đường dẫn POSIX + redaction `<USER_HOME>`; hỗ trợ mượt `Ollama` (Metal) và `faster-whisper` CPU/CoreML; bổ sung job CI macOS tự chọn cho bản phát hành. |
+| **Linux Desktop & Server Không Màn Hình** | Tuân thủ `XDG_CONFIG_HOME` / `XDG_CACHE_HOME`, cài đặt trong container không quyền root | Tự phát hiện thư mục XDG chuẩn, chạy tốt với `pip install --user` hoặc `uvx`; CI chạy ma trận 3 phiên bản Python `3.11`, `3.12`, `3.13`. |
+| **WSL2 & Android (Termux)** | Ánh xạ đường dẫn `/mnt/c/...`, bộ nhớ RAM hạn chế | Chạy trọn vẹn ở **Tier 0** (`< 64 MB` RAM) mà không cần cài ứng dụng APK riêng; hỗ trợ phát hiện đường dẫn kho an toàn qua `VaultRootJail`. |
+
+### 19.2. Trải Nghiệm Khởi Tạo (DX/UX) & Khả Năng Tiếp Cận (`WCAG 2.2 AA`)
+- **Mục tiêu Thời gian Đạt Giá trị Đầu tiên (`TTFV < 120 giây`):** Từ lúc chạy `pip install karius-academic-system` (hoặc `uvx`) -> `kas-connect install` -> `kas vault init` -> truy vấn Hybrid RAG & dựng công thức OMML đầu tiên mất dưới 2 phút.
+- **Chẩn đoán Có Hướng dẫn Hành động:** Mọi thông báo lỗi CLI song ngữ VI/EN đều kèm mã lỗi và lệnh khắc phục gợi ý; bổ sung `kas doctor --fix` (tự tạo thư mục thiếu, sửa quyền, chạy `maintain_db`) và sinh auto-completion cho `PowerShell`, `bash`, `zsh` (`v1.1`–`v1.2`).
+- **Tiêu chuẩn Tiếp cận `WCAG 2.2 AA`:**
+  - Mọi sơ đồ và biểu đồ SVG sinh bởi `studio/visuals/` (`v1.1`–`v1.2`) tự động gắn `<title>`, `<desc>`, `role="img"`, `aria-labelledby` cho trình đọc màn hình, đồng thời hỗ trợ bảng màu **Okabe-Ito** an toàn cho người khiếm thị màu (colorblind-safe palette).
+  - Trang web chính thức `website/` và 4 **MCP Apps Sidecars** (`v2.0`) đạt độ tương phản `>= 4.5:1` ở cả hai chế độ Sáng/Tối, điều hướng đầy đủ bằng bàn phím (`Tab`/`Esc`/phím tắt) và đúng ngữ nghĩa ARIA.
+
+---
+
+## 20. Vận Hành Bền Bỉ, Quan Sát Cục Bộ, Sao Lưu & Khôi Phục Thảm Họa (`RPO/RTO`)
+
+1. **Quan Sát Hệ Thống 100% Cục Bộ (Local-Only Structured Observability):**
+   - Nhật ký vận hành định dạng JSONL xoay vòng có giới hạn dung lượng (mặc định tối đa `10 MB x 3` tệp), mọi dòng log bắt buộc chạy qua `foundation/redaction.py` để tuyệt đối không ghi lọt token hay đường dẫn cá nhân; **0 gửi telemetry ra ngoài**.
+   - Nâng cấp `kas doctor --deep` (`v1.1`) kiểm tra đồng bộ 6 lớp: `PRAGMA integrity_check`, đối khớp số hàng `items <-> items_fts` & `doc_chunks <-> chunks_fts`, phát hiện vector mồ côi, dung lượng đĩa còn trống, tình trạng optional engines và xác minh cache `ExperienceStore` nằm ngoài thư mục cloud.
+2. **Cam Kết Sao Lưu & Khôi Phục Thảm Họa (`RPO / RTO`):**
+   - **`RPO = 0`** cho mọi ghi nhận đã commit nhờ `SQLite WAL` + ghi nguyên tử (`.tmp -> os.replace`) trên tệp Markdown/JSON.
+   - **`RTO < 60 giây`** qua lệnh mới `kas db snapshot` / `kas db restore` (`v1.1`) dùng SQLite Online Backup API kèm kiểm chứng `SHA-256`.
+   - **Phục hồi Đứt Điện Giữa Chừng:** Mọi tác vụ số hóa/dịch thuật/OCR hàng trăm trang lưu checkpoint từng đơn vị vào `.kas_jobs/`, chạy lại tiếp nối ngay từ trang đang dở mà không mất công xử lý lại từ đầu.
+   - **Hoàn tác Tức thì:** Mọi thao tác đổi tên, di chuyển, cách ly trùng lặp đều ghi vào **Unified Undo Journal** để khôi phục bằng 1 lệnh `kas undo`.
+3. **Quy Trình Xử Lý Lỗ Hổng Bảo Mật (`SECURITY.md`):**
+   - Thiết lập chính sách báo cáo lỗ hổng có trách nhiệm qua GitHub Security Advisories (GHSA) với cam kết phản hồi trong `<= 48 giờ`, phát hành bản vá `PATCH` cho lỗ hổng nghiêm trọng trong `<= 7 ngày` kèm cập nhật CycloneDX SBOM.
+
+---
+
+## 21. Kinh Tế Token & Tối Ưu Chi Phí Vận Hành AI (`Token FinOps`)
+
+Sinh viên, nghiên cứu sinh và phòng thí nghiệm thường làm việc với hạn mức token / API giới hạn. KAS coi **hiệu quả kinh tế token là một thuộc tính kiến trúc bậc nhất**:
+
+| Đòn bẩy tối ưu Token trong KAS | Cơ chế kỹ thuật | Mức tiết kiệm đo được / mục tiêu |
+| --- | --- | --- |
+| **MCP Progressive Tool Discovery** (`v1.0` -> bật khuyến nghị `v1.1`) | Chỉ nạp `4` công cụ định tuyến (`3,070 B`) thay vì `53` schema đầy đủ (`40,770 B`) | **`-92.5%` token ngữ cảnh nền** trên mọi lượt hội thoại AI |
+| **SQLite Translation Memory** (`v1.2`) | Khớp `source_sha256 + glossary_hash` O(1) trả ngay đoạn đã duyệt, chỉ gửi AI các đoạn mới sửa | **`-60% đến -90%` token dịch thuật** khi chỉnh sửa nhiều bản thảo luận văn/bài báo |
+| **Diff-Only Verifier** (`faithful_cleaner.py`) | Yêu cầu AI chỉ trả về danh sách vá JSON tối thiểu `{block_id, before, after}` thay vì viết lại cả trang | **`-75%` output tokens** + loại bỏ hoàn toàn nguy cơ tóm tắt ngầm |
+| **Pre-Run Budget Estimator & Circuit Breaker** (`v1.1`) | `kas studio estimate` dự báo số token + chi phí ước tính trước khi chạy lô lớn; cờ `--max-tokens` và `--offline-only` tự ngắt khi chạm trần | **0 phát sinh chi phí ngoài dự kiến**; cho phép chạy 100% miễn phí với `Ollama`/`Argos`/`local_vi_nfc:256` |
+
+---
+
+## 22. Cộng Đồng, Tài Liệu Sống (`Cookbook`) & Mô Hình Bền Vững Dài Hạn
+
+1. **Hệ Thống Tài Liệu Sống Chống Lệch Mã (Living Docs Parity):**
+   - Toàn bộ danh mục lệnh CLI và công cụ MCP trên `website/` được xuất tự động từ mã nguồn qua `scripts/export_website_catalog.py --check` (chặn PR nếu tài liệu lệch code).
+   - Bổ sung thư mục **`examples/` Academic Cookbook (`v1.1`–`v1.2`)** gồm 4 kịch bản thực hành chạy được ngay: (1) Xử lý luận văn STEM nhiều công thức OMML; (2) Số hóa & dịch song ngữ tài liệu Nhân văn/Hán–Việt; (3) Gỡ băng bài giảng tiếng Việt & khớp slide; (4) Kết nối Zotero + Obsidian + Antigravity/Claude Code.
+2. **Hạ Tầng Đóng Góp Mở Chuẩn Mực (`v1.1`):**
+   - Bổ sung `CONTRIBUTING.md`, `SECURITY.md`, mẫu Issue/PR (kèm checklist 7-Layer DAG, Zero-AGPL, Dual-Track License) và phân loại tác vụ khởi đầu cho cộng đồng (`DOMAIN_LEXICON_PACKS` theo chuyên ngành Y/Luật/Kinh tế/Triết học, bộ mẫu `CC-BY` cho `KAS-VN-DocBench`, bảng màu/biểu đồ mới, và plugin cộng đồng trên SDK Template).
+3. **Tính Bền Vững Dài Hạn Của Mô Hình Bản Quyền Hai Luồng (`ADR-005`):**
+   - **Track 2 (`digitizer_ssot/`, Apache-2.0)** và **Plugin API mở** bảo đảm sự lan tỏa rộng rãi trên toàn bộ hệ sinh thái AI và học thuật mở.
+   - **Track 1 (`src/`, `python_mcp_hub/`, `plugins/`, Proprietary)** giữ quyền định hướng kiến trúc nhất quán, bảo vệ chất lượng lõi không bị phân mảnh, đồng thời tạo tiền đề bền vững cho các gói hỗ trợ triển khai phòng thí nghiệm / trường đại học (`Tier 3`) trong tương lai mà **không bao giờ thu phí hay khóa dữ liệu cá nhân của người nghiên cứu**.
+
+---
+
+## 23. Năm Rào Chắn Anti-Bloat, Cổng Chuyển Pha `Go/No-Go`, SemVer & Checklist Sprint `v1.1.0`
+
+### 23.1. Năm Rào Chắn Bất Biến (Anti-Bloat Guardrails)
 1. **Chỉ phục vụ 3 Trụ cột & Kho Kinh nghiệm:** Mọi đề xuất ngoài 3 Trụ cột học thuật và Kho Kinh nghiệm Tích lũy đều bị từ chối khỏi lõi (chuyển sang plugin cộng đồng ngoài kho nếu phù hợp).
 2. **Giữ lõi Pure-Python siêu nhẹ:** Không đưa thư viện nặng vào `dependencies` mặc định; mọi mô hình AI/OCR/Audio chỉ được kết nối qua optional extra nạp lười với giấy phép MIT/Apache-2.0/BSD.
 3. **Không tái tạo ứng dụng cài đặt riêng hay bề mặt RCE:** Cấm tuyệt đối Flutter/Dart, Rust FFI, PyInstaller/MSIX, Web SPA có thực thi lệnh hay daemon chạy nền bắt buộc. Mọi giao diện trực quan mới đi qua **MCP Apps Read-Only Sidecar** hoặc xuất tệp tĩnh.
 4. **Kỷ luật chất lượng một chiều (One-Way Ratchet):** Ngưỡng `LOC`, `CC`, độ phủ kiểm thử, hiệu năng và bảo mật chỉ được giữ nguyên hoặc siết chặt hơn sau mỗi lần phát hành.
 5. **Quyền riêng tư mặc định (Zero-Leak & Opt-In Egress):** Không telemetry, không hardcode secret/Drive ID/đường dẫn cá nhân; mọi kết nối mạng ngoài mặc định tắt cho tới khi người dùng bật tường minh.
 
-### 16.2. Quy Trình Quản Trị Phiên Bản (`SemVer` & Chu Trình ADR -> Experience)
-- **SemVer:** `1.0.x` chỉ vá lỗi/bảo mật; `1.x.0` mở rộng tính năng tương thích ngược 100% (SQLite additive); `2.0.0` nâng hợp đồng nền tảng kèm `auto_upgrade` không mất dữ liệu.
-- **Vòng lặp chuẩn cho mỗi phiên bản:** `Soạn ADR-007+` -> `Phê duyệt` -> `Triển khai WP song song trên nhánh riêng` -> `Vượt 100% CI Linux (3.11–3.13) & Windows (3.12) + Benchmarks` -> `Phát hành GitHub Release & PyPI` -> `Kết tinh bài học & mốc benchmark mới vào Kho Kinh nghiệm Tích lũy`.
+### 23.2. Ma Trận Cổng Chuyển Pha (`Stage-Gate Go/No-Go Criteria`)
 
-### 16.3. Checklist Sẵn Sàng Khởi Chạy Ngay Sprint `KAS v1.1.0`
+Một phiên bản **chỉ được phép chuyển sang chặng kế tiếp** khi vượt qua 100% điều kiện `Go` tương ứng:
+
+| Cổng chuyển pha | Điều kiện `Go` bắt buộc (Tất cả phải đạt 100%) |
+| --- | --- |
+| **`Gate 1` (`v1.0 -> v1.1`)** | `0` biến `sc.*` khả biến; toàn bộ `src/` `<= 700 LOC`; `zotero_bridge` xanh trên cả Windows & Linux; fuzzing `hypothesis` 0 lỗi; phát hành PyPI OIDC & `uvx` kiểm chứng thành công. |
+| **`Gate 2` (`v1.1 -> v1.2`)** | Siết CI `CC <= 15` xanh 100%; `KAS-VN-DocBench Real` đạt `CER < 1.5%`, `OMML Round-Trip >= 98%`, `TEDS >= 0.92`; `rag_scale_bench 100k` đạt `p95 < 25 ms`; `translation_memory` & OpenAlex opt-in hoạt động ổn định. |
+| **`Gate 3` (`v1.2 -> v1.3`)** | HippoRAG 2 nâng Multi-hop `Recall@10 >= +20%`; `HLC + Merkle-DAG` diff `< 200 ms` / `10k` bản ghi; `Evo-Memory` đạt `Regret Reduction >= 35%` & `Poisoning Resilience = 100%`; `RO-Crate` exit export xác minh SHA-256 100%. |
+| **`Gate 4` (`v1.3 -> v2.0`)** | 4 MCP Apps Sidecars đạt kiểm định CSP/XSS, WCAG 2.2 AA & Playwright E2E; OAuth 2.1 RFC 9728/8707 pass kiểm thử bảo mật; `schema_v2` nâng cấp không mất dữ liệu từ mọi DB `v1.x`; siết CI `CC <= 12`, `LOC <= 600`, coverage `>= 85%`. |
+
+### 23.3. Quy Trình Quản Trị Phiên Bản (`SemVer` & Chu Trình ADR -> Experience)
+- **SemVer:** `1.0.x` chỉ vá lỗi/bảo mật; `1.x.0` mở rộng tính năng tương thích ngược 100% (SQLite additive); `2.0.0` nâng hợp đồng nền tảng kèm `auto_upgrade` không mất dữ liệu.
+- **Vòng lặp chuẩn cho mỗi phiên bản:** `Soạn ADR-007+` -> `Phê duyệt` -> `Triển khai WP song song trên nhánh riêng` -> `Vượt 100% CI Linux (3.11–3.13) & Windows (3.12) + Benchmarks` -> `Đạt Stage-Gate Go` -> `Phát hành GitHub Release & PyPI` -> `Kết tinh bài học & mốc benchmark mới vào Kho Kinh nghiệm Tích lũy`.
+
+### 23.4. Checklist Sẵn Sàng Khởi Chạy Ngay Sprint `KAS v1.1.0`
 Khi bắt đầu chu kỳ phát triển tiếp theo, đội ngũ / hệ thống AI sub-agent có thể khởi chạy ngay theo đúng thứ tự chuẩn bị sẵn:
-1. Mở `docs/adr/ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md`.
+1. Mở `docs/adr/ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md` (cùng bổ sung `CONTRIBUTING.md`, `SECURITY.md`).
 2. Thực thi trước **`WP-1.1`** (tách `core/constants.py`, xóa sạch `89` biến `sc.*` khả biến, hạ `ai/mcp_server.py` từ `714` xuống `<= 660 LOC`, bật cổng khóa `LOC <= 700` & `0 mutable sc.*` trong `scripts/verify_security_gate.py`).
-3. Sau khi `WP-1.1` xanh, chạy song song 4 nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero Bridge)**, **`WP-1.3` (Whisper Turbo)**, **`WP-1.4` (MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC & Plugin SDK Template)** để phát hành `KAS v1.1.0`.
+3. Sau khi `WP-1.1` xanh, chạy song song 4 nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Whisper `large-v3-turbo` + `PhoWhisper`)**, **`WP-1.4` (MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC, Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
