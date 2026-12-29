@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="kas-page" content="download" />
+  <meta name="theme-color" content="#f6f5f1" />
+  <title>Kết nối AI &amp; Gói phát hành KAS v1.0.0 — MCP Hub, 2 Plugin chính thức &amp; SSOT v1.0.0</title>
+  <meta name="description" content="Cài đặt 1 lệnh cho 7 nền tảng AI, 2 plugin chính thức (kas-plugin-cloud-backends, kas-plugin-publishers), gói Digitizer SSOT v1.0.0 (IR 1.0.0, Apache-2.0), SBOM CycloneDX 1.5 và kiểm chứng SHA-256." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Kết nối AI &amp; Gói phát hành — Karius Academic System (KAS v1.0.0)" />
+  <meta property="og:description" content="Kết nối 1 lệnh cho 7 nền tảng AI, 2 plugin chính thức và gói Digitizer SSOT v1.0.0 (Apache-2.0) kèm SHA-256." />
+  <meta property="og:image" content="https://kariusnocr.github.io/karius-academic-system/assets/og-card.svg" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Connect AI & Releases — Karius Academic System (KAS v1.0.0)",
+    "url": "https://kariusnocr.github.io/karius-academic-system/download.html"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent" data-i18n="a11y.skipToContent">Chuyển đến nội dung chính</a>
+
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="26" height="26" />
+        <span class="brand-name" data-i18n="brand.name">KAS</span>
+        <span class="brand-ver">v1.0.0</span>
+      </a>
+      <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
+        <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
+        <a class="nav-link" href="download.html" data-i18n="nav.download">Kết nối &amp; Tải</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Tài liệu</a>
+        <a class="nav-link" href="changelog.html" data-i18n="nav.changelog">Kiến trúc &amp; Phiên bản</a>
+        <a class="nav-link" href="https://github.com/kariusnocr/karius-academic-system" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <button id="langToggleBtn" type="button" data-lang="vi" aria-label="Chuyển ngôn ngữ Tiếng Việt / English"><span data-lang-code>VI</span></button>
+        <button id="themeToggleBtn" type="button" aria-pressed="false" aria-label="Chuyển sang giao diện tối (Obsidian Ink)">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="mobileNavToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Mở menu điều hướng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <section class="page-hero">
+      <div class="container">
+        <div class="page-hero-top">
+          <span class="eyebrow" style="margin:0" data-i18n="dl.kicker">KẾT NỐI AI &amp; GÓI PHÁT HÀNH · GENESIS</span>
+          <span id="releaseVersionBadge" class="badge badge-accent">v1.0.0 · 2026-12-29</span>
+        </div>
+        <h1 class="page-title" data-i18n="dl.h1">Kết nối KAS v1.0.0 &amp; Tải gói phát hành</h1>
+        <p class="page-lead" data-i18n="dl.lead">Cài lõi 100% Python 3.11+ trong một lệnh để nối vào mọi MCP client, mở rộng bằng 2 plugin chính thức hoặc tải bộ kỹ năng Digitizer SSOT v1.0.0 (Canonical IR 1.0.0, Apache-2.0).</p>
+        <div id="osDetectBanner" class="os-banner" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container" data-tabs>
+        <div id="downloadPlatformTabs" class="tab-list" role="tablist">
+          <button id="tab-mcp" class="tab-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-mcp" data-platform="mcp" data-i18n="dl.tabMcp">MCP Agents &amp; 2 Plugin</button>
+          <button id="tab-ssot" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-ssot" data-platform="ssot" data-i18n="dl.tabSsot">Chat AI &amp; Digitizer SSOT v1.0.0</button>
+        </div>
+
+        <div id="panel-mcp" class="tab-panel stack-md" role="tabpanel" aria-labelledby="tab-mcp">
+          <article class="card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="dl.mcpSetupTitle">Cài lõi 3 Trụ cột &amp; Kết nối 1 lệnh cho 7 nền tảng AI</h2>
+              <span class="badge badge-ok">Python 3.11+ · MCP 2026-07-28</span>
+            </div>
+            <p class="card-desc" data-i18n="dl.mcpSetupDesc">Tự động ghi JSON/TOML nguyên tử cho Antigravity, OpenAI Codex (~/.codex/config.toml), Cursor, Gemini CLI, Windsurf và tự nhận diện .mcp.json + CLAUDE.md trong Claude Code.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">Bash / PowerShell</span>
+                <button class="copy-btn" type="button" data-copy-target="#mcpInstallCode" data-i18n="action.copy">Sao chép</button>
+              </div>
+              <pre><code id="mcpInstallCode">git clone https://github.com/kariusnocr/karius-academic-system.git
+cd karius-academic-system &amp;&amp; python3 -m pip install -e .
+python3 python_mcp_hub/connect.py install --client all
+python3 python_mcp_hub/connect.py doctor</code></pre>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="dl.pluginsTitle">2 Plugin Chính thức (Plugin API v2.1 · 8 Hooks)</h2>
+              <span class="badge badge-teal">kas.plugins</span>
+            </div>
+            <p class="card-desc" data-i18n="dl.pluginsDesc">Mở rộng lưu trữ đám mây (WebDAV, S3, Cloudflare R2, rclone) với kas-plugin-cloud-backends và xuất bản học thuật (EPUB 3.3, PPTX, LaTeX/BibTeX) với kas-plugin-publishers.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">Official Plugins (pip install -e)</span>
+                <button class="copy-btn" type="button" data-copy-target="#pluginsInstallCode" data-i18n="action.copy">Sao chép</button>
+              </div>
+              <pre><code id="pluginsInstallCode">python3 -m pip install -e plugins/kas-plugin-cloud-backends \
+  -e plugins/kas-plugin-publishers</code></pre>
+            </div>
+          </article>
+        </div>
+
+        <div id="panel-ssot" class="tab-panel grid-2" role="tabpanel" aria-labelledby="tab-ssot" hidden>
+          <article class="card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="dl.ssotCompactTitle">Digitizer SSOT v1.0.0 — Compact Edition</h2>
+              <span class="badge badge-ok">Apache-2.0</span>
+            </div>
+            <p class="card-desc" data-i18n="dl.ssotCompactDesc">Tối ưu ngữ cảnh cho Gemini Gems, ChatGPT Projects và Claude Projects. Phát hành mở Apache-2.0 (100% stdlib).</p>
+            <div><a class="btn btn-secondary btn-sm" data-asset-link="KAS_Digitizer_Compact_v1.0.0.zip" href="https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/KAS_Digitizer_Compact_v1.0.0.zip" target="_blank" rel="noopener noreferrer">KAS_Digitizer_Compact_v1.0.0.zip</a></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="dl.ssotAdvTitle">Digitizer SSOT v1.0.0 — Advanced Edition</h2>
+              <span class="badge badge-accent">Canonical IR 1.0.0</span>
+            </div>
+            <p class="card-desc" data-i18n="dl.ssotAdvDesc">Đầy đủ bộ kỹ năng số hóa học thuật, Canonical IR 1.0.0 (OMML/MathML/SI/NFC-Safe) và kiểm định đầy đủ KAS-VN-DocBench.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">Verify SSOT v1.0.0</span>
+                <button class="copy-btn" type="button" data-copy-target="#ssotVerifyCode" data-i18n="action.copy">Sao chép</button>
+              </div>
+              <pre><code id="ssotVerifyCode">python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
+python3 digitizer_ssot/tests/validate_package.py
+PYTHONPATH=src python3 benchmarks/kas_vn_docbench/run_benchmark.py</code></pre>
+            </div>
+          </article>
+        </div>
+
+        <div id="license-policy" class="license-strip" style="margin-top:1.75rem">
+          <div class="license-row">
+            <span class="license-key">Dual-Track · Core</span>
+            <span class="license-val" data-i18n="dl.licTrack1">Proprietary (All Rights Reserved) — src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/, website/</span>
+          </div>
+          <div class="license-row">
+            <span class="license-key">Dual-Track · SSOT</span>
+            <span class="license-val" data-i18n="dl.licTrack2">Apache License 2.0 — digitizer_ssot/ (SSOT v1.0.0 · Canonical IR 1.0.0, 0 AGPL/GPL)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="sha256-verifier">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow" data-i18n="dl.assetsKicker">GÓI PHÁT HÀNH &amp; SHA-256</p>
+          <h2 class="section-title" data-i18n="dl.assetsTitle">Toàn bộ 9 tệp phát hành KAS v1.0.0 Genesis</h2>
+        </div>
+
+        <div class="sha-verify-bar">
+          <div class="cli-example-row">
+            <code id="shaVerifyCmd">sha256sum -c SHA256SUMS.txt --ignore-missing</code>
+            <button class="copy-btn" type="button" data-copy-target="#shaVerifyCmd" data-i18n="action.copy">Sao chép</button>
+          </div>
+          <a class="btn btn-secondary btn-sm" data-asset-link="SHA256SUMS.txt" href="https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer" data-i18n="dl.shaSumsLink">SHA256SUMS.txt</a>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="dl.colFile">Tên tệp</th>
+                <th data-i18n="dl.colSize">Dung lượng</th>
+                <th data-i18n="dl.colSha">SHA-256</th>
+                <th data-i18n="dl.colAction">Tải về</th>
+              </tr>
+            </thead>
+            <tbody id="allAssetsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-meta" data-i18n="footer.copyright">© 2026 kariusnocr · KAS v1.0.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.</p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/kariusnocr/karius-academic-system" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/kariusnocr/karius-academic-system/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">Releases</a></li>
+        <li><a href="https://github.com/kariusnocr/karius-academic-system/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a></li>
+        <li><a href="https://github.com/kariusnocr/karius-academic-system/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkIssues">Issues</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script type="module" src="js/theme.js"></script>
+  <script type="module" src="js/i18n.js"></script>
+  <script type="module" src="js/nav.js"></script>
+  <script type="module" src="js/releases.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KAS Runtime Adapter v1",
+  "type": "object",
+  "required": [
+    "adapter_id",
+    "version",
+    "capability",
+    "operation",
+    "input_schema",
+    "output_schema",
+    "side_effects",
+    "availability"
+  ],
+  "properties": {
+    "adapter_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string"
+    },
+    "capability": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "operation": {
+      "type": "string"
+    },
+    "input_schema": {
+      "type": "object"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "auth_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "side_effects": {
+      "type": "boolean"
+    },
+    "idempotency": {
+      "enum": [
+        "idempotent",
+        "keyed",
+        "non_idempotent",
+        "unknown"
+      ]
+    },
+    "timeout": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "retry_policy": {
+      "type": "string"
+    },
+    "availability": {
+      "enum": [
+        "available",
+        "unavailable",
+        "unknown"
+      ]
+    },
+    "error_mapping": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

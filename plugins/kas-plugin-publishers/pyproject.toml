@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kas-plugin-publishers"
+version = "1.0.0"
+description = "Optional pure-Python document publishers plugin for Karius Academic System Digitizer Studio (EPUB 3.3, PPTX OOXML, Academic LaTeX/BibTeX)"
+requires-python = ">=3.11"
+authors = [
+  { name = "kariusnocr" },
+]
+dependencies = [
+  "karius-academic-system>=1.0.0",
+]
+
+[project.optional-dependencies]
+media = [
+  "Pillow>=9.4.0",
+]
+
+[project.entry-points."kas.plugins"]
+kas-publishers = "kas_plugin_publishers.plugin:create_plugin"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["kas_plugin_publishers*"]

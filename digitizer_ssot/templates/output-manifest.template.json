@@ -1,0 +1,23 @@
+{
+  "manifest_version": "1.0",
+  "package_id": "replace-with-id",
+  "created_at": null,
+  "profile": [],
+  "artifacts": [
+    {
+      "artifact_id": "artifact-001",
+      "filename": "output.md",
+      "format": "markdown",
+      "version": "1.0",
+      "source_ids": ["asset-001"],
+      "created_at": null,
+      "checksum": null,
+      "validation": {
+        "status": "not_checked",
+        "checks": [],
+        "limitations": []
+      },
+      "loss_report": []
+    }
+  ]
+}

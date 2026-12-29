@@ -1,0 +1,13 @@
+{
+  "task_id": "task-001",
+  "parent_task_id": null,
+  "status": "partial",
+  "summary": "",
+  "evidence": [],
+  "assumptions": [],
+  "tool_actions": [],
+  "artifacts": [],
+  "unresolved_issues": [],
+  "confidence": null,
+  "limitations": []
+}

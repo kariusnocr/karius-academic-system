@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="kas-page" content="docs" />
+  <meta name="theme-color" content="#f6f5f1" />
+  <title>Tài liệu KAS v1.0.0 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28 &amp; Plugin API v2.1</title>
+  <meta name="description" content="Hướng dẫn kết nối nhanh 2 phút cho 7 nền tảng AI, trình khám phá lệnh CLI kas, quy ước Chuẩn V6/V7, cấu hình JSON/TOML cho MCP 2026-07-28, Kho Kinh nghiệm Zero-Leak và Plugin API v2.1 (8 hooks)." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Tài liệu kỹ thuật KAS v1.0.0" />
+  <meta property="og:description" content="Quickstart 2 phút, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28, Kho Kinh nghiệm Zero-Leak và Plugin API v2.1 (8 hooks, 2 plugin chính thức)." />
+  <meta property="og:image" content="https://kariusnocr.github.io/karius-academic-system/assets/og-card.svg" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Karius Academic System (KAS v1.0.0) Documentation",
+    "url": "https://kariusnocr.github.io/karius-academic-system/docs.html"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent" data-i18n="a11y.skipToContent">Chuyển đến nội dung chính</a>
+
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand" href="index.html">
+        <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="26" height="26" />
+        <span class="brand-name" data-i18n="brand.name">KAS</span>
+        <span class="brand-ver">v1.0.0</span>
+      </a>
+      <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
+        <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
+        <a class="nav-link" href="download.html" data-i18n="nav.download">Kết nối &amp; Tải</a>
+        <a class="nav-link" href="docs.html" data-i18n="nav.docs">Tài liệu</a>
+        <a class="nav-link" href="changelog.html" data-i18n="nav.changelog">Kiến trúc &amp; Phiên bản</a>
+        <a class="nav-link" href="https://github.com/kariusnocr/karius-academic-system" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <button id="langToggleBtn" type="button" data-lang="vi" aria-label="Chuyển ngôn ngữ Tiếng Việt / English"><span data-lang-code>VI</span></button>
+        <button id="themeToggleBtn" type="button" aria-pressed="false" aria-label="Chuyển sang giao diện tối (Obsidian Ink)">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="mobileNavToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Mở menu điều hướng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <div class="container docs-layout">
+      <aside id="docsToc" class="docs-toc" aria-label="Table of contents">
+        <div class="docs-toc-title" data-i18n="docs.tocTitle">MỤC LỤC</div>
+        <ul>
+          <li><a href="#quickstart" data-i18n="docs.tocQuickstart">1. Kết nối nhanh 2 phút</a></li>
+          <li><a href="#cli-explorer" data-i18n="docs.tocCli">2. Trình khám phá CLI</a></li>
+          <li><a href="#v6-v7" data-i18n="docs.tocV6V7">3. Chuẩn V6 &amp; Danh mục V7</a></li>
+          <li><a href="#mcp-guide" data-i18n="docs.tocMcp">4. MCP 2026-07-28</a></li>
+          <li><a href="#plugins-sdk" data-i18n="docs.tocPlugins">5. Plugin API v2.1 (8 Hooks)</a></li>
+          <li><a href="#faq" data-i18n="docs.tocFaq">6. Giấy phép &amp; FAQ</a></li>
+        </ul>
+      </aside>
+
+      <div class="docs-content">
+        <section class="docs-section" id="quickstart">
+          <p class="eyebrow" data-i18n="docs.kicker">TÀI LIỆU KỸ THUẬT · KAS v1.0.0 GENESIS</p>
+          <h1 class="docs-h1" data-i18n="docs.h1">Tài liệu Vận hành KAS v1.0.0</h1>
+          <p class="docs-p" data-i18n="docs.lead">Tra cứu nhanh lệnh CLI, quy ước Chuẩn V6/V7, cấu hình MCP 2026-07-28 kèm Kho Kinh nghiệm Tích lũy (kas://experience/lessons) và Plugin API v2.1 (8 hooks, 2 plugin chính thức).</p>
+          <h2 class="docs-h2" data-i18n="docs.qsTitle">1. Kết nối nhanh trong 2 phút</h2>
+          <p class="docs-p" data-i18n="docs.qsDesc">Clone kho Python thuần khiết, chạy connect.py cho 7 nền tảng AI, kiểm tra doctor và khởi tạo chỉ mục SQLite WAL hợp nhất (schema_v1.py).</p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-lang">Quickstart · KAS v1.0.0</span>
+              <button class="copy-btn" type="button" data-copy-target="#qsCode" data-i18n="action.copy">Sao chép</button>
+            </div>
+            <pre><code id="qsCode">git clone https://github.com/kariusnocr/karius-academic-system.git
+cd karius-academic-system &amp;&amp; python3 -m pip install -e .
+python3 python_mcp_hub/connect.py install --client all
+python3 python_mcp_hub/connect.py doctor
+kas vault init "$HOME/TaiLieu" &amp;&amp; kas vault add "Hoc Thuat" "$HOME/TaiLieu" &amp;&amp; kas quet --tang-cuong</code></pre>
+          </div>
+        </section>
+
+        <section class="docs-section" id="cli-explorer">
+          <h2 class="docs-h2" data-i18n="docs.cliTitle">2. Trình khám phá CLI (Tự động đồng bộ từ mã nguồn)</h2>
+          <p class="docs-p" data-i18n="docs.cliDesc">Tìm tức thì theo tên lệnh, bí danh hoặc mô tả và sao chép câu lệnh mẫu.</p>
+          <div class="cli-toolbar">
+            <input id="cliSearchInput" class="input" type="search" placeholder="Tìm lệnh CLI (vault, studio, file, brain, quet, mcp, plugins, experience)..." data-i18n-attr="placeholder:docs.cliSearchPlaceholder" />
+            <span id="cliMatchCount" class="cli-count">...</span>
+          </div>
+          <div id="cliCategoryFilter" class="cli-filters" role="group" aria-label="CLI categories"></div>
+          <div id="cliCommandList" class="cli-list" aria-live="polite"></div>
+        </section>
+
+        <section class="docs-section" id="v6-v7">
+          <h2 class="docs-h2" data-i18n="docs.v6Title">3. Chuẩn đặt tên V6 &amp; Danh mục V7</h2>
+          <p class="docs-p" data-i18n="docs.v6Desc">Chuẩn V6 chuẩn hóa tên tệp học thuật đa hệ điều hành (NFC-safe, không làm biến dạng ký hiệu khoa học); Danh mục V7 định nghĩa tỉa nhánh thông minh và 5 mã kiểm toán.</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="docs.v7ColCode">Mã kiểm toán</th>
+                  <th data-i18n="docs.v7ColMeaning">Ý nghĩa &amp; hướng xử lý</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><code>DANH_MUC_RAC_KY_THUAT</code></td><td data-i18n="docs.v7Code1Desc">Thư mục kỹ thuật/rác (.git, __pycache__, node_modules, .DS_Store) được bỏ qua khi quét.</td></tr>
+                <tr><td><code>DANH_MUC_MO_COI</code></td><td data-i18n="docs.v7Code2Desc">Thư mục rỗng hoặc mồ côi không chứa tài liệu học thuật hợp lệ.</td></tr>
+                <tr><td><code>DANH_MUC_TRUNG_TEN</code></td><td data-i18n="docs.v7Code3Desc">Trùng tên tệp/thư mục sau khi chuẩn hóa về khóa không dấu.</td></tr>
+                <tr><td><code>DANH_MUC_SAI_TEN</code></td><td data-i18n="docs.v7Code4Desc">Tên vi phạm quy tắc Chuẩn V6 (ký tự cấm, khoảng trắng thừa, đuôi viết hoa, nhãn rác).</td></tr>
+                <tr><td><code>DANH_MUC_CO_THE_TINH_GON</code></td><td data-i18n="docs.v7Code5Desc">Nhánh thư mục lồng sâu 1-con có thể tinh gọn (Smart Pruning) mà không mất ngữ cảnh.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="docs-section" id="mcp-guide">
+          <h2 class="docs-h2" data-i18n="docs.mcpTitle">4. Máy chủ MCP 2026-07-28 (Phòng thủ 3 Lớp &amp; Kho Kinh nghiệm)</h2>
+          <p class="docs-p" data-i18n="docs.mcpDesc">Chọn nền tảng AI (gồm TOML chuẩn cho OpenAI Codex) để sao chép cấu hình, hoặc chạy python3 python_mcp_hub/connect.py install --client all.</p>
+          <div id="mcpClientTabs" class="tab-list" role="tablist"></div>
+          <div class="code-block">
+            <div class="code-header">
+              <span id="mcpConfigLang" class="code-lang">MCP 2026-07-28 · JSON</span>
+              <button class="copy-btn" type="button" data-copy-target="#mcpConfigCode" data-i18n="action.copy">Sao chép</button>
+            </div>
+            <pre><code id="mcpConfigCode">{}</code></pre>
+          </div>
+          <h3 class="card-title" style="margin-top:1.5rem;margin-bottom:0.75rem" data-i18n="docs.mcpToolsTitle">Danh mục công cụ MCP 2026-07-28, Prompts &amp; tài nguyên kas://</h3>
+          <div id="mcpResourcesList" class="mcp-resources-list"></div>
+          <div id="mcpToolsAccordion" style="margin-top:1rem"></div>
+        </section>
+
+        <section class="docs-section" id="plugins-sdk">
+          <h2 class="docs-h2" data-i18n="docs.plugTitle">5. Plugin API v2.1 (kas.plugins — 8 Hooks cô lập lỗi)</h2>
+          <p class="docs-p" data-i18n="docs.plugDesc">Mở rộng KAS qua Python entry_points (group = "kas.plugins") hoặc tệp thả vào ~/.config/kas/plugins/*.py. Hỗ trợ 8 hooks: parsers, smart rules, MCP tools, storage backends, ingestors, RAG rerankers, translators và visual renderers — kèm 2 plugin chính thức: kas-plugin-cloud-backends và kas-plugin-publishers.</p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-lang">Python · KasPlugin (API v2.1 · 8 Hooks)</span>
+              <button class="copy-btn" type="button" data-copy-target="#pluginCode" data-i18n="action.copy">Sao chép</button>
+            </div>
+            <pre><code id="pluginCode">from karius_academic_system.core.plugins import KasPlugin
+
+class MyAcademicPlugin(KasPlugin):
+    name = "my-academic-plugin"
+    version = "1.0.0"
+
+    def register_file_parsers(self): ...
+    def register_smart_rules(self): ...
+    def register_mcp_tools(self): ...
+    def register_backends(self): ...
+    def register_ingestors(self): ...
+    def register_rag_rerankers(self): ...
+    def register_translators(self): ...
+    def register_visual_renderers(self): ...</code></pre>
+          </div>
+        </section>
+
+        <section class="docs-section" id="faq">
+          <h2 class="docs-h2" data-i18n="docs.faqTitle">6. Giấy phép Dual-Track &amp; Câu hỏi thường gặp</h2>
+          <details class="accordion-item" open>
+            <summary data-i18n="docs.faq1Q">Giấy phép Dual-Track của KAS v1.0.0 áp dụng ra sao?</summary>
+            <div class="accordion-body"><p data-i18n="docs.faq1A">Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v1.0.0 (Canonical IR 1.0.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.</p></div>
+          </details>
+          <details class="accordion-item">
+            <summary data-i18n="docs.faq2Q">Tác tử AI gọi MCP có thể làm hỏng tài liệu gốc hoặc lộ bí mật không?</summary>
+            <div class="accordion-body"><p data-i18n="docs.faq2A">Không. Cổng MCP mặc định chạy ở chế độ read_only, chặn thoát thư mục bằng VaultRootJail, bọc dữ liệu bằng &lt;untrusted_vault_data&gt; chống IPI 10 ngôn ngữ + BiDi, ghi mcp_audit_log, bảo vệ ghi bằng .kas_quarantine/ + SHA-256 + Undo SQLite, và lọc Kho Kinh nghiệm qua ExperienceSanitizer Zero-Leak.</p></div>
+          </details>
+          <details class="accordion-item">
+            <summary data-i18n="docs.faq3Q">KAS v1.0.0 chạy trên môi trường nào?</summary>
+            <div class="accordion-body"><p data-i18n="docs.faq3A">100% thuần Python 3.11+ trên Windows 10/11, macOS và Linux; kết nối trực tiếp vào Antigravity, OpenAI Codex, Claude Code/Desktop, Cursor, Gemini CLI và Windsurf.</p></div>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-meta" data-i18n="footer.copyright">© 2026 kariusnocr · KAS v1.0.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.</p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/kariusnocr/karius-academic-system" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/kariusnocr/karius-academic-system/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">Releases</a></li>
+        <li><a href="https://github.com/kariusnocr/karius-academic-system/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a></li>
+        <li><a href="https://github.com/kariusnocr/karius-academic-system/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkIssues">Issues</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script type="module" src="js/theme.js"></script>
+  <script type="module" src="js/i18n.js"></script>
+  <script type="module" src="js/nav.js"></script>
+  <script type="module" src="js/cli-explorer.js"></script>
+  <script type="module" src="js/mcp-config.js"></script>
+</body>
+</html>

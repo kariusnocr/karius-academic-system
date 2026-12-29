@@ -1,0 +1,13 @@
+{
+  "change_id": "change-001",
+  "change_type": "qualify",
+  "target_refs": [],
+  "source_refs": [
+    "<source-ref>"
+  ],
+  "status": "proposed",
+  "impact": [],
+  "conflict_refs": [],
+  "stale_outputs": [],
+  "rollback_ref": null
+}

@@ -1,0 +1,16 @@
+{
+  "run_id": "run-001",
+  "package_version": "1.0.0",
+  "goal": "user-defined outcome",
+  "started_at": null,
+  "completed_at": null,
+  "status": "planned",
+  "skills_loaded": [],
+  "sources": [],
+  "tool_actions": [],
+  "approvals": [],
+  "artifacts": [],
+  "verification": [],
+  "limitations": [],
+  "next_steps": []
+}

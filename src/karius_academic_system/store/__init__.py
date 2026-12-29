@@ -1,0 +1,73 @@
+"""SQLite WAL + FTS5 storage layer, Genesis v1.0.0 schema, and Unified Undo Journal."""
+
+from karius_academic_system.store.fts import (
+    CHUNK_TARGET_CHARS,
+    MAX_CHUNKS_PER_DOC,
+    Index,
+    build_formula_fts_tokens,
+    build_fts5_match_expr,
+    build_id_map,
+    count_formulas,
+    extract_content_snippet,
+    iter_items,
+    load_index,
+    new_doc_uid,
+    normalize_fts_text,
+    save_index,
+    split_text_chunks,
+    tokenize_fts_query,
+)
+from karius_academic_system.store.items_repo import ItemsRepo
+from karius_academic_system.store.schema_v1 import (
+    GENESIS_BTREE_INDEXES_SQL,
+    GENESIS_SCHEMA_SQL,
+    GENESIS_SCHEMA_TAG,
+    SCHEMA_VERSION,
+    SCHEMA_VERSION_V10,
+    apply_genesis_additions,
+    apply_schema_v10,
+    auto_upgrade_legacy_db,
+    backup_v9_database,
+    get_schema_version,
+    init_base_schema,
+    migrate_schema,
+    verify_sqlite_integrity,
+)
+from karius_academic_system.store.search_repo import SearchRepo
+from karius_academic_system.store.sqlite_core import SQLiteCore
+from karius_academic_system.store.sqlite_store import StorageDB
+
+__all__ = [
+    "CHUNK_TARGET_CHARS",
+    "GENESIS_BTREE_INDEXES_SQL",
+    "GENESIS_SCHEMA_SQL",
+    "GENESIS_SCHEMA_TAG",
+    "Index",
+    "ItemsRepo",
+    "MAX_CHUNKS_PER_DOC",
+    "SCHEMA_VERSION",
+    "SCHEMA_VERSION_V10",
+    "SQLiteCore",
+    "SearchRepo",
+    "StorageDB",
+    "apply_genesis_additions",
+    "apply_schema_v10",
+    "auto_upgrade_legacy_db",
+    "backup_v9_database",
+    "build_formula_fts_tokens",
+    "build_fts5_match_expr",
+    "build_id_map",
+    "count_formulas",
+    "extract_content_snippet",
+    "get_schema_version",
+    "init_base_schema",
+    "iter_items",
+    "load_index",
+    "migrate_schema",
+    "new_doc_uid",
+    "normalize_fts_text",
+    "save_index",
+    "split_text_chunks",
+    "tokenize_fts_query",
+    "verify_sqlite_integrity",
+]

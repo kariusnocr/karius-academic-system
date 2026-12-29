@@ -1,0 +1,156 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "karius-academic-system"
+version = "1.0.0"
+description = "Karius Academic System (KAS) — Lean Pure-Python AI-Agent Knowledge, MCP 2026-07-28, Multi-Vault, Hybrid RAG v2, 16-Script Multilingual & Digitizer Studio Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-KAS-Dual-Track"
+license-files = [
+  "LICENSE",
+  "digitizer_ssot/LICENSE",
+  "digitizer_ssot/LICENSE-NOTICE.md",
+  "THIRD_PARTY_NOTICES.md",
+]
+authors = [
+  { name = "kariusnocr" }
+]
+keywords = [
+  "karius-academic-system",
+  "kas",
+  "mcp",
+  "ai-agent",
+  "antigravity",
+  "codex",
+  "claude-code",
+  "cursor",
+  "gemini",
+  "multi-vault",
+  "google-drive",
+  "hybrid-rag",
+  "second-brain",
+  "digitizer-studio",
+  "vietnamese",
+  "sqlite",
+]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Operating System :: OS Independent",
+]
+dependencies = [
+  "openpyxl>=3.0.9",
+]
+
+[project.optional-dependencies]
+drive-api = [
+  "google-api-python-client>=2.100.0",
+  "google-auth>=2.23.0",
+  "google-auth-oauthlib>=1.1.0",
+  "google-auth-httplib2>=0.1.1",
+]
+media = [
+  "Pillow>=9.4.0",
+  "numpy>=1.24.0",
+]
+digitizer = [
+  "Pillow>=9.4.0",
+  "numpy>=1.24.0",
+  "pypdfium2>=4.30.0",
+  "opencv-python-headless>=4.8.0",
+]
+studio = [
+  "Pillow>=9.4.0",
+  "numpy>=1.24.0",
+  "pypdfium2>=4.30.0",
+  "opencv-python-headless>=4.8.0",
+]
+htr = [
+  "Pillow>=9.4.0",
+  "transformers>=4.40.0",
+  "torch>=2.1.0",
+]
+rag = [
+  "sqlite-vec>=0.1.6",
+]
+ocr-next = [
+  "markitdown>=0.1.0",
+  "faster-whisper>=1.0.0",
+]
+formula = [
+  "latex2mathml>=3.77.0",
+  "mathml2omml>=0.1.0",
+  "sympy>=1.12",
+]
+translate = [
+  "argostranslate>=1.9.0",
+]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-cov>=5.0.0",
+  "ruff>=0.6.0",
+  "mypy>=1.10.0",
+  "build>=1.2.0",
+  "wheel>=0.40.0",
+]
+all = [
+  "karius-academic-system[drive-api,media,studio,rag]",
+]
+
+[project.scripts]
+kas = "karius_academic_system.cli.main:main"
+kas-mcp = "python_mcp_hub.server:main"
+kas-connect = "python_mcp_hub.connect:main"
+kas-digitizer = "karius_academic_system.studio.cli:main"
+kas-studio = "karius_academic_system.studio.cli:main"
+
+[project.urls]
+Homepage = "https://kariusnocr.github.io/karius-academic-system/"
+Documentation = "https://kariusnocr.github.io/karius-academic-system/docs.html"
+Repository = "https://github.com/kariusnocr/karius-academic-system"
+Issues = "https://github.com/kariusnocr/karius-academic-system/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src", "python_mcp_hub" = "python_mcp_hub" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["karius_academic_system*", "python_mcp_hub*"]
+
+[tool.setuptools.package-data]
+karius_academic_system = ["data/*.json"]
+python_mcp_hub = ["configs/*.json", "configs/*.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-v"
+markers = [
+  "e2e: Playwright headless browser end-to-end tests for website",
+]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+src = ["src", "python_mcp_hub", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PERF", "PIE", "C901"]
+ignore = ["E501", "E402", "E701", "E741", "UP006", "UP007", "UP035", "UP037", "UP045"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 18
+
+[tool.ruff.lint.per-file-ignores]
+"src/karius_academic_system/core/__init__.py" = ["F401"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = false
+# 100% mô-đun trong `src/` và `python_mcp_hub/` bắt buộc đạt 0 lỗi `mypy` trong CI.

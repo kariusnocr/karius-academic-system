@@ -1,0 +1,15 @@
+{
+  "proposal_id": "proposal-001",
+  "change_kind": "extend",
+  "target_skill": "<skill-name>",
+  "rationale": "<evidence-based reason>",
+  "overlap_analysis": [],
+  "dependencies": [],
+  "tests": [
+    "<regression test>"
+  ],
+  "compatibility_impact": "<impact>",
+  "risk_class": "moderate",
+  "approval_status": "draft",
+  "rollback_plan": "<rollback steps>"
+}

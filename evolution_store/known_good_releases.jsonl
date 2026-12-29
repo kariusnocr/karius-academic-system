@@ -1,0 +1,2 @@
+{"release_id":"rel-1.2.0-r0","ssot_version":"1.2.0","ir_version":"2.2.0","license":"Apache-2.0","date":"2026-12-14","status":"archived","notes":"R0 foundation baseline"}
+{"release_id":"rel-1.4.0-ai-platform","ssot_version":"1.4.0","ir_version":"2.2.0","license":"Apache-2.0","date":"2026-12-27","status":"active","editions":["compact","advanced"],"channels_verified":4,"notes":"AI-platform-first pure Python & Skills SSOT release (Compact 8 skills + Advanced 96 skills), 5 core security invariants, academic digitization scope per ADR-019."}

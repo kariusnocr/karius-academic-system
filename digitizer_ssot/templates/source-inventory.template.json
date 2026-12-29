@@ -1,0 +1,32 @@
+{
+  "inventory_version": "1.0",
+  "job_id": "replace-with-job-id",
+  "sources": [
+    {
+      "asset_id": "asset-001",
+      "source_name": "original-name",
+      "source_family": "pdf|web|office|image|audio|video|archive|email|repository|dataset|research|cloud|other",
+      "origin": {
+        "kind": "uploaded|url|connector|local-folder|user-provided-text",
+        "locator": null,
+        "retrieved_at": null,
+        "version": null,
+        "sha256": null
+      },
+      "media_type_detected": null,
+      "extension_claimed": null,
+      "size_bytes": null,
+      "status": "pending",
+      "access": "read-only",
+      "capabilities_required": [],
+      "capabilities_available": [],
+      "coverage": {
+        "units_total": null,
+        "units_processed": 0,
+        "units_skipped": 0,
+        "units_failed": 0
+      },
+      "limitations": []
+    }
+  ]
+}

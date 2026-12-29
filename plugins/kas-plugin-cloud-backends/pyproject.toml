@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kas-plugin-cloud-backends"
+version = "1.0.0"
+description = "Optional cloud storage backends plugin for Karius Academic System (WebDAV/Nextcloud, S3/Cloudflare R2/MinIO, rclone)"
+requires-python = ">=3.11"
+authors = [
+  { name = "kariusnocr" },
+]
+dependencies = [
+  "karius-academic-system>=1.0.0",
+]
+
+[project.entry-points."kas.plugins"]
+kas-cloud-backends = "kas_plugin_cloud_backends.plugin:create_plugin"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["kas_plugin_cloud_backends*"]

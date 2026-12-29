@@ -1,0 +1,18 @@
+{
+  "task_id": "task-001",
+  "level": "L1",
+  "rationale": "<why this level is appropriate>",
+  "permitted_actions": [
+    "<bounded action>"
+  ],
+  "denied_actions": [],
+  "budgets": {},
+  "approval_gates": [
+    "<approval condition>"
+  ],
+  "checkpoints": [],
+  "stop_conditions": [
+    "<stop condition>"
+  ],
+  "human_approver": null
+}

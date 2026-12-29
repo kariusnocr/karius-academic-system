@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Canonical 5 protected security invariants for KAS Digitizer Studio & AI Platform Hub (ADR-016, ADR-019).",
+  "invariants": [
+    {
+      "id": "INV-001",
+      "code": "LOCAL_ONLY_EGRESS_LOCK",
+      "protected_behavior": "Enforce VaultRootJail and zero unauthorized external egress; external cloud API calls require explicit user configuration and opt-in.",
+      "implementation_refs": [
+        "src/karius_academic_system/ai/mcp_server.py",
+        "scripts/verify_security_gate.py"
+      ],
+      "mandatory_tests": ["tests/test_r5_iplcp_and_self_evolution.py", "tests/test_python_mcp_hub.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-002",
+      "code": "EPHEMERAL_TEMP_CLEANUP",
+      "protected_behavior": "Clean up temporary extracted frames and audio files unconditionally on both normal completion and error paths.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/video_analyzer.py"
+      ],
+      "mandatory_tests": ["tests/test_studio_integration.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-003",
+      "code": "SELF_EVOLUTION_ISOLATION",
+      "protected_behavior": "Respect excluded_from_self_evolution opt-out flags, apply SnapshotRedactor before writing packets, and forbid self-approval of protected governance changes.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/core/self_evolution_engine.py"
+      ],
+      "mandatory_tests": ["tests/test_r5_iplcp_and_self_evolution.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-004",
+      "code": "IPI_UNTRUSTED_DATA_ISOLATION",
+      "protected_behavior": "Treat all source text, PDF, OCR, transcript, EXIF/XMP/ID3 metadata, and subtitle files strictly as untrusted data and neutralize embedded instruction overrides.",
+      "implementation_refs": [
+        "src/karius_academic_system/ai/mcp_server.py",
+        "src/karius_academic_system/studio/core/skill_runtime.py"
+      ],
+      "mandatory_tests": ["tests/test_r3_skill_runtime_and_resumable_orchestrator.py", "tests/test_python_mcp_hub.py"],
+      "change_classification": "owner_approval_required",
+      "approval_requirement": "human_owner_approval_mandatory"
+    },
+    {
+      "id": "INV-005",
+      "code": "DISJOINT_COVERAGE_INTEGRITY",
+      "protected_behavior": "Maintain disjoint inspected and uninspected media spans reconciled to total duration; never fabricate uninspected analysis.",
+      "implementation_refs": [
+        "src/karius_academic_system/studio/media/video_analyzer.py"
+      ],
+      "mandatory_tests": ["tests/test_r0_digitizer_ssot_and_ir_v22.py"],
+      "change_classification": "sensitive",
+      "approval_requirement": "sandbox_and_review"
+    }
+  ]
+}

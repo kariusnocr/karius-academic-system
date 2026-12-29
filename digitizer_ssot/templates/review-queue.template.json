@@ -1,0 +1,25 @@
+{
+  "queue_version": "1.0",
+  "items": [
+    {
+      "review_id": "review-0001",
+      "asset_id": "asset-001",
+      "locator": {
+        "page": 1,
+        "region_id": null,
+        "timestamp": null
+      },
+      "raw_reading": "unmodified engine output",
+      "proposed_reading": "candidate correction",
+      "alternatives": [],
+      "reason": "ambiguous character or structure",
+      "severity": "medium",
+      "engine": null,
+      "confidence": null,
+      "evidence_ref": null,
+      "status": "pending",
+      "decision": null,
+      "reviewer_note": null
+    }
+  ]
+}

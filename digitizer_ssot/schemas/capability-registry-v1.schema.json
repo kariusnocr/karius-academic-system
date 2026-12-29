@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:capability-registry:1.0.0",
+  "title": "KAS Capability Registry Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "logical_capability",
+    "host_identifier",
+    "input_schema_ref",
+    "permission_scope",
+    "side_effect",
+    "availability"
+  ],
+  "properties": {
+    "logical_capability": {
+      "type": "string"
+    },
+    "host_identifier": {
+      "type": "string"
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "input_schema_ref": {
+      "type": "string"
+    },
+    "output_schema_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "permission_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "side_effect": {
+      "enum": [
+        "none",
+        "read",
+        "write",
+        "delete",
+        "publish",
+        "transmit",
+        "execute",
+        "financial",
+        "unknown"
+      ]
+    },
+    "availability": {
+      "enum": [
+        "available",
+        "unavailable",
+        "degraded",
+        "unknown"
+      ]
+    },
+    "limits": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "discovered_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "fallback": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

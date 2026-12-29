@@ -1,0 +1,11 @@
+{
+  "task_id": "task-example",
+  "step_id": "step-01",
+  "status": "pending",
+  "plan_version": "1.0",
+  "inputs_ref": [],
+  "outputs_ref": [],
+  "attempt": 0,
+  "updated_at": "2026-01-01T00:00:00Z",
+  "resume_conditions": []
+}

@@ -1,0 +1,76 @@
+{
+  "ir_version": "2.2.0",
+  "document_id": "doc-example-001",
+  "created_at": "2026-12-13T00:00:00Z",
+  "metadata": {
+    "title": "Ví dụ tài liệu học thuật",
+    "authors": [],
+    "language": "vi"
+  },
+  "source_assets": [
+    {
+      "asset_id": "asset-001",
+      "media_type": "application/pdf",
+      "name": "example-scan.pdf",
+      "sha256": null,
+      "page_count": 1,
+      "language_hints": [
+        "vi"
+      ]
+    }
+  ],
+  "content": [
+    {
+      "unit_id": "page-001",
+      "unit_type": "page",
+      "page_index": 0,
+      "printed_page_label": "1",
+      "blocks": [
+        {
+          "block_id": "block-001",
+          "block_type": "paragraph",
+          "reading_order": 0,
+          "text_raw": "Đây là văn bản OCR mẫu.",
+          "text_normalized": "Đây là văn bản OCR mẫu.",
+          "language": "vi",
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.1
+          ],
+          "parent_block_id": null,
+          "confidence": {
+            "raw_score": 0.94,
+            "score_scale": "0..1 engine-specific",
+            "calibrated_probability": null,
+            "engine": "example-ocr",
+            "engine_version": "1.0",
+            "calibration_profile": null
+          },
+          "provenance": {
+            "asset_id": "asset-001",
+            "page_index": 0,
+            "printed_page_label": "1",
+            "engine": "example-ocr",
+            "engine_version": "1.0",
+            "job_id": "job-example",
+            "unit_id": "page-001",
+            "transformations": [
+              {
+                "name": "unicode_nfc",
+                "version": "1",
+                "timestamp": "2026-12-13T00:00:00Z"
+              }
+            ]
+          },
+          "tags": [],
+          "review_status": "unreviewed"
+        }
+      ]
+    }
+  ],
+  "review_events": [],
+  "warnings": [],
+  "extensions": {}
+}

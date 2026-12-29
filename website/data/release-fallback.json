@@ -1,0 +1,63 @@
+{
+  "tag_name": "v1.0.0",
+  "name": "Karius Academic System (KAS v1.0.0) — Genesis Pure-Python Academic Knowledge Platform, 3 Core Pillars, Experience Vault & 2 Official Plugins",
+  "published_at": "2026-12-29T12:00:00Z",
+  "html_url": "https://github.com/kariusnocr/karius-academic-system/releases/tag/v1.0.0",
+  "repo_url": "https://github.com/kariusnocr/karius-academic-system",
+  "assets": [
+    {
+      "name": "karius_academic_system-1.0.0-py3-none-any.whl",
+      "size": 671658,
+      "sha256": "561604ab7368c7c6091216dc9856278636f69c961fc626c47685508e91842b97",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/karius_academic_system-1.0.0-py3-none-any.whl"
+    },
+    {
+      "name": "karius_academic_system-1.0.0.tar.gz",
+      "size": 748467,
+      "sha256": "915b4a92a577f6a3972acf8ba36b445c413b5b06e5c107566b3ad9b6fe998217",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/karius_academic_system-1.0.0.tar.gz"
+    },
+    {
+      "name": "kas_plugin_cloud_backends-1.0.0-py3-none-any.whl",
+      "size": 13184,
+      "sha256": "dbc2b4cafff9570fe4a4d82481bf9df1ca9a5b6ce15c8d7266ba8358247175c0",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/kas_plugin_cloud_backends-1.0.0-py3-none-any.whl"
+    },
+    {
+      "name": "kas_plugin_publishers-1.0.0-py3-none-any.whl",
+      "size": 23190,
+      "sha256": "00134af1f4d04f05fc83af3e2ec5874e9185ae255ca72c1eb82afc2490775ee8",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/kas_plugin_publishers-1.0.0-py3-none-any.whl"
+    },
+    {
+      "name": "KAS_Digitizer_Compact_v1.0.0.zip",
+      "size": 22920,
+      "sha256": "07c9fc2d44b117766f1912bcca89cfe26c9af3d879511f6e60632f288182f91b",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/KAS_Digitizer_Compact_v1.0.0.zip"
+    },
+    {
+      "name": "KAS_Digitizer_Advanced_v1.0.0.zip",
+      "size": 17771,
+      "sha256": "066854bcd3d102d61532679894be5e15266acd83f852af7805314bc780a7bcb5",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/KAS_Digitizer_Advanced_v1.0.0.zip"
+    },
+    {
+      "name": "KAS_Agent_Starter_Bundle_v1.0.0.zip",
+      "size": 13422,
+      "sha256": "feb616943be1549ffe1c23999f89dc02c6b2b0f02c8a28e964203d8798d9ab2d",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/KAS_Agent_Starter_Bundle_v1.0.0.zip"
+    },
+    {
+      "name": "sbom.cdx.json",
+      "size": 23038,
+      "sha256": "d7b63432013138d1632b851d62dea215c7a3d0ae9147910a39601d4e820ad3df",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/sbom.cdx.json"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 1024,
+      "sha256": "d2d8c3be2cee6516cf2674c265ec5a1f45a260894edfa1a836cfbe73413e94c9",
+      "browser_download_url": "https://github.com/kariusnocr/karius-academic-system/releases/download/v1.0.0/SHA256SUMS.txt"
+    }
+  ]
+}

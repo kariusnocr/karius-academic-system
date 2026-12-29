@@ -1,0 +1,16 @@
+{
+  "logical_capability": "file.read",
+  "host_identifier": "<exact-discovered-tool-id>",
+  "provider": null,
+  "version": null,
+  "input_schema_ref": "<schema-reference>",
+  "output_schema_ref": null,
+  "permission_scope": [
+    "read:<resource>"
+  ],
+  "side_effect": "read",
+  "availability": "unknown",
+  "limits": [],
+  "discovered_at": null,
+  "fallback": null
+}

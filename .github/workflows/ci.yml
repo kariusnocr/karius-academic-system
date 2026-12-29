@@ -1,0 +1,196 @@
+name: Karius Academic System CI (KAS v1.0.0 Genesis)
+
+on:
+  push:
+    branches: ["main", "feat/**", "fix/**", "chore/**", "refactor/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify-linux:
+    name: Pure-Python Core, MCP Hub, 2 Plugins, SSOT & Website (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Setup Node.js 22 (Website JS & i18n check)
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install system tools (fonts-dejavu-core, tesseract-ocr, poppler-utils)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            tesseract-ocr \
+            tesseract-ocr-vie \
+            poppler-utils
+
+      - name: Install KAS Core (editable + media, drive-api, dev)
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e ".[media,drive-api,dev]"
+
+      - name: Security, 7-Layer DAG, Licensing, SBOM & Catalog Parity Gate
+        run: |
+          python3 scripts/verify_security_gate.py
+          python3 scripts/generate_sbom.py --verify-only
+          python3 scripts/export_website_catalog.py --check
+
+      - name: Syntax, Lint (ruff) & Strict Type-Check (mypy core + 2 official plugins)
+        run: |
+          python3 -m py_compile $(find src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench -name '*.py')
+          ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench
+          mypy src python_mcp_hub plugins
+
+      - name: Verify Digitizer SSOT v1.0.0, KAS-VN-DocBench & RAG Scale Benchmark
+        run: |
+          python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
+          python3 digitizer_ssot/tests/validate_package.py
+          PYTHONPATH=src python3 benchmarks/kas_vn_docbench/run_benchmark.py
+          PYTHONPATH=src python3 benchmarks/rag_scale_bench.py --scales 1000,10000
+
+      - name: Verify Live MCP 2026-07-28 Handshake & CLI Surface
+        run: |
+          python3 python_mcp_hub/connect.py doctor
+          kas version
+          kas plugins list
+          kas plugins doctor
+
+      - name: Validate Website JS, JSON & 100% VI/EN i18n Parity
+        run: |
+          for f in website/js/*.js website/data/*.js; do
+            node --check "$f"
+          done
+          python3 -c 'import json, glob; [json.load(open(f, encoding="utf-8")) for f in glob.glob("website/data/*.json")]'
+          node --input-type=module -e '
+            const files = ["i18n-common.js","i18n-home.js","i18n-download.js","i18n-docs.js","i18n-changelog.js"];
+            for (const fn of files) {
+              const mod = await import("./website/data/" + fn);
+              const dict = mod.COMMON_DICT || mod.PAGE_DICT;
+              const vi = Object.keys(dict.vi).sort();
+              const en = Object.keys(dict.en).sort();
+              if (JSON.stringify(vi) !== JSON.stringify(en)) {
+                console.error("i18n key parity mismatch:", fn);
+                process.exit(1);
+              }
+            }
+            console.log("All 5 website i18n dictionaries passed 100% VI/EN parity.");
+          '
+
+      - name: Run Full Pure-Python Core Test Suite (pytest)
+        run: python3 -m pytest -v -m "not e2e"
+
+      - name: Verify 2 Official Plugins Integration (cloud-backends & publishers)
+        run: |
+          python3 -m pip install \
+            -e plugins/kas-plugin-cloud-backends \
+            -e plugins/kas-plugin-publishers
+          kas plugins list
+          kas plugins doctor
+          python3 -c '
+          from karius_academic_system.ai.tools import get_agent_tool_schemas
+          from karius_academic_system.core.plugins import get_plugin_registry
+
+          reg = get_plugin_registry()
+          reg.discover(force=True)
+          loaded = {r["name"] if isinstance(r, dict) else r.name for r in reg.list_plugins()}
+          for expected in ("kas-cloud-backends", "kas-publishers"):
+              assert expected in loaded, f"Missing official plugin {expected} in {sorted(loaded)}"
+
+          backends = set(reg.collect_backends().keys())
+          for bk in ("webdav", "s3", "r2", "rclone"):
+              assert bk in backends, f"Missing cloud backend {bk}"
+
+          tools = get_agent_tool_schemas()
+          tool_names = {t["name"] for t in tools}
+          for expected_tool in ("kas_publishers_info", "kas_publishers_verify"):
+              assert expected_tool in tool_names, f"Missing plugin MCP tool {expected_tool}"
+          for t in tools:
+              ann = t.get("annotations") or {}
+              name = t["name"]
+              for k in ("title", "readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+                  assert k in ann, f"Missing annotation {k} on {name}"
+          print(f"2 official plugins verified: {len(tools)} MCP tools with full 2026-07-28 annotations.")
+          '
+
+      - name: Verify Clean Python Wheel & Sdist Build (Core + 2 Official Plugins)
+        run: |
+          python3 -m build --outdir dist
+          python3 -m build --wheel --outdir dist plugins/kas-plugin-cloud-backends
+          python3 -m build --wheel --outdir dist plugins/kas-plugin-publishers
+          ls -lh dist/
+
+  verify-windows:
+    name: Windows Cross-OS Verification (Python 3.12)
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Setup Node.js 22 (Website JS check)
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install KAS Core & dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[media,dev]"
+
+      - name: Security Gate, SBOM, Catalog Parity, Lint (ruff), Type-Check (mypy) & MCP Doctor on Windows
+        run: |
+          python scripts/verify_security_gate.py
+          python scripts/generate_sbom.py --verify-only
+          python scripts/export_website_catalog.py --check
+          ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench
+          mypy src python_mcp_hub plugins
+          python python_mcp_hub/connect.py doctor
+
+      - name: Verify Digitizer SSOT v1.0.0, KAS-VN-DocBench & RAG Scale Benchmark on Windows
+        env:
+          PYTHONPATH: src
+        run: |
+          python digitizer_ssot/compiler/kas_dist_compiler.py --verify
+          python digitizer_ssot/tests/validate_package.py
+          python benchmarks/kas_vn_docbench/run_benchmark.py
+          python benchmarks/rag_scale_bench.py --scales 1000,10000
+
+      - name: Validate Website JS & JSON on Windows
+        run: |
+          Get-ChildItem website\js\*.js, website\data\*.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          python -c "import json, glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('website/data/*.json')]"
+
+      - name: Run Full Core & MCP Hub Test Suite on Windows
+        run: python -m pytest -v -m "not e2e"
+
+      - name: Verify 2 Official Plugins Integration on Windows
+        run: |
+          python -m pip install -e plugins/kas-plugin-cloud-backends -e plugins/kas-plugin-publishers
+          kas plugins list
+          kas plugins doctor
+          python -c "from karius_academic_system.ai.tools import get_agent_tool_schemas; tools = get_agent_tool_schemas(); names = {t['name'] for t in tools}; assert 'kas_publishers_info' in names and 'kas_publishers_verify' in names, sorted(names); print(f'Windows 2 official plugins OK ({len(tools)} MCP tools)')"

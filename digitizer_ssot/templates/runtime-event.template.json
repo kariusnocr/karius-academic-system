@@ -1,0 +1,9 @@
+{
+  "event_id": "evt-0001",
+  "event_type": "task.created",
+  "task_id": "task-0001",
+  "correlation_id": "corr-0001",
+  "occurred_at": "2026-12-13T00:00:00Z",
+  "sequence": 1,
+  "payload": {}
+}

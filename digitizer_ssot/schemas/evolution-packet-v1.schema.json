@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:evolution-packet:1.0.0",
+  "title": "KAS Self-Evolution Telemetry & Proposal Packet (v1.0)",
+  "description": "Redacted operational packet emitted at the end of a digitization project to feed the 4-tier governed self-evolution loop without leaking raw private document content or secrets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "packet_id",
+    "project_id",
+    "created_at",
+    "kas_ssot_version",
+    "delivery_channel",
+    "redaction_verified",
+    "metrics",
+    "recurring_defects",
+    "candidate_improvements"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "packet_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "kas_ssot_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "delivery_channel": {
+      "enum": [
+        "kas_app",
+        "kas_cli",
+        "ai_plugin_skill",
+        "prompt_text",
+        "prompt_file"
+      ]
+    },
+    "redaction_verified": {
+      "type": "boolean"
+    },
+    "metrics": {
+      "type": "object",
+      "required": ["unit_count", "source_chars", "output_chars", "fpr"],
+      "properties": {
+        "unit_count": { "type": "integer", "minimum": 0 },
+        "source_chars": { "type": "integer", "minimum": 0 },
+        "output_chars": { "type": "integer", "minimum": 0 },
+        "fpr": { "type": "number", "minimum": 0.0, "maximum": 2.0 },
+        "estimated_cer": { "type": ["number", "null"], "minimum": 0.0 },
+        "estimated_wer": { "type": ["number", "null"], "minimum": 0.0 },
+        "tokens_estimated": { "type": ["integer", "null"], "minimum": 0 },
+        "tokens_actual": { "type": ["integer", "null"], "minimum": 0 },
+        "vlm_escalation_rate": { "type": ["number", "null"], "minimum": 0.0, "maximum": 1.0 }
+      },
+      "additionalProperties": false
+    },
+    "recurring_defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["defect_code", "severity", "occurrences", "summary"],
+        "properties": {
+          "defect_code": { "type": "string" },
+          "severity": { "enum": ["low", "medium", "high", "critical"] },
+          "occurrences": { "type": "integer", "minimum": 1 },
+          "summary": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "candidate_improvements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tier", "kind", "target", "rationale", "requires_human_approval"],
+        "properties": {
+          "tier": {
+            "enum": [
+              "tier1_auto_local",
+              "tier2_prompt_skill_patch",
+              "tier3_subprogram_promotion",
+              "tier4_architecture_schema"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "lexicon_entry",
+              "token_calibration",
+              "prompt_rule",
+              "skill_update",
+              "subprogram_patch",
+              "schema_extension"
+            ]
+          },
+          "target": { "type": "string" },
+          "rationale": { "type": "string" },
+          "artifact_path": { "type": ["string", "null"] },
+          "requires_human_approval": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

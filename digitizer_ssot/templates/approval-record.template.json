@@ -1,0 +1,10 @@
+{
+  "approval_id": "approval-001",
+  "action": "describe consequential action",
+  "scope": "exact target and boundaries",
+  "risks_disclosed": [],
+  "requested_at": null,
+  "decision": "pending",
+  "decided_at": null,
+  "constraints": []
+}

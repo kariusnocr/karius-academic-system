@@ -1,0 +1,14 @@
+{
+  "id": "example-skill",
+  "version": "1.0.0",
+  "path": "skills/example-skill/SKILL.md",
+  "edition": "advanced",
+  "status": "proposed",
+  "capabilities": [
+    "example.capability"
+  ],
+  "dependencies": [],
+  "risk_level": "low",
+  "permissions": [],
+  "platform_constraints": []
+}

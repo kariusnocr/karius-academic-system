@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:memory-record:1.0.0",
+  "title": "KAS Memory Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "memory_id",
+    "memory_class",
+    "content",
+    "source",
+    "sensitivity",
+    "access_scope"
+  ],
+  "properties": {
+    "memory_id": {
+      "type": "string"
+    },
+    "memory_class": {
+      "enum": [
+        "working",
+        "episodic",
+        "semantic",
+        "procedural",
+        "source_knowledge"
+      ]
+    },
+    "content": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "last_verified_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "sensitivity": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "sensitive",
+        "restricted"
+      ]
+    },
+    "consent_basis": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "access_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "retention_until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "supersedes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "deletion_status": {
+      "enum": [
+        "active",
+        "pending",
+        "deleted",
+        "unsupported"
+      ]
+    }
+  }
+}

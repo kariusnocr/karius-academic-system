@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:skill-change-proposal:1.0.0",
+  "title": "KAS Skill Change Proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "proposal_id",
+    "change_kind",
+    "target_skill",
+    "rationale",
+    "tests",
+    "approval_status"
+  ],
+  "properties": {
+    "proposal_id": {
+      "type": "string"
+    },
+    "change_kind": {
+      "enum": [
+        "create",
+        "extend",
+        "split",
+        "merge",
+        "deprecate",
+        "clarify"
+      ]
+    },
+    "target_skill": {
+      "type": "string"
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "overlap_analysis": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "compatibility_impact": {
+      "type": "string"
+    },
+    "risk_class": {
+      "enum": [
+        "low",
+        "moderate",
+        "high",
+        "critical"
+      ]
+    },
+    "approval_status": {
+      "enum": [
+        "draft",
+        "pending_review",
+        "approved",
+        "rejected",
+        "deferred"
+      ]
+    },
+    "rollback_plan": {
+      "type": "string"
+    }
+  }
+}

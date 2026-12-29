@@ -1,0 +1,25 @@
+{
+  "plan_id": "plan-001",
+  "revision": 1,
+  "goal": "<desired-outcome>",
+  "acceptance_criteria": [
+    "<observable criterion>"
+  ],
+  "assumptions": [],
+  "unknowns": [],
+  "tasks": [
+    {
+      "task_id": "task-001",
+      "objective": "<bounded objective>",
+      "owner": null,
+      "status": "queued",
+      "dependencies": [],
+      "risk": "low",
+      "budget": null,
+      "acceptance_test": "<test>"
+    }
+  ],
+  "stop_conditions": [
+    "<stop condition>"
+  ]
+}

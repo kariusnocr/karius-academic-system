@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kas-digitizer-studio:autonomy-profile:1.0.0",
+  "title": "KAS Autonomy Profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "level",
+    "permitted_actions",
+    "approval_gates",
+    "stop_conditions"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string"
+    },
+    "level": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ]
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "permitted_actions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "denied_actions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "budgets": {
+      "type": "object"
+    },
+    "approval_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checkpoints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stop_conditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "human_approver": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

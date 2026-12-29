@@ -1,0 +1,91 @@
+{
+  "ir_version": "2.2.0",
+  "document_id": "doc-cn-example",
+  "created_at": "2026-12-13T00:00:00Z",
+  "metadata": {
+    "title": "中文示例",
+    "authors": [],
+    "language": "zh-Hans"
+  },
+  "language_profile": {
+    "primary_language": "zh-Hans",
+    "languages_present": [
+      "zh-Hans",
+      "vi"
+    ],
+    "scripts_present": [
+      "Hans",
+      "Latn"
+    ],
+    "chinese_variety": "Classical Chinese",
+    "script_status": "observed",
+    "writing_direction": "horizontal_ltr",
+    "segmentation_profile": null,
+    "conversion_applied": false
+  },
+  "source_assets": [
+    {
+      "asset_id": "asset-cn-1",
+      "media_type": "application/pdf",
+      "name": "source-cn.pdf",
+      "sha256": null,
+      "page_count": 1,
+      "language_hints": [
+        "zh",
+        "vi"
+      ],
+      "script_hints": [
+        "Hans",
+        "Latn"
+      ]
+    }
+  ],
+  "content": [
+    {
+      "unit_id": "page-cn-1",
+      "unit_type": "page",
+      "page_index": 0,
+      "printed_page_label": "一",
+      "blocks": [
+        {
+          "block_id": "block-cn-1",
+          "block_type": "paragraph",
+          "reading_order": 0,
+          "text_raw": "道可道，非常道。",
+          "text_normalized": "道可道，非常道。",
+          "text_transliterated": null,
+          "text_translation": null,
+          "segmentation": null,
+          "language": "zh",
+          "script": "Hans",
+          "bbox": null,
+          "parent_block_id": null,
+          "confidence": {
+            "raw_score": null,
+            "score_scale": null,
+            "calibrated_probability": null,
+            "engine": "example-cjk-ocr",
+            "engine_version": "1.0",
+            "calibration_profile": null
+          },
+          "provenance": {
+            "asset_id": "asset-cn-1",
+            "page_index": 0,
+            "printed_page_label": "一",
+            "writing_direction": "horizontal_ltr",
+            "engine": "example-cjk-ocr",
+            "engine_version": "1.0",
+            "transformations": []
+          },
+          "tags": [
+            "classical-chinese"
+          ],
+          "review_status": "unreviewed"
+        }
+      ]
+    }
+  ],
+  "review_events": [],
+  "warnings": [],
+  "extensions": {}
+}

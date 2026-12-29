@@ -1,0 +1,7 @@
+# Rule 02 — SQLite Database, Multi-Vault, VaultContext & Experience Cache (`ADR-002`, `ADR-006`)
+
+1. **Data Safety First:** Never modify or delete a user's `kas.db` or vault files destructively. Quarantine deletions into `.kas_quarantine` and keep undo journals intact.
+2. **Unified SQLite WAL (`store/schema_v1.py`):** Use `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout >= 5000`, `PRAGMA temp_store = MEMORY`, and `PRAGMA cache_size = -16384`. Maintain all 5 required B-tree indexes, 16-script FTS5 + `formula_tokens` dual-index, `chunk_vectors_v2`, `media_segments`, unified `document_tags`, and `knowledge_links`. Always preserve non-destructive `auto_upgrade_legacy_db()` for pre-existing local `kas.db` files.
+3. **O(1) Delta & Pure-SQL Facets:** Perform incremental `O(1)` SQLite updates on file mutations (never trigger full `os.walk()` reloads) and run `faceted_search()` strictly in SQL without in-memory 1,000-row truncation.
+4. **Immutable `VaultContext` & Multi-Vault Isolation:** Always pass `VaultContext` (`core/context.py`) instead of mutating `sc.*` globals. Enforce `VaultRootJail` on Local FS vaults and explicit OAuth/opt-in on Google Drive API v3 and `kas-plugin-cloud-backends`.
+5. **Experience Store Cache Separation:** Keep `KAS_EXPERIENCE_DIR` strictly plain Markdown + YAML + `manifest.json`; store `experience_index_<hash>.sqlite` in a device-local cache directory outside cloud-synced folders.

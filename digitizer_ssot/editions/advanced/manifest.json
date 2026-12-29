@@ -1,0 +1,210 @@
+{
+  "name": "KAS Digitizer Studio Advanced",
+  "display_name": "KAS Digitizer Studio Advanced",
+  "version": "1.0.0",
+  "description": "KAS v1.0.0 Genesis modular academic & Vietnamese document digitization skill ecosystem (23 specialist skills) with Faithful Preservation (FPR >= 0.99), Canonical IR 1.0.0 (backward compatible with legacy 2.3.0/2.2.0), bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, SSRF-safe multimodal web archive ingestion, CJK/Han-Nom forensics, adaptive obstacle diagnostics, IPLCP preservation, and invariant-aware security governance.",
+  "license": "Apache-2.0",
+  "entrypoint": "SKILL.md",
+  "specialist_skills": [
+    {
+      "name": "digitizer-intake",
+      "path": "skills/digitizer-intake/SKILL.md"
+    },
+    {
+      "name": "digitizer-canonical-ir",
+      "path": "skills/digitizer-canonical-ir/SKILL.md"
+    },
+    {
+      "name": "digitizer-multimodal-extraction",
+      "path": "skills/digitizer-multimodal-extraction/SKILL.md"
+    },
+    {
+      "name": "digitizer-language-forensics",
+      "path": "skills/digitizer-language-forensics/SKILL.md"
+    },
+    {
+      "name": "digitizer-chinese-cjk",
+      "path": "skills/digitizer-chinese-cjk/SKILL.md"
+    },
+    {
+      "name": "digitizer-tables-formulas",
+      "path": "skills/digitizer-tables-formulas/SKILL.md"
+    },
+    {
+      "name": "digitizer-multilingual-translation",
+      "path": "skills/digitizer-multilingual-translation/SKILL.md"
+    },
+    {
+      "name": "digitizer-academic-visuals",
+      "path": "skills/digitizer-academic-visuals/SKILL.md"
+    },
+    {
+      "name": "digitizer-academic-preservation",
+      "path": "skills/digitizer-academic-preservation/SKILL.md"
+    },
+    {
+      "name": "digitizer-document-builder",
+      "path": "skills/digitizer-document-builder/SKILL.md"
+    },
+    {
+      "name": "digitizer-quality-assurance",
+      "path": "skills/digitizer-quality-assurance/SKILL.md"
+    },
+    {
+      "name": "digitizer-evaluation",
+      "path": "skills/digitizer-evaluation/SKILL.md"
+    },
+    {
+      "name": "digitizer-job-recovery",
+      "path": "skills/digitizer-job-recovery/SKILL.md"
+    },
+    {
+      "name": "digitizer-knowledge-export",
+      "path": "skills/digitizer-knowledge-export/SKILL.md"
+    },
+    {
+      "name": "digitizer-privacy-redaction",
+      "path": "skills/digitizer-privacy-redaction/SKILL.md"
+    },
+    {
+      "name": "source-pdf-ebooks",
+      "path": "skills/source-pdf-ebooks/SKILL.md"
+    },
+    {
+      "name": "source-images-scans",
+      "path": "skills/source-images-scans/SKILL.md"
+    },
+    {
+      "name": "source-office-files",
+      "path": "skills/source-office-files/SKILL.md"
+    },
+    {
+      "name": "source-audio-video",
+      "path": "skills/source-audio-video/SKILL.md"
+    },
+    {
+      "name": "source-research-citations",
+      "path": "skills/source-research-citations/SKILL.md"
+    },
+    {
+      "name": "output-office-pdf",
+      "path": "skills/output-office-pdf/SKILL.md"
+    },
+    {
+      "name": "output-knowledge-formats",
+      "path": "skills/output-knowledge-formats/SKILL.md"
+    },
+    {
+      "name": "multimodal-web-archive-ingest",
+      "path": "skills/multimodal-web-archive-ingest/SKILL.md"
+    }
+  ],
+  "schema": {
+    "version": "1.0.0",
+    "path": "schemas/digitizer-ir-v1.0.schema.json",
+    "draft": "2020-12"
+  },
+  "platform_dependencies": [],
+  "optional_capabilities": [
+    "anki_export",
+    "apa_table_export",
+    "artifact_packaging",
+    "asr",
+    "benchmark_evaluation",
+    "bibtex_export",
+    "bilingual_ir_translation",
+    "checksum_generation",
+    "document_export",
+    "document_semantic_segmentation",
+    "docx_export",
+    "ebook_parsing",
+    "epub_export",
+    "evaluation_reporting",
+    "file_read",
+    "file_write",
+    "formula_omml_mathml",
+    "formula_recognition",
+    "graphml_export",
+    "html_export",
+    "htr",
+    "idempotent_execution",
+    "image_understanding",
+    "knowledge_graph_export",
+    "language_identification",
+    "markdown_export",
+    "mermaid_svg_diagrams",
+    "metadata_inspection",
+    "ocr",
+    "office_document_parsing",
+    "output_validation",
+    "pdf_export",
+    "pdf_render",
+    "pptx_export",
+    "presentation_extraction",
+    "reproducibility_bundle",
+    "ris_export",
+    "secure_redaction",
+    "source_fingerprinting",
+    "spreadsheet_inspection",
+    "subtitle_extraction",
+    "table_structure_recognition",
+    "video_keyframe_extraction",
+    "workflow_checkpointing",
+    "xlsx_export"
+  ],
+  "runtime_assumptions": [],
+  "network_required": false,
+  "external_services_default": false,
+  "notes": "KAS Digitizer Studio is platform-independent. The KAS name is the product identity only; the skill pack does not require a KAS runtime, backend, repository, model provider or specific AI platform.",
+  "slug": "kas-digitizer-studio-advanced",
+  "versioning": {
+    "package_version": "1.0.0",
+    "release_line": "KAS Digitizer Studio Genesis",
+    "reset_note": "KAS v1.0.0 Genesis clean semantic version reset. Legacy Canonical IR 2.3.0 and 2.2.0 schemas remain bundled for backward compatibility.",
+    "retained_compatibility_schemas": {
+      "canonical_ir": "1.0.0",
+      "canonical_ir_compat_23": "2.3.0",
+      "canonical_ir_compat_22": "2.2.0",
+      "knowledge_graph": "1.0"
+    },
+    "major_release_note": "Genesis v1.0.0 Advanced edition (23 specialist skills) with Canonical IR 1.0.0, bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, SSRF-safe web archive ingest, adaptive obstacle diagnostics, IPLCP snapshots, and invariant-aware security governance."
+  },
+  "architecture": {
+    "release": "1.0.0",
+    "layers": [
+      "source_intake_and_media",
+      "multimodal_extraction_and_forensics",
+      "canonical_ir_and_preservation",
+      "quality_evaluation_and_recovery",
+      "academic_and_knowledge_outputs",
+      "privacy_and_invariant_governance"
+    ],
+    "loading_strategy": "progressive",
+    "dependency_resolution": "explicit",
+    "state_strategy": "checkpointed_when_host_supports_persistence",
+    "runtime_strategy": "host-adapter-contract",
+    "compatibility": "preserve core digitization skill IDs and Canonical IR 1.0.0 (backward compatible with legacy 2.3.0 and 2.2.0)",
+    "adaptive_max_attempts": 3
+  },
+  "validation": {
+    "static": "required",
+    "unit": "recommended",
+    "contract": "required",
+    "integration": "required",
+    "end_to_end": "recommended",
+    "security": "required",
+    "regression": "required",
+    "note": "Package tests do not establish runtime performance without an executing host.",
+    "behavioral": "10-case adaptive behavioral contract"
+  },
+  "distribution": "advanced",
+  "upstream_baseline": "KAS Digitizer Studio Genesis 1.0.0",
+  "release_notes": {
+    "1.0.0": [
+      "Genesis v1.0.0 release with Canonical IR 1.0.0 (`digitizer-ir-v1.0.schema.json`, 100% backward compatible with legacy 2.3.0 and 2.2.0 schemas).",
+      "Upgraded `digitizer-tables-formulas` for bidirectional Word OMML (`<m:oMath>`), HTML5 MathML, chemistry `\\ce{...}`, SI units, NFC-safe preservation (no global NFKC), and FormulaQA.",
+      "Added two lean Apache-2.0 specialist skills: `digitizer-multilingual-translation` (structure-preserving IR translation, glossary locking, 3 bilingual modes, TranslationQA) and `digitizer-academic-visuals` (APA 7th tables, Mermaid+SVG vector diagrams, pure-Python Unicode/SVG charts), bringing totals to Compact 8 skills / Advanced 23 skills.",
+      "Synchronized 4-channel release compiler and KAS-VN-DocBench scientific formula, NFC-safe, and Experience Store Zero-Leak gates."
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="ogTitle ogDesc">
+  <title id="ogTitle">Karius Academic System (KAS v1.0.0)</title>
+  <desc id="ogDesc">100% Pure-Python AI-Platform-First Academic Knowledge Platform — 3 Core Pillars, Scientific Formulas OMML, Multilingual IR Translation, Academic Visuals, Experience Vault (Zero-Leak), MCP 2026-07-28, 2 Official Plugins, Digitizer SSOT v1.0.0 (Apache-2.0).</desc>
+
+  <!-- Archival Paper canvas & Swiss Editorial accent rule -->
+  <rect width="1200" height="630" fill="#f8f7f4" />
+  <rect x="0" y="0" width="1200" height="6" fill="#0369a1" />
+
+  <!-- Hairline archival card -->
+  <rect x="64" y="56" width="1072" height="518" rx="10" fill="#ffffff" stroke="#e2e0d8" stroke-width="1" />
+
+  <!-- Header row: KAS 3-layer icon + version mark -->
+  <g transform="translate(112, 100)">
+    <g transform="scale(0.140625)">
+      <rect width="512" height="512" rx="96" fill="#14181f" />
+      <path d="M256 108L116 176l140 68 140-68-140-68z" fill="none" stroke="#38bdf8" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M116 256l140 68 140-68" fill="none" stroke="#38bdf8" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M116 336l140 68 140-68" fill="none" stroke="#2dd4bf" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+
+    <text x="96" y="28" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" letter-spacing="1.8">PURE-PYTHON ACADEMIC KNOWLEDGE PLATFORM</text>
+    <rect x="96" y="42" width="152" height="26" rx="4" fill="#eef6fb" />
+    <text x="172" y="60" text-anchor="middle" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">v1.0.0 GENESIS</text>
+  </g>
+
+  <line x1="112" y1="204" x2="1088" y2="204" stroke="#eae8e0" stroke-width="1" />
+
+  <!-- Primary Editorial Title & Subtitle -->
+  <g transform="translate(112, 286)">
+    <text x="0" y="0" fill="#14181f" font-family="'Be Vietnam Pro', system-ui, -apple-system, sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5">Karius Academic System</text>
+    <text x="0" y="48" fill="#374151" font-family="'Be Vietnam Pro', system-ui, -apple-system, sans-serif" font-size="22" font-weight="400">3 Core Pillars · Scientific Formulas OMML · Multilingual IR · Academic Visuals</text>
+  </g>
+
+  <!-- Pillar pills row -->
+  <g transform="translate(112, 376)" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">
+    <rect x="0" y="0" width="218" height="34" rx="6" fill="#f1efe9" stroke="#e2e0d8" stroke-width="1" />
+    <text x="109" y="22" text-anchor="middle" fill="#14181f">SQLite Vault Explorer</text>
+
+    <rect x="234" y="0" width="256" height="34" rx="6" fill="#f1efe9" stroke="#e2e0d8" stroke-width="1" />
+    <text x="362" y="22" text-anchor="middle" fill="#14181f">OMML · IR Translate · Visuals</text>
+
+    <rect x="506" y="0" width="212" height="34" rx="6" fill="#f1efe9" stroke="#e2e0d8" stroke-width="1" />
+    <text x="612" y="22" text-anchor="middle" fill="#14181f">Unified GraphRAG v2</text>
+
+    <rect x="734" y="0" width="242" height="34" rx="6" fill="#eef6fb" stroke="#bae6fd" stroke-width="1" />
+    <text x="855" y="22" text-anchor="middle" fill="#0369a1">Experience Vault · Zero-Leak</text>
+  </g>
+
+  <!-- Single Mono Footer Fact Line -->
+  <line x1="112" y1="466" x2="1088" y2="466" stroke="#eae8e0" stroke-width="1" />
+  <text x="112" y="514" fill="#5b6574" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="500">MCP 2026-07-28 · 7-Layer DAG · 2 Official Plugins · SSOT v1.0.0 (Apache-2.0) · Zero Telemetry</text>
+</svg>

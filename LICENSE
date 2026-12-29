@@ -1,0 +1,61 @@
+KARIUS ACADEMIC SYSTEM (KAS) — DUAL-TRACK LICENSE POLICY
+Copyright (c) 2024–2026 kariusnocr. All rights reserved.
+
+This repository is distributed under a clear **Dual-Track Licensing** model
+(defined in ADR-016 and ADR-019):
+
+================================================================================
+TRACK 1 — PROPRIETARY LICENSE (CORE PYTHON ENGINE, MCP HUB, SCRIPTS & WEBSITE)
+================================================================================
+
+Applies to:
+  - `src/` (Karius Academic System Python core engine, RAG, Second Brain, Vaults,
+    Digitizer Studio runtime, CLI)
+  - `python_mcp_hub/` (Standalone MCP 2026-07-28 server & platform connectors)
+  - `scripts/` (Automation, worker & security verification scripts)
+  - `website/` (Official documentation website assets)
+  - `tests/`, `benchmarks/`, and all files NOT explicitly covered by Track 2.
+
+Grant & Restrictions:
+  1. Permitted Use: You may clone, inspect, run, and connect this software
+     locally or inside authorized AI coding/agent platforms (such as
+     Antigravity, OpenAI Codex, Claude Code, Claude Desktop, Cursor, Gemini,
+     and Windsurf) for personal, academic, educational, research, and internal
+     evaluation purposes.
+  2. Restrictions: Without prior written permission from the copyright holder
+     (`kariusnocr`), you may NOT:
+       (a) redistribute, resell, sublicense, or offer Track 1 software as a
+           commercial SaaS / hosted service;
+       (b) remove or obscure copyright, attribution, or license notices;
+       (c) publish derivative commercial distributions derived from Track 1
+           source code.
+  3. Contributions: Pull requests or patches submitted to this repository are
+     licensed to the copyright holder under the applicable track of the
+     modified path.
+  4. Warranty Disclaimer: TRACK 1 SOFTWARE IS PROVIDED "AS IS", WITHOUT
+     WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+     WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+     NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+     LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF
+     THIS SOFTWARE.
+
+================================================================================
+TRACK 2 — APACHE LICENSE 2.0 (PORTABLE DIGITIZER SSOT SKILLS, SCHEMAS & PROMPTS)
+================================================================================
+
+Applies exclusively to:
+  - `digitizer_ssot/` (Portable skill specifications `Compact` & `Advanced`,
+    JSON schemas including Canonical IR v2.2.0, platform adapters, prompt
+    templates, references, compiler outputs, and portable bootstrap helpers).
+
+All files under `digitizer_ssot/` are licensed under the Apache License,
+Version 2.0 (`SPDX-License-Identifier: Apache-2.0`). See:
+  - `digitizer_ssot/LICENSE` (full Apache License 2.0 text)
+  - `digitizer_ssot/LICENSE-NOTICE.md`
+
+================================================================================
+THIRD-PARTY DEPENDENCIES
+================================================================================
+
+See `THIRD_PARTY_NOTICES.md` for license notices covering required and optional
+third-party Python packages and external CLI tools.

@@ -1,0 +1,2812 @@
+{
+  "protocol_version": "2026-07-28",
+  "supported_protocol_versions": [
+    "2026-07-28",
+    "2025-11-25",
+    "2024-11-05"
+  ],
+  "server_info": {
+    "name": "karius-academic-system",
+    "title": "Karius Academic System",
+    "version": "1.0.0"
+  },
+  "policy_note": {
+    "default_policy": "read_only",
+    "opt_in_policies": [
+      "scoped_write",
+      "full_local"
+    ],
+    "desc_vi": "Mặc định bảo mật 3 lớp là `KAS_MCP_POLICY=read_only` (chỉ đọc an toàn). Chỉ chuyển sang `scoped_write` hoặc `full_local` khi người dùng chủ động bật quyền ghi cục bộ.",
+    "desc_en": "The 3-layer security default is `KAS_MCP_POLICY=read_only` (safe read-only mode). Switch to `scoped_write` or `full_local` only when explicitly opting into local write tools."
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    },
+    "prompts": {
+      "listChanged": false
+    }
+  },
+  "transports": [
+    {
+      "id": "stdio",
+      "label": "stdio (NDJSON & Content-Length LSP)",
+      "command": "python3 python_mcp_hub/server.py",
+      "desc_vi": "Giao tiếp JSON-RPC 2.0 chuẩn qua stdin/stdout cho Antigravity, OpenAI Codex, Claude Code, Claude Desktop, Cursor, Gemini CLI và Windsurf.",
+      "desc_en": "Standard JSON-RPC 2.0 over stdin/stdout for Antigravity, OpenAI Codex, Claude Code, Claude Desktop, Cursor, Gemini CLI, and Windsurf."
+    },
+    {
+      "id": "cli-connect",
+      "label": "1-Command Installer (python_mcp_hub/connect.py)",
+      "command": "python3 python_mcp_hub/connect.py install --client all",
+      "desc_vi": "Tự động cài đặt cấu hình JSON/TOML chuẩn và kiểm tra doctor cho toàn bộ 7 nền tảng AI trên Windows, macOS và Linux.",
+      "desc_en": "Automatically installs JSON/TOML configs and runs end-to-end doctor checks across all 7 AI platforms on Windows, macOS, and Linux."
+    }
+  ],
+  "client_configs": {
+    "antigravity": {
+      "label": "Antigravity",
+      "lang": "JSON · ~/.gemini/antigravity/mcp_config.json",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": [
+              "python_mcp_hub/server.py"
+            ],
+            "env": {
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8",
+              "KAS_MCP_POLICY": "read_only"
+            }
+          }
+        }
+      }
+    },
+    "codex": {
+      "label": "OpenAI Codex (TOML)",
+      "lang": "TOML · ~/.codex/config.toml",
+      "raw": "# ~/.codex/config.toml (hoặc .codex/config.toml)\n[mcp_servers.karius-academic-system]\ncommand = \"python3\"\nargs = [\"python_mcp_hub/server.py\"]\ncwd = \"/path/to/karius-academic-system\"\nstartup_timeout_sec = 20\ntool_timeout_sec = 120\n\n[mcp_servers.karius-academic-system.env]\nPYTHONUTF8 = \"1\"\nPYTHONIOENCODING = \"utf-8\"\nKAS_MCP_POLICY = \"read_only\"  # default read_only; set \"full_local\" only for opt-in writes\n"
+    },
+    "claude_code": {
+      "label": "Claude Code",
+      "lang": "JSON · .mcp.json / ~/.claude.json",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "type": "stdio",
+            "command": "python3",
+            "args": [
+              "python_mcp_hub/server.py"
+            ],
+            "env": {
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8",
+              "KAS_MCP_POLICY": "read_only"
+            }
+          }
+        }
+      }
+    },
+    "claude_desktop": {
+      "label": "Claude Desktop",
+      "lang": "JSON · claude_desktop_config.json",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": [
+              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+            ],
+            "env": {
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8",
+              "KAS_MCP_POLICY": "read_only"
+            }
+          }
+        }
+      }
+    },
+    "cursor": {
+      "label": "Cursor",
+      "lang": "JSON · ~/.cursor/mcp.json",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": [
+              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+            ],
+            "env": {
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8",
+              "KAS_MCP_POLICY": "read_only"
+            }
+          }
+        }
+      }
+    },
+    "gemini_cli": {
+      "label": "Gemini CLI",
+      "lang": "JSON · ~/.gemini/settings.json",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": [
+              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+            ],
+            "env": {
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8",
+              "KAS_MCP_POLICY": "read_only"
+            }
+          }
+        }
+      }
+    },
+    "windsurf": {
+      "label": "Windsurf",
+      "lang": "JSON · ~/.codeium/windsurf/mcp_config.json",
+      "config": {
+        "mcpServers": {
+          "karius-academic-system": {
+            "command": "python3",
+            "args": [
+              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+            ],
+            "env": {
+              "PYTHONUTF8": "1",
+              "PYTHONIOENCODING": "utf-8",
+              "KAS_MCP_POLICY": "read_only"
+            }
+          }
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "kas_list_vaults",
+      "title_vi": "Liệt kê kho dữ liệu KAS",
+      "title_en": "List KAS Vaults",
+      "desc_vi": "Liệt kê toàn bộ các kho dữ liệu (Local Folder và Google Drive) đã kết nối với Karius Academic System (KAS) cùng kho đang kích hoạt.",
+      "desc_en": "List all Local Folder and Google Drive vaults registered in KAS along with the currently active vault.",
+      "annotations": {
+        "title": "Liệt kê kho dữ liệu KAS",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_switch_vault",
+      "title_vi": "Chuyển kho dữ liệu đang hoạt động",
+      "title_en": "Switch Active Vault",
+      "desc_vi": "Chuyển đổi kho dữ liệu đang hoạt động trong KAS sang mã kho `slug` được chỉ định.",
+      "desc_en": "Switch the active KAS vault to the specified vault `slug`.",
+      "annotations": {
+        "title": "Chuyển kho dữ liệu đang hoạt động",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Mã slug của kho (lấy từ kas_list_vaults)"
+          },
+          "persist": {
+            "type": "boolean",
+            "description": "Lưu làm kho mặc định trong vaults.toml",
+            "default": true
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_vault_stats",
+      "title_vi": "Thống kê tổng quan kho",
+      "title_en": "Vault Overview Stats",
+      "desc_vi": "Lấy thống kê tổng quan kho đang hoạt động (tổng thư mục, tổng tệp, dung lượng, phân bố loại định dạng, thời điểm quét gần nhất).",
+      "desc_en": "Retrieve overview statistics for the active vault (total folders, files, bytes, file type breakdown, and last scan timestamp).",
+      "annotations": {
+        "title": "Thống kê tổng quan kho",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_search",
+      "title_vi": "Tìm kiếm FTS5 theo tên và nội dung",
+      "title_en": "SQLite FTS5 Search",
+      "desc_vi": "Tìm kiếm toàn văn siêu tốc (SQLite FTS5) trong kho hiện tại: theo tên tệp/thư mục/đường dẫn (scope=name), theo NỘI DUNG tài liệu đã trích xuất (scope=content) hoặc cả hai (scope=all).",
+      "desc_en": "Ultra-fast SQLite FTS5 search in the active vault by filename/path (scope=name), extracted document content (scope=content), or both (scope=all).",
+      "annotations": {
+        "title": "Tìm kiếm FTS5 theo tên và nội dung",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Từ khóa cần tìm kiếm (hỗ trợ 16 hệ chữ & tiếng Việt có/không dấu)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số kết quả tối đa (1..100)",
+            "default": 20
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "name",
+              "content",
+              "all"
+            ],
+            "default": "name"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_list_folder",
+      "title_vi": "Liệt kê mục trong thư mục",
+      "title_en": "List Folder Contents",
+      "desc_vi": "Liệt kê các tệp và thư mục con bên trong một đường dẫn cụ thể của kho đang hoạt động.",
+      "desc_en": "List files and subfolders inside a specific folder path in the active vault.",
+      "annotations": {
+        "title": "Liệt kê mục trong thư mục (SQLite)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn thư mục (bỏ trống để xem thư mục gốc của kho)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Số mục tối đa trả về (1..200)",
+            "default": 60
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_vault_browse",
+      "title_vi": "Duyệt kho & tìm kiếm đa chiều thuần SQL",
+      "title_en": "Duyệt kho & tìm kiếm đa chiều thuần SQL",
+      "desc_vi": "Duyệt thư mục SQLite-first giàu siêu dữ liệu và lọc đa chiều thuần SQL (zero 1,000-row cap) theo thư mục, loại tệp, thẻ, ngôn ngữ, công thức, bộ sưu tập & trạng thái đọc.",
+      "desc_en": "Duyệt thư mục SQLite-first giàu siêu dữ liệu và lọc đa chiều thuần SQL (zero 1,000-row cap) theo thư mục, loại tệp, thẻ, ngôn ngữ, công thức, bộ sưu tập & trạng thái đọc.",
+      "annotations": {
+        "title": "Duyệt kho & tìm kiếm đa chiều thuần SQL",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder_path": {
+            "type": "string",
+            "default": "",
+            "description": "Đường dẫn thư mục tương đối hoặc tiền tố thư mục"
+          },
+          "query": {
+            "type": "string",
+            "default": "",
+            "description": "Từ khóa tìm kiếm tên/nội dung/công thức"
+          },
+          "ext_category": {
+            "type": "string",
+            "default": "",
+            "description": "Nhóm định dạng (document, pdf, code, image, audio, video, data...)"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lọc tài liệu chứa các thẻ này"
+          },
+          "exclude_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Loại trừ tài liệu chứa các thẻ này"
+          },
+          "lang": {
+            "type": "string",
+            "default": "",
+            "description": "Mã ngôn ngữ ISO (vd: vi, en, ja, fr)"
+          },
+          "has_formulas": {
+            "type": "boolean",
+            "description": "Lọc tài liệu có chứa công thức toán/lý/hóa"
+          },
+          "collection_id": {
+            "type": "string",
+            "default": "",
+            "description": "Lọc theo mã bộ sưu tập ảo"
+          },
+          "reading_status": {
+            "type": "string",
+            "default": "",
+            "description": "unread | reading | done | reference"
+          },
+          "is_starred": {
+            "type": "boolean",
+            "description": "Chỉ lấy tài liệu đánh dấu sao"
+          },
+          "has_notes": {
+            "type": "boolean",
+            "description": "Chỉ lấy tài liệu có ghi chú/highlight"
+          },
+          "sort_by": {
+            "type": "string",
+            "default": "modified",
+            "description": "modified | name | size | year | reading_progress | formula_count"
+          },
+          "sort_dir": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "default": "desc"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_audit",
+      "title_vi": "Kiểm toán quy tắc đặt tên",
+      "title_en": "Naming Compliance Audit",
+      "desc_vi": "Chạy kiểm toán quy ước đặt tên (chỉ đọc, an toàn tuyệt đối) theo bộ quy tắc tùy chỉnh của kho hiện tại và trả về thống kê cùng ví dụ vi phạm.",
+      "desc_en": "Run a read-only naming & structure audit using the active vault's rules and return severity/code summaries with sample findings.",
+      "annotations": {
+        "title": "Kiểm toán quy tắc đặt tên",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "max_issues": {
+            "type": "integer",
+            "default": 30
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_preview_rename",
+      "title_vi": "Xem trước chuẩn hóa tên",
+      "title_en": "Preview Name Normalization",
+      "desc_vi": "Kiểm tra & xem trước tên sau khi chuẩn hóa theo quy tắc đặt tên đang bật hoặc theo một preset cụ thể (chỉ đọc, không sửa tệp thật).",
+      "desc_en": "Dry-run preview of normalized filenames or folder names under the active rule set or a specific preset without modifying files.",
+      "annotations": {
+        "title": "Xem trước chuẩn hóa tên",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "is_folder": {
+            "type": "boolean",
+            "default": false
+          },
+          "preset": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "names"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_naming_rules_get",
+      "title_vi": "Đọc quy tắc đặt tên",
+      "title_en": "Get Active Naming Rules",
+      "desc_vi": "Đọc bộ quy tắc đặt tên đang áp dụng cho kho hiện tại cùng danh sách các preset có sẵn.",
+      "desc_en": "Return the currently active naming rules for the vault along with all built-in presets.",
+      "annotations": {
+        "title": "Đọc quy tắc đặt tên",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_naming_rules_set",
+      "title_vi": "Cập nhật quy tắc đặt tên",
+      "title_en": "Update Naming Rules",
+      "desc_vi": "Áp dụng preset hoặc tùy chỉnh chi tiết quy tắc đặt tên cho kho hiện hành (`vault`) hoặc mặc định toàn cục (`global`).",
+      "desc_en": "Apply a built-in naming preset or override specific naming rule fields for the active `vault` or `global` defaults.",
+      "annotations": {
+        "title": "Cập nhật quy tắc đặt tên",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "vault",
+              "global"
+            ],
+            "default": "vault"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "updates": {
+            "type": "object"
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_undo_list",
+      "title_vi": "Liệt kê sổ cái hoàn tác",
+      "title_en": "List Undo Journal Batches",
+      "desc_vi": "Xem danh sách các lô thao tác gần đây trong Sổ cái Hoàn tác Hợp nhất của kho hiện tại.",
+      "desc_en": "List recent reversible operation batches in the active vault's Unified Undo Journal.",
+      "annotations": {
+        "title": "Liệt kê sổ cái hoàn tác",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 15
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_hybrid_search",
+      "title_vi": "Tìm kiếm lai Hybrid RAG (BM25 + Vector RRF)",
+      "title_en": "Hybrid RAG Search (BM25 + Vector RRF)",
+      "desc_vi": "Tìm kiếm lai Hybrid RAG (FTS5 BM25 + Vector KNN hợp nhất bằng Reciprocal Rank Fusion k=60) trả về phân đoạn kèm số trang, locator và trích dẫn nguồn.",
+      "desc_en": "Hybrid RAG retrieval fusing SQLite FTS5 BM25 and Vector KNN via Reciprocal Rank Fusion (k=60), returning chunks with page numbers, locators, and source citations.",
+      "annotations": {
+        "title": "Tìm kiếm lai Hybrid RAG v2 (BM25 + Vector RRF + Rerank)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Câu hỏi hoặc cụm khái niệm cần tìm ngữ nghĩa & từ khóa"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 10
+          },
+          "branch": {
+            "type": "string",
+            "description": "Tùy chọn giới hạn trong một nhánh thư mục"
+          },
+          "item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lọc tài liệu chứa các thẻ này"
+          },
+          "exclude_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Loại trừ tài liệu chứa các thẻ này"
+          },
+          "lang": {
+            "type": "string",
+            "description": "Lọc theo mã ngôn ngữ ISO (vd: vi, en, ja)"
+          },
+          "source_kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lọc loại nguồn (document, transcript, media_segment...)"
+          },
+          "collection_id": {
+            "type": "string",
+            "description": "Lọc trong một bộ sưu tập ảo"
+          },
+          "rerank": {
+            "type": "boolean",
+            "default": true,
+            "description": "Bật bộ xếp hạng lại Stage 2 Reranker"
+          },
+          "rrf_k": {
+            "type": "integer",
+            "default": 60
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_related_documents",
+      "title_vi": "Tìm tài liệu liên quan (See Also)",
+      "title_en": "Find Related Documents (See Also)",
+      "desc_vi": "Tìm 'Tài liệu liên quan' (See Also kiểu DEVONthink) tương đồng ngữ nghĩa với một tài liệu theo `doc_uid` hoặc `item_id`.",
+      "desc_en": "Find semantically related documents (DEVONthink-style See Also) for a given `doc_uid` or `item_id`.",
+      "annotations": {
+        "title": "Tìm tài liệu liên quan (See Also)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "doc_uid": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 6
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_read_document_chunks",
+      "title_vi": "Đọc nội dung phân đoạn tài liệu",
+      "title_en": "Read Document Chunks",
+      "desc_vi": "Đọc các phân đoạn văn bản đã trích xuất (kèm số trang, tiêu đề, locator) của một tài liệu theo `doc_uid` hoặc `item_id`.",
+      "desc_en": "Read extracted text chunks (with page numbers, headings, and locators) for a document by `doc_uid` or `item_id`.",
+      "annotations": {
+        "title": "Đọc nội dung phân đoạn tài liệu",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "doc_uid": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 40
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_rag_index_embeddings",
+      "title_vi": "Tạo chỉ mục vector Hybrid RAG",
+      "title_en": "Index Hybrid RAG Embeddings",
+      "desc_vi": "Tạo hoặc cập nhật vector embeddings trong SQLite `doc_chunks` phục vụ Hybrid RAG & See Also (hỗ trợ local_tfidf ngoại tuyến, ollama, openai_compat, gemini).",
+      "desc_en": "Generate or update vector embeddings in SQLite `doc_chunks` for Hybrid RAG & See Also (supports offline local_tfidf, ollama, openai_compat, gemini, model2vec).",
+      "annotations": {
+        "title": "Tạo chỉ mục vector Hybrid RAG",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "local_tfidf",
+              "ollama",
+              "openai_compat",
+              "gemini",
+              "model2vec"
+            ],
+            "default": "local_tfidf"
+          },
+          "model": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_cross_vault_search",
+      "title_vi": "Tìm kiếm xuyên nhiều kho dữ liệu",
+      "title_en": "Cross-Vault Unified Search",
+      "desc_vi": "Tìm kiếm hợp nhất xuyên toàn bộ các kho Local và Google Drive đã kết nối trong KAS (theo tên, nội dung hoặc cả hai).",
+      "desc_en": "Unified search across all connected Local and Google Drive vaults by filename, extracted content, or both.",
+      "annotations": {
+        "title": "Tìm kiếm xuyên nhiều kho dữ liệu",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "name",
+              "content",
+              "all"
+            ],
+            "default": "all"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 30
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_doctor_report",
+      "title_vi": "Báo cáo chẩn đoán hệ thống & động cơ v2.8",
+      "title_en": "System & Engine Diagnostic Report",
+      "desc_vi": "Chẩn đoán nhanh hệ thống KAS: thống kê kho, trạng thái chỉ mục RAG/FTS5/`sqlite-vec` và động cơ tùy chọn (`ocrmypdf`, `docling`, `markitdown`, `faster_whisper`).",
+      "desc_en": "Rapid system diagnostic returning KAS version, SQLite WAL Schema v9, vault stats, RAG/FTS5/Graph status, and optional engine availability.",
+      "annotations": {
+        "title": "Báo cáo chẩn đoán hệ thống & động cơ",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_annotations_manage",
+      "title_vi": "Quản lý highlight & ghi chú tài liệu",
+      "title_en": "Manage Highlights & Annotations",
+      "desc_vi": "Quản lý ghi chú & highlight (`list` / `add` / `delete`) gắn với tài liệu theo `doc_uid` hoặc `item_id`.",
+      "desc_en": "List, add/update, or delete academic highlights and Markdown annotations linked to a document by `doc_uid` or `item_id`.",
+      "annotations": {
+        "title": "Quản lý highlight & ghi chú tài liệu",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "add",
+              "delete"
+            ],
+            "default": "list"
+          },
+          "doc_uid": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "ann_id": {
+            "type": "string"
+          },
+          "locator": {
+            "type": "string"
+          },
+          "quote_text": {
+            "type": "string"
+          },
+          "note_md": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "default": "yellow"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_brain_graph",
+      "title_vi": "Đọc Đồ thị Tri thức Second Brain",
+      "title_en": "Query Knowledge Graph",
+      "desc_vi": "Đọc Đồ thị Mạng lưới Tri thức (Global hoặc Local Ego-Graph kiểu Obsidian) kèm PageRank, Cụm cộng đồng & Liên kết ngữ nghĩa.",
+      "desc_en": "Retrieve Second Brain knowledge graph nodes, semantic edges, [[Wikilinks]], clusters, and PageRank metrics.",
+      "annotations": {
+        "title": "Đọc Đồ thị Tri thức Second Brain",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "center": {
+            "type": "string",
+            "default": ""
+          },
+          "depth": {
+            "type": "integer",
+            "default": 2
+          },
+          "include_docs": {
+            "type": "boolean",
+            "default": true
+          },
+          "include_tags": {
+            "type": "boolean",
+            "default": false
+          },
+          "include_unresolved": {
+            "type": "boolean",
+            "default": true
+          },
+          "include_semantic": {
+            "type": "boolean",
+            "default": false
+          },
+          "tag": {
+            "type": "string",
+            "default": ""
+          },
+          "q": {
+            "type": "string",
+            "default": ""
+          },
+          "max_nodes": {
+            "type": "integer",
+            "default": 200
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_brain_analytics",
+      "title_vi": "Phân tích sức khỏe Second Brain",
+      "title_en": "Second Brain Health Analytics",
+      "desc_vi": "Phân tích sức khỏe Second Brain: Điểm sức khỏe (0–100), PageRank Hubs, Nút cô lập (Orphans), Ngõ cụt, Chủ đề mờ cần viết (Ghost Topics).",
+      "desc_en": "Compute PageRank Hubs, isolated Orphan notes, communities, and link density across the Second Brain graph.",
+      "annotations": {
+        "title": "Phân tích sức khỏe Second Brain",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_brain_node_context",
+      "title_vi": "Ngữ cảnh nút tri thức & Backlinks",
+      "title_en": "Read Note Context & Backlinks",
+      "desc_vi": "Xem ngữ cảnh đầy đủ của 1 Ghi chú hoặc Tài liệu: Outgoing Links, Backlinks kèm đoạn trích, Đề cập chưa liên kết & Gợi ý liên kết AI.",
+      "desc_en": "Fetch a Second Brain note's full Markdown, frontmatter, outgoing links, contextual backlinks, and unlinked mentions.",
+      "annotations": {
+        "title": "Ngữ cảnh nút tri thức & Backlinks",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "default": "note"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_brain_upsert_note",
+      "title_vi": "Tạo/cập nhật ghi chú Second Brain",
+      "title_en": "Create or Update Second Brain Note",
+      "desc_vi": "Tạo hoặc cập nhật ghi chú Second Brain chuẩn Obsidian (hỗ trợ YAML frontmatter, [[Wikilinks]], supports:: [[X]], #tags, aliases).",
+      "desc_en": "Create or update a Zettelkasten/atomic Markdown note with YAML frontmatter, tags, and automatic [[Wikilinks]] indexing.",
+      "annotations": {
+        "title": "Tạo/cập nhật ghi chú Second Brain",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body_md": {
+            "type": "string",
+            "default": ""
+          },
+          "note_type": {
+            "type": "string",
+            "default": "permanent"
+          },
+          "doc_uid": {
+            "type": "string",
+            "default": ""
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note_id": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_brain_create_link",
+      "title_vi": "Tạo liên kết ngữ nghĩa giữa tài liệu/ghi chú",
+      "title_en": "Create Semantic Knowledge Link",
+      "desc_vi": "Tạo cạnh liên kết tường minh có ngữ nghĩa (`references`, `supports`, `contradicts`, `extends`, `part_of`, `annotates`, `cites`) giữa 2 tài liệu hoặc ghi chú.",
+      "desc_en": "Create a typed semantic link (supports, refutes, builds_on, relates_to, cites) between two Second Brain notes or documents.",
+      "annotations": {
+        "title": "Tạo liên kết ngữ nghĩa giữa tài liệu/ghi chú",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_kind": {
+            "type": "string",
+            "default": "note"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "target_kind": {
+            "type": "string",
+            "default": "note"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string",
+            "default": "references"
+          },
+          "context_snippet": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "source_id",
+          "target_id"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_brain_shortest_path",
+      "title_vi": "Tìm đường đi ngắn nhất trong đồ thị tri thức",
+      "title_en": "Find Shortest Knowledge Path",
+      "desc_vi": "Tìm đường đi khái niệm ngắn nhất (BFS) nối giữa 2 ghi chú hoặc tài liệu bất kỳ trong Mạng Tri Thức KAS.",
+      "desc_en": "Discover the shortest conceptual bridge path between two notes or documents across the knowledge graph.",
+      "annotations": {
+        "title": "Tìm đường đi ngắn nhất trong đồ thị tri thức",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": "string",
+            "default": "note"
+          },
+          "target_kind": {
+            "type": "string",
+            "default": "note"
+          }
+        },
+        "required": [
+          "source_id",
+          "target_id"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_brain_generate_moc",
+      "title_vi": "Tự động sinh Bản đồ Tri thức (MOC)",
+      "title_en": "Auto-Generate Map of Content (MOC)",
+      "desc_vi": "Tự động tổng hợp Bản đồ Tri thức (Map of Content — MOC) gom mọi ghi chú và tài liệu theo `#tag`, nhánh thư mục hoặc chủ đề.",
+      "desc_en": "Synthesize a structured Map of Content (MOC) note grouping related notes, hubs, and sources for a topic.",
+      "annotations": {
+        "title": "Tự động sinh Bản đồ Tri thức (MOC)",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string",
+            "default": ""
+          },
+          "branch": {
+            "type": "string",
+            "default": ""
+          },
+          "topic": {
+            "type": "string",
+            "default": ""
+          },
+          "save": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_brain_graphrag",
+      "title_vi": "Truy vấn GraphRAG 2-hop",
+      "title_en": "GraphRAG 2-Hop Retrieval",
+      "desc_vi": "Truy vấn GraphRAG kết hợp Hybrid RAG (tài liệu kho) + Ghi chú Second Brain + mở rộng 2-hop trên Mạng Tri Thức & phát hiện mâu thuẫn.",
+      "desc_en": "Run 2-hop Knowledge Graph + Hybrid RAG retrieval combining local vector/BM25 chunks with neighboring linked notes.",
+      "annotations": {
+        "title": "Truy vấn GraphRAG v2 2-hop",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 6
+          },
+          "hops": {
+            "type": "integer",
+            "default": 2
+          },
+          "branch": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_brain_dataview",
+      "title_vi": "Truy vấn động KAS Dataview",
+      "title_en": "Run KAS Dataview Query",
+      "desc_vi": "Chạy truy vấn động kiểu Obsidian Dataview (`TABLE` / `LIST` / `TASK`, `FROM`, `WHERE`, `SORT`, `LIMIT`) trên ghi chú và tài liệu kho.",
+      "desc_en": "Execute Obsidian-style KAS Dataview queries (TABLE, LIST, TASK) over note frontmatter, tags, and tasks.",
+      "annotations": {
+        "title": "Truy vấn động KAS Dataview",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_brain_gaps",
+      "title_vi": "Kiểm toán lỗ hổng tri thức Second Brain",
+      "title_en": "Audit Knowledge Gaps",
+      "desc_vi": "Kiểm toán lỗ hổng tri thức Second Brain: mâu thuẫn `contradicts`, cầu nối ngữ nghĩa chưa liên kết, chủ đề mờ, Inbox tồn đọng & thẻ FSRS quá hạn.",
+      "desc_en": "Detect orphaned notes, weak topic clusters, uncited claims, and missing conceptual bridges in your Second Brain.",
+      "annotations": {
+        "title": "Kiểm toán lỗ hổng tri thức Second Brain",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_citations_manage",
+      "title_vi": "Quản lý trích dẫn học thuật & đồng bộ cạnh cites",
+      "title_en": "Quản lý trích dẫn học thuật & đồng bộ cạnh cites",
+      "desc_vi": "Quản lý trích dẫn học thuật (`list`, `extract`, `save`, `resolve`, `export_bibtex`, `sync_links`) cho DOI/ISBN/arXiv và tự đồng bộ cạnh `cites` vào đồ thị tri thức.",
+      "desc_en": "Quản lý trích dẫn học thuật (`list`, `extract`, `save`, `resolve`, `export_bibtex`, `sync_links`) cho DOI/ISBN/arXiv và tự đồng bộ cạnh `cites` vào đồ thị tri thức.",
+      "annotations": {
+        "title": "Quản lý trích dẫn học thuật & đồng bộ cạnh cites",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "extract",
+              "save",
+              "resolve",
+              "export_bibtex",
+              "sync_links"
+            ],
+            "default": "list"
+          },
+          "doc_uid": {
+            "type": "string",
+            "default": ""
+          },
+          "item_id": {
+            "type": "string",
+            "default": ""
+          },
+          "doi": {
+            "type": "string",
+            "default": ""
+          },
+          "isbn": {
+            "type": "string",
+            "default": ""
+          },
+          "arxiv_id": {
+            "type": "string",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "default": ""
+          },
+          "save_for": {
+            "type": "string",
+            "default": ""
+          },
+          "citation": {
+            "type": "object"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "bibtex",
+              "ris",
+              "csl",
+              "apa",
+              "ieee",
+              "chicago"
+            ],
+            "default": "bibtex"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 200
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_collections_manage",
+      "title_vi": "Quản lý bộ sưu tập ảo & cạnh part_of",
+      "title_en": "Quản lý bộ sưu tập ảo & cạnh part_of",
+      "desc_vi": "Quản lý bộ sưu tập ảo (`list`, `create`, `add_item`, `remove_item`, `sync_links`) và tự đồng bộ cạnh `part_of` vào đồ thị tri thức.",
+      "desc_en": "Quản lý bộ sưu tập ảo (`list`, `create`, `add_item`, `remove_item`, `sync_links`) và tự đồng bộ cạnh `part_of` vào đồ thị tri thức.",
+      "annotations": {
+        "title": "Quản lý bộ sưu tập ảo & cạnh part_of",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "add_item",
+              "remove_item",
+              "sync_links"
+            ],
+            "default": "list"
+          },
+          "col_id": {
+            "type": "string",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "doc_uid": {
+            "type": "string",
+            "default": ""
+          },
+          "item_id": {
+            "type": "string",
+            "default": ""
+          },
+          "doc_uids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filter_spec": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_brain_systematize",
+      "title_vi": "Hệ thống hóa kho tri thức & xuất sơ đồ đồ thị",
+      "title_en": "Hệ thống hóa kho tri thức & xuất sơ đồ đồ thị",
+      "desc_vi": "Hệ thống hóa kho tri thức: báo cáo sức khỏe hệ thống hóa (`report`), gợi ý/áp dụng tự động liên kết (`auto_link`, mặc định `dry_run=true`) và xuất sơ đồ đồ thị con (`export_diagram` SVG/Mermaid).",
+      "desc_en": "Hệ thống hóa kho tri thức: báo cáo sức khỏe hệ thống hóa (`report`), gợi ý/áp dụng tự động liên kết (`auto_link`, mặc định `dry_run=true`) và xuất sơ đồ đồ thị con (`export_diagram` SVG/Mermaid).",
+      "annotations": {
+        "title": "Hệ thống hóa kho tri thức & xuất sơ đồ đồ thị",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "report",
+              "auto_link",
+              "export_diagram"
+            ],
+            "default": "report"
+          },
+          "doc_uid": {
+            "type": "string",
+            "default": ""
+          },
+          "item_id": {
+            "type": "string",
+            "default": ""
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": true
+          },
+          "min_score": {
+            "type": "number",
+            "default": 0.15
+          },
+          "center_node": {
+            "type": "string",
+            "default": ""
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "svg",
+              "mermaid"
+            ],
+            "default": "svg"
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "ink"
+            ],
+            "default": "paper"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 30
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_engines",
+      "title_vi": "Kiểm tra động cơ Digitizer Studio",
+      "title_en": "Inspect Digitizer Studio Engines",
+      "desc_vi": "Kiểm tra các động cơ OCR, HTR chữ viết tay, gỡ băng ghi âm (ASR), phân tích ảnh/video & xuất bản PDF/DOCX/PPTX của KAS Digitizer Studio.",
+      "desc_en": "Inspect available OCR, HTR handwriting, Whisper STT, Docling, and media processing engines in KAS Digitizer Studio.",
+      "annotations": {
+        "title": "Kiểm tra động cơ Digitizer Studio",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_studio_ocr",
+      "title_vi": "Số hóa OCR đa động cơ",
+      "title_en": "Run Studio OCR",
+      "desc_vi": "Số hóa OCR đa động cơ (bố cục 2 cột, tiền xử lý, chuẩn hóa tiếng Việt) cho ảnh, thư mục ảnh hoặc PDF.",
+      "desc_en": "Run multi-engine OCR (Tesseract, RapidOCR, PaddleOCR, OCRmyPDF) on images or scanned PDFs with structured layout output.",
+      "annotations": {
+        "title": "Số hóa OCR đa động cơ",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string",
+            "default": "auto"
+          },
+          "lang": {
+            "type": "string",
+            "default": "auto"
+          }
+        },
+        "required": [
+          "source_path"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_studio_htr",
+      "title_vi": "Nhận dạng chữ viết tay HTR",
+      "title_en": "Handwriting Recognition (HTR)",
+      "desc_vi": "Nhận dạng chữ viết tay (HTR) kèm tẩy dòng kẻ vở, tách dòng và lập hàng đợi rà soát các từ mờ.",
+      "desc_en": "Recognize handwritten lecture notes and scanned manuscripts via KAS Digitizer Studio HTR engines.",
+      "annotations": {
+        "title": "Nhận dạng chữ viết tay HTR",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string",
+            "default": "auto"
+          }
+        },
+        "required": [
+          "source_path"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_studio_transcribe",
+      "title_vi": "Gỡ băng ghi âm & phân tách người nói",
+      "title_en": "Transcribe Audio/Video (Studio)",
+      "desc_vi": "Gỡ băng ghi âm/video hoặc chuẩn hóa phụ đề SRT/VTT kèm phân tách diễn giả và chia chương mục.",
+      "desc_en": "Transcribe lecture audio/video into timestamped text/Markdown with faster-whisper and optional FTS5 indexing.",
+      "annotations": {
+        "title": "Gỡ băng ghi âm & phân tách người nói",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string",
+            "default": "auto"
+          },
+          "language": {
+            "type": "string",
+            "default": "vi"
+          },
+          "diarize": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "source_path"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_studio_build_document",
+      "title_vi": "Xây dựng tài liệu đa định dạng",
+      "title_en": "Build Academic Document",
+      "desc_vi": "Xây dựng tài liệu Word (.docx), PDF Unicode (.pdf), PowerPoint (.pptx), Markdown, HTML, SRT/VTT từ bất kỳ nguồn hoặc JSON IR.",
+      "desc_en": "Generate formatted academic Word (.docx), Markdown, or PDF documents from structured sources or presets.",
+      "annotations": {
+        "title": "Xây dựng tài liệu đa định dạng",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "output_path": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "default": "auto"
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "preset": {
+            "type": "string",
+            "default": "academic_vn"
+          },
+          "theme": {
+            "type": "string",
+            "default": "academic_navy"
+          },
+          "allow_private_hosts": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "source_path",
+          "output_path"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_pipeline",
+      "title_vi": "Chạy quy trình số hóa & xuất bản tổng thể",
+      "title_en": "Run Multi-Step Studio Pipeline",
+      "desc_vi": "Chạy trọn quy trình KAS Digitizer Studio: Số hóa → Chuẩn hóa → Kiểm định QA → Xuất đồng thời nhiều định dạng (.docx, .pdf, .pptx, .md).",
+      "desc_en": "Execute end-to-end digitization pipelines (OCR/HTR/STT -> clean -> academic .docx -> vault index).",
+      "annotations": {
+        "title": "Chạy quy trình số hóa & xuất bản tổng thể",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "output_dir": {
+            "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "docx",
+              "pdf",
+              "md"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "default": "auto",
+            "enum": [
+              "auto",
+              "ocr",
+              "htr",
+              "asr",
+              "web"
+            ]
+          },
+          "watermark": {
+            "type": "string",
+            "default": ""
+          },
+          "latex_template": {
+            "type": "string",
+            "default": "article_vn"
+          },
+          "allow_private_hosts": {
+            "type": "boolean",
+            "default": false
+          },
+          "async_mode": {
+            "type": "boolean",
+            "default": false
+          },
+          "job_id": {
+            "type": "string",
+            "default": ""
+          },
+          "cancel_job_id": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_batch_project",
+      "title_vi": "Quản lý dự án số hóa hàng loạt & sách cuốn chiếu",
+      "title_en": "Manage Batch & Rolling Book Digitization Projects",
+      "desc_vi": "Tạo, liệt kê, chạy hoặc tiếp tục (resume) dự án số hóa hàng loạt nhiều tệp hoặc sách dài cuốn chiếu có checkpoint.",
+      "desc_en": "Create, list, run, resume from atomic checkpoints, or merge multi-file batch and rolling book digitization projects.",
+      "annotations": {
+        "title": "Quản lý dự án số hóa hàng loạt & sách cuốn chiếu",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create_batch",
+              "create_book",
+              "run",
+              "merge"
+            ],
+            "default": "list"
+          },
+          "project_id": {
+            "type": "string",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_path": {
+            "type": "string",
+            "default": ""
+          },
+          "output_dir": {
+            "type": "string",
+            "default": ""
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "docx",
+              "pdf",
+              "md"
+            ]
+          },
+          "max_pages_per_unit": {
+            "type": "integer",
+            "default": 50
+          },
+          "resume": {
+            "type": "boolean",
+            "default": true
+          },
+          "merge_outputs": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_review_apply",
+      "title_vi": "Hậu kiểm HTR/OCR & học Từ điển cá nhân",
+      "title_en": "Apply HTR/OCR Review Corrections & Learn Lexicon",
+      "desc_vi": "Xem danh sách hàng đợi hậu kiểm HTR/OCR hoặc áp dụng chỉnh sửa vào `.kasdoc.json`, tự học vào Từ điển cá nhân & tái xuất.",
+      "desc_en": "Inspect the HTR/OCR low-confidence review queue or apply edits to `.kasdoc.json`, auto-learning into PersonalLexicon and re-exporting.",
+      "annotations": {
+        "title": "Hậu kiểm HTR/OCR & học Từ điển cá nhân",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ir_path": {
+            "type": "string"
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "learn_lexicon": {
+            "type": "boolean",
+            "default": true
+          },
+          "reexport_formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ir_path"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_export_second_brain",
+      "title_vi": "Xuất tài liệu sang KAS Second Brain",
+      "title_en": "Export Digitized Document to KAS Second Brain",
+      "desc_vi": "Xuất tài liệu số hóa từ Digitizer Studio sang gói KAS Second Brain (MOC + chương [[Wikilinks]] + FSRS Flashcards + JSON Canvas 1.0).",
+      "desc_en": "Export a Digitizer Studio document into a KAS Second Brain bundle (MOC, chapter [[Wikilinks]] notes, FSRS flashcards, Obsidian JSON Canvas 1.0 & SQLite DB registration).",
+      "annotations": {
+        "title": "Xuất tài liệu sang KAS Second Brain",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string"
+          },
+          "output_dir": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "create_canvas": {
+            "type": "boolean",
+            "default": true
+          },
+          "create_flashcards": {
+            "type": "boolean",
+            "default": true
+          },
+          "register_in_db": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "source_path",
+          "output_dir"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_lexicon",
+      "title_vi": "Quản lý Từ điển sửa lỗi Studio cá nhân",
+      "title_en": "Manage Studio Personal Lexicon",
+      "desc_vi": "Xem, thêm hoặc xóa quy tắc trong Từ điển sửa lỗi OCR/HTR/ASR cá nhân (PersonalLexicon).",
+      "desc_en": "List, add, or remove persistent OCR/HTR/ASR correction rules in the user's PersonalLexicon.",
+      "annotations": {
+        "title": "Quản lý Từ điển sửa lỗi Studio cá nhân",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "add",
+              "remove"
+            ],
+            "default": "list"
+          },
+          "wrong": {
+            "type": "string",
+            "default": ""
+          },
+          "right": {
+            "type": "string",
+            "default": ""
+          },
+          "is_regex": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_formula",
+      "title_vi": "Công thức khoa học OMML / LaTeX / MathML / NFC",
+      "title_en": "Công thức khoa học OMML / LaTeX / MathML / NFC",
+      "desc_vi": "Xử lý công thức khoa học hai chiều OMML <-> LaTeX <-> MathML, chuẩn hóa NFC an toàn cho SI/hóa học, kiểm định cú pháp & tạo token tìm kiếm FTS5.",
+      "desc_en": "Xử lý công thức khoa học hai chiều OMML <-> LaTeX <-> MathML, chuẩn hóa NFC an toàn cho SI/hóa học, kiểm định cú pháp & tạo token tìm kiếm FTS5.",
+      "annotations": {
+        "title": "Công thức khoa học OMML / LaTeX / MathML / NFC",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "extract_omml",
+              "latex_to_omml",
+              "latex_to_mathml",
+              "pretty",
+              "normalize",
+              "validate",
+              "search_tokens"
+            ]
+          },
+          "latex": {
+            "type": "string",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "default": ""
+          },
+          "omml_xml": {
+            "type": "string",
+            "default": ""
+          },
+          "source_path": {
+            "type": "string",
+            "default": ""
+          },
+          "display": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_studio_translate",
+      "title_vi": "Dịch thuật học thuật IR bảo toàn cấu trúc",
+      "title_en": "Dịch thuật học thuật IR bảo toàn cấu trúc",
+      "desc_vi": "Dịch thuật học thuật bảo toàn cấu trúc Canonical IR, khóa công thức/trích dẫn, áp thuật ngữ AcademicGlossary & kiểm định TranslationQA (3 chế độ song ngữ).",
+      "desc_en": "Dịch thuật học thuật bảo toàn cấu trúc Canonical IR, khóa công thức/trích dẫn, áp thuật ngữ AcademicGlossary & kiểm định TranslationQA (3 chế độ song ngữ).",
+      "annotations": {
+        "title": "Dịch thuật học thuật IR bảo toàn cấu trúc",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "source_lang": {
+            "type": "string",
+            "default": "en"
+          },
+          "target_lang": {
+            "type": "string",
+            "default": "vi"
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "host_ai",
+              "ollama",
+              "argos",
+              "openai_compat"
+            ],
+            "default": "host_ai"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "translated_only",
+              "bilingual_interlinear",
+              "bilingual_side_by_side"
+            ],
+            "default": "translated_only"
+          },
+          "glossary": {
+            "description": "Dict thuật ngữ hoặc đường dẫn tệp glossary JSON"
+          },
+          "packet": {
+            "type": "object",
+            "description": "Gói Host-AI đã dịch để tái dựng tài liệu + chạy QA"
+          },
+          "output_path": {
+            "type": "string",
+            "default": ""
+          },
+          "format": {
+            "type": "string",
+            "default": "auto"
+          },
+          "model": {
+            "type": "string",
+            "default": ""
+          },
+          "host": {
+            "type": "string",
+            "default": "http://127.0.0.1:11434"
+          },
+          "api_key": {
+            "type": "string",
+            "default": ""
+          },
+          "base_url": {
+            "type": "string",
+            "default": "https://api.openai.com/v1"
+          },
+          "allow_cloud_egress": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_studio_visuals",
+      "title_vi": "Trực quan học thuật: Bảng APA, Sơ đồ & Biểu đồ",
+      "title_en": "Trực quan học thuật: Bảng APA, Sơ đồ & Biểu đồ",
+      "desc_vi": "Sinh trực quan học thuật thuần Python: bảng APA 7th (MD/HTML/LaTeX/DOCX/XLSX), sơ đồ Mermaid+SVG (flowchart/mindmap/timeline/knowledge_graph) & biểu đồ khoa học SVG/PNG.",
+      "desc_en": "Sinh trực quan học thuật thuần Python: bảng APA 7th (MD/HTML/LaTeX/DOCX/XLSX), sơ đồ Mermaid+SVG (flowchart/mindmap/timeline/knowledge_graph) & biểu đồ khoa học SVG/PNG.",
+      "annotations": {
+        "title": "Trực quan học thuật: Bảng APA, Sơ đồ & Biểu đồ",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visual_type": {
+            "type": "string",
+            "enum": [
+              "table",
+              "diagram",
+              "chart"
+            ]
+          },
+          "spec": {
+            "description": "Đặc tả bảng/sơ đồ/biểu đồ (JSON object hoặc chuỗi Mermaid/CSV/Markdown)"
+          },
+          "format": {
+            "type": "string",
+            "default": "",
+            "description": "md/html/latex/docx/xlsx | svg/mermaid/png | svg/png"
+          },
+          "output_path": {
+            "type": "string",
+            "default": ""
+          },
+          "table_num": {
+            "type": "integer",
+            "default": 1
+          },
+          "note": {
+            "type": "string",
+            "default": ""
+          },
+          "lang": {
+            "type": "string",
+            "default": "en"
+          }
+        },
+        "required": [
+          "visual_type",
+          "spec"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_file_read",
+      "title_vi": "Đọc tệp đa định dạng (File Studio)",
+      "title_en": "Read File in KAS File Studio",
+      "desc_vi": "Đọc toàn văn hoặc phân trang tệp đa định dạng trong kho (Markdown, Code, JSON/YAML/XML, CSV/TSV/XLSX, Word .docx, PDF, EPUB, PPTX, ZIP) kèm mục lục, metadata & SHA-256.",
+      "desc_en": "Inspect and read files in the active vault across Markdown, code, JSON/YAML/XML, CSV/TSV/XLSX grids, DOCX, paginated PDF/EPUB/PPTX, ZIP, or Hex with SHA-256 revision tags.",
+      "annotations": {
+        "title": "Đọc tệp đa định dạng (File Studio)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn tương đối của tệp trong kho"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Hoặc mã định danh item_id của tệp"
+          },
+          "page": {
+            "type": "integer",
+            "default": 1,
+            "description": "Trang PDF / Chương EPUB / Slide PPTX"
+          },
+          "sheet": {
+            "type": "string",
+            "default": "",
+            "description": "Tên sheet khi mở .xlsx"
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_file_create",
+      "title_vi": "Tạo tệp mới trong kho",
+      "title_en": "Create New Vault File",
+      "desc_vi": "Tạo tệp mới trong kho KAS (`.md`, `.txt`, `.json`, `.yaml`, `.csv`, `.xlsx`, `.docx`, mã nguồn...) kèm mẫu khởi tạo & Sổ cái Hoàn tác.",
+      "desc_en": "Create a new file in the vault (.md, .txt, .json, .yaml, .csv, .xlsx, .docx, code) from templates with Unified Undo Journal tracking.",
+      "annotations": {
+        "title": "Tạo tệp mới trong kho",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn tệp mới trong kho (vd: GhiChu/moi.md)"
+          },
+          "content": {
+            "type": "string",
+            "description": "Nội dung tệp (với .docx hỗ trợ Markdown)"
+          },
+          "template": {
+            "type": "string",
+            "default": "",
+            "description": "Mẫu nhanh: markdown, docx, csv, xlsx, json, yaml, python, bibtex, txt"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_file_write",
+      "title_vi": "Chỉnh sửa & lưu tệp an toàn",
+      "title_en": "Save Edited File Safely",
+      "desc_vi": "Chỉnh sửa & lưu tệp an toàn (Text/MD/Code/JSON/YAML/CSV/TSV/XLSX/DOCX) có kiểm tra xung đột `expected_sha256`, tự chụp Snapshot lịch sử & ghi Undo Journal.",
+      "desc_en": "Safely edit and save Text/MD/Code/JSON/YAML/CSV/TSV/XLSX/DOCX files with expected_sha256 conflict protection, automatic Revision Snapshot, and Undo Journal.",
+      "annotations": {
+        "title": "Chỉnh sửa & lưu tệp an toàn",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn tương đối của tệp trong kho"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Hoặc mã định danh item_id"
+          },
+          "content": {
+            "type": "string",
+            "description": "Nội dung mới (với .docx là Markdown có cấu trúc)"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Danh sách tiêu đề cột (cho .csv/.tsv/.xlsx)"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Các hàng dữ liệu bảng"
+          },
+          "sheet_name": {
+            "type": "string",
+            "default": ""
+          },
+          "docx_preset": {
+            "type": "string",
+            "default": "academic_vn"
+          },
+          "expected_sha256": {
+            "type": "string",
+            "default": ""
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
+          },
+          "summary": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_file_replace",
+      "title_vi": "Tìm & thay thế trong tệp",
+      "title_en": "Find & Replace in File",
+      "desc_vi": "Tìm & thay thế hàng loạt trong tệp (hỗ trợ Regex); mặc định `dry_run=true` trả về Diff xem trước, đặt `dry_run=false` để lưu kèm Snapshot.",
+      "desc_en": "Run literal or Regex find-and-replace inside a vault file (dry_run=true returns a unified diff preview; dry_run=false saves with snapshot).",
+      "annotations": {
+        "title": "Tìm & thay thế trong tệp",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn tệp trong kho"
+          },
+          "item_id": {
+            "type": "string",
+            "default": ""
+          },
+          "find": {
+            "type": "string",
+            "description": "Chuỗi hoặc biểu thức cần tìm"
+          },
+          "replace": {
+            "type": "string",
+            "description": "Chuỗi thay thế"
+          },
+          "regex": {
+            "type": "boolean",
+            "default": false
+          },
+          "case_sensitive": {
+            "type": "boolean",
+            "default": false
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "find",
+          "replace"
+        ]
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_file_revisions",
+      "title_vi": "Lịch sử phiên bản & khôi phục tệp",
+      "title_en": "Inspect & Restore File Revisions",
+      "desc_vi": "Xem danh sách lịch sử phiên bản (Snapshots) của 1 tệp hoặc khôi phục về `restore_rev_id`.",
+      "desc_en": "List historical revision snapshots of a file or restore it safely to a specific restore_rev_id.",
+      "annotations": {
+        "title": "Lịch sử phiên bản & khôi phục tệp",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "default": ""
+          },
+          "item_id": {
+            "type": "string",
+            "default": ""
+          },
+          "restore_rev_id": {
+            "type": "string",
+            "default": "",
+            "description": "Nếu cung cấp sẽ khôi phục tệp về phiên bản snapshot này"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 30
+          }
+        }
+      },
+      "read_only": false
+    },
+    {
+      "name": "kas_ai_suggest_name",
+      "title_vi": "Đặt tên & phân loại bằng AI Pipeline",
+      "title_en": "AI Naming Suggestion (V8)",
+      "desc_vi": "Chạy Pipeline xử lý 6 tầng + AI đặt tên chuẩn quốc tế (ISO 8601, ISO 15489, Johnny.Decimal, FAIR, APA, KAS V8) kèm phân loại danh mục DDC/ISO và điểm tin cậy.",
+      "desc_en": "Suggest Chuẩn V6/V8 academic filenames and folder destinations from file content and metadata without modifying disk.",
+      "annotations": {
+        "title": "Đặt tên & phân loại bằng AI Pipeline",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tên tệp hoặc thư mục cần chuẩn hóa"
+          },
+          "local_path": {
+            "type": "string",
+            "description": "Đường dẫn tệp cục bộ (tùy chọn để đọc nội dung/EXIF/ID3/OCR)",
+            "default": ""
+          },
+          "is_folder": {
+            "type": "boolean",
+            "default": false
+          },
+          "parent_path": {
+            "type": "string",
+            "default": ""
+          },
+          "preset": {
+            "type": "string",
+            "description": "Preset chuẩn quốc tế (kas_v8_international, iso_8601_archival, johnny_decimal, fair_research_data, academic_citation_apa, academic_v6...)",
+            "default": ""
+          },
+          "catalog_profile": {
+            "type": "string",
+            "default": ""
+          },
+          "use_ai": {
+            "type": "boolean",
+            "default": true
+          },
+          "use_ocr": {
+            "type": "boolean",
+            "default": false
+          },
+          "lookup_citations": {
+            "type": "boolean",
+            "default": false
+          },
+          "text_override": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_catalog_taxonomy_plan",
+      "title_vi": "Lập bản đồ danh mục V8 chuẩn quốc tế",
+      "title_en": "Plan Catalog Taxonomy",
+      "desc_vi": "Lập bản đồ đặt tên danh mục thế hệ mới V8 (0 trùng tên) kèm mã phân loại quốc tế ISO 15489, DDC & Johnny.Decimal cho toàn kho hoặc 1 nhánh.",
+      "desc_en": "Analyze vault documents and propose a structured Danh Mục V7/V8 taxonomy and folder reorganization plan (dry-run).",
+      "annotations": {
+        "title": "Lập bản đồ danh mục V8 chuẩn quốc tế",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "Hồ sơ danh mục: academic_v7 | iso_archival_v8 | johnny_decimal_v8 | bilingual_academic_v8 | posix_flat_v8",
+            "default": "iso_archival_v8"
+          },
+          "branch": {
+            "type": "string",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_naming_pipeline_batch",
+      "title_vi": "Kế hoạch đặt tên AI hàng loạt (chỉ đọc)",
+      "title_en": "Batch AI Naming Pipeline",
+      "desc_vi": "Lập kế hoạch đặt tên chuẩn quốc tế + AI hàng loạt (chỉ đọc dry-run) cho một nhánh hoặc toàn bộ kho đang hoạt động.",
+      "desc_en": "Run a dry-run batch naming & routing proposal across multiple files with V6/V8 compliance checks.",
+      "annotations": {
+        "title": "Kế hoạch đặt tên AI hàng loạt (chỉ đọc)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string",
+            "default": ""
+          },
+          "preset": {
+            "type": "string",
+            "default": ""
+          },
+          "catalog_profile": {
+            "type": "string",
+            "default": ""
+          },
+          "use_ai": {
+            "type": "boolean",
+            "default": true
+          },
+          "only_noncompliant": {
+            "type": "boolean",
+            "default": false
+          },
+          "max_items": {
+            "type": "integer",
+            "default": 40
+          }
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "kas_experience_manage",
+      "title_vi": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak",
+      "title_en": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak",
+      "desc_vi": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak (`init`, `add`, `get`, `list`, `search`, `sync` mặc định `dry_run=true`, `export`). Cho phép đọc/tra cứu ở chế độ `read_only`, ghi/đồng bộ thực yêu cầu chính sách ghi.",
+      "desc_en": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak (`init`, `add`, `get`, `list`, `search`, `sync` mặc định `dry_run=true`, `export`). Cho phép đọc/tra cứu ở chế độ `read_only`, ghi/đồng bộ thực yêu cầu chính sách ghi.",
+      "annotations": {
+        "title": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "init",
+              "add",
+              "get",
+              "list",
+              "search",
+              "sync",
+              "export"
+            ],
+            "default": "list"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "decisions",
+              "postmortems",
+              "playbooks",
+              "lexicons_glossaries",
+              "benchmarks"
+            ],
+            "default": "decisions"
+          },
+          "record_id": {
+            "type": "string",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "body": {
+            "type": "string",
+            "default": ""
+          },
+          "query": {
+            "type": "string",
+            "default": ""
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applies_to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confidence": {
+            "type": "number",
+            "default": 0.9
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "superseded"
+            ],
+            "default": "active"
+          },
+          "related_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "seed_genesis": {
+            "type": "boolean",
+            "default": true
+          },
+          "remote_uri": {
+            "type": "string",
+            "default": ""
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "bidirectional",
+              "push",
+              "pull"
+            ],
+            "default": "bidirectional"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": true
+          },
+          "output_path": {
+            "type": "string",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50
+          },
+          "experience_dir": {
+            "type": "string",
+            "default": ""
+          },
+          "cache_dir": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "read_only": false
+    }
+  ],
+  "resources": [
+    {
+      "uri": "kas://vaults",
+      "mimeType": "application/json",
+      "name_vi": "Danh sách kho dữ liệu KAS",
+      "name_en": "KAS Vault Registry",
+      "desc_vi": "Sổ đăng ký các kho cục bộ và Google Drive đang kết nối trong KAS.",
+      "desc_en": "Registry of all connected local and Google Drive vaults in KAS."
+    },
+    {
+      "uri": "kas://active/stats",
+      "mimeType": "application/json",
+      "name_vi": "Thống kê kho đang hoạt động",
+      "name_en": "Active Vault Statistics",
+      "desc_vi": "Tổng thư mục, tệp tin, dung lượng và phân bố định dạng của kho hiện tại.",
+      "desc_en": "Total folders, files, byte size, and format breakdown of the active vault."
+    },
+    {
+      "uri": "kas://active/naming-rules",
+      "mimeType": "application/json",
+      "name_vi": "Quy tắc đặt tên đang áp dụng",
+      "name_en": "Active Naming Rules",
+      "desc_vi": "Bộ quy tắc đặt tên tùy chỉnh hoặc preset đang áp dụng cho kho hiện hành.",
+      "desc_en": "Active custom naming rule set or preset applied to the current vault."
+    },
+    {
+      "uri": "kas://active/rag-status",
+      "mimeType": "application/json",
+      "name_vi": "Trạng thái Hybrid RAG & Động cơ v2.1",
+      "name_en": "Hybrid RAG & v2.1 Engine Status",
+      "desc_vi": "Thống kê số tài liệu/phân đoạn/vector trong SQLite và trạng thái FTS5/sqlite-vec/OCRmyPDF/Whisper.",
+      "desc_en": "SQLite document/chunk/vector counts and FTS5/sqlite-vec/OCRmyPDF/Whisper engine status."
+    },
+    {
+      "uri": "kas://active/knowledge-graph",
+      "mimeType": "application/json",
+      "name_vi": "Mạng lưới Tri thức Second Brain (Knowledge Graph)",
+      "name_en": "Second Brain Knowledge Graph",
+      "desc_vi": "Phân tích sức khỏe Second Brain, PageRank Hubs, Nút cô lập (Orphans), Chủ đề mờ & Cụm cộng đồng tri thức.",
+      "desc_en": "Second Brain health analytics, PageRank hubs, orphan notes, topic gaps, and knowledge communities."
+    },
+    {
+      "uri": "kas://active/mcp-audit",
+      "mimeType": "application/json",
+      "name_vi": "Nhật ký kiểm toán MCP 2026-07-28",
+      "name_en": "MCP 2026-07-28 Audit Log",
+      "desc_vi": "Truy xuất các bản ghi kiểm toán lệnh gọi MCP gần nhất từ bảng `mcp_audit_log` trong SQLite.",
+      "desc_en": "Retrieve recent immutable MCP tool invocation audit records from SQLite `mcp_audit_log`."
+    },
+    {
+      "uri": "kas://experience/lessons",
+      "mimeType": "text/markdown",
+      "name_vi": "Kho Kinh nghiệm Tích lũy KAS (Zero-Leak Lessons)",
+      "name_en": "Kho Kinh nghiệm Tích lũy KAS (Zero-Leak Lessons)",
+      "desc_vi": "Bài học kinh nghiệm & sổ tay vận hành đã kiểm duyệt Zero-Leak và bọc an toàn.",
+      "desc_en": "Bài học kinh nghiệm & sổ tay vận hành đã kiểm duyệt Zero-Leak và bọc an toàn."
+    }
+  ],
+  "resource_templates": [
+    {
+      "uriTemplate": "kas://vault/{slug}/file/{doc_uid}",
+      "mimeType": "application/json",
+      "name_vi": "Siêu dữ liệu tài liệu theo doc_uid",
+      "name_en": "Document Metadata by doc_uid",
+      "desc_vi": "Đọc thông tin tài liệu (tên, đường dẫn, dung lượng, sha256, chunk_count) theo mã kho và `doc_uid` (hoặc `item_id`).",
+      "desc_en": "Read document metadata (name, path, size, SHA-256, chunk count) by vault slug and `doc_uid` (or `item_id`)."
+    },
+    {
+      "uriTemplate": "kas://vault/{slug}/content/{doc_uid}",
+      "mimeType": "text/markdown",
+      "name_vi": "Nội dung văn bản trích xuất của tài liệu",
+      "name_en": "Extracted Document Content",
+      "desc_vi": "Đọc toàn văn các phân đoạn (kèm số trang, tiêu đề, locator) của tài liệu theo `doc_uid`.",
+      "desc_en": "Read full extracted document chunks formatted as Markdown with page numbers, headings, and locators."
+    },
+    {
+      "uriTemplate": "kas://vault/{slug}/annotations/{doc_uid}",
+      "mimeType": "application/json",
+      "name_vi": "Highlight và ghi chú của tài liệu",
+      "name_en": "Document Highlights & Annotations",
+      "desc_vi": "Đọc danh sách highlight/ghi chú học thuật gắn với tài liệu theo `doc_uid`.",
+      "desc_en": "Read academic highlights and Markdown annotations attached to a document by `doc_uid`."
+    },
+    {
+      "uriTemplate": "kas://vault/{slug}/note/{note_id}",
+      "mimeType": "text/markdown",
+      "name_vi": "Ghi chú Second Brain kèm Backlinks",
+      "name_en": "Second Brain Note with Backlinks",
+      "desc_vi": "Đọc toàn văn Markdown, siêu dữ liệu Zettelkasten, liên kết đi & Backlinks ngữ cảnh của 1 ghi chú theo `note_id` hoặc tiêu đề.",
+      "desc_en": "Read full Markdown, Zettelkasten metadata, outgoing links, and contextual backlinks for a note by `note_id` or title."
+    }
+  ],
+  "prompts": [
+    {
+      "name": "kas_audit_advisor",
+      "arguments": [
+        {
+          "name": "branch",
+          "description": "Nhánh thư mục",
+          "required": false
+        },
+        {
+          "name": "workflow_mode",
+          "description": "single_agent | vault_hygiene_swarm",
+          "required": false
+        }
+      ],
+      "desc_vi": "Kiểm toán toàn kho đang hoạt động và đề xuất kế hoạch chuẩn hóa tên an toàn theo quy tắc hiện hành.",
+      "desc_en": "Audit the active vault and propose a safe normalization plan under current naming rules."
+    },
+    {
+      "name": "kas_organize_vault",
+      "arguments": [
+        {
+          "name": "workflow_mode",
+          "description": "single_agent | orchestrator_workers",
+          "required": false
+        }
+      ],
+      "desc_vi": "Phân tích cấu trúc, dung lượng và gợi ý sắp xếp/chọn preset quy tắc đặt tên tối ưu cho kho hiện hành.",
+      "desc_en": "Analyze vault structure and size, recommending organization and optimal naming rule presets."
+    },
+    {
+      "name": "kas_study",
+      "arguments": [
+        {
+          "name": "kind",
+          "description": "summary | matrix | mindmap | flashcards",
+          "required": false
+        },
+        {
+          "name": "topic",
+          "description": "Chủ đề",
+          "required": true
+        },
+        {
+          "name": "branch",
+          "description": "Nhánh",
+          "required": false
+        },
+        {
+          "name": "count",
+          "description": "Số thẻ",
+          "required": false
+        },
+        {
+          "name": "workflow_mode",
+          "description": "single_agent | study_pipeline",
+          "required": false
+        }
+      ],
+      "desc_vi": "Tạo bộ học liệu có nguồn dẫn (tóm tắt, bảng so sánh, sơ đồ khái niệm, thẻ ôn tập) cho chủ đề học thuật trong kho.",
+      "desc_en": "Generate cited study materials (summary, comparison matrix, concept map, flashcards) for a vault topic."
+    },
+    {
+      "name": "kas_study_guide",
+      "arguments": [
+        {
+          "name": "topic",
+          "description": "Chủ đề",
+          "required": true
+        },
+        {
+          "name": "workflow_mode",
+          "description": "single_agent | study_pipeline",
+          "required": false
+        }
+      ],
+      "desc_vi": "Tổng hợp hướng dẫn ôn tập (tóm tắt có trích dẫn + mind map + flashcards) cho một chủ đề trong kho.",
+      "desc_en": "Build an academic study guide (cited summary, mind map, flashcards) for a vault topic."
+    },
+    {
+      "name": "kas_research_synthesis",
+      "arguments": [
+        {
+          "name": "question",
+          "description": "Câu hỏi nghiên cứu",
+          "required": true
+        },
+        {
+          "name": "workflow_mode",
+          "description": "single_agent | orchestrator_workers | review_swarm",
+          "required": false
+        },
+        {
+          "name": "max_workers",
+          "description": "Số worker tối đa",
+          "required": false
+        }
+      ],
+      "desc_vi": "Tìm kiếm lai Hybrid RAG và lập bảng ma trận so sánh các tài liệu liên quan đến một câu hỏi nghiên cứu.",
+      "desc_en": "Run Hybrid RAG search and synthesize a cited comparison matrix for a research question."
+    },
+    {
+      "name": "kas_second_brain_synthesis",
+      "arguments": [
+        {
+          "name": "topic",
+          "description": "Chủ đề hoặc #tag",
+          "required": false
+        },
+        {
+          "name": "workflow_mode",
+          "description": "single_agent | graph_curator_swarm",
+          "required": false
+        }
+      ],
+      "desc_vi": "Kiểm toán sức khỏe Second Brain: kết nối các ghi chú cô lập (Orphans), đề xuất MOC và phát hiện cầu nối tri thức mới.",
+      "desc_en": "Audit Second Brain health: connect orphan notes, propose Maps of Content (MOCs), and uncover cross-topic bridges."
+    }
+  ]
+}
