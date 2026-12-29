@@ -174,15 +174,32 @@ flowchart TB
 
 ## 6. Đặc Tả Luồng Tương Tác Chuẩn Bằng Sơ Đồ Tuần Tự
 
-### 6.1. Luồng MCP `2026+` Hai Chiều (Sampling & Elicitation Kèm Cơ Chế Rơi An Toàn)
+### 6.1. Luồng MCP `2026+` Hai Chiều (Trắc Nghiệm Tiền Xử Lý, Sampling & Elicitation Kèm Rơi An Toàn)
 
 ```mermaid
 sequenceDiagram
     participant User as Nguoi dung
     participant Host as AI Host (Antigravity / Claude / Cursor)
     participant MCP as KAS MCP Server (L5)
-    participant Engine as Translator / Dedup Engine (L3-L4)
+    participant Preflight as Preflight Quiz Engine (L3)
+    participant Engine as Pipeline / Translator / Dedup (L3-L4)
     participant DB as SQLite WAL (L2)
+
+    Host->>MCP: tools/call kas_studio_pipeline (path, preflight_only=true hoac chua du tham so)
+    MCP->>Preflight: Probe <150ms (magic-bytes, so trang/thoi luong, doan Genre/Lang, uoc tinh token)
+    Preflight-->>MCP: PreflightQuestionnaire (2-5 cau trac nghiem khoa enum + phuong an De xuat)
+    alt Client ho tro MCP Elicitation
+        MCP->>Host: elicitation/create (Flat JSON Schema 2-5 cau hoi + mac dinh an toan)
+        Host->>User: Hien hop thoai trac nghiem chuan
+        User-->>Host: Chon phuong an hoac xac nhan De xuat
+        Host-->>MCP: action="accept" + content (PreflightAnswers)
+    else Client dung Choice UI rieng / Chat
+        MCP-->>Host: Tra PreflightQuestionnaire JSON (de Host goi ask_question hoac hoi 1A/2B/3A,C)
+        Host->>User: Hien the trac nghiem 1 luot duy nhat
+        User-->>Host: Chon nhanh (vd: "1A 2D 3A,B" hoac "OK")
+        Host->>MCP: tools/call kas_studio_pipeline (path, preflight_answers={...})
+    end
+    MCP->>Engine: Bien dich PreflightAnswers -> PipelineOptions & thuc thi
 
     Host->>MCP: tools/call kas_studio_translate (path, dst_lang="vi", backend="host_ai", use_tm=true)
     MCP->>Engine: Tach Canonical IR + Khoa Cong thuc/Code/Bang + Tra translation_memory
@@ -370,6 +387,49 @@ def ingest_video_to_canonical(
 
 def verify_output_artifact(path: Path, *, fmt: str = "auto") -> dict[str, Any]: ...
 
+# 3c. [v1.1.0] studio/core/preflight.py (L3) — Cơ chế Tạo Câu Hỏi Trắc Nghiệm Tiền Xử Lý
+@dataclass(frozen=True)
+class QuestionOption:
+    option_id: str                  # Khoa enum cung (khong bao gio sinh dong tu noi dung tep)
+    label: str
+    description: str = ""
+    recommended: bool = False       # Cam dat True cho allow_cloud_egress=True hoac dry_run=False
+
+@dataclass(frozen=True)
+class PreflightQuestion:
+    question_id: str                # "content_genre" | "audio_genre" | "lang_translate" | "output_formats" | "engine_tier" | "privacy_post"
+    prompt: str
+    multi_select: bool
+    options: tuple[QuestionOption, ...]
+    default_ids: tuple[str, ...]
+    skippable_if_set: tuple[str, ...] = ()
+
+@dataclass(frozen=True)
+class PreflightQuestionnaire:
+    probe_summary: Mapping[str, Any]
+    detected_kind: str
+    predicted_genre: str
+    confidence: float
+    estimated_duration_sec: float
+    estimated_tokens: int
+    questions: tuple[PreflightQuestion, ...]  # Tran cung <= 5 cau hoi / 1 luot duy nhat
+    auto_skipped: tuple[str, ...] = ()
+    suggested_profile: str = ""
+
+def build_preflight_questionnaire(
+    source: Path | str,
+    *,
+    explicit_args: Mapping[str, Any] | None = None,
+    saved_profile: str = "",
+) -> PreflightQuestionnaire: ...
+
+def questionnaire_to_mcp_elicitation_schema(q: PreflightQuestionnaire) -> dict[str, Any]: ...
+
+def compile_answers_to_pipeline_options(
+    q: PreflightQuestionnaire,
+    answers: Mapping[str, str | Sequence[str]],
+) -> dict[str, Any]: ...
+
 # 4. [v1.3.0] ops/kg/triples.py (L4) — Bộ ba thực thể HippoRAG 2
 @dataclass(frozen=True)
 class AcademicTriple:
@@ -517,7 +577,7 @@ CREATE INDEX IF NOT EXISTS idx_merkle_scope_poison ON merkle_nodes(scope, is_poi
 
 | Phiên bản | Mở rộng lệnh con CLI (trong 25 lệnh hiện có) | Mở rộng `action` / tham số trong MCP hiện có |
 | --- | --- | --- |
-| **`v1.1.0`** | `kas vault import-zotero <db_path> [--copy-pdfs] [--dry-run]`<br>`kas studio pipeline\|universal <input> [--content-genre auto\|<8_genres>] [--time-roi <start:end>]`<br>`kas studio transcribe --model large-v3-turbo --language auto\|<iso> --genre <6_audio_genres> [--verbatim]`<br>`kas experience drafts [--approve <id> \| --reject <id>]`<br>`kas-connect install --discovery progressive` | `kas_vault_browse`: `+action="import_zotero"`<br>`kas_studio_pipeline`: `+content_genre`, `+time_roi`, hỗ trợ đầu vào Video/ODT/IPYNB/TeX/Ebook<br>`kas_studio_transcribe`: `+genre`, `+language="auto"\|<iso>`, `+code_switching`, `+verbatim`<br>`kas_studio_translate`: `+via_sampling=True`<br>`kas_experience_manage`: `+action="list_drafts" \| "approve_draft"` |
+| **`v1.1.0`** | `kas vault import-zotero <db_path> [--copy-pdfs] [--dry-run]`<br>`kas studio pipeline\|universal <input> [--content-genre auto\|<8_genres>] [--time-roi <start:end>] [--interactive \| --preflight-json] [--profile <name>] [--save-profile <name>] [--yes]`<br>`kas studio transcribe --model large-v3-turbo --language auto\|<iso> --genre <6_audio_genres> [--verbatim] [--interactive]`<br>`kas experience drafts [--approve <id> \| --reject <id>]`<br>`kas-connect install --discovery progressive` | `kas_vault_browse`: `+action="import_zotero"`<br>`kas_studio_pipeline`: `+content_genre`, `+time_roi`, `+preflight_only`, `+preflight_answers`, `+profile`, `+save_profile`, hỗ trợ đầu vào Video/ODT/IPYNB/TeX/Ebook<br>`kas_studio_transcribe`: `+genre`, `+language="auto"\|<iso>`, `+code_switching`, `+verbatim`, `+preflight_only`, `+preflight_answers`<br>`kas_studio_translate`: `+via_sampling=True`, `+preflight_only`, `+preflight_answers`<br>`kas_experience_manage`: `+action="list_drafts" \| "approve_draft"` |
 | **`v1.2.0`** | `kas studio build\|pipeline --formats docx,pdf,pdf_a,html,md,xlsx,csv,bib,ris,csl_json,pptx,epub,tex,odt,srt,vtt,second_brain`<br>`kas studio transcribe --slides <deck.pdf\|pptx> [--diarize-neural] [--translate-to <iso>] [--dual-subtitles] [--anonymize-pii]`<br>`kas studio translate --use-tm [--verify-tm]`<br>`kas studio formula --check-si`<br>`kas trich-dan enrich-graph --provider openalex [--export-matrix <xlsx>]` | `kas_studio_build_document`: mở rộng đủ `16` định dạng đầu ra (`+xlsx`, `+csv`, `+bib`, `+ris`, `+csl_json`, `+pdf_a`, `+odt`) + kiểm định cấu trúc tự động<br>`kas_studio_transcribe`: `+slides_path`, `+diarize_neural`, `+translate_to`, `+dual_subtitles`, `+anonymize_pii`<br>`kas_studio_formula`: `+action="check_si_dimensions"`<br>`kas_studio_translate`: `+use_tm=True`<br>`kas_studio_visuals`: thêm `sequenceDiagram`, `erDiagram`, `gantt`, `box_plot`, `error_bar`, `stacked_bar`, `forest_plot`<br>`kas_citations_manage`: `+action="enrich_graph" \| "literature_matrix"` |
 | **`v1.3.0`** | `kas vault sync-merkle --remote <uri> [--scope all\|meta\|notes]`<br>`kas brain extract-triples [--backend sampling\|ollama]`<br>`kas brain sync-obsidian [--bases] [--canvas]`<br>`kas experience bench-evo` | `kas_brain_systematize`: `+action="extract_triples" \| "sync_obsidian"`<br>`kas_hybrid_search`: `+multi_hop_triples=True`, `+late_interaction=True`<br>MCP Resource Template mới: `kas://experience/context?topic={topic}&limit={limit}` |
 | **`v2.0.0`** | `kas mcp --oauth2-team-gateway --host <bind> --issuer <url>` | Đăng ký 4 tài nguyên giao diện `ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}` |
@@ -565,19 +625,20 @@ Gỡ băng âm thanh trong KAS không bị giới hạn ở độc thoại tiế
 
 Qua kiểm toán trực tiếp `core/file_types.py`, `media/readers/`, `studio/ingestors/universal_ingestor.py`, `studio/pipelines/studio.py`, `studio/builders/` và `studio/pipelines/qa.py` trên nền tảng `v1.0.0`, KAS chuẩn hóa toàn bộ vòng đời xử lý đa phương thức theo nguyên lý **mọi đầu vào hội tụ về một `CanonicalDocument` bất biến -> biến đổi thích ứng theo thể loại nội dung -> xuất song song sang mọi định dạng đầu ra kèm kiểm định cấu trúc tự động**.
 
-### 11.1. Kiến Trúc Đường Ống Hợp Nhất 7 Chặng (`Stage 0 -> Stage 6`)
+### 11.1. Kiến Trúc Đường Ống Hợp Nhất 7 Chặng Kèm Cổng Trắc Nghiệm Tiền Xử Lý (`Stage 0 -> Stage 6`)
 
 ```mermaid
 flowchart TB
     S0["Stage 0 · Magic-Byte, Archive & Security Gate (L0/L2): nhan dien magic bytes, decode_bytes_smart, chan Zip-Slip/Zip-Bomb/XXE/SSRF/IPI"]
     S1["Stage 1 · Page & Unit-Level Modality Router (L2/L3): dinh tuyen cap trang PDF (text/OCR/Granite-Docling/UniMERNet/HTR), Video FFmpeg, ODT/IPYNB/TeX/JATS/TEI, ZIP de quy"]
-    S2["Stage 2 · Content-Genre Classifier & Profile Binding (L3): genres.py anh xa 8 The loai Noi dung + 6 The loai Am thanh khoa luat ngat dong, cong thuc, chu thich, PII"]
+    S2["Stage 2 · Content-Genre Classifier & Probe (L3): genres.py doan 8 The loai Noi dung + 6 The loai Am thanh, do text-layer, uoc tinh thoi gian/token (<150ms)"]
+    S25["Gate Tien Xu Ly · Adaptive Preflight Quiz (L3/L5): sinh 2-5 cau hoi trac nghiem 1 luot co (De xuat) qua MCP Elicitation / AI Choice UI / CLI --interactive (bo qua khi --yes/--profile)"]
     S3["Stage 3 · Genre-Aware Clean & Enrichment (L3): NFC-Safe mask_formulas, PersonalLexicon, faithful_cleaner Diff-Only, Translator+TM, Slide-Align, OpenAlex, Visuals"]
     S4["Stage 4 · Canonical IR & Unit Checkpoint (L3): luu .kasdoc.json (IR 1.0->2.0) + checkpoint tung trang/chuong/doan am thanh trong .kas_jobs/ (phuc hoi dut dien)"]
     S5["Stage 5 · Multi-Format Lossless Fan-Out (L3 + publishers): xuat song song 16 dinh dang dau ra (10 loi + 4 plugin + 2 luu tru/trich dan), song ngu 3 che do, RTL, WCAG 2.2 AA"]
     S6["Stage 6 · Structural QA Gate & SQLite O(1) Vault Sync (L2/L3/L4): chay verify_* theo tung dinh dang, Formula Lock 100%, .qa.json -> nap items/doc_chunks/media_segments/citations"]
 
-    S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    S0 --> S1 --> S2 --> S25 --> S3 --> S4 --> S5 --> S6
 ```
 
 ### 11.2. Ma Trận 10 Họ Định Dạng Đầu Vào (`55+` Định Dạng & URL) — Khắc Phục Khoảng Trống `v1.0.0`
@@ -644,6 +705,38 @@ Mọi định dạng đầu ra đều phát sinh từ cùng một `CanonicalDocu
 | **5. Phỏng vấn điền dã xã hội học** | `interview_01.m4a` | `multimedia_transcript_dossier` (`interview_fieldwork`) | `transcriber` (`verbatim=True`, `Phỏng vấn viên/Người trả lời`) -> `--anonymize-pii` (`[INFORMANT_01]`) | `DOCX` biên bản nguyên văn sạch PII + `CSV` (UTF-8 BOM) sẵn sàng nhập NVivo/ATLAS.ti |
 | **6. Kho nén tư liệu hỗn hợp** | `dossier_2026.zip` (PDF + DOCX + CSV + MP3) | Tự phân loại từng tệp thành phần | Giải nén hộp cát đệ quy + checkpoint `.kas_jobs/` -> hợp nhất Literature Matrix & GraphRAG | `XLSX` Literature Matrix + `Second Brain` liên kết chéo + gói lưu trữ `RO-Crate` (`SHA-256`) |
 
+### 11.6. Cơ Chế Tạo Câu Hỏi Trắc Nghiệm Tiền Xử Lý (`Adaptive Pre-Flight Multiple-Choice Engine` — `studio/core/preflight.py`)
+
+Trước khi chạy các tác vụ tốn thời gian/tài nguyên (số hóa PDF nhiều trang, gỡ băng bài giảng/video dài, dịch thuật song ngữ, xử lý kho nén hỗn hợp hoặc đổi tên/cách ly hàng loạt), KAS triển khai **Cơ chế Tạo Câu Hỏi Trắc Nghiệm Thích Ứng (`v1.1.0`)** giúp người dùng chốt chính xác toàn bộ cấu hình xử lý chỉ trong **1 lượt chọn `3–5` giây**, chấm dứt tình trạng hệ thống đoán sai mặc định hoặc hỏi tự do lan man nhiều vòng:
+
+#### 11.6.1. Nguyên Lý "Quét Trước — Chỉ Hỏi Điều Mơ Hồ" & 4 Luật Chống Mệt Mỏi
+- **Quét nhanh chỉ-đọc (`< 150 ms`, `0` chi phí AI):** `build_preflight_questionnaire()` đọc siêu dữ liệu, magic-bytes, số trang/thời lượng, tỷ lệ lớp chữ PDF (native vs scan vs hỗn hợp), dự đoán ngôn ngữ & thể loại (`ContentGenre` / `AudioGenre`) kèm độ tin cậy `confidence`, kiểm tra động cơ cục bộ khả dụng và ước tính thời gian + token (`kas studio estimate`).
+- **4 Luật Chống Hỏi Thừa (Zero-Fatigue Adaptive Pruning):**
+  1. **Tự bỏ qua (`auto_skip`) mọi tham số đã rõ:** Bất kỳ câu hỏi nào đã có giá trị tường minh từ cờ CLI, tham số MCP, câu lệnh chat hoặc chỉ có 1 lựa chọn khả dĩ sẽ bị loại tự động khỏi phiếu hỏi.
+  2. **Trần cứng `2–5` câu hỏi trong ĐÚNG 1 lượt duy nhất:** Gom trọn các điểm cần quyết định thành 1 bảng trắc nghiệm gọn, tuyệt đối không hỏi từng câu rải rác qua nhiều vòng hội thoại.
+  3. **Luôn đặt phương án `(Đề xuất)` đứng đầu:** Suy luận trực tiếp từ kết quả quét thực tế + thói quen lưu trong `ExperienceStore`, cho phép người dùng xác nhận tức thì bằng `Enter` (CLI) hoặc `"OK"` / chọn tất cả đề xuất (AI chat).
+  4. **Tự động tắt trong luồng tự động hóa:** Khi phát hiện cờ `--yes`, `--profile <saved_name>`, hoặc luồng phi tương tác (`!sys.stdin.isatty()` trong CI/cron), bỏ qua bước hỏi và áp dụng cấu hình an toàn (`read_only` / `allow_cloud_egress=False`).
+
+#### 11.6.2. Ma Trận 5 Nhóm Câu Hỏi Trắc Nghiệm Động Theo Ngữ Cảnh Nguồn
+
+| Thứ tự | Mã câu hỏi (`question_id`) | Kiểu chọn | Điều kiện kích hoạt | Các phương án trắc nghiệm sinh động theo kết quả quét (`(Đề xuất)` đứng đầu) |
+| ---: | --- | --- | --- | --- |
+| **1** | `content_genre` / `audio_genre` | `single_select` | Khi chưa chỉ định `--content-genre` / `--genre` hoặc `confidence < 0.90` | **Tự thích ứng theo nguồn:** hiện `6` thể loại `AudioGenreProfile` (nếu là âm thanh/video), `8` thể loại `ContentGenreProfile` (nếu là tài liệu/ảnh/web/code), hoặc phạm vi tác vụ kho (`dry_run` / chuẩn hóa tên / cách ly trùng lặp / nhập Zotero). |
+| **2** | `lang_translate` | `single_select` | Khi nguồn có văn bản/lời nói và chưa chốt chế độ dịch | `(A)` Giữ nguyên ngôn ngữ gốc (NFC-Safe, khóa công thức); `(B)` Tự nhận diện đa ngôn ngữ & chuyển mã (`auto`, `99+` ngôn ngữ); `(C)` Dịch toàn văn sang ngôn ngữ đích (`translated_only`); `(D)` Song ngữ đối chiếu 2 cột (`bilingual_side_by_side`) hoặc xen dòng (`bilingual_interlinear`) + phụ đề kép `.srt`/`.vtt`. |
+| **3** | `output_formats` | `multi_select` | Khi chưa truyền tường minh `--formats` | **Lọc thông minh `4–6` định dạng phù hợp nhất với thể loại** thay vì liệt kê tràn lan 16 định dạng (vd: STEM -> `DOCX OMML`, `PDF`, `XLSX`, `BIB`, `LaTeX`, `Second Brain`; Audio/Video -> `DOCX+MD gắn mốc`, `SRT/VTT`, `Second Brain`, `Mindmap SVG`; Pháp lý/Điền dã -> `DOCX NĐ30/Nguyên văn`, `CSV UTF-8 BOM`, `Searchable PDF`). |
+| **4** | `engine_tier` | `single_select` | Khi tệp lớn (`>= 20` trang / `>= 15` phút / PDF scan / nhiều công thức) | Hiển thị kèm **ước tính thời gian & token**: `(A)` Cục bộ nhanh miễn phí (Tier 0/1, `0` gửi dữ liệu ngoài); `(B)` Cục bộ chuyên sâu (Tier 2: `Granite-Docling`/`UniMERNet`/`PhoWhisper`/`pyannote`/`Ollama`); `(C)` Hỗn hợp Kiểm định AI (`hybrid_verify` / MCP Sampling có trần `--max-tokens`). |
+| **5** | `privacy_post` | `multi_select` | **Chỉ hiện khi kích hoạt ngữ cảnh** (phỏng vấn/PII, bài giảng có slide, băng cũ nhiễu, ghi vào kho) | Tích chọn tùy ý: `Ẩn danh PII (--anonymize-pii, chuẩn NĐ 13/GDPR)`, `Khớp bộ slide PDF/PPTX đính kèm`, `Phục chế âm thanh băng cũ + cờ needs_review`, `Đăng ký thẳng SQLite & dựng GraphRAG`, `Chỉ chạy thử xem trước (dry_run)`. |
+
+#### 11.6.3. Bốn Kênh Hiển Thị Từ Một Lược Đồ JSON Duy Nhất (`PreflightQuestionnaire`)
+1. **Kênh 1 · MCP `2026-07-28` Native Elicitation (`elicitation/create`):** `questionnaire_to_mcp_elicitation_schema()` biên dịch trực tiếp phiếu hỏi sang flat JSON Schema (`string`/`enum`/`boolean`/`array`) chuẩn giao thức MCP để máy chủ yêu cầu hộp thoại lựa chọn gốc từ MCP Host.
+2. **Kênh 2 · AI Platform Native Choice UI & Cú Pháp Trả Lời Ngắn (Antigravity `ask_question`, Claude, ChatGPT, Cursor, Gemini):** Khi Host không dùng `elicitation/create` hoặc chạy Track-2 `digitizer_ssot`, công cụ trả về JSON `PreflightQuestionnaire` (`preflight_only=True`) để AI hiển thị ngay widget trắc nghiệm gốc hoặc bảng đánh số cho phép người dùng gõ cực ngắn (ví dụ `"1A 2D 3A,B"` hoặc `"OK"`).
+3. **Kênh 3 · CLI Tương Tác Thuần Stdlib (`--interactive`):** Chạy 100% thư viện chuẩn trên Windows PowerShell, Linux và macOS (0 phụ thuộc nặng): chọn bằng phím số `1–9`, chọn nhiều `1,3`, bấm `Enter` nhận toàn bộ `(Đề xuất)`, tự tắt an toàn trong script/CI (`!isatty()`).
+4. **Kênh 4 · Hồ Sơ Lưu Sẵn & Học Thói Quen (`--save-profile` / `--profile` + `ExperienceStore`):** Lưu bộ lựa chọn đã chốt thành hồ sơ đặt tên (ví dụ `thesis_stem_vi`, `fieldwork_pii_safe`, `bilingual_panel_en_vi`); những lần sau chỉ hỏi 1 câu xác nhận *"Dùng lại hồ sơ `thesis_stem_vi`?"* hoặc chạy thẳng với `--profile thesis_stem_vi --yes`.
+
+#### 11.6.4. Rào Chắn Bảo Mật Chống Tiêm Lựa Chọn (Enum-Locked Anti-IPI Guard)
+- **Khóa Enum Cứng (Chống OWASP ASI01/ASI02):** Mọi tiêu đề/đoạn mẫu trích từ tệp đầu vào để hiện tóm tắt trong phiếu hỏi bắt buộc qua `fence_untrusted_content()` & `scan_untrusted_content_ipi()`. Toàn bộ `question_id` và `option_id` chỉ lấy từ danh mục enum tĩnh trong `studio/core/preflight.py` — nội dung tệp đầu vào **tuyệt đối không thể tự tạo câu hỏi hay tiêm phương án lạ** (như bật cloud egress hay đổi đường dẫn ghi ngoài `VaultRootJail`).
+- **Mặc Định An Toàn Tuyệt Đối:** Các phương án nhạy cảm (`allow_cloud_egress=True`, `dry_run=False` trên thao tác ghi/xóa hàng loạt) **cấm đặt `recommended=True`**, luôn bắt buộc người dùng tự chọn tường minh.
+
 ---
 
 ## 12. Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars, OAuth 2.1 (`RFC 9728/8707`) & Đối Chiếu OWASP Agentic AI Top 10
@@ -678,7 +771,7 @@ Mọi định dạng đầu ra đều phát sinh từ cùng một `CanonicalDocu
 
 ### 13.1. Đồng Tiến Hóa `digitizer_ssot/` (100% Stdlib, Apache-2.0)
 Track-2 luôn tiến hóa song hành với lõi Python nhưng giữ độc lập tuyệt đối 100% thư viện chuẩn để chạy trực tiếp trên ChatGPT, Claude, Gemini, Antigravity, Codex, Cursor:
-- **`SSOT v1.1.0`:** Bổ sung hướng dẫn chuẩn hóa nhập thư mục Zotero, lược đồ **8 thể loại nội dung (`ContentGenreProfile`)** & 6 thể loại gỡ băng đa ngôn ngữ trong `source-audio-video`, quy ước đầu vào Video/ODT/IPYNB/TeX & quy trình MCP Sampling 1 bước.
+- **`SSOT v1.1.0`:** Bổ sung hướng dẫn chuẩn hóa nhập thư mục Zotero, **Giao thức Trắc nghiệm Tiền xử lý (`Preflight Multiple-Choice Protocol`)** trong `orchestration-patterns.md` & `tool-interface-contract.md`, lược đồ **8 thể loại nội dung (`ContentGenreProfile`)** & 6 thể loại gỡ băng đa ngôn ngữ trong `source-audio-video`, quy ước đầu vào Video/ODT/IPYNB/TeX & quy trình MCP Sampling 1 bước.
 - **`SSOT v1.2.0` (`IR 1.1.0`):** Nâng cấp skill `digitizer-tables-formulas` (môi trường `align`/`cases`/Dirac/SI), `digitizer-multilingual-translation` (quy ước Translation Memory & phụ đề song ngữ `.srt`/`.vtt`), quy ước đầu ra `xlsx`/`bib`/`csl_json`/`pdf_a`/`odt`, và thêm skill `digitizer-lecture-slide-alignment` (khớp slide + quy chuẩn 6 thể loại âm thanh).
 - **`SSOT v1.3.0` (`IR 1.2.0`):** Thêm skill `digitizer-hipporag-triple-curation` chuẩn hóa trích xuất bộ ba thực thể học thuật không ảo giác & đóng gói lưu trữ `RO-Crate`.
 - **`SSOT v2.0.0` (`IR 2.0.0`):** Chuẩn hóa schema đầu ra cho 4 MCP Apps Sidecars (giữ bộ đọc tương thích ngược 100% với `IR 1.x`).
@@ -726,7 +819,7 @@ flowchart TD
         WP11["WP-1.1: core/constants.py & 0 mutable sc.*"]
         WP12["WP-1.2: Zotero Read-Only Bridge"]
         WP13["WP-1.3: Multilingual 99+ & 6-Genre Audio Profiles"]
-        WP14["WP-1.4: MCP Progressive + Sampling + Elicitation"]
+        WP14["WP-1.4: Preflight Quiz Engine + MCP Progressive/Sampling/Elicitation"]
         WP15["WP-1.5: Hypothesis Fuzzing & Experience Drafts"]
         WP16["WP-1.6: PyPI OIDC & Plugin SDK Template"]
         WP17["WP-1.7: 8 Content Genres, Video & Universal Input Parity"]
@@ -783,7 +876,7 @@ flowchart TD
 | **`WP-1.1`** | `v1.1.0` | `core/constants.py` (mới), `core/config.py`, `ops/{inspector,ingestor,indexer,transfer,dedup,auditor,reporter,explorer}.py`, `cli/commands/vault_cmds.py`, `ai/mcp_server.py` (`714 -> <= 660L`) | `-50 LOC` | `0` biến `sc.*` khả biến toàn kho (cưỡng chế AST trong `verify_security_gate.py`); mọi tệp `src/` `<= 700 LOC`. |
 | **`WP-1.2`** | `v1.1.0` | `ops/zotero_bridge.py` (mới), `cli/commands/vault_cmds.py`, `ai/tool_domains/core_vault_rag.py` | `+280 LOC` | Truy vấn EAV `zotero.sqlite` (`itemData/itemDataValues/fieldsCombined/itemAttachments/deletedItems`) với `?mode=ro&immutable=1` + fallback chụp tạm trên Windows, giải mã `storage:<file>`. |
 | **`WP-1.3`** | `v1.1.0` | `studio/audio/profiles.py` (mới), `studio/audio/transcriber.py` (`690 -> <= 620L`), `store/schema_v1.py`, `studio/core/engines.py` | `+190 LOC` | Tách `AudioGenreProfile` (6 thể loại học thuật), hỗ trợ `99+` ngôn ngữ + code-switching (`large-v3-turbo` INT8 MIT + tùy chọn `PhoWhisper` MIT), nhận diện ngôn ngữ từng phân đoạn + mốc chương đa ngữ, bổ sung cột additive `media_segments` (`detected_language`, `genre_profile`, `speaker_role`, `confidence`, `needs_review`); mọi tệp `<= 700 LOC`. |
-| **`WP-1.4`** | `v1.1.0` | `ai/mcp_server.py`, `python_mcp_hub/{server,connect}.py`, `studio/core/translator.py` | `+240 LOC` | Test JSON-RPC `sampling/createMessage` & `elicitation/create` + fallback an toàn khi client không hỗ trợ. |
+| **`WP-1.4`** | `v1.1.0` | `studio/core/preflight.py` (mới, `<= 320L`), `ai/mcp_server.py`, `python_mcp_hub/{server,connect}.py`, `studio/core/translator.py`, `studio/cli.py` | `+340 LOC` | Triển khai `PreflightQuestionnaire` (probe `< 150 ms`, 5 nhóm câu hỏi trắc nghiệm thích ứng, 4 luật auto-skip, 4 kênh hiển thị MCP `elicitation/create` / AI Host JSON / CLI `--interactive` / `--profile`, khóa enum chống IPI); test JSON-RPC `sampling/createMessage` & `elicitation/create` + fallback an toàn. |
 | **`WP-1.5`** | `v1.1.0` | `ops/experience_store.py`, `tests/test_fuzz_security_and_formulas.py` (mới) | `+220 LOC` | `>= 2,000` ca fuzzing `hypothesis` 0 lỗi; luồng đề xuất `draft -> approve -> active` hoạt động kèm Redaction Gate. |
 | **`WP-1.6`** | `v1.1.0` | `.github/workflows/publish-pypi.yml` (mới), `docs/PLUGIN_SDK_TEMPLATE.md` (mới) | `+180 LOC` | Dry-run build `twine check` / wheel metadata chuẩn PEP 621 cho core + 2 plugin chính thức. |
 | **`WP-1.7`** | `v1.1.0` | `studio/core/genres.py` (mới), `studio/ingestors/video_ingestor.py` (mới), `studio/ingestors/structured_parsers.py` (mới), `studio/pipelines/studio.py` | `+340 LOC` | Triển khai `8` thể loại `ContentGenreProfile` + bộ phân loại tự động; đóng lỗ hổng Video (`.mp4/.mkv/.webm` + `TimeROI` + keyframe slide), nối hoàn chỉnh `.djvu/.mobi/.fb2/.doc`, thêm parser stdlib `.odt/.ods/.odp`, `.ipynb`, `.tex`/`.bib` và `.tiff` đa trang; bổ sung `verify_html`/`verify_markdown`/`verify_subtitles`/`verify_svg` trong `qa.py`. |
@@ -891,6 +984,7 @@ Trong môi trường đại học và viện nghiên cứu, tính xác thực, �
 
 ### 20.2. Trải Nghiệm Khởi Tạo (DX/UX) & Khả Năng Tiếp Cận (`WCAG 2.2 AA`)
 - **Mục tiêu Thời gian Đạt Giá trị Đầu tiên (`TTFV < 120 giây`):** Từ lúc chạy `pip install karius-academic-system` (hoặc `uvx`) -> `kas-connect install` -> `kas vault init` -> truy vấn Hybrid RAG & dựng công thức OMML đầu tiên mất dưới 2 phút.
+- **Trải Nghiệm Lựa Chọn Trắc Nghiệm 1 Lượt Không Mệt Mỏi (`Preflight Quiz`):** Trước tác vụ lớn, người dùng chỉ cần xác nhận `2–5` câu hỏi trắc nghiệm có sẵn `(Đề xuất)` (bằng `Enter`, click widget AI Host, hoặc gõ tắt `"1A 2D 3A,B"` / `"OK"`) và có thể lưu thành `--profile` tái dùng cho mọi lần sau.
 - **Chẩn đoán Có Hướng dẫn Hành động:** Mọi thông báo lỗi CLI song ngữ VI/EN đều kèm mã lỗi và lệnh khắc phục gợi ý; bổ sung `kas doctor --fix` (tự tạo thư mục thiếu, sửa quyền, chạy `maintain_db`) và sinh auto-completion cho `PowerShell`, `bash`, `zsh` (`v1.1`–`v1.2`).
 - **Tiêu chuẩn Tiếp cận `WCAG 2.2 AA`:**
   - Mọi sơ đồ và biểu đồ SVG sinh bởi `studio/visuals/` (`v1.1`–`v1.2`) tự động gắn `<title>`, `<desc>`, `role="img"`, `aria-labelledby` cho trình đọc màn hình, đồng thời hỗ trợ bảng màu **Okabe-Ito** an toàn cho người khiếm thị màu (colorblind-safe palette).
@@ -954,7 +1048,7 @@ Một phiên bản **chỉ được phép chuyển sang chặng kế tiếp** kh
 
 | Cổng chuyển pha | Điều kiện `Go` bắt buộc (Tất cả phải đạt 100%) |
 | --- | --- |
-| **`Gate 1` (`v1.0 -> v1.1`)** | `0` biến `sc.*` khả biến; toàn bộ `src/` `<= 700 LOC`; `zotero_bridge` xanh trên cả Windows & Linux; `AudioGenreProfile` (6 thể loại/99+ ngôn ngữ) & `ContentGenreProfile` (8 thể loại + Video/ODT/IPYNB/TeX) pass 100%; fuzzing `hypothesis` 0 lỗi; phát hành PyPI OIDC & `uvx` kiểm chứng thành công. |
+| **`Gate 1` (`v1.0 -> v1.1`)** | `0` biến `sc.*` khả biến; toàn bộ `src/` `<= 700 LOC`; `zotero_bridge` xanh trên cả Windows & Linux; `PreflightQuestionnaire` (4 kênh hiển thị + khóa enum chống IPI), `AudioGenreProfile` (6 thể loại/99+ ngôn ngữ) & `ContentGenreProfile` (8 thể loại + Video/ODT/IPYNB/TeX) pass 100%; fuzzing `hypothesis` 0 lỗi; phát hành PyPI OIDC & `uvx` kiểm chứng thành công. |
 | **`Gate 2` (`v1.1 -> v1.2`)** | Siết CI `CC <= 15` xanh 100%; `KAS-VN-DocBench Real` đạt `CER < 1.5%`, `OMML Round-Trip >= 98%`, `TEDS >= 0.92`; `16/16` bộ `verify_*` đầu ra xanh; `rag_scale_bench 100k` đạt `p95 < 25 ms`; `translation_memory` & OpenAlex opt-in hoạt động ổn định. |
 | **`Gate 3` (`v1.2 -> v1.3`)** | HippoRAG 2 nâng Multi-hop `Recall@10 >= +20%`; `HLC + Merkle-DAG` diff `< 200 ms` / `10k` bản ghi; `Evo-Memory` đạt `Regret Reduction >= 35%` & `Poisoning Resilience = 100%`; `RO-Crate` exit export xác minh SHA-256 100%. |
 | **`Gate 4` (`v1.3 -> v2.0`)** | 4 MCP Apps Sidecars đạt kiểm định CSP/XSS, WCAG 2.2 AA & Playwright E2E; OAuth 2.1 RFC 9728/8707 pass kiểm thử bảo mật; `schema_v2` nâng cấp không mất dữ liệu từ mọi DB `v1.x`; siết CI `CC <= 12`, `LOC <= 600`, coverage `>= 85%`. |
@@ -967,4 +1061,4 @@ Một phiên bản **chỉ được phép chuyển sang chặng kế tiếp** kh
 Khi bắt đầu chu kỳ phát triển tiếp theo, đội ngũ / hệ thống AI sub-agent có thể khởi chạy ngay theo đúng thứ tự chuẩn bị sẵn:
 1. Mở `docs/adr/ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md` (cùng bổ sung `CONTRIBUTING.md`, `SECURITY.md`).
 2. Thực thi trước **`WP-1.1`** (tách `core/constants.py`, xóa sạch `89` biến `sc.*` khả biến, hạ `ai/mcp_server.py` từ `714` xuống `<= 660 LOC`, bật cổng khóa `LOC <= 700` & `0 mutable sc.*` trong `scripts/verify_security_gate.py`).
-3. Sau khi `WP-1.1` xanh, chạy song song các nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Gỡ băng Đa ngôn ngữ `99+` & 6 Thể loại `AudioGenreProfile`)** -> **`WP-1.7` (8 Thể loại `ContentGenreProfile`, Video/ODT/IPYNB/TeX/Ebook Parity & Verifiers)**, **`WP-1.4` (MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC, Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
+3. Sau khi `WP-1.1` xanh, chạy song song các nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Gỡ băng Đa ngôn ngữ `99+` & 6 Thể loại `AudioGenreProfile`)** -> **`WP-1.7` (8 Thể loại `ContentGenreProfile`, Video/ODT/IPYNB/TeX/Ebook Parity & Verifiers)**, **`WP-1.4` (Cơ chế Trắc nghiệm Tiền xử lý `PreflightQuestionnaire` + MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC, Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
