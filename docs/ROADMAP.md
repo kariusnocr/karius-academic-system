@@ -45,7 +45,7 @@ KAS không thay thế trình soạn thảo ghi chú hay trình quản lý thư m
 | Tiêu chí | Zotero | Obsidian | Cụm RAG đám mây / nặng | **Karius Academic System (`KAS`)** |
 | --- | --- | --- | --- | --- |
 | **Vai trò cốt lõi** | Quản lý thư mục trích dẫn & PDF | Soạn thảo Markdown & liên kết tay | Hỏi-đáp trên Vector DB / Cloud API | **Động cơ 3 Trụ cột Local-First + MCP `2026+` cho mọi AI Agent** |
-| **Số hóa, Công thức OMML & Gỡ băng** | Không có | Phụ thuộc plugin rời rạc | Tách rời, dễ vướng cloud/AGPL | **Tích hợp gốc: Word OMML, HTML5 MathML, `\ce{}`, SI, NFC-Safe, VAD tiếng Việt** |
+| **Số hóa, Công thức OMML & Gỡ băng** | Không có | Phụ thuộc plugin rời rạc | Tách rời, dễ vướng cloud/AGPL | **Tích hợp gốc: Word OMML, HTML5 MathML, `\ce{}`, SI, NFC-Safe, gỡ băng `99+` ngôn ngữ & `6` thể loại** |
 | **Dịch thuật IR & Phương tiện Học thuật** | Không có | Không có | Dịch phẳng dễ vỡ công thức & bảng | **Dịch bảo toàn IR + Glossary + 3 chế độ song ngữ + APA 7th / SVG+Mermaid / Biểu đồ** |
 | **Hạ tầng vận hành** | Desktop Electron/Firefox | Desktop Electron | Docker, Neo4j/Qdrant/Milvus | **100% Pure-Python, 1 tệp SQLite WAL, khởi động `1.39 ms`, 0 daemon bắt buộc** |
 | **Quan hệ tích hợp với KAS** | **Nguồn đồng bộ chỉ-đọc (`v1.1`)** | **Đầu ra & đồng bộ 2 chiều (`.md`, `.base`, `.canvas`)** | KAS thay thế gọn bằng SQLite + `sqlite-vec` + PPR | **Xương sống nối thẳng Antigravity, Claude, Codex, Cursor, Gemini, Windsurf** |
@@ -55,8 +55,8 @@ KAS không thay thế trình soạn thảo ghi chú hay trình quản lý thư m
 | Nhóm người dùng | Đầu vào thực tế | Chuỗi xử lý KAS (`v1.0 -> v2.0`) | Đầu ra học thuật kiểm chứng được |
 | --- | --- | --- | --- |
 | **1. Học giả & Nghiên cứu sinh STEM** | PDF 2 cột nhiều phương trình, `.docx` chứa OMML, bảng số liệu CSV/XLSX, thư viện Zotero | `zotero_bridge` -> `ooxml`/`Granite-Docling`/`UniMERNet` -> `formulas.py` (OMML/SI/SymPy QA) -> `visuals` (APA 7th, `error_bar`, `forest_plot`) -> `citations` (OpenAlex) + `kg_triples` | Tệp `.docx` chứa công thức OMML nhấp đúp sửa được, Literature Review Matrix, đồ thị đồng trích dẫn & suy luận đa bước |
-| **2. Nhà nghiên cứu Nhân văn & Đa ngôn ngữ** | Sách scan tiếng Việt, Hán–Việt, Pháp, Anh, CJK, cổ ngữ (16 hệ chữ) nhiều chú thích chân trang | `ocr_pipeline` + `faithful_cleaner` (NFC-Safe, `PersonalLexicon`) -> `translator.py` (`AcademicGlossary` + `translation_memory`) -> `Auto-Linking` + `GraphRAG v2` | Ấn phẩm song ngữ đối chiếu 2 cột (DOCX/HTML5/PDF) giữ nguyên chú thích, truy hồi xuyên ngôn ngữ chuẩn xác |
-| **3. Giảng viên & Sinh viên** | Ghi âm bài giảng tiếng Việt 60–180 phút + bộ slide PDF/PPTX | `transcriber.py` (`large-v3-turbo` + Silero VAD + `lecture_mode=True`) -> `align_slides_to_transcript` -> `diagrams.py` (Mindmap/Timeline) -> `second_brain_exporter` | Biên bản bài giảng gắn mốc `[HH:MM:SS]` khớp từng slide, sơ đồ tổng kết chương, ghi chú nối thẳng vào CSDL |
+| **2. Nhà nghiên cứu Nhân văn, Điền dã & Đa ngôn ngữ** | Sách scan tiếng Việt, Hán–Việt, Pháp, Anh, CJK, cổ ngữ (16 hệ chữ), băng phỏng vấn định tính & tư liệu truyền miệng | `ocr_pipeline` / `transcriber` (`interview_fieldwork`, `oral_history_archival`, `--anonymize-pii`) -> `faithful_cleaner` (NFC-Safe, `PersonalLexicon`) -> `translator.py` (`AcademicGlossary` + `translation_memory`) -> `Auto-Linking` + `GraphRAG v2` | Ấn phẩm & biên bản song ngữ đối chiếu 2 cột (DOCX/HTML5/PDF) giữ nguyên chú thích, nguyên văn định tính ẩn danh PII, truy hồi xuyên ngôn ngữ chuẩn xác |
+| **3. Giảng viên, Sinh viên & Hội nghị Quốc tế** | Ghi âm/video 60–180 phút đa ngôn ngữ & đa thể loại (bài giảng đơn/song ngữ, seminar phản biện Q&A, tọa đàm quốc tế, podcast khoa học) + bộ slide PDF/PPTX | `transcriber.py` + `profiles.py` (`99+` ngôn ngữ + code-switching + `6` hồ sơ thể loại `AudioGenreProfile` + Silero VAD) -> `align_slides_to_transcript` -> `translator.py` (phụ đề song ngữ `.srt`/`.vtt`) -> `diagrams.py` -> `second_brain_exporter` | Biên bản đa ngôn ngữ gắn mốc `[HH:MM:SS]` khớp từng slide & vai trò diễn giả, phụ đề song ngữ, sơ đồ tổng kết chương nối thẳng vào CSDL |
 | **4. Kỹ sư & Nhóm làm việc AI-First** | Kho tài liệu lớn đa thiết bị + phiên làm việc liên tục trên Antigravity / Claude / Codex / Cursor | MCP Progressive (`-92.5%` tokens) + Sampling/Elicitation + **MCP Apps Sidecars** + **Experience Store** (`kas://experience/context`) + Merkle Sync | AI tự động nạp bài học liên quan, không lặp lại lỗi cũ, duyệt trực quan an toàn 0 RCE, đồng bộ đa máy O(log N) |
 
 ---
@@ -89,9 +89,9 @@ Toàn bộ mục tiêu kỹ thuật của lộ trình được neo trên số đ
 ## 3. Bốn Làn Sóng Công Nghệ SOTA 2025–2026 & Nguyên Tắc Tiếp Thu
 
 1. **Single-File Associative GraphRAG (`SQLite + sqlite-vec + HippoRAG 2`, ICML 2025):** Khác với HippoRAG 1 (dễ suy giảm độ chính xác trên truy vấn sự kiện đơn giản), **HippoRAG 2** hợp nhất đồng thời **Passage Nodes** (đoạn văn dày đặc) và **Phrase/Triple Nodes** (thực thể thưa) trong cùng 1 đồ thị SQLite nối bằng 3 loại cạnh (`contains`, `triple`, và cạnh đồng nghĩa `synonym` theo ngưỡng cosine), kết hợp lọc **Recognition Memory** loại bỏ hạt giống thực thể nhiễu trước khi chạy **Personalized PageRank ($\alpha = 0.15$)** và chấm lại bằng vector lượng tử hóa `int8` (nhỏ hơn 4x) / `binary` (nhỏ hơn 32x) -> `float32` exact rescore.
-2. **Mô Hình Tài Liệu & Giọng Nói Giấy Phép MIT/Apache-2.0 (`Granite-Docling-258M`, `UniMERNet`, `PhoWhisper`, `Whisper large-v3-turbo`):**
+2. **Mô Hình Tài Liệu & Giọng Nói Đa Ngôn Ngữ Giấy Phép MIT/Apache-2.0 (`Granite-Docling-258M`, `UniMERNet`, `Whisper large-v3-turbo`, `PhoWhisper`, `SenseVoice/FunASR`):**
    - **`Granite-Docling-258M` (IBM, MIT License):** Mô hình VLM hiểu tài liệu siêu nhỏ gọn `258M` tham số, chạy được ngay trên CPU/Edge để phân tích bố cục 2 cột, bảng biểu và công thức sang chuỗi có cấu trúc thay thế chuỗi OCR rời rạc.
-   - **`PhoWhisper` (VinAI, MIT License) + `faster-whisper` `large-v3-turbo` (MIT):** Kết hợp song song cho gỡ băng bài giảng — `large-v3-turbo` INT8 cho bài giảng song ngữ Anh–Việt (code-switching) và `PhoWhisper` chuyên sâu cho bài giảng thuần Việt đa vùng miền & thuật ngữ học thuật.
+   - **Hệ động cơ ASR Đa ngôn ngữ (`99+` ngôn ngữ) & Đa thể loại:** Kết hợp **`faster-whisper` `large-v3-turbo` INT8 (MIT)** làm nền phổ quát hỗ trợ `99+` ngôn ngữ, tự nhận diện ngôn ngữ từng phân đoạn (`language="auto"`) và **chuyển mã trong câu / liên đoạn (code-switching)**; bổ sung adapter chuyên sâu **`PhoWhisper` (VinAI, MIT)** cho tiếng Việt đa vùng miền & tư liệu truyền miệng, cùng tùy chọn **`SenseVoice` / `FunASR` (MIT/Apache-2.0)** cho âm thanh Đông Á (`zh`/`ja`/`ko`/`yue`) tốc độ cao, thích ứng theo **`6` hồ sơ thể loại học thuật (`AudioGenreProfile`)** thay vì chỉ chế độ độc thoại đơn ngữ.
    - **`UniMERNet` (OpenDataLab, MIT/Apache-2.0):** Chuyên trị vùng ảnh công thức scan mờ/viết tay phức tạp. Tuyệt đối tránh `MinerU`/`PyMuPDF` (AGPL) và `Surya`/`Texify` (GPLv3).
    - Toàn bộ các mô hình trên chỉ tích hợp dạng **optional adapter nạp lười**, giữ lõi cài mặc định nhẹ `0` phụ thuộc nặng.
 3. **MCP `2026-07-28` Cộng Tác Hai Chiều (`Progressive Discovery`, `Sampling`, `Elicitation`, `MCP Apps ui://`, `OAuth 2.1 RFC 9728/8707`):** Tiết kiệm `-92.5%` token khởi động (`3,070 B`), chuẩn hóa hộp thoại xác nhận `elicitation/create` cho thao tác ghi hàng loạt, gọi ngược LLM chủ nhà qua `sampling/createMessage`, trả về giao diện sidecar hộp cát chuẩn `ui://` (`mimeType: "text/html+mcp"`), và bảo vệ cổng nhóm bằng OAuth 2.1 chuẩn **RFC 9728** (`/.well-known/oauth-protected-resource`) + **RFC 8707** (`resource` indicator chống tấn công confused-deputy token replay) thuần stdlib Python (0 FastAPI/uvicorn).
@@ -106,8 +106,8 @@ Toàn bộ mục tiêu kỹ thuật của lộ trình được neo trên số đ
 ```mermaid
 flowchart LR
     V10["v1.0.0 Genesis (Hien tai · 3 Tru cot + 7-Layer DAG + OMML + Translator + Visuals + Experience Store)"]
-    V11["v1.1.0 · Thang 1-2 (0 mutable sc.* + PyPI/uvx + Zotero Bridge + Whisper turbo + MCP Sampling/Elicitation + Fuzzing)"]
-    V12["v1.2.0 · Thang 3-5 (OMML+ + Granite-Docling/UniMERNet + Translation Memory + Slide-Audio Align + OpenAlex + DocBench Real)"]
+    V11["v1.1.0 · Thang 1-2 (0 mutable sc.* + PyPI/uvx + Zotero Bridge + Multilingual/6-Genre Audio + MCP Sampling/Elicitation + Fuzzing)"]
+    V12["v1.2.0 · Thang 3-5 (OMML+ + Granite-Docling/UniMERNet + Translation Memory + Slide-Align & Dual-Subtitles + OpenAlex + DocBench Real)"]
     V13["v1.3.0 · Thang 6-10 (HippoRAG 2 kg_triples + Late-Interaction Rerank + Merkle-DAG Sync + Evo-Memory + Obsidian Bases/Canvas)"]
     V20["v2.0.0 · Thang 12-18 (4 Read-Only MCP Apps Sidecars + OAuth 2.1 Team Gateway + Plugin API v2.2 + CC<=12 / <=600L)"]
 
@@ -121,8 +121,8 @@ flowchart TB
     L6["L6 · Hub & Ecosystem: OAuth 2.1 Opt-In (v2.0) | PyPI OIDC & Plugin SDK Template (v1.1) | SSOT v1.1..v2.0"]
     L5["L5 · Interface: MCP Progressive + Elicitation + Sampling (v1.1) | 4 Read-Only MCP Apps Sidecars (v2.0) | Dynamic kas://experience/context (v1.3)"]
     L4["L4 · Domain Ops & RAG: zotero_bridge (v1.1) | OpenAlex Citation Graph (v1.2) | HippoRAG 2 kg_triples + Late-Interaction Rerank (v1.3) | merkle_sync + Evo-Memory (v1.3)"]
-    L3["L3 · Studio Engines: Whisper large-v3-turbo (v1.1) | OMML+ & Granite-Docling/UniMERNet + Translation Memory + Slide-Audio Align + Charts/Diagrams+ (v1.2)"]
-    L2["L2 · Persistence & Readers: translation_memory + citation_edges (v1.2) | kg_triples + merkle_nodes + int8 sqlite-vec (v1.3) | Clean schema_v2 (v2.0)"]
+    L3["L3 · Studio Engines: audio/profiles.py 99+ Langs & 6 Genres (v1.1) | OMML+ & Granite-Docling/UniMERNet + Translation Memory + Slide-Align/Dual-Sub + Charts/Diagrams+ (v1.2)"]
+    L2["L2 · Persistence & Readers: media_segments +lang/genre (v1.1) | translation_memory + citation_edges (v1.2) | kg_triples + merkle_nodes + int8 sqlite-vec (v1.3) | Clean schema_v2 (v2.0)"]
     L1["L1 · Core Contracts: core/constants.py + 100% VaultContext DI (v1.1) | Plugin API v2.2 register_mcp_apps (v2.0)"]
     L0["L0 · Foundation: Multilingual 16-Script + Zero-Leak Redaction + Fuzz-Hardened IPI/NFC Guards (v1.1)"]
 
@@ -136,8 +136,8 @@ flowchart TB
 
 | Hợp đồng | `v1.0.0` | `v1.1.0` | `v1.2.0` | `v1.3.0` | `v2.0.0` |
 | --- | --- | --- | --- | --- | --- |
-| **SQLite (`kas.db`)** | `schema_v1` (`54` bảng) | Giữ nguyên DDL | Additive: `+translation_memory`, `+citation_edges` | Additive: `+kg_triples`, `+merkle_nodes` (sao lưu `.bak` tự động) | `schema_v2` sạch (ngừng tạo 9 bảng di sản trên kho mới; tự nâng cấp không mất dữ liệu từ `v1.x`) |
-| **Canonical IR (`SSOT`)** | `IR 1.0.0` | `IR 1.0.0` | `IR 1.1.0` (`+equation_label`, `+slide_ref`, `+tm_hit`) | `IR 1.2.0` (`+extracted_triples`) | `IR 2.0.0` (bộ nạp đọc ngược 100% `IR 1.x`) |
+| **SQLite (`kas.db`)** | `schema_v1` (`54` bảng) | Additive: `+5` cột đa ngôn ngữ/thể loại trên `media_segments` | Additive: `+translation_memory`, `+citation_edges` | Additive: `+kg_triples`, `+merkle_nodes` (sao lưu `.bak` tự động) | `schema_v2` sạch (ngừng tạo 9 bảng di sản trên kho mới; tự nâng cấp không mất dữ liệu từ `v1.x`) |
+| **Canonical IR (`SSOT`)** | `IR 1.0.0` | `IR 1.0.0` | `IR 1.1.0` (`+equation_label`, `+slide_ref`, `+genre_profile`, `+tm_hit`) | `IR 1.2.0` (`+extracted_triples`) | `IR 2.0.0` (bộ nạp đọc ngược 100% `IR 1.x`) |
 | **Plugin API** | `v2.1` (`8` hooks) | `v2.1` (+SDK Template) | `v2.1` | `v2.1` | `v2.2` (`+register_mcp_apps`, tương thích hoàn toàn plugin `v2.1`) |
 | **MCP `2026+`** | `53` tools (`40.8 KB` / `3.1 KB` prog) | Progressive khuyến nghị, `+Sampling`, `+Elicitation` | Giữ `<= 55` tools (mở rộng `action` nội bộ) | `+kas://experience/context?topic={topic}` | `+4 MCP Apps Sidecars`, `+OAuth 2.1 PKCE opt-in` |
 | **Trần Chất Lượng CI** | `LOC <= 850`, `CC <= 18` | `0` mutable `sc.*`, `LOC <= 700` | `LOC <= 700`, `CC <= 15` | `LOC <= 650`, `CC <= 15` | `LOC <= 600`, `CC <= 12`, coverage `>= 85%` |
@@ -155,7 +155,7 @@ flowchart TB
    - **Word OOXML OMML v2 chuẩn ISO/IEC 29500-1 (`v1.2`):** Biểu diễn phương trình nhiều dòng (`\begin{align}`, `\begin{cases}`) bằng `<m:eqArr>` + `<m:eqArrPr>` (`m:val="r"|"l"|"c"`); đánh số phương trình căn lề phải chuẩn xuất bản bằng **bảng Word 1 hàng 3 cột không viền (`w:tbl`, tỷ lệ `17% / 70% / 13%`, cột phải `<w:jc w:val="right"/>` kèm `<w:bookmarkStart>` cho `\eqref`)** để hiển thị đồng nhất trên cả Microsoft Word lẫn LibreOffice Writer; mở rộng Dirac bra-ket, tensor, kiểm tra thứ nguyên SI và cân bằng hóa học tùy chọn qua `sympy` (BSD-3).
    - **Adapter OCR / Tài liệu Giấy phép MIT/Apache (`v1.2`):** Tích hợp nạp lười **`Granite-Docling-258M` (MIT)** cho PDF khoa học 2 cột/bảng phức tạp và **`UniMERNet` (MIT/Apache-2.0)** cho ảnh cắt công thức scan/viết tay.
    - **Bộ nhớ Dịch thuật & Ngữ cảnh Liên đoạn (`v1.2`):** Bảng `translation_memory` (SQLite) khóa theo `(source_sha256, src_lang, dst_lang, glossary_hash)` tái dùng O(1) kết hợp cửa sổ thuật ngữ liên đoạn.
-   - **Gỡ băng Bài giảng Tiếng Việt Thế hệ 2 (`v1.1`–`v1.2`):** Hỗ trợ kép **`faster-whisper` `large-v3-turbo` INT8 (MIT)** (song ngữ/đa ngữ) + tùy chọn **`PhoWhisper` (VinAI, MIT)** (thuần Việt chuyên sâu) + `align_slides_to_transcript()` khớp slide PDF/PPTX vào mốc `[HH:MM:SS]` + diarization thần kinh tùy chọn (`pyannote.audio`, MIT).
+   - **Gỡ băng Âm thanh Học thuật Đa ngôn ngữ (`99+` ngôn ngữ) & 6 Thể loại (`v1.1`–`v1.2`):** Tách mô-đun **`studio/audio/profiles.py`** thay thế cờ nhị phân `lecture_mode` bằng **`6` hồ sơ thể loại chuẩn hóa (`lecture`, `seminar_qa`, `interview_fieldwork`, `conference_panel`, `podcast_audiobook`, `oral_history_archival`)**; hỗ trợ **`faster-whisper` `large-v3-turbo` INT8 (MIT)** (`99+` ngôn ngữ, `language="auto"` từng phân đoạn, chuyển mã code-switching bơm `AcademicGlossary` + `PersonalLexicon`), tùy chọn **`PhoWhisper` (MIT)** cho tiếng Việt chuyên sâu và **`SenseVoice`/`FunASR` (MIT/Apache-2.0)** cho CJK; nối trực tiếp sang `translator.py` xuất **biên bản song ngữ & phụ đề kép `.srt`/`.vtt`**, khớp slide PDF/PPTX (`align_slides_to_transcript()`), diarization thần kinh tùy chọn (`pyannote.audio`, MIT), phục chế băng tư liệu FFmpeg (`highpass/lowpass/afftdn/loudnorm` + chống lặp ảo giác) và ẩn danh PII điền dã (`--anonymize-pii`).
    - **Phương tiện Học thuật Mở rộng (`v1.2`–`v1.3`):** Mở rộng lên `7` sơ đồ Mermaid+SVG và `10` biểu đồ khoa học thuần SVG/PNG.
 3. **Trục 3 — Đồ Thị Suy Luận HippoRAG 2 & Mạng Trích Dẫn OpenAlex (`Trụ cột 3`):**
    - **Mạng Trích dẫn Mở Cục Bộ (`v1.2`):** Gọi **OpenAlex Works API** theo lô tối đa **50 DOI/request** qua bộ lọc nối `filter=doi:https://doi.org/d1|https://doi.org/d2&per-page=50` kèm header Polite Pool tùy chọn (`mailto:<opt_in>`), lưu đệm `openalex_id`, `cited_by_count`, `referenced_works` vào `citation_edges` -> tính đồng trích dẫn, phát hiện bài báo nền tảng còn thiếu và xuất thẳng **Literature Review Matrix** sang `studio/visuals/tables.py`.
@@ -275,7 +275,43 @@ class DimensionalCheckResult:
 def check_si_dimensions(latex: str) -> DimensionalCheckResult: ...
 def resolve_equation_xrefs(doc: CanonicalDocument) -> CanonicalDocument: ...
 
-# 3. [v1.2.0] studio/audio/transcriber.py (L3) — Khớp Slide vào mốc thời gian bài giảng
+# 3. [v1.1.0 -> v1.2.0] studio/audio/{profiles,transcriber,slide_align}.py (L3) — Đa ngôn ngữ, 6 thể loại & Khớp Slide
+AudioGenre = Literal[
+    "lecture",               # Bai giang 1 dien gia + khoa cong thuc + khop slide
+    "seminar_qa",            # Hoi thao / bao ve luan van + phan tach vai tro & khoi Q&A
+    "interview_fieldwork",   # Phong van dinh tinh nguyen van (verbatim) + an danh PII
+    "conference_panel",      # Toa dam quoc te da ngon ngu / chuyen ma + phu de song ngu
+    "podcast_audiobook",     # Podcast khoa hoc / sach noi + gop doan van xuoi & phan chuong
+    "oral_history_archival", # Tu lieu truyen mieng / bang cu + phuc che FFmpeg + co needs_review
+]
+
+@dataclass(frozen=True)
+class AudioGenreProfile:
+    genre: AudioGenre
+    language: str = "auto"                  # "auto" (99+ ngon ngu) hoac ma ISO-639-1 ("vi","en","ja"...)
+    code_switching: bool = True             # Cho phep chuyen ma trong cau / lien doan
+    per_segment_lang_detect: bool = False   # Bat mac dinh cho conference_panel
+    diarize_mode: Literal["single_lock", "neural_or_heuristic", "interviewer_informant", "host_guest"] = "single_lock"
+    vad_min_silence_ms: int = 500
+    verbatim: bool = False                  # True: giu nguyen tu dem/ngap ngung (dinh tinh/luu tru)
+    anonymize_pii: bool = False             # True: ap foundation/redaction.py -> [INFORMANT_01]
+    restore_archival_audio: bool = False    # True: FFmpeg highpass/lowpass/afftdn + anti-hallucination
+    chunk_prose_paragraphs: bool = False    # True: gop dong ASR vun thanh doan van xuoi mach lac
+    low_confidence_threshold: float = 0.65  # Gan [khong ro HH:MM:SS] & needs_review=1 khi duoi nguong
+    translate_to: str = ""                  # Ma ngon ngu dich tu dong qua studio/core/translator.py
+    dual_subtitles: bool = False            # Xuat phu de song ngu .srt/.vtt
+
+AUDIO_GENRE_PROFILES: Mapping[AudioGenre, AudioGenreProfile]
+
+def transcribe_audio_with_profile(
+    source_path: Path,
+    profile: AudioGenreProfile,
+    *,
+    engine: str = "auto",
+    slides_path: Path | None = None,
+    glossary_path: Path | None = None,
+) -> tuple[CanonicalDocument, TranscriptionResult]: ...
+
 @dataclass(frozen=True)
 class SlideAlignment:
     segment_idx: int
@@ -345,6 +381,17 @@ class KasPlugin:  # mo rong tuong thich nguoc tren v2.1
 ### 8.1. Bốn Bảng Mở Rộng Không Phá Hủy (`v1.2.0` & `v1.3.0`)
 
 ```sql
+-- [v1.1.0 / v1.2.0] Mở rộng không phá hủy `media_segments` cho gỡ băng đa ngôn ngữ & 6 thể loại
+ALTER TABLE media_segments ADD COLUMN detected_language TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_segments ADD COLUMN genre_profile TEXT NOT NULL DEFAULT 'lecture';
+ALTER TABLE media_segments ADD COLUMN speaker_role TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_segments ADD COLUMN confidence REAL NOT NULL DEFAULT 1.0;
+ALTER TABLE media_segments ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_media_segments_lang_genre
+    ON media_segments(detected_language, genre_profile);
+CREATE INDEX IF NOT EXISTS idx_media_segments_review
+    ON media_segments(file_id, needs_review);
+
 -- [v1.2.0] Bộ nhớ dịch thuật bảo toàn cấu trúc (tái dùng đoạn dịch đã duyệt O(1))
 CREATE TABLE IF NOT EXISTS translation_memory (
     tm_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -428,8 +475,8 @@ CREATE INDEX IF NOT EXISTS idx_merkle_scope_poison ON merkle_nodes(scope, is_poi
 
 | Phiên bản | Mở rộng lệnh con CLI (trong 25 lệnh hiện có) | Mở rộng `action` / tham số trong MCP hiện có |
 | --- | --- | --- |
-| **`v1.1.0`** | `kas vault import-zotero <db_path> [--copy-pdfs] [--dry-run]`<br>`kas studio transcribe --model large-v3-turbo`<br>`kas experience drafts [--approve <id> \| --reject <id>]`<br>`kas-connect install --discovery progressive` | `kas_vault_browse`: `+action="import_zotero"`<br>`kas_studio_translate`: `+via_sampling=True`<br>`kas_experience_manage`: `+action="list_drafts" \| "approve_draft"` |
-| **`v1.2.0`** | `kas studio transcribe --slides <deck.pdf\|pptx> [--diarize-neural]`<br>`kas studio translate --use-tm [--verify-tm]`<br>`kas studio formula --check-si`<br>`kas trich-dan enrich-graph --provider openalex [--export-matrix <xlsx>]` | `kas_studio_formula`: `+action="check_si_dimensions"`<br>`kas_studio_translate`: `+use_tm=True`<br>`kas_studio_visuals`: thêm `sequenceDiagram`, `erDiagram`, `gantt`, `box_plot`, `error_bar`, `stacked_bar`, `forest_plot`<br>`kas_citations_manage`: `+action="enrich_graph" \| "literature_matrix"` |
+| **`v1.1.0`** | `kas vault import-zotero <db_path> [--copy-pdfs] [--dry-run]`<br>`kas studio transcribe --model large-v3-turbo --language auto\|<iso> --genre <lecture\|seminar_qa\|interview_fieldwork\|conference_panel\|podcast_audiobook\|oral_history_archival> [--verbatim]`<br>`kas experience drafts [--approve <id> \| --reject <id>]`<br>`kas-connect install --discovery progressive` | `kas_vault_browse`: `+action="import_zotero"`<br>`kas_studio_transcribe`: `+genre`, `+language="auto"\|<iso>`, `+code_switching`, `+verbatim`<br>`kas_studio_translate`: `+via_sampling=True`<br>`kas_experience_manage`: `+action="list_drafts" \| "approve_draft"` |
+| **`v1.2.0`** | `kas studio transcribe --slides <deck.pdf\|pptx> [--diarize-neural] [--translate-to <iso>] [--dual-subtitles] [--anonymize-pii]`<br>`kas studio translate --use-tm [--verify-tm]`<br>`kas studio formula --check-si`<br>`kas trich-dan enrich-graph --provider openalex [--export-matrix <xlsx>]` | `kas_studio_transcribe`: `+slides_path`, `+diarize_neural`, `+translate_to`, `+dual_subtitles`, `+anonymize_pii`<br>`kas_studio_formula`: `+action="check_si_dimensions"`<br>`kas_studio_translate`: `+use_tm=True`<br>`kas_studio_visuals`: thêm `sequenceDiagram`, `erDiagram`, `gantt`, `box_plot`, `error_bar`, `stacked_bar`, `forest_plot`<br>`kas_citations_manage`: `+action="enrich_graph" \| "literature_matrix"` |
 | **`v1.3.0`** | `kas vault sync-merkle --remote <uri> [--scope all\|meta\|notes]`<br>`kas brain extract-triples [--backend sampling\|ollama]`<br>`kas brain sync-obsidian [--bases] [--canvas]`<br>`kas experience bench-evo` | `kas_brain_systematize`: `+action="extract_triples" \| "sync_obsidian"`<br>`kas_hybrid_search`: `+multi_hop_triples=True`, `+late_interaction=True`<br>MCP Resource Template mới: `kas://experience/context?topic={topic}&limit={limit}` |
 | **`v2.0.0`** | `kas mcp --oauth2-team-gateway --host <bind> --issuer <url>` | Đăng ký 4 tài nguyên giao diện `ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}` |
 
@@ -448,6 +495,27 @@ CREATE INDEX IF NOT EXISTS idx_merkle_scope_poison ON merkle_nodes(scope, is_poi
 ### 10.2. Độ Phủ Công Thức Khoa Học & Phương Tiện (`v1.0 -> v1.3`)
 - **Toán–Lý–Hóa (`studio/core/formulas.py`):** Từ nền tảng `v1.0.0` (`m:f`, `m:sSup/sSub/sSubSup`, `m:rad`, `m:nary`, `m:m`, `m:d`, `m:acc`, `m:func`, `\ce{}`, SI, NFC-Safe) mở rộng lên `align`, `cases`, `\overset/\underset`, ký hiệu lượng tử Dirac `⟨ψ|Ĥ|φ⟩`, tensor hỗn hợp `R^{\mu}_{\nu\rho\sigma}`, liên kết chéo `\label`/`\eqref` thành bookmark thật, kiểm tra thứ nguyên SI và cân bằng phản ứng hóa học qua `sympy` (BSD-3).
 - **Sơ đồ & Biểu đồ (`studio/visuals/`):** Từ `4` sơ đồ + `6` chế độ biểu đồ hiện có mở rộng lên **`7` sơ đồ** (`+sequenceDiagram`, `+erDiagram`, `+gantt`) và **`10` biểu đồ khoa học** (`+box_plot`, `+error_bar`, `+stacked_bar`, `+forest_plot`), giữ nguyên 100% thuần Python SVG + `openpyxl` + optional `Pillow`.
+
+### 10.3. Ma Trận Gỡ Băng Âm Thanh Đa Ngôn Ngữ (`99+` Ngôn Ngữ & Chuyển Mã) & 6 Thể Loại Học Thuật
+
+Gỡ băng âm thanh trong KAS không bị giới hạn ở độc thoại tiếng Việt, mà được thiết kế thành **đường ống thích ứng theo ngôn ngữ và thể loại (`studio/audio/profiles.py`, `v1.1 -> v1.2`)**, kết nối thẳng với `studio/core/translator.py`, `foundation/redaction.py`, `media_segments` (SQLite) và Hybrid RAG xuyên ngôn ngữ:
+
+1. **Chiến lược Đa ngôn ngữ & Chuyển mã (`99+` Ngôn ngữ):**
+   - **Động cơ mặc định phổ quát:** `faster-whisper` `large-v3-turbo` INT8 (MIT) với `--language auto` hỗ trợ `99+` ngôn ngữ, tự nhận diện ngôn ngữ từng phân đoạn (`detected_language` lưu trong `media_segments`) và xử lý mượt chuyển mã trong câu / liên đoạn (ví dụ: bài giảng STEM tiếng Việt chèn thuật ngữ tiếng Anh, hoặc tọa đàm quốc tế EN/VI/FR/JA/ZH/DE/RU/AR).
+   - **Adapter chuyên biệt theo ngữ hệ (Optional MIT/Apache-2.0):** `PhoWhisper` (VinAI, MIT) tối ưu âm sắc đa vùng miền Việt Nam; tùy chọn `SenseVoice` / `FunASR` (MIT/Apache-2.0) tối ưu tiếng Trung/Nhật/Hàn (`zh`, `ja`, `ko`, `yue`); `whisper-cli` (whisper.cpp GGML/GGUF, MIT) cho máy RAM thấp / Apple Silicon.
+   - **Bơm ngữ cảnh & phân chương đa ngôn ngữ:** Nâng cấp `build_academic_initial_prompt()` và bộ nhận diện mốc chương `_CHAPTER_CUE_RE` hỗ trợ đồng thời thuật ngữ song ngữ từ `AcademicGlossary` + `PersonalLexicon` và các dấu hiệu phân mục học thuật đa ngữ (`vi`, `en`, `fr`, `de`, `es`, `zh`, `ja`, `ko`, `ru`, `ar`).
+   - **Biên bản & Phụ đề Song ngữ Đầu-Cuối:** Tham số `--translate-to <iso>` + `--dual-subtitles` đẩy thẳng `CanonicalDocument` qua `translator.py` (tái dùng `translation_memory`), bảo toàn nguyên vẹn mốc `[HH:MM:SS]`, nhãn vai trò diễn giả và công thức để xuất đồng thời văn bản song ngữ đối chiếu 2 cột (DOCX/HTML5/MD) và phụ đề kép `.srt`/`.vtt`.
+
+2. **Bảng 6 Hồ Sơ Thể Loại Âm Thanh Học Thuật (`AudioGenreProfile`):**
+
+| Mã hồ sơ (`--genre`) | Ngữ cảnh học thuật tiêu biểu | Phân tách diễn giả & VAD | Ngôn ngữ, Tiền/Hậu xử lý & Chống ảo giác | Đầu ra chuẩn & Kiểm định chất lượng |
+| --- | --- | --- | --- | --- |
+| **`lecture`** *(mặc định)* | Bài giảng đại học, môn STEM/Xã hội 60–180 phút | `single_lock` (khóa 1 giảng viên, chống nhảy nhầm khi dừng/hỏi tu từ); Silero VAD `500ms` | Đa ngôn ngữ + code-switching (`AcademicGlossary`); gợi ý chuẩn hóa công thức đọc thành lời; phân chương đa ngữ | Biên bản gắn `[HH:MM:SS]` khớp slide PDF/PPTX (`SlideAlignment`), Mindmap tổng kết, lập chỉ mục `media_segments` |
+| **`seminar_qa`** | Hội thảo chuyên đề, bảo vệ luận văn, phản biện học thuật | `neural_or_heuristic` (`pyannote.audio` MIT hoặc heuristic lượt); VAD nhạy `300ms`; nhãn `Chủ tọa / Diễn giả / Phản biện / Câu hỏi` | Tự nhận diện chuyển đoạn Trình bày -> Hỏi–Đáp (`Q&A block`); hỗ trợ đa ngôn ngữ theo từng diễn giả | Biên bản tách rõ khối Thuyết trình & Bảng tổng hợp Hỏi–Đáp/Phản biện gắn mốc thời gian |
+| **`interview_fieldwork`** | Phỏng vấn định tính xã hội học, nhân học, y tế, giáo dục | `interviewer_informant` (`Phỏng vấn viên / Người trả lời`, hỗ trợ `--speaker-map`); không gộp gãy lượt ngắn | **Nguyên văn (`verbatim=True`)** giữ từ đệm/ngập ngừng/khoảng lặng cho mã hóa NVivo/ATLAS.ti; tùy chọn **`--anonymize-pii`** (`[INFORMANT_01]` chuẩn Nghị định 13 VN & GDPR Điều 89) | Biên bản nguyên văn ẩn danh sạch PII, xuất DOCX/MD/CSV sẵn sàng mã hóa định tính |
+| **`conference_panel`** | Hội nghị quốc tế, tọa đàm đa quốc gia, bàn tròn chính sách | `neural_or_heuristic` đa diễn giả; VAD `350ms` | Bật bắt buộc `language="auto"` + `per_segment_lang_detect=True` + `code_switching=True`; trích xuất nhắc tên bài báo/tác giả/thuật ngữ | Biên bản song ngữ đối chiếu 2 cột + phụ đề song ngữ `.srt`/`.vtt` (`--dual-subtitles --translate-to <iso>`) |
+| **`podcast_audiobook`** | Podcast khoa học, sách nói học thuật, bài diễn thuyết dài | `host_guest` (`Host / Guest` hoặc 1 người đọc); VAD `450ms` | **Gộp đoạn văn xuôi (`chunk_prose_paragraphs=True`)** nối câu ASR vụn thành đoạn mạch lạc; phân chương theo chủ đề ngữ nghĩa; lọc nhẹ từ đệm | Ấn phẩm đọc mượt xuất MD/DOCX/HTML5/EPUB (`kas-plugin-publishers`), liên kết ghi chú vào GraphRAG |
+| **`oral_history_archival`** | Lịch sử truyền miệng, băng cassette/tư liệu lịch sử nhiễu nền | `interviewer_informant` hoặc đơn diễn giả; VAD chịu nhiễu cao | **Phục chế FFmpeg (`highpass=80,lowpass=7600,afftdn,loudnorm`)**; chống lặp ảo giác (`condition_on_previous_text=False`, tăng chặt `no_speech_threshold`); giữ nguyên phương ngữ (`archival_diplomatic=True`) | Đánh dấu tường minh `[không rõ HH:MM:SS]` và đặt cờ `needs_review=1` khi `confidence < 0.65` để hậu kiểm qua `kas studio review` |
 
 ---
 
@@ -483,8 +551,8 @@ CREATE INDEX IF NOT EXISTS idx_merkle_scope_poison ON merkle_nodes(scope, is_poi
 
 ### 12.1. Đồng Tiến Hóa `digitizer_ssot/` (100% Stdlib, Apache-2.0)
 Track-2 luôn tiến hóa song hành với lõi Python nhưng giữ độc lập tuyệt đối 100% thư viện chuẩn để chạy trực tiếp trên ChatGPT, Claude, Gemini, Antigravity, Codex, Cursor:
-- **`SSOT v1.1.0`:** Bổ sung hướng dẫn chuẩn hóa nhập thư mục Zotero & quy trình MCP Sampling 1 bước.
-- **`SSOT v1.2.0` (`IR 1.1.0`):** Nâng cấp skill `digitizer-tables-formulas` (môi trường `align`/`cases`/Dirac/SI), `digitizer-multilingual-translation` (quy ước Translation Memory), và thêm skill `digitizer-lecture-slide-alignment`.
+- **`SSOT v1.1.0`:** Bổ sung hướng dẫn chuẩn hóa nhập thư mục Zotero, lược đồ 6 thể loại gỡ băng đa ngôn ngữ trong skill `source-audio-video` & quy trình MCP Sampling 1 bước.
+- **`SSOT v1.2.0` (`IR 1.1.0`):** Nâng cấp skill `digitizer-tables-formulas` (môi trường `align`/`cases`/Dirac/SI), `digitizer-multilingual-translation` (quy ước Translation Memory & phụ đề song ngữ `.srt`/`.vtt`), và thêm skill `digitizer-lecture-slide-alignment` (khớp slide + quy chuẩn 6 thể loại âm thanh).
 - **`SSOT v1.3.0` (`IR 1.2.0`):** Thêm skill `digitizer-hipporag-triple-curation` chuẩn hóa trích xuất bộ ba thực thể học thuật không ảo giác.
 - **`SSOT v2.0.0` (`IR 2.0.0`):** Chuẩn hóa schema đầu ra cho 4 MCP Apps Sidecars (giữ bộ đọc tương thích ngược 100% với `IR 1.x`).
 
@@ -498,7 +566,7 @@ Track-2 luôn tiến hóa song hành với lõi Python nhưng giữ độc lập
 ## 13. Chiến Lược Benchmark Thực Nghiệm, Ngân Sách Tài Nguyên & 4 Tầng Phần Cứng
 
 ### 13.1. Bốn Bộ Chuẩn Thực Nghiệm Bắt Buộc Trong CI / Release
-- **`KAS-VN-DocBench Real` (`v1.2+`):** Tài liệu mở thực tế (PDF 2 cột, bảng đa trang, công thức scan, âm thanh bài giảng tiếng Việt) -> `CER (NFC) < 1.5%`, `WER < 3.0%`, `FPR >= 0.97`, `TEDS >= 0.92`, `OMML Round-Trip >= 98%`, `Formula Lock = 100%`, `Glossary Compliance >= 95%`.
+- **`KAS-VN-DocBench Real` (`v1.2+`):** Tài liệu mở thực tế (PDF 2 cột, bảng đa trang, công thức scan, và mẫu âm thanh CC-BY đa ngôn ngữ VI/EN/song ngữ chuyển mã thuộc các thể loại bài giảng, hội thảo Q&A, phỏng vấn, tư liệu nhiễu) -> `CER (NFC) < 1.5%`, `WER < 3.0%`, `FPR >= 0.97`, `TEDS >= 0.92`, `OMML Round-Trip >= 98%`, `Formula Lock = 100%`, `Glossary Compliance >= 95%`.
 - **`rag_scale_bench` (`v1.2+`):** Quy mô `1k, 10k, 100k` đoạn -> `100k` chunks `p95 < 25 ms` (CPU `sqlite-vec` int8), `MRR@10 >= 0.92`, Multi-hop QA `Recall@10 >= +20%` (`v1.3`).
 - **`Evo-Memory Bench` (`v1.3+`):** Luồng tác vụ lặp lại + mẫu tiêm độc IPI -> `Regret Reduction Rate >= 35%`, `Poisoning Resilience = 100%`, Merkle diff `< 200 ms` trên `10k` bản ghi.
 - **Security & Formula Fuzzing (`v1.1+`):** `hypothesis` (`>= 500` mẫu ngẫu nhiên/mô-đun) trên `formulas.py`, `redaction.py`, `mcp_security.py`, `schema_v1.py` -> `0` crash, `0` rò rỉ secret, `0` vượt rào IPI/`VaultRootJail`.
@@ -516,7 +584,7 @@ Track-2 luôn tiến hóa song hành với lõi Python nhưng giữ độc lập
 ### 13.3. Bốn Hồ Sơ Phần Cứng & Lệnh Cài Đặt Tham Chiếu
 - **Tier 0 · Core Siêu Nhẹ (`< 64 MB` RAM, mọi CPU):** `pip install karius-academic-system` -> đủ 3 Trụ cột thuần Python + OMML/MathML + IR Translator `host_ai` + Visuals SVG/XLSX + GraphRAG `local_vi_nfc:256` + Experience Store + MCP Hub.
 - **Tier 1 · Học Thuật Chuẩn (`4–8 GB` RAM CPU):** `pip install "karius-academic-system[studio,rag,formula,translate]"` -> thêm `pypdfium2`, `Pillow`, `sqlite-vec`, `latex2mathml`, `mathml2omml`, `sympy`, `argostranslate`, `faster-whisper` INT8.
-- **Tier 2 · STEM & AI Cục Bộ (`16–32 GB` RAM, khuyến nghị GPU `8–16 GB`):** thêm `docling` (`Granite-Docling V2`), `unimernet`, `pyannote.audio` và `Ollama` (`bge-m3`, `qwen2.5`) chạy 100% ngoại tuyến.
+- **Tier 2 · STEM & AI Cục Bộ (`16–32 GB` RAM, khuyến nghị GPU `8–16 GB`):** thêm `docling` (`Granite-Docling V2`), `unimernet`, `pyannote.audio`, `funasr`/`sensevoice` (CJK ASR tùy chọn) và `Ollama` (`bge-m3`, `qwen2.5`) chạy 100% ngoại tuyến.
 - **Tier 3 · Phòng Lab / Nhóm Nghiên Cứu (`v2.0`):** máy chủ Linux nội bộ + `kas-plugin-cloud-backends` (S3/R2/WebDAV) + cổng OAuth 2.1 + đồng bộ Merkle-DAG.
 
 ---
@@ -530,7 +598,7 @@ flowchart TD
     subgraph R11["Sprint v1.1.0"]
         WP11["WP-1.1: core/constants.py & 0 mutable sc.*"]
         WP12["WP-1.2: Zotero Read-Only Bridge"]
-        WP13["WP-1.3: Whisper large-v3-turbo Preset"]
+        WP13["WP-1.3: Multilingual 99+ & 6-Genre Audio Profiles"]
         WP14["WP-1.4: MCP Progressive + Sampling + Elicitation"]
         WP15["WP-1.5: Hypothesis Fuzzing & Experience Drafts"]
         WP16["WP-1.6: PyPI OIDC & Plugin SDK Template"]
@@ -542,7 +610,7 @@ flowchart TD
         WP21["WP-2.1: OMML v2 (align/cases/Dirac/SI/xref)"]
         WP22["WP-2.2: Granite-Docling V2 & UniMERNet Adapters"]
         WP23["WP-2.3: SQLite Translation Memory & Context Window"]
-        WP24["WP-2.4: Slide-to-Transcript Align & Neural Diarization"]
+        WP24["WP-2.4: Slide-Align, Dual-Subtitles & Archival/PII Audio"]
         WP25["WP-2.5: OpenAlex Citation Graph & Visuals+"]
         WP26["WP-2.6: KAS-VN-DocBench Real & RAG 100k int8"]
         WP13 --> WP24
@@ -582,14 +650,14 @@ flowchart TD
 | --- | --- | --- | ---: | --- |
 | **`WP-1.1`** | `v1.1.0` | `core/constants.py` (mới), `core/config.py`, `ops/{inspector,ingestor,indexer,transfer,dedup,auditor,reporter,explorer}.py`, `cli/commands/vault_cmds.py`, `ai/mcp_server.py` (`714 -> <= 660L`) | `-50 LOC` | `0` biến `sc.*` khả biến toàn kho (cưỡng chế AST trong `verify_security_gate.py`); mọi tệp `src/` `<= 700 LOC`. |
 | **`WP-1.2`** | `v1.1.0` | `ops/zotero_bridge.py` (mới), `cli/commands/vault_cmds.py`, `ai/tool_domains/core_vault_rag.py` | `+280 LOC` | Truy vấn EAV `zotero.sqlite` (`itemData/itemDataValues/fieldsCombined/itemAttachments/deletedItems`) với `?mode=ro&immutable=1` + fallback chụp tạm trên Windows, giải mã `storage:<file>`. |
-| **`WP-1.3`** | `v1.1.0` | `studio/audio/transcriber.py`, `studio/core/engines.py` | `+70 LOC` | Unit test chọn model `large-v3-turbo` INT8 (MIT) + tùy chọn `PhoWhisper` (VinAI, MIT) + Silero VAD + `initial_prompt` tiếng Việt, giữ tệp `<= 700 LOC`. |
+| **`WP-1.3`** | `v1.1.0` | `studio/audio/profiles.py` (mới), `studio/audio/transcriber.py` (`690 -> <= 620L`), `store/schema_v1.py`, `studio/core/engines.py` | `+190 LOC` | Tách `AudioGenreProfile` (6 thể loại học thuật), hỗ trợ `99+` ngôn ngữ + code-switching (`large-v3-turbo` INT8 MIT + tùy chọn `PhoWhisper` MIT), nhận diện ngôn ngữ từng phân đoạn + mốc chương đa ngữ, bổ sung cột additive `media_segments` (`detected_language`, `genre_profile`, `speaker_role`, `confidence`, `needs_review`); mọi tệp `<= 700 LOC`. |
 | **`WP-1.4`** | `v1.1.0` | `ai/mcp_server.py`, `python_mcp_hub/{server,connect}.py`, `studio/core/translator.py` | `+240 LOC` | Test JSON-RPC `sampling/createMessage` & `elicitation/create` + fallback an toàn khi client không hỗ trợ. |
 | **`WP-1.5`** | `v1.1.0` | `ops/experience_store.py`, `tests/test_fuzz_security_and_formulas.py` (mới) | `+220 LOC` | `>= 2,000` ca fuzzing `hypothesis` 0 lỗi; luồng đề xuất `draft -> approve -> active` hoạt động kèm Redaction Gate. |
 | **`WP-1.6`** | `v1.1.0` | `.github/workflows/publish-pypi.yml` (mới), `docs/PLUGIN_SDK_TEMPLATE.md` (mới) | `+180 LOC` | Dry-run build `twine check` / wheel metadata chuẩn PEP 621 cho core + 2 plugin chính thức. |
 | **`WP-2.1`** | `v1.2.0` | `studio/core/formulas.py`, `media/readers/ooxml.py`, `studio/builders/{docx_elements,markup_builder}.py` | `+320 LOC` | Round-trip OMML <-> LaTeX `>= 98%` với `<m:eqArr>` + bảng Word 1x3 không viền đánh số căn phải + bookmark `\eqref`; Dirac, tensor, kiểm định SI. |
 | **`WP-2.2`** | `v1.2.0` | `studio/vision/ocr_backends.py`, `media/readers/pdf.py`, `studio/core/engines.py` | `+240 LOC` | Adapter nạp lười `Granite-Docling-258M` (MIT) & `UniMERNet` (MIT/Apache-2.0) — 0 tăng cold-import ms; kiểm tra SBOM 0 copyleft (chặn `MinerU`/`PyMuPDF`/`Surya`). |
 | **`WP-2.3`** | `v1.2.0` | `store/schema_v1.py`, `studio/core/translator.py` | `+260 LOC` | Bảng `translation_memory` tra cứu `< 5 ms`, khớp `glossary_hash`, giữ nguyên 100% công thức & cấu trúc bảng. |
-| **`WP-2.4`** | `v1.2.0` | `studio/audio/transcriber.py` (tách `studio/audio/slide_align.py` mới) | `+290 LOC` | Khớp đúng `>= 90%` slide PDF/PPTX vào mốc `[HH:MM:SS]`; tùy chọn diarization thần kinh cho hội thảo đa người. |
+| **`WP-2.4`** | `v1.2.0` | `studio/audio/slide_align.py` (mới), `studio/audio/profiles.py`, `studio/audio/transcriber.py`, `studio/core/translator.py` | `+320 LOC` | Khớp đúng `>= 90%` slide PDF/PPTX vào `[HH:MM:SS]`; diarization thần kinh cho `seminar_qa`/`conference_panel`; xuất biên bản & phụ đề song ngữ `.srt`/`.vtt` (`--translate-to`, `--dual-subtitles`); phục chế FFmpeg + chống lặp ảo giác cho `oral_history_archival`; ẩn danh `--anonymize-pii` cho `interview_fieldwork`; tùy chọn adapter CJK `SenseVoice`/`FunASR`. |
 | **`WP-2.5`** | `v1.2.0` | `ops/citations.py`, `studio/visuals/{tables,diagrams,charts}.py` | `+380 LOC` | Gọi lô OpenAlex 50 DOI/request (`filter=doi:...\|...`, Polite Pool opt-in) vào `citation_edges`, sinh Literature Matrix `.xlsx/.docx`, validate XML 7 sơ đồ + 10 biểu đồ. |
 | **`WP-2.6`** | `v1.2.0` | `benchmarks/kas_vn_docbench/`, `benchmarks/rag_scale_bench.py`, `store/search_repo.py`, `pyproject.toml` | `+310 LOC` | `KAS-VN-DocBench Real` đạt `CER < 1.5%`, `TEDS >= 0.92`; `100k` chunks `p95 < 25 ms`; siết CI `CC <= 15`, `LOC <= 700`. |
 | **`WP-3.1`** | `v1.3.0` | `store/schema_v1.py`, `ops/kg/triples.py` (mới), `ops/graph_ppr.py`, `ai/rag/fusion.py` | `+360 LOC` | HippoRAG 2 (Passage + Phrase + `kg_entity_synonyms` + Recognition Memory + PPR `alpha=0.15`) nâng Multi-hop QA `Recall@10 >= +20%`. |
@@ -728,7 +796,7 @@ Sinh viên, nghiên cứu sinh và phòng thí nghiệm thường làm việc v�
 
 1. **Hệ Thống Tài Liệu Sống Chống Lệch Mã (Living Docs Parity):**
    - Toàn bộ danh mục lệnh CLI và công cụ MCP trên `website/` được xuất tự động từ mã nguồn qua `scripts/export_website_catalog.py --check` (chặn PR nếu tài liệu lệch code).
-   - Bổ sung thư mục **`examples/` Academic Cookbook (`v1.1`–`v1.2`)** gồm 4 kịch bản thực hành chạy được ngay: (1) Xử lý luận văn STEM nhiều công thức OMML; (2) Số hóa & dịch song ngữ tài liệu Nhân văn/Hán–Việt; (3) Gỡ băng bài giảng tiếng Việt & khớp slide; (4) Kết nối Zotero + Obsidian + Antigravity/Claude Code.
+   - Bổ sung thư mục **`examples/` Academic Cookbook (`v1.1`–`v1.2`)** gồm 4 kịch bản thực hành chạy được ngay: (1) Xử lý luận văn STEM nhiều công thức OMML; (2) Số hóa & dịch song ngữ tài liệu Nhân văn/Hán–Việt; (3) Gỡ băng âm thanh đa ngôn ngữ & đa thể loại (bài giảng khớp slide, hội thảo Q&A song ngữ, phỏng vấn điền dã ẩn danh PII); (4) Kết nối Zotero + Obsidian + Antigravity/Claude Code.
 2. **Hạ Tầng Đóng Góp Mở Chuẩn Mực (`v1.1`):**
    - Bổ sung `CONTRIBUTING.md`, `SECURITY.md`, mẫu Issue/PR (kèm checklist 7-Layer DAG, Zero-AGPL, Dual-Track License) và phân loại tác vụ khởi đầu cho cộng đồng (`DOMAIN_LEXICON_PACKS` theo chuyên ngành Y/Luật/Kinh tế/Triết học, bộ mẫu `CC-BY` cho `KAS-VN-DocBench`, bảng màu/biểu đồ mới, và plugin cộng đồng trên SDK Template).
 3. **Tính Bền Vững Dài Hạn Của Mô Hình Bản Quyền Hai Luồng (`ADR-005`):**
@@ -765,4 +833,4 @@ Một phiên bản **chỉ được phép chuyển sang chặng kế tiếp** kh
 Khi bắt đầu chu kỳ phát triển tiếp theo, đội ngũ / hệ thống AI sub-agent có thể khởi chạy ngay theo đúng thứ tự chuẩn bị sẵn:
 1. Mở `docs/adr/ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md` (cùng bổ sung `CONTRIBUTING.md`, `SECURITY.md`).
 2. Thực thi trước **`WP-1.1`** (tách `core/constants.py`, xóa sạch `89` biến `sc.*` khả biến, hạ `ai/mcp_server.py` từ `714` xuống `<= 660 LOC`, bật cổng khóa `LOC <= 700` & `0 mutable sc.*` trong `scripts/verify_security_gate.py`).
-3. Sau khi `WP-1.1` xanh, chạy song song 4 nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Whisper `large-v3-turbo` + `PhoWhisper`)**, **`WP-1.4` (MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC, Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
+3. Sau khi `WP-1.1` xanh, chạy song song 4 nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Gỡ băng Đa ngôn ngữ `99+` & 6 Thể loại `AudioGenreProfile` + `large-v3-turbo`/`PhoWhisper`)**, **`WP-1.4` (MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC, Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
