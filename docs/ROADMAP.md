@@ -30,7 +30,7 @@
 21. [Vận Hành Bền Bỉ, Quan Sát Cục Bộ, Sao Lưu & Khôi Phục Thảm Họa (`RPO/RTO`)](#21-vận-hành-bền-bỉ-quan-sát-cục-bộ-sao-lưu--khôi-phục-thảm-họa-rporto)
 22. [Kinh Tế Token & Tối Ưu Chi Phí Vận Hành AI (`Token FinOps`)](#22-kinh-tế-token--tối-ưu-chi-phí-vận-hành-ai-token-finops)
 23. [Cộng Đồng, Tài Liệu Sống (`Cookbook`) & Mô Hình Bền Vững Dài Hạn](#23-cộng-đồng-tài-liệu-sống-cookbook--mô-hình-bền-vững-dài-hạn)
-24. [Năm Rào Chắn Anti-Bloat, Cổng Chuyển Pha `Go/No-Go`, SemVer & Checklist Sprint `v1.1.0`](#24-năm-rào-chắn-anti-bloat-cổng-chuyển-pha-gono-go-semver--checklist-sprint-v110)
+24. [Năm Rào Chắn Anti-Bloat, Cổng `Go/No-Go`, Chuẩn Hóa Tệp Releases & Checklist Sprint `v1.1.0`](#24-năm-rào-chắn-anti-bloat-cổng-gono-go-chuẩn-hóa-tệp-releases--checklist-sprint-v110)
 
 ---
 
@@ -77,6 +77,7 @@ Toàn bộ mục tiêu kỹ thuật của lộ trình được neo trên số đ
 | **Bề mặt MCP `2026-07-28`** | Flat: `53` tools = **`40,770 B`**; Progressive: `4` bootstrap tools = **`3,070 B`** (**`-92.5%`**); `7` resources (`kas://vaults`, `kas://active/*`, `kas://experience/lessons`); `6` prompts | Đưa Progressive Discovery thành cấu hình khuyến nghị giúp tiết kiệm ~`9,000+` tokens mỗi lượt gọi AI. |
 | **Lược đồ SQLite (`schema_v1.py`)** | `54` bảng · `59` chỉ mục | Chứa `9` bảng di sản không còn dùng trong 3 trụ cột mới (`flashcards`, `flashcard_reviews`, `canvas_boards`, `sync_conflicts`, `sync_oplog`, `sync_peer_watermarks`, `sync_peers`, `sync_runs`, `sync_states`) được giữ tạm cho `auto_upgrade_legacy_db` -> sẽ ngừng tạo mới ở `schema_v2` (`v2.0.0`). |
 | **Hệ sinh thái Plugin** | `2` plugin (`kas-plugin-cloud-backends` `1,285L`, `kas-plugin-publishers` `1,640L`), Plugin API v2.1 (`8` hooks) | Giữ nguyên 2 plugin chính thức trong kho lõi; phát hành PyPI & SDK Template cho plugin cộng đồng. |
+| **Gói GitHub Release (`v1.0.0`)** | `9` tệp (`1.65 MB`), gồm `release-ai-hub.yml` nén tay `advanced` overlay (`17 KB`, thiếu 23 skills/tools) và `sbom.cdx.json`/`SHA256SUMS.txt` chưa gắn số phiên bản | Chuẩn hóa thành bộ **`10` tệp gắn phiên bản tái lập bit-for-bit (`< 3 MB`)** biên dịch trực tiếp qua `kas_dist_compiler.py` + `build_release_assets.py` + OIDC SLSA Attestation (`WP-1.6`, Mục 24.4). |
 
 ### 2.2. Bản Đồ Xóa Sạch `251` Tham Chiếu `sc.*` (Thực Thi Ngay Ở `v1.1.0`)
 
@@ -821,7 +822,7 @@ flowchart TD
         WP13["WP-1.3: Multilingual 99+ & 6-Genre Audio Profiles"]
         WP14["WP-1.4: Preflight Quiz Engine + MCP Progressive/Sampling/Elicitation"]
         WP15["WP-1.5: Hypothesis Fuzzing & Experience Drafts"]
-        WP16["WP-1.6: PyPI OIDC & Plugin SDK Template"]
+        WP16["WP-1.6: PyPI OIDC, 10-Asset Release Pipeline & Plugin SDK"]
         WP17["WP-1.7: 8 Content Genres, Video & Universal Input Parity"]
         WP11 --> WP12
         WP11 --> WP14
@@ -878,7 +879,7 @@ flowchart TD
 | **`WP-1.3`** | `v1.1.0` | `studio/audio/profiles.py` (mới), `studio/audio/transcriber.py` (`690 -> <= 620L`), `store/schema_v1.py`, `studio/core/engines.py` | `+190 LOC` | Tách `AudioGenreProfile` (6 thể loại học thuật), hỗ trợ `99+` ngôn ngữ + code-switching (`large-v3-turbo` INT8 MIT + tùy chọn `PhoWhisper` MIT), nhận diện ngôn ngữ từng phân đoạn + mốc chương đa ngữ, bổ sung cột additive `media_segments` (`detected_language`, `genre_profile`, `speaker_role`, `confidence`, `needs_review`); mọi tệp `<= 700 LOC`. |
 | **`WP-1.4`** | `v1.1.0` | `studio/core/preflight.py` (mới, `<= 320L`), `ai/mcp_server.py`, `python_mcp_hub/{server,connect}.py`, `studio/core/translator.py`, `studio/cli.py` | `+340 LOC` | Triển khai `PreflightQuestionnaire` (probe `< 150 ms`, 5 nhóm câu hỏi trắc nghiệm thích ứng, 4 luật auto-skip, 4 kênh hiển thị MCP `elicitation/create` / AI Host JSON / CLI `--interactive` / `--profile`, khóa enum chống IPI); test JSON-RPC `sampling/createMessage` & `elicitation/create` + fallback an toàn. |
 | **`WP-1.5`** | `v1.1.0` | `ops/experience_store.py`, `tests/test_fuzz_security_and_formulas.py` (mới) | `+220 LOC` | `>= 2,000` ca fuzzing `hypothesis` 0 lỗi; luồng đề xuất `draft -> approve -> active` hoạt động kèm Redaction Gate. |
-| **`WP-1.6`** | `v1.1.0` | `.github/workflows/publish-pypi.yml` (mới), `docs/PLUGIN_SDK_TEMPLATE.md` (mới) | `+180 LOC` | Dry-run build `twine check` / wheel metadata chuẩn PEP 621 cho core + 2 plugin chính thức. |
+| **`WP-1.6`** | `v1.1.0` | `scripts/build_release_assets.py` (mới), `.github/workflows/release-ai-hub.yml`, `.github/workflows/publish-pypi.yml` (mới), `docs/PLUGIN_SDK_TEMPLATE.md` (mới) | `+240 LOC` | Sửa lỗi `release-ai-hub.yml` gọi thẳng `kas_dist_compiler.py` (đầy đủ 23 skills + validator cho `advanced`); đóng gói bộ **10 tệp chuẩn gắn phiên bản** (`<= 3 MB`, ZIP tái lập bit-for-bit, `kas-release-manifest-vX.Y.Z.json`, `kas-sbom-vX.Y.Z.cdx.json`, `SHA256SUMS-vX.Y.Z.txt`) + GitHub OIDC SLSA Attestation + dry-run `twine check` / PyPI & TestPyPI OIDC. |
 | **`WP-1.7`** | `v1.1.0` | `studio/core/genres.py` (mới), `studio/ingestors/video_ingestor.py` (mới), `studio/ingestors/structured_parsers.py` (mới), `studio/pipelines/studio.py` | `+340 LOC` | Triển khai `8` thể loại `ContentGenreProfile` + bộ phân loại tự động; đóng lỗ hổng Video (`.mp4/.mkv/.webm` + `TimeROI` + keyframe slide), nối hoàn chỉnh `.djvu/.mobi/.fb2/.doc`, thêm parser stdlib `.odt/.ods/.odp`, `.ipynb`, `.tex`/`.bib` và `.tiff` đa trang; bổ sung `verify_html`/`verify_markdown`/`verify_subtitles`/`verify_svg` trong `qa.py`. |
 | **`WP-2.1`** | `v1.2.0` | `studio/core/formulas.py`, `media/readers/ooxml.py`, `studio/builders/{docx_elements,markup_builder}.py` | `+320 LOC` | Round-trip OMML <-> LaTeX `>= 98%` với `<m:eqArr>` + bảng Word 1x3 không viền đánh số căn phải + bookmark `\eqref`; Dirac, tensor, kiểm định SI. |
 | **`WP-2.2`** | `v1.2.0` | `studio/vision/ocr_backends.py`, `media/readers/pdf.py`, `studio/core/engines.py` | `+240 LOC` | Adapter nạp lười `Granite-Docling-258M` (MIT) & `UniMERNet` (MIT/Apache-2.0) — 0 tăng cold-import ms; kiểm tra SBOM 0 copyleft (chặn `MinerU`/`PyMuPDF`/`Surya`). |
@@ -1033,7 +1034,7 @@ Sinh viên, nghiên cứu sinh và phòng thí nghiệm thường làm việc v�
 
 ---
 
-## 24. Năm Rào Chắn Anti-Bloat, Cổng Chuyển Pha `Go/No-Go`, SemVer & Checklist Sprint `v1.1.0`
+## 24. Năm Rào Chắn Anti-Bloat, Cổng `Go/No-Go`, Chuẩn Hóa Tệp Releases & Checklist Sprint `v1.1.0`
 
 ### 24.1. Năm Rào Chắn Bất Biến (Anti-Bloat Guardrails)
 1. **Chỉ phục vụ 3 Trụ cột & Kho Kinh nghiệm:** Mọi đề xuất ngoài 3 Trụ cột học thuật và Kho Kinh nghiệm Tích lũy đều bị từ chối khỏi lõi (chuyển sang plugin cộng đồng ngoài kho nếu phù hợp).
@@ -1048,7 +1049,7 @@ Một phiên bản **chỉ được phép chuyển sang chặng kế tiếp** kh
 
 | Cổng chuyển pha | Điều kiện `Go` bắt buộc (Tất cả phải đạt 100%) |
 | --- | --- |
-| **`Gate 1` (`v1.0 -> v1.1`)** | `0` biến `sc.*` khả biến; toàn bộ `src/` `<= 700 LOC`; `zotero_bridge` xanh trên cả Windows & Linux; `PreflightQuestionnaire` (4 kênh hiển thị + khóa enum chống IPI), `AudioGenreProfile` (6 thể loại/99+ ngôn ngữ) & `ContentGenreProfile` (8 thể loại + Video/ODT/IPYNB/TeX) pass 100%; fuzzing `hypothesis` 0 lỗi; phát hành PyPI OIDC & `uvx` kiểm chứng thành công. |
+| **`Gate 1` (`v1.0 -> v1.1`)** | `0` biến `sc.*` khả biến; toàn bộ `src/` `<= 700 LOC`; `zotero_bridge` xanh trên cả Windows & Linux; `PreflightQuestionnaire` (4 kênh hiển thị + khóa enum chống IPI), `AudioGenreProfile` (6 thể loại/99+ ngôn ngữ) & `ContentGenreProfile` (8 thể loại + Video/ODT/IPYNB/TeX) pass 100%; fuzzing `hypothesis` 0 lỗi; bộ **10 tệp Release tái lập** (gồm `kas-digitizer-advanced` biên dịch chuẩn SSOT + SLSA Attestation) & PyPI OIDC kiểm chứng thành công. |
 | **`Gate 2` (`v1.1 -> v1.2`)** | Siết CI `CC <= 15` xanh 100%; `KAS-VN-DocBench Real` đạt `CER < 1.5%`, `OMML Round-Trip >= 98%`, `TEDS >= 0.92`; `16/16` bộ `verify_*` đầu ra xanh; `rag_scale_bench 100k` đạt `p95 < 25 ms`; `translation_memory` & OpenAlex opt-in hoạt động ổn định. |
 | **`Gate 3` (`v1.2 -> v1.3`)** | HippoRAG 2 nâng Multi-hop `Recall@10 >= +20%`; `HLC + Merkle-DAG` diff `< 200 ms` / `10k` bản ghi; `Evo-Memory` đạt `Regret Reduction >= 35%` & `Poisoning Resilience = 100%`; `RO-Crate` exit export xác minh SHA-256 100%. |
 | **`Gate 4` (`v1.3 -> v2.0`)** | 4 MCP Apps Sidecars đạt kiểm định CSP/XSS, WCAG 2.2 AA & Playwright E2E; OAuth 2.1 RFC 9728/8707 pass kiểm thử bảo mật; `schema_v2` nâng cấp không mất dữ liệu từ mọi DB `v1.x`; siết CI `CC <= 12`, `LOC <= 600`, coverage `>= 85%`. |
@@ -1057,8 +1058,42 @@ Một phiên bản **chỉ được phép chuyển sang chặng kế tiếp** kh
 - **SemVer:** `1.0.x` chỉ vá lỗi/bảo mật; `1.x.0` mở rộng tính năng tương thích ngược 100% (SQLite additive); `2.0.0` nâng hợp đồng nền tảng kèm `auto_upgrade` không mất dữ liệu.
 - **Vòng lặp chuẩn cho mỗi phiên bản:** `Soạn ADR-007+` -> `Phê duyệt` -> `Triển khai WP song song trên nhánh riêng` -> `Vượt 100% CI Linux (3.11–3.13) & Windows (3.12) + Benchmarks` -> `Đạt Stage-Gate Go` -> `Phát hành GitHub Release & PyPI` -> `Kết tinh bài học & mốc benchmark mới vào Kho Kinh nghiệm Tích lũy`.
 
-### 24.4. Checklist Sẵn Sàng Khởi Chạy Ngay Sprint `KAS v1.1.0`
+### 24.4. Chuẩn Hóa & Tối Ưu Danh Sách Tệp Releases Cho Mọi Bản Cập Nhật (`v1.1 -> v2.0`)
+
+Kiểm toán trực tiếp `.github/workflows/release-ai-hub.yml` và `9` tệp phát hành trên `v1.0.0` (`1.65 MB`) chỉ ra 4 điểm cần tối ưu triệt để ngay từ `v1.1.0` (`WP-1.6`):
+1. **Khắc phục lỗi đóng gói thiếu tệp trên `v1.0.0`:** Workflow `v1.0.0` nén tay thư mục overlay `digitizer_ssot/editions/advanced/` (`17.3 KB`) thay vì gọi **`digitizer_ssot/compiler/kas_dist_compiler.py`**, làm thiếu 23 specialist skills, `schemas/`, `references/`, `templates/`, `tools/` và `tests/validate_package.py`. Từ `v1.1.0`, mọi gói Track-2 bắt buộc biên dịch từ trình biên dịch SSOT duy nhất và chạy `validate_package.py` trên gói đầu ra trước khi tải lên.
+2. **Thống nhất quy tắc đặt tên & gắn phiên bản chống ghi đè:** Trên `v1.0.0`, `sbom.cdx.json` và `SHA256SUMS.txt` không có số phiên bản (dễ ghi đè nhau khi tải nhiều bản về cùng thư mục) và cách viết hoa/thường không đồng nhất (`KAS_Digitizer_*` vs `karius_academic_system-*`). Từ `v1.1.0`, mọi gói ZIP/JSON/checksum đều thống nhất dạng `kebab-case` có gắn `-vX.Y.Z` (giữ chuẩn PEP 427 `snake_case` cho `.whl`/`.tar.gz`).
+3. **Bổ sung siêu dữ liệu máy đọc & chứng thực mật mã chuỗi cung ứng (SLSA):** Bổ sung `kas-release-manifest-vX.Y.Z.json` (giúp `website/`, `kas doctor` và trình cập nhật đọc tự động vai trò, bản quyền, SHA-256, phiên bản IR/Python) cùng **GitHub OIDC Build Provenance Attestation (`actions/attest-build-provenance`, `0` secret)** chống giả mạo gói phát hành.
+4. **Cố định trần `<= 10` tệp / `< 3.0 MB` & ZIP tái lập bit-for-bit:** Loại bỏ hoàn toàn tệp thừa, gộp **4 Text Prompt Packs** trực tiếp vào gói Compact/Starter, cố định timestamp ZIP `1980-01-01 00:00:00` + sắp xếp từ điển để dựng lại cùng tag cho ra đúng 1 mã SHA-256 duy nhất.
+
+#### Bảng Danh Sách 10 Tệp Releases Chuẩn Mực Cho Mỗi Bản Cập Nhật (`v1.1.0 -> v2.0.0`)
+
+| STT | Nhóm & Đối tượng tải | Tên tệp chuẩn hóa (`vX.Y.Z`) | Track bản quyền | Dung lượng trần | Vai trò & Kênh phân phối song song |
+| ---: | --- | --- | --- | ---: | --- |
+| **1** | **1 · Lõi Python** *(Người dùng CLI/MCP/IDE)* | `karius_academic_system-X.Y.Z-py3-none-any.whl` | Track 1 (Proprietary) | `<= 1.2 MB` | Cài nhanh bằng `pip`/`uvx`; phát hành song song lên **PyPI** qua GitHub OIDC (`TestPyPI` cho bản pre-release). |
+| **2** | **1 · Mã nguồn Lõi** *(Kiểm toán / Linux / Nix)* | `karius_academic_system-X.Y.Z.tar.gz` | Track 1 (Proprietary) | `<= 1.3 MB` | Gói nguồn chuẩn PEP 517 đầy đủ metadata & bản quyền để dựng từ mã nguồn. |
+| **3** | **2 · Plugin Chính thức** *(Cloud Storage)* | `kas_plugin_cloud_backends-X.Y.Z-py3-none-any.whl` | Track 1 (Proprietary) | `<= 60 KB` | Wheel plugin WebDAV / S3 / Cloudflare R2 / rclone (song song trên PyPI). |
+| **4** | **2 · Plugin Chính thức** *(Xuất bản)* | `kas_plugin_publishers-X.Y.Z-py3-none-any.whl` | Track 1 (Proprietary) | `<= 80 KB` | Wheel plugin PPTX / EPUB 3 / LaTeX / ODT (`v1.2+`, song song trên PyPI). |
+| **5** | **3 · AI Web & Prompts** *(ChatGPT, Gemini Gems, Claude Projects)* | `kas-digitizer-compact-vX.Y.Z.zip` | Track 2 (**Apache-2.0**) | `<= 80 KB` | Biên dịch từ `kas_dist_compiler.py`: gói skill rút gọn + **4 Text Prompt Packs** + `LICENSE` Apache-2.0. |
+| **6** | **3 · AI IDE & SSOT Đầy đủ** *(Antigravity, Codex, Cursor, Claude Code)* | `kas-digitizer-advanced-vX.Y.Z.zip` | Track 2 (**Apache-2.0**) | `<= 350 KB` | Biên dịch đầy đủ từ `kas_dist_compiler.py`: 23 specialist skills + `schemas/` + `references/` + `templates/` + `tools/` (stdlib) + `platform-adapters/` + `validate_package.py` + `LICENSE` Apache-2.0. |
+| **7** | **3 · Kết nối 1-Click AI Host** *(Thiết lập MCP nhanh)* | `kas-agent-starter-vX.Y.Z.zip` | Dual-Track (kèm rõ 2 `LICENSE`) | `<= 80 KB` | Gồm `.mcp.json`, `.codex/config.toml.example`, `CLAUDE.md`, `python_mcp_hub/configs/*`, mẫu `Preflight Profiles` (`v1.1+`) và `examples/` Cookbook rút gọn. |
+| **8** | **4 · An ninh Chuỗi cung ứng** *(Kiểm toán viên)* | `kas-sbom-vX.Y.Z.cdx.json` | Metadata công khai | `<= 60 KB` | CycloneDX 1.5 SBOM chứng minh `0` phụ thuộc AGPL/GPL (kể cả bắc cầu). |
+| **9** | **4 · Siêu dữ liệu Máy đọc** *(Website / `kas doctor` / Updater)* | `kas-release-manifest-vX.Y.Z.json` | Metadata công khai | `<= 25 KB` | Khai báo JSON danh sách 10 tệp, vai trò, bản quyền, SHA-256, `ssot_unchanged`, `ir_version`, `min_python`, tọa độ PyPI. |
+| **10** | **4 · Toàn vẹn & Chứng thực** *(Mọi người dùng)* | `SHA256SUMS-vX.Y.Z.txt` | Metadata công khai | `<= 4 KB` | Bảng hàm băm SHA-256 của 9 tệp còn lại, kèm **GitHub OIDC Build Provenance Attestation** xác minh bằng `gh attestation verify`. |
+
+#### Quy Tắc Tối Ưu Theo Loại Bản Cập Nhật & 5 Rào Chắn Đóng Gói CI
+- **`MINOR` (`v1.1.0`, `v1.2.0`, `v1.3.0`) & `MAJOR` (`v2.0.0`):** Đẩy đủ 10 tệp chuẩn + phát hành 3 gói Python lên **PyPI** (OIDC) + kích hoạt tự động cập nhật `website/` catalog.
+- **`PATCH` vá lỗi/bảo mật (`v1.x.y`):** Giữ đúng 10 tệp đã đồng bộ phiên bản; nếu `digitizer_ssot/` không đổi thì gắn cờ `"ssot_unchanged": true` kèm `ssot_version` trong `kas-release-manifest-vX.Y.Z.json` & Release Notes để người dùng AI Web biết không cần tải lại gói SSOT; SLA vá lỗ hổng bảo mật `<= 7 ngày`.
+- **`Pre-release` (`vX.Y.Z-rc.N` / `-beta.N`):** Tự động gắn `--prerelease`, chỉ đẩy lên **TestPyPI** (khóa không đẩy PyPI chính thức), giữ đủ 10 tệp kiểm thử trước `Stage-Gate Go`.
+- **5 Rào Chắn Tự Động Trong `scripts/build_release_assets.py` (chạy `--dry-run` trên mọi PR):**
+  1. Khóa cứng số tệp `== 10` và tổng dung lượng `< 3.0 MB` (trừ nguồn git mặc định của GitHub).
+  2. Cấm tuyệt đối đính kèm `.exe`, `.dmg`, `.apk`, `.msix`, Docker image hoặc trọng số AI (`.gguf`, `.onnx`, `.bin`, `.safetensors`).
+  3. Mọi tệp `.zip` bắt buộc tái lập bit-for-bit (`date_time=(1980,1,1,0,0,0)`, sắp xếp tên tệp, `0` `__pycache__`/`.DS_Store`) và vượt qua `zf.testzip()` + `validate_package.py`.
+  4. Tự động kiểm chứng `sha256sum -c SHA256SUMS-vX.Y.Z.txt` và `twine check` trên mọi `.whl`/`.tar.gz` trước khi gọi `gh release create`.
+  5. Release Notes tự sinh luôn mở đầu bằng bảng **"Tôi nên tải tệp nào?"** (4 dòng theo đúng 4 nhóm người dùng) + lệnh cài 1 dòng `pip`/`uvx` + lệnh xác minh `sha256sum` & `gh attestation verify`.
+
+### 24.5. Checklist Sẵn Sàng Khởi Chạy Ngay Sprint `KAS v1.1.0`
 Khi bắt đầu chu kỳ phát triển tiếp theo, đội ngũ / hệ thống AI sub-agent có thể khởi chạy ngay theo đúng thứ tự chuẩn bị sẵn:
 1. Mở `docs/adr/ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md` (cùng bổ sung `CONTRIBUTING.md`, `SECURITY.md`).
 2. Thực thi trước **`WP-1.1`** (tách `core/constants.py`, xóa sạch `89` biến `sc.*` khả biến, hạ `ai/mcp_server.py` từ `714` xuống `<= 660 LOC`, bật cổng khóa `LOC <= 700` & `0 mutable sc.*` trong `scripts/verify_security_gate.py`).
-3. Sau khi `WP-1.1` xanh, chạy song song các nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Gỡ băng Đa ngôn ngữ `99+` & 6 Thể loại `AudioGenreProfile`)** -> **`WP-1.7` (8 Thể loại `ContentGenreProfile`, Video/ODT/IPYNB/TeX/Ebook Parity & Verifiers)**, **`WP-1.4` (Cơ chế Trắc nghiệm Tiền xử lý `PreflightQuestionnaire` + MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC, Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
+3. Sau khi `WP-1.1` xanh, chạy song song các nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero 7 EAV Bridge)**, **`WP-1.3` (Gỡ băng Đa ngôn ngữ `99+` & 6 Thể loại `AudioGenreProfile`)** -> **`WP-1.7` (8 Thể loại `ContentGenreProfile`, Video/ODT/IPYNB/TeX/Ebook Parity & Verifiers)**, **`WP-1.4` (Cơ chế Trắc nghiệm Tiền xử lý `PreflightQuestionnaire` + MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts + `kas db snapshot`)**, rồi khép lại bằng **`WP-1.6` (Bộ 10 tệp Release tái lập `build_release_assets.py` + vá `kas-digitizer-advanced` + SLSA Attestation + PyPI OIDC + Plugin SDK Template & `examples/` Cookbook)** để vượt `Gate 1` và phát hành `KAS v1.1.0`.
