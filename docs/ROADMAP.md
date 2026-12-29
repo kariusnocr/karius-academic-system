@@ -81,10 +81,14 @@ Toàn bộ mục tiêu kỹ thuật của lộ trình được neo trên số đ
 
 ## 3. Bốn Làn Sóng Công Nghệ SOTA 2025–2026 & Nguyên Tắc Tiếp Thu
 
-1. **Single-File Associative GraphRAG (`SQLite + sqlite-vec + HippoRAG 2`):** Kết hợp FTS5 đa hệ chữ, vector lượng tử hóa `int8`/binary và đồ thị bộ ba thực thể `kg_triples` chạy Personalized PageRank (PPR) hai tầng trong một tệp `kas.db` duy nhất — đạt năng lực suy luận đa bước xuyên tài liệu mà không cần máy chủ Graph/Vector ngoài.
-2. **Mô Hình Tài Liệu & Giọng Nói Giấy Phép Mở (`Granite-Docling V2`, `UniMERNet`, `Whisper large-v3-turbo`):** Chỉ tích hợp qua **optional adapter nạp lười** thuộc giấy phép **MIT / Apache-2.0 / BSD**, đảm bảo lõi cài mặc định không phình dung lượng nhưng mở khóa ngay độ chính xác cấp xuất bản khi người dùng cài thêm gói mở rộng.
-3. **MCP `2026+` Cộng Tác Hai Chiều (`Progressive Discovery`, `Sampling`, `Elicitation`, `MCP Apps`, `OAuth 2.1`):** Tiết kiệm `-92.5%` token khởi động, chuẩn hóa hộp thoại xác nhận người dùng trước thao tác ghi hàng loạt, dùng Sampling để gọi ngược LLM chủ nhà trong 1 bước, và cung cấp giao diện tương tác **MCP Apps Read-Only Sidecar** ngay trong IDE/Chat AI mà không mở bề mặt RCE.
-4. **Trí Nhớ Tự Tiến Hóa (`Evo-Memory`) & Đồng Bộ Merkle-DAG Local-First:** Biến lịch sử sửa lỗi OCR, thuật ngữ dịch thuật, postmortem kỹ thuật và mốc benchmark thành kho Playbook có kiểm duyệt, kháng nhiễm độc IPI và đồng bộ đa thiết bị O(log N) qua cây băm SHA-256.
+1. **Single-File Associative GraphRAG (`SQLite + sqlite-vec + HippoRAG 2`, ICML 2025):** Khác với HippoRAG 1 (dễ suy giảm độ chính xác trên truy vấn sự kiện đơn giản), **HippoRAG 2** hợp nhất đồng thời **Passage Nodes** (đoạn văn dày đặc) và **Phrase/Triple Nodes** (thực thể thưa) trong cùng 1 đồ thị SQLite nối bằng 3 loại cạnh (`contains`, `triple`, và cạnh đồng nghĩa `synonym` theo ngưỡng cosine), kết hợp lọc **Recognition Memory** loại bỏ hạt giống thực thể nhiễu trước khi chạy **Personalized PageRank ($\alpha = 0.15$)** và chấm lại bằng vector lượng tử hóa `int8` (nhỏ hơn 4x) / `binary` (nhỏ hơn 32x) -> `float32` exact rescore.
+2. **Mô Hình Tài Liệu & Giọng Nói Giấy Phép MIT/Apache-2.0 (`Granite-Docling-258M`, `UniMERNet`, `PhoWhisper`, `Whisper large-v3-turbo`):**
+   - **`Granite-Docling-258M` (IBM, MIT License):** Mô hình VLM hiểu tài liệu siêu nhỏ gọn `258M` tham số, chạy được ngay trên CPU/Edge để phân tích bố cục 2 cột, bảng biểu và công thức sang chuỗi có cấu trúc thay thế chuỗi OCR rời rạc.
+   - **`PhoWhisper` (VinAI, MIT License) + `faster-whisper` `large-v3-turbo` (MIT):** Kết hợp song song cho gỡ băng bài giảng — `large-v3-turbo` INT8 cho bài giảng song ngữ Anh–Việt (code-switching) và `PhoWhisper` chuyên sâu cho bài giảng thuần Việt đa vùng miền & thuật ngữ học thuật.
+   - **`UniMERNet` (OpenDataLab, MIT/Apache-2.0):** Chuyên trị vùng ảnh công thức scan mờ/viết tay phức tạp. Tuyệt đối tránh `MinerU`/`PyMuPDF` (AGPL) và `Surya`/`Texify` (GPLv3).
+   - Toàn bộ các mô hình trên chỉ tích hợp dạng **optional adapter nạp lười**, giữ lõi cài mặc định nhẹ `0` phụ thuộc nặng.
+3. **MCP `2026-07-28` Cộng Tác Hai Chiều (`Progressive Discovery`, `Sampling`, `Elicitation`, `MCP Apps ui://`, `OAuth 2.1 RFC 9728/8707`):** Tiết kiệm `-92.5%` token khởi động (`3,070 B`), chuẩn hóa hộp thoại xác nhận `elicitation/create` cho thao tác ghi hàng loạt, gọi ngược LLM chủ nhà qua `sampling/createMessage`, trả về giao diện sidecar hộp cát chuẩn `ui://` (`mimeType: "text/html+mcp"`), và bảo vệ cổng nhóm bằng OAuth 2.1 chuẩn **RFC 9728** (`/.well-known/oauth-protected-resource`) + **RFC 8707** (`resource` indicator chống tấn công confused-deputy token replay) thuần stdlib Python (0 FastAPI/uvicorn).
+4. **Trí Nhớ Tự Tiến Hóa (`Evo-Memory`) & Đồng Bộ `HLC + Merkle-DAG` Kháng Nhiễm Độc (`OWASP Agentic AI Top 10`):** Đối chiếu trực tiếp với rủi ro **ASI06 (Memory & Context Poisoning)** của OWASP Agentic AI Top 10 (2025–2026): kết hợp **Hybrid Logical Clock (HLC `(pt_ms, logical_counter, node_id)`)** cho thứ tự nhân quả trên siêu dữ liệu + **Merkle Tree SHA-256** phát hiện sai lệch nhánh + cờ cách ly kiểm dịch (`is_poisoned_flag`) + giữ cả hai bản `.conflict-<host>.md` cho văn bản tri thức.
 
 ---
 
@@ -135,12 +139,27 @@ flowchart TB
 
 ## 5. Định Hướng Kỹ Thuật Chuyên Sâu Theo 6 Trục Chiến Lược
 
-1. **Trục 1 — Kho Dữ Liệu SQLite-First, Zotero & Đồng Bộ Merkle (`Trụ cột 1`):** Triệt tiêu biến toàn cục bằng `core/constants.py` + `VaultContext` (`v1.1`); đọc chỉ-đọc `zotero.sqlite` với cờ `immutable=1` không khóa ứng dụng Zotero (`v1.1`); lượng tử hóa vector `int8`/binary trên `sqlite-vec` đạt `p95 < 25 ms` ở quy mô `100k` đoạn (`v1.2`); đồng bộ siêu dữ liệu đa thiết bị qua cây băm SHA-256 `ops/merkle_sync.py` không cần daemon nền (`v1.3`).
-2. **Trục 2 — Độ Chính Xác Khoa Học Cấp Ấn Phẩm (`Trụ cột 2`):** Mở rộng OMML/MathML cho `align`, `cases`, Dirac, tensor, tham chiếu chéo `\label`/`\eqref`, kiểm tra thứ nguyên SI & cân bằng hóa học `sympy` (`v1.2`); tích hợp tùy chọn `Granite-Docling V2` & `UniMERNet` (`v1.2`); thêm `translation_memory` SQLite & cửa sổ thuật ngữ liên đoạn (`v1.2`); thêm preset `Whisper large-v3-turbo` INT8 (`v1.1`), khớp Slide PDF/PPTX vào mốc `[HH:MM:SS]` bài giảng & diarization thần kinh tùy chọn (`v1.2`); bổ sung 3 sơ đồ + 4 biểu đồ nghiên cứu (`v1.2`–`v1.3`).
-3. **Trục 3 — Đồ Thị Suy Luận Đa Bước HippoRAG 2 & Mạng Trích Dẫn Mở (`Trụ cột 3`):** Làm giàu mạng trích dẫn cục bộ từ OpenAlex/CrossRef/Semantic Scholar (opt-in) và sinh tự động Literature Review Matrix (`v1.2`); trích xuất bộ ba `kg_triples` kết hợp PPR 2 tầng (Tài liệu + Khái niệm) và xếp hạng lại tương tác muộn kiểu ColBERT cho truy vấn STEM/song ngữ + đồng bộ Obsidian `.base`/`.canvas` (`v1.3`).
-4. **Trục 4 — Giao Thức MCP `2026+` Hai Chiều & 4 MCP Apps Sidecars:** Bật Progressive Discovery (`-92.5%` wire bytes), MCP Elicitation cho thao tác ghi hàng loạt và MCP Sampling cho dịch IR/trích thực thể 1 bước (`v1.1`); xây dựng 4 MCP Apps Read-Only Sidecar tĩnh thuần 0 RCE và cổng nhóm OAuth 2.1 + PKCE opt-in (`v2.0`).
-5. **Trục 5 — Kho Kinh Nghiệm Tự Tiến Hóa (`ops/experience_store.py`):** Chưng cất tự động các sửa lỗi đã xác nhận từ `faithful_cleaner`, `translator`, `KAS-VN-DocBench` thành bản ghi `draft` chờ người dùng duyệt, tính điểm tin cậy `confidence`, chống nhiễm độc IPI (`v1.1`–`v1.2`), đồng bộ Merkle O(log N) và cấp ngữ cảnh động theo chủ đề `kas://experience/context?topic=...` (`v1.3`).
-6. **Trục 6 — Siết Chuẩn Mã Sạch & Chuỗi Cung Ứng PyPI / Plugin SDK:** Xuất bản tự động lên PyPI qua GitHub OIDC Trusted Publishing kèm CycloneDX SBOM (`pip install` / `uvx`), cung cấp Plugin SDK Template và siết một chiều trần `LOC`/`CC`/fuzzing qua từng bản phát hành.
+1. **Trục 1 — Kho Dữ Liệu SQLite-First, Zotero 7 EAV Bridge & Đồng Bộ `HLC + Merkle-DAG` (`Trụ cột 1`):**
+   - Triệt tiêu `89` biến toàn cục khả biến bằng `core/constants.py` + `VaultContext` (`v1.1`).
+   - **Cầu nối Zotero 7 (`ops/zotero_bridge.py`, `v1.1`):** Truy vấn trực tiếp mô hình EAV thật của `zotero.sqlite` (`items`, `itemData`, `itemDataValues`, `fieldsCombined`, `itemCreators`/`creators`, `itemAttachments`, `collections`/`collectionItems`, `tags`/`itemTags`, loại trừ `deletedItems`), giải mã đường dẫn tệp đính kèm `storage:<filename>` -> `<zotero_dir>/storage/<attachment_item.key>/<filename>`. Trên Windows khi Zotero đang giữ khóa ghi độc quyền, tự động rơi an toàn từ URI `?mode=ro&immutable=1` sang bản chụp tạm nguyên tử (`zotero.sqlite` + `-wal`/`-shm`) rồi xóa sạch ngay sau khi đọc.
+   - **Lượng tử hóa Vector 2 tầng (`v1.2`):** Lưu song song vector lượng tử hóa bất đối xứng `int8` (`scale`, `zero_point`, giảm `4x` dung lượng) hoặc `1-bit binary` (`np.packbits`, giảm `32x`) phục vụ lọc thô `4x` oversampling -> chấm lại chính xác bằng `float32` (rescore), vận hành thống nhất trên cả `sqlite-vec` lẫn NumPy thuần Python (`p95 < 25 ms` trên `100k` đoạn).
+   - **Đồng bộ Đa thiết bị `HLC + Merkle-DAG` (`ops/merkle_sync.py`, `v1.3`):** Dùng đồng hồ logic lai **HLC `(pt_ms, logical_counter, node_id)`** phân giải LWW đơn điệu cho cờ siêu dữ liệu (`is_starred`, `reading_status`), kết hợp giữ nguyên hai bản `.conflict-<host>.md` cho nội dung ghi chú/kinh nghiệm, so khớp nhánh qua cây băm SHA-256 `O(log N)` không cần daemon nền.
+2. **Trục 2 — Độ Chính Xác Khoa Học Cấp Ấn Phẩm (`Trụ cột 2`):**
+   - **Word OOXML OMML v2 chuẩn ISO/IEC 29500-1 (`v1.2`):** Biểu diễn phương trình nhiều dòng (`\begin{align}`, `\begin{cases}`) bằng `<m:eqArr>` + `<m:eqArrPr>` (`m:val="r"|"l"|"c"`); đánh số phương trình căn lề phải chuẩn xuất bản bằng **bảng Word 1 hàng 3 cột không viền (`w:tbl`, tỷ lệ `17% / 70% / 13%`, cột phải `<w:jc w:val="right"/>` kèm `<w:bookmarkStart>` cho `\eqref`)** để hiển thị đồng nhất trên cả Microsoft Word lẫn LibreOffice Writer; mở rộng Dirac bra-ket, tensor, kiểm tra thứ nguyên SI và cân bằng hóa học tùy chọn qua `sympy` (BSD-3).
+   - **Adapter OCR / Tài liệu Giấy phép MIT/Apache (`v1.2`):** Tích hợp nạp lười **`Granite-Docling-258M` (MIT)** cho PDF khoa học 2 cột/bảng phức tạp và **`UniMERNet` (MIT/Apache-2.0)** cho ảnh cắt công thức scan/viết tay.
+   - **Bộ nhớ Dịch thuật & Ngữ cảnh Liên đoạn (`v1.2`):** Bảng `translation_memory` (SQLite) khóa theo `(source_sha256, src_lang, dst_lang, glossary_hash)` tái dùng O(1) kết hợp cửa sổ thuật ngữ liên đoạn.
+   - **Gỡ băng Bài giảng Tiếng Việt Thế hệ 2 (`v1.1`–`v1.2`):** Hỗ trợ kép **`faster-whisper` `large-v3-turbo` INT8 (MIT)** (song ngữ/đa ngữ) + tùy chọn **`PhoWhisper` (VinAI, MIT)** (thuần Việt chuyên sâu) + `align_slides_to_transcript()` khớp slide PDF/PPTX vào mốc `[HH:MM:SS]` + diarization thần kinh tùy chọn (`pyannote.audio`, MIT).
+   - **Phương tiện Học thuật Mở rộng (`v1.2`–`v1.3`):** Mở rộng lên `7` sơ đồ Mermaid+SVG và `10` biểu đồ khoa học thuần SVG/PNG.
+3. **Trục 3 — Đồ Thị Suy Luận HippoRAG 2 & Mạng Trích Dẫn OpenAlex (`Trụ cột 3`):**
+   - **Mạng Trích dẫn Mở Cục Bộ (`v1.2`):** Gọi **OpenAlex Works API** theo lô tối đa **50 DOI/request** qua bộ lọc nối `filter=doi:https://doi.org/d1|https://doi.org/d2&per-page=50` kèm header Polite Pool tùy chọn (`mailto:<opt_in>`), lưu đệm `openalex_id`, `cited_by_count`, `referenced_works` vào `citation_edges` -> tính đồng trích dẫn, phát hiện bài báo nền tảng còn thiếu và xuất thẳng **Literature Review Matrix** sang `studio/visuals/tables.py`.
+   - **HippoRAG 2 Trên SQLite (`v1.3`):** Triển khai đúng 4 trụ cột của bài báo ICML 2025: (a) Đồ thị hợp nhất **Passage Nodes (`doc_chunks`) + Phrase Nodes (`kg_triples`)**; (b) 3 loại cạnh (`contains`, `triple`, `synonym` theo ngưỡng cosine `>= 0.82`); (c) Lọc hạt giống **Recognition Memory** loại thực thể nhiễu; (d) PPR ($\alpha = 0.15$) + rescore đoạn văn, cộng xếp hạng lại tương tác muộn kiểu ColBERT & đồng bộ 2 chiều Obsidian `.base`/`.canvas`.
+4. **Trục 4 — Giao Thức MCP `2026-07-28` Hai Chiều & 4 MCP Apps Sidecars:**
+   - Bật Progressive Discovery (`3,070 B`, `-92.5%`), `elicitation/create` (schema phẳng an toàn `string/number/boolean/enum`) và `sampling/createMessage` có trần `maxTokens` (`v1.1`).
+   - Xây 4 **MCP Apps Read-Only Sidecars** trả về chuẩn `{"type": "resource", "resource": {"uri": "ui://kas/<app>.html", "mimeType": "text/html+mcp"}}` + `_meta.ui.resourceUri` (tĩnh thuần 0 RCE) và cổng đội nhóm **OAuth 2.1 + PKCE (`S256`) + RFC 9728 + RFC 8707** thuần stdlib (`v2.0`).
+5. **Trục 5 — Kho Kinh Nghiệm Tự Tiến Hóa Kháng Nhiễm Độc (`ops/experience_store.py`):**
+   - Chưng cất tự động các sửa lỗi đã xác nhận từ `faithful_cleaner`, `translator`, `KAS-VN-DocBench` thành bản ghi `draft` chờ người dùng duyệt, tính điểm tin cậy `confidence`, gắn cờ cách ly `is_poisoned_flag` phòng vệ **OWASP ASI06** (`v1.1`–`v1.2`), đồng bộ `HLC + Merkle-DAG` O(log N) và cấp ngữ cảnh động `kas://experience/context?topic=...` (`v1.3`).
+6. **Trục 6 — Siết Chuẩn Mã Sạch & Chuỗi Cung Ứng PyPI / Plugin SDK:**
+   - Xuất bản tự động lên PyPI qua GitHub OIDC Trusted Publishing kèm CycloneDX SBOM (`pip install` / `uvx`), phát hành Plugin SDK Template và siết một chiều trần `LOC`/`CC`/fuzzing qua từng bản phát hành.
 
 ---
 
@@ -348,7 +367,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_citation_edges_pair
     ON citation_edges(citing_key, cited_key);
 CREATE INDEX IF NOT EXISTS idx_citation_edges_cited ON citation_edges(cited_key);
 
--- [v1.3.0] Đồ thị thực thể-quan hệ kiểu HippoRAG 2
+-- [v1.3.0] Đồ thị thực thể-quan hệ & cạnh đồng nghĩa chuẩn HippoRAG 2 (ICML 2025)
 CREATE TABLE IF NOT EXISTS kg_triples (
     triple_id INTEGER PRIMARY KEY AUTOINCREMENT,
     head_entity TEXT NOT NULL,
@@ -366,14 +385,28 @@ CREATE INDEX IF NOT EXISTS idx_kg_triples_head ON kg_triples(head_entity, relati
 CREATE INDEX IF NOT EXISTS idx_kg_triples_tail ON kg_triples(tail_entity);
 CREATE INDEX IF NOT EXISTS idx_kg_triples_doc ON kg_triples(doc_uid);
 
--- [v1.3.0] Cây băm Merkle-DAG cho đồng bộ đa thiết bị
+CREATE TABLE IF NOT EXISTS kg_entity_synonyms (
+    entity_a TEXT NOT NULL,
+    entity_b TEXT NOT NULL,
+    cosine_sim REAL NOT NULL,
+    space_id TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (entity_a, entity_b, space_id)
+);
+
+-- [v1.3.0] Cây băm Merkle-DAG kết hợp HLC & cờ cách ly chống nhiễm độc ASI06
 CREATE TABLE IF NOT EXISTS merkle_nodes (
     scope TEXT NOT NULL,
     node_path TEXT NOT NULL,
     sha256 TEXT NOT NULL,
+    hlc_pt_ms INTEGER NOT NULL DEFAULT 0,
+    hlc_counter INTEGER NOT NULL DEFAULT 0,
+    hlc_node_id TEXT NOT NULL DEFAULT '',
+    is_poisoned_flag INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (scope, node_path)
 );
+CREATE INDEX IF NOT EXISTS idx_merkle_scope_poison ON merkle_nodes(scope, is_poisoned_flag);
 ```
 
 ### 8.2. Quy Tắc Di Trú An Toàn & Thu Hồi Bảng Di Sản Ở `v2.0.0`
@@ -411,17 +444,31 @@ CREATE TABLE IF NOT EXISTS merkle_nodes (
 
 ---
 
-## 11. Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars & Cổng OAuth 2.1 (`v2.0.0`)
+## 11. Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars, OAuth 2.1 (`RFC 9728/8707`) & Đối Chiếu OWASP Agentic AI Top 10
 
 Để mở rộng trải nghiệm trực quan và làm việc nhóm ở `v2.0.0` mà **không bao giờ vi phạm `ADR-001` & `ADR-003`**:
 
 1. **Mô hình Hộp Cát Cho 4 MCP Apps Sidecars (`ui://kas/*`):**
-   - Tệp giao diện là gói HTML + SVG + JS tĩnh thuần (không React/Vite bundler, không tải CDN ngoài).
-   - Header/meta CSP khóa cứng: `default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'`.
-   - Giao tiếp duy nhất qua cầu `window.parent.postMessage` của MCP Host theo lược đồ JSON cố định; mọi thao tác sửa đổi (như bấm duyệt 1 thuật ngữ vào `AcademicGlossary`) bắt buộc đi qua công cụ MCP có kiểm tra chính sách + **Elicitation**, tuyệt đối không có API thực thi lệnh hệ thống.
-2. **Mô hình Phân Quyền Cổng Đội Nhóm OAuth 2.1 + PKCE (Opt-In):**
+   - Công cụ MCP trả về tài nguyên chuẩn `{"type": "resource", "resource": {"uri": "ui://kas/<app>.html", "mimeType": "text/html+mcp", ...}}` kết hợp `_meta.ui.resourceUri`.
+   - Tệp giao diện là gói HTML + SVG + JS tĩnh thuần (0 React/Vite bundler, 0 tải CDN ngoài, 0 web server RCE riêng).
+   - Chính sách CSP khóa cứng: `default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'`.
+   - Giao tiếp duy nhất qua cầu `window.parent.postMessage` của MCP Host theo lược đồ JSON cố định; mọi thao tác ghi (như bấm duyệt thuật ngữ vào `AcademicGlossary`) bắt buộc đi qua công cụ MCP có kiểm tra chính sách + **`elicitation/create`**, tuyệt đối không có API thực thi lệnh hệ thống.
+2. **Mô hình Phân Quyền Cổng Đội Nhóm OAuth 2.1 + PKCE Thuần Stdlib (`v2.0.0` Opt-In):**
    - Mặc định khi chạy `kas-mcp --http` vẫn chỉ lắng nghe `127.0.0.1` với Bearer token hằng thời gian (`hmac.compare_digest`) và chính sách `read_only`.
-   - Chỉ khi quản trị viên phòng lab bật tường minh `--oauth2-team-gateway` kèm cấu hình OIDC/JWKS: bắt buộc OAuth 2.1 Authorization Code + PKCE (`S256`), kiểm tra chữ ký JWT cục bộ, tách biệt quyền theo 4 scope (`vault:read`, `vault:write`, `experience:read`, `experience:write`), giới hạn tốc độ theo token và ghi toàn bộ truy cập vào `mcp_audit_log`.
+   - Khi quản trị viên phòng lab bật tường minh `--oauth2-team-gateway` (triển khai 100% stdlib trong `python_mcp_hub/oauth2_guard.py`, không phụ thuộc FastAPI/uvicorn):
+     - Phơi bày endpoint khám phá chuẩn **RFC 9728**: `GET /.well-known/oauth-protected-resource` trả về `resource`, `authorization_servers`, `bearer_methods_supported: ["header"]`.
+     - Khi thiếu/sai token trả về `HTTP 401` kèm header chuẩn `WWW-Authenticate: Bearer resource="<mcp_uri>", scope="vault:read"`.
+     - Bắt buộc ràng buộc **RFC 8707 Resource Indicators** (`aud` / `resource` khớp chính xác URI máy chủ KAS) chống tấn công chuyển tiếp token (confused-deputy token replay), kết hợp PKCE `S256` và tách bạch 4 scope (`vault:read`, `vault:write`, `experience:read`, `experience:write`).
+3. **Ma Trận Đối Chiếu Phòng Thủ Theo OWASP Agentic AI Top 10 (2025–2026):**
+
+| Mã rủi ro OWASP Agentic | Nguy cơ cụ thể trên hệ thống tri thức học thuật | Tuyến phòng thủ cứng của KAS (`v1.0 -> v2.0`) |
+| --- | --- | --- |
+| **ASI01 · Agent Goal Hijack (IPI)** | PDF/Web/ghi chú chứa lệnh ẩn đánh lừa AI xóa kho hoặc gửi dữ liệu ra ngoài | Bọc nonce `<untrusted_vault_data>`, quét IPI 10 ngôn ngữ + BiDi Trojan, tự động hạ phiên về `read_only` + fuzzing `hypothesis` (`v1.1`). |
+| **ASI02 · Tool Misuse & Privilege Escalation** | AI gọi sai thao tác ghi/xóa hàng loạt hoặc vượt giới hạn thư mục kho | Mặc định `read_only`, `VaultRootJail` chặn `..`/symlink escape, bắt buộc `elicitation/create` (`v1.1`) hoặc `dry_run=True` cho thao tác ghi lô lớn. |
+| **ASI04 · Agentic Supply Chain / Copyleft** | Kéo nhầm thư viện AGPL/GPL (`pymupdf`, `surya`, `texify`, `mineru`) hoặc plugin lỗi làm sập lõi | `verify_security_gate.py` + CycloneDX SBOM chặn cứng copyleft; hộp cát cô lập lỗi trên `PluginRegistry`; PyPI OIDC Trusted Publishing (`v1.1`). |
+| **ASI05 · Unexpected Code Execution (RCE)** | Bề mặt Web SPA / terminal HTTP cho phép thực thi mã tùy ý | Cấm tuyệt đối Web SPA/host shell (`ADR-001`), chặn `Origin: null` (`403`), 4 MCP Apps tĩnh thuần CSP `connect-src 'none'` (`v2.0`). |
+| **ASI06 · Memory & Context Poisoning** | Tài liệu độc hoặc máy bị xâm nhập tiêm chỉ dẫn sai vào Kho Kinh nghiệm / Đồ thị | `ExperienceSanitizer` Zero-Leak, quy trình duyệt tay `draft -> active`, cờ cách ly `is_poisoned_flag` trên `merkle_nodes` (`v1.3`), kiểm thử `Poisoning Resilience = 100%`. |
+| **ASI09/10 · Data Exfiltration & Token Replay** | Rò rỉ API key, đường dẫn cá nhân, dữ liệu kho ra cloud ngoài ý muốn | Opt-in egress tuyệt đối (`allow_cloud_egress=False` mặc định), `foundation/redaction.py`, RFC 8707 Resource Indicators (`v2.0`), ghi `mcp_audit_log`. |
 
 ---
 
@@ -527,25 +574,25 @@ flowchart TD
 | Mã WP | Phiên bản | Tệp / Mô-đun Đích Chính | Ngân sách LOC ròng | Kiểm thử & Cổng nghiệm thu bắt buộc |
 | --- | --- | --- | ---: | --- |
 | **`WP-1.1`** | `v1.1.0` | `core/constants.py` (mới), `core/config.py`, `ops/{inspector,ingestor,indexer,transfer,dedup,auditor,reporter,explorer}.py`, `cli/commands/vault_cmds.py`, `ai/mcp_server.py` (`714 -> <= 660L`) | `-50 LOC` | `0` biến `sc.*` khả biến toàn kho (cưỡng chế AST trong `verify_security_gate.py`); mọi tệp `src/` `<= 700 LOC`. |
-| **`WP-1.2`** | `v1.1.0` | `ops/zotero_bridge.py` (mới), `cli/commands/vault_cmds.py`, `ai/tool_domains/core_vault_rag.py` | `+280 LOC` | Đọc `zotero.sqlite` giả lập đang mở khóa WAL (`immutable=1`), nhập đúng DOI, thẻ, bộ sưu tập, đường dẫn PDF. |
-| **`WP-1.3`** | `v1.1.0` | `studio/audio/transcriber.py`, `studio/core/engines.py` | `+60 LOC` | Unit test chọn model `large-v3-turbo` INT8 + Silero VAD + `initial_prompt` tiếng Việt, giữ tệp `<= 700 LOC`. |
+| **`WP-1.2`** | `v1.1.0` | `ops/zotero_bridge.py` (mới), `cli/commands/vault_cmds.py`, `ai/tool_domains/core_vault_rag.py` | `+280 LOC` | Truy vấn EAV `zotero.sqlite` (`itemData/itemDataValues/fieldsCombined/itemAttachments/deletedItems`) với `?mode=ro&immutable=1` + fallback chụp tạm trên Windows, giải mã `storage:<file>`. |
+| **`WP-1.3`** | `v1.1.0` | `studio/audio/transcriber.py`, `studio/core/engines.py` | `+70 LOC` | Unit test chọn model `large-v3-turbo` INT8 (MIT) + tùy chọn `PhoWhisper` (VinAI, MIT) + Silero VAD + `initial_prompt` tiếng Việt, giữ tệp `<= 700 LOC`. |
 | **`WP-1.4`** | `v1.1.0` | `ai/mcp_server.py`, `python_mcp_hub/{server,connect}.py`, `studio/core/translator.py` | `+240 LOC` | Test JSON-RPC `sampling/createMessage` & `elicitation/create` + fallback an toàn khi client không hỗ trợ. |
 | **`WP-1.5`** | `v1.1.0` | `ops/experience_store.py`, `tests/test_fuzz_security_and_formulas.py` (mới) | `+220 LOC` | `>= 2,000` ca fuzzing `hypothesis` 0 lỗi; luồng đề xuất `draft -> approve -> active` hoạt động kèm Redaction Gate. |
 | **`WP-1.6`** | `v1.1.0` | `.github/workflows/publish-pypi.yml` (mới), `docs/PLUGIN_SDK_TEMPLATE.md` (mới) | `+180 LOC` | Dry-run build `twine check` / wheel metadata chuẩn PEP 621 cho core + 2 plugin chính thức. |
-| **`WP-2.1`** | `v1.2.0` | `studio/core/formulas.py`, `media/readers/ooxml.py`, `studio/builders/{docx_elements,markup_builder}.py` | `+320 LOC` | Round-trip OMML <-> LaTeX `>= 98%` cho `align`, `cases`, Dirac, tensor, `\label`/`\eqref`; kiểm định thứ nguyên SI. |
-| **`WP-2.2`** | `v1.2.0` | `studio/vision/ocr_backends.py`, `media/readers/pdf.py`, `studio/core/engines.py` | `+240 LOC` | Adapter nạp lười `Granite-Docling V2` & `UniMERNet` (0 tăng cold-import ms; kiểm tra SBOM 0 copyleft). |
+| **`WP-2.1`** | `v1.2.0` | `studio/core/formulas.py`, `media/readers/ooxml.py`, `studio/builders/{docx_elements,markup_builder}.py` | `+320 LOC` | Round-trip OMML <-> LaTeX `>= 98%` với `<m:eqArr>` + bảng Word 1x3 không viền đánh số căn phải + bookmark `\eqref`; Dirac, tensor, kiểm định SI. |
+| **`WP-2.2`** | `v1.2.0` | `studio/vision/ocr_backends.py`, `media/readers/pdf.py`, `studio/core/engines.py` | `+240 LOC` | Adapter nạp lười `Granite-Docling-258M` (MIT) & `UniMERNet` (MIT/Apache-2.0) — 0 tăng cold-import ms; kiểm tra SBOM 0 copyleft (chặn `MinerU`/`PyMuPDF`/`Surya`). |
 | **`WP-2.3`** | `v1.2.0` | `store/schema_v1.py`, `studio/core/translator.py` | `+260 LOC` | Bảng `translation_memory` tra cứu `< 5 ms`, khớp `glossary_hash`, giữ nguyên 100% công thức & cấu trúc bảng. |
 | **`WP-2.4`** | `v1.2.0` | `studio/audio/transcriber.py` (tách `studio/audio/slide_align.py` mới) | `+290 LOC` | Khớp đúng `>= 90%` slide PDF/PPTX vào mốc `[HH:MM:SS]`; tùy chọn diarization thần kinh cho hội thảo đa người. |
-| **`WP-2.5`** | `v1.2.0` | `ops/citations.py`, `studio/visuals/{tables,diagrams,charts}.py` | `+380 LOC` | Lưu đệm `citation_edges` OpenAlex/CrossRef opt-in, sinh Literature Matrix `.xlsx/.docx`, validate XML 7 sơ đồ + 10 biểu đồ. |
+| **`WP-2.5`** | `v1.2.0` | `ops/citations.py`, `studio/visuals/{tables,diagrams,charts}.py` | `+380 LOC` | Gọi lô OpenAlex 50 DOI/request (`filter=doi:...\|...`, Polite Pool opt-in) vào `citation_edges`, sinh Literature Matrix `.xlsx/.docx`, validate XML 7 sơ đồ + 10 biểu đồ. |
 | **`WP-2.6`** | `v1.2.0` | `benchmarks/kas_vn_docbench/`, `benchmarks/rag_scale_bench.py`, `store/search_repo.py`, `pyproject.toml` | `+310 LOC` | `KAS-VN-DocBench Real` đạt `CER < 1.5%`, `TEDS >= 0.92`; `100k` chunks `p95 < 25 ms`; siết CI `CC <= 15`, `LOC <= 700`. |
-| **`WP-3.1`** | `v1.3.0` | `store/schema_v1.py`, `ops/kg/triples.py` (mới), `ops/graph_ppr.py`, `ai/rag/fusion.py` | `+360 LOC` | PPR 2 tầng trên `kg_triples` nâng Multi-hop QA `Recall@10 >= +20%` so với baseline `v1.0.0`. |
+| **`WP-3.1`** | `v1.3.0` | `store/schema_v1.py`, `ops/kg/triples.py` (mới), `ops/graph_ppr.py`, `ai/rag/fusion.py` | `+360 LOC` | HippoRAG 2 (Passage + Phrase + `kg_entity_synonyms` + Recognition Memory + PPR `alpha=0.15`) nâng Multi-hop QA `Recall@10 >= +20%`. |
 | **`WP-3.2`** | `v1.3.0` | `ai/rag/reranker.py` | `+190 LOC` | Late-interaction reranker cải thiện `nDCG@10` trên tập câu hỏi công thức STEM & thuật ngữ song ngữ Anh–Việt. |
-| **`WP-3.3`** | `v1.3.0` | `ops/merkle_sync.py` (mới), `ops/experience_store.py` | `+340 LOC` | Merkle diff `< 200 ms` trên `10k` bản ghi; đồng bộ 2 chiều đa thiết bị 0 mất dữ liệu khi xung đột. |
+| **`WP-3.3`** | `v1.3.0` | `ops/merkle_sync.py` (mới), `ops/experience_store.py` | `+340 LOC` | Đồng bộ `HLC + Merkle-DAG` + cờ cách ly `is_poisoned_flag` (OWASP ASI06), diff `< 200 ms` trên `10k` bản ghi, 0 mất dữ liệu khi xung đột. |
 | **`WP-3.4`** | `v1.3.0` | `ai/mcp_server.py`, `ops/experience_store.py`, `benchmarks/evo_memory_bench.py` (mới) | `+250 LOC` | Resource `kas://experience/context?topic=...` hoạt động; `Regret Reduction >= 35%`, `Poisoning Resilience = 100%`. |
 | **`WP-3.5`** | `v1.3.0` | `ops/kg/obsidian_sync.py` | `+230 LOC` | Đồng bộ 2 chiều không mất trường tùy chỉnh với tệp `.base` (Obsidian Bases) và `.canvas` (JSON Canvas 1.0). |
 | **`WP-4.1`** | `v2.0.0` | `src/karius_academic_system/ai/mcp_apps/` (mới, 4 gói tĩnh thuần) | `+480 LOC` | 4 MCP Apps Sidecars vượt qua 100% kiểm định CSP/XSS, 0 inline JS nguy hiểm, Playwright E2E xanh. |
 | **`WP-4.2`** | `v2.0.0` | `core/plugins.py` (v2.2), `website/` (trang danh mục plugin xác thực) | `+180 LOC` | Hook `register_mcp_apps` tương thích ngược 100% với plugin `v2.1`. |
-| **`WP-4.3`** | `v2.0.0` | `python_mcp_hub/oauth2_guard.py` (mới), `python_mcp_hub/server.py` | `+310 LOC` | OAuth 2.1 + PKCE (`S256`) + kiểm tra JWT scope; mặc định cá nhân vẫn giữ nguyên `127.0.0.1` + `read_only`. |
+| **`WP-4.3`** | `v2.0.0` | `python_mcp_hub/oauth2_guard.py` (mới), `python_mcp_hub/server.py` | `+310 LOC` | OAuth 2.1 + PKCE (`S256`) + RFC 9728 (`/.well-known/oauth-protected-resource`) + RFC 8707 Resource Indicators thuần stdlib; mặc định giữ `127.0.0.1` + `read_only`. |
 | **`WP-4.4`** | `v2.0.0` | `store/schema_v2.py` (mới), `store/sqlite_core.py`, `pyproject.toml` | `-120 LOC` | Kho mới chỉ tạo `49` bảng chuẩn; nâng cấp tự động không mất dữ liệu từ mọi `kas.db` `v1.x`; siết CI `CC <= 12`, `LOC <= 600`, coverage `>= 85%`. |
 
 ---
