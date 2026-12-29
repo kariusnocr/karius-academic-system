@@ -1,76 +1,96 @@
-# Định Hướng Phát Triển Chiến Lược & Kỹ Thuật Chi Tiết: Karius Academic System (`KAS v1.1 -> v2.0`)
+# Định Hướng Phát Triển Chiến Lược & Đặc Tả Kỹ Thuật Toàn Diện: Karius Academic System (`KAS v1.1 -> v2.0`)
 
-> **Phạm vi & Chu kỳ:** Bản định hướng tổng thể và đặc tả kỹ thuật trung–dài hạn (12–18 tháng, giai đoạn `v1.1.0 -> v2.0.0`) của kho lưu trữ chính thức `kariusnocr/karius-academic-system`, khởi phát từ nền tảng **`KAS v1.0.0` Genesis**.  
-> **Tài liệu nền tảng liên quan:** [`KAS_ARCHITECTURE.md`](architecture/KAS_ARCHITECTURE.md) · [`ADR-001`..`ADR-006`](adr/README.md) · [`AGENTS.md`](../AGENTS.md) · [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md) · [`USER_GUIDE.md`](USER_GUIDE.md)
+> **Trạng thái:** Tài liệu định hướng chiến lược và đặc tả kỹ thuật chuẩn mực của kho chính thức `kariusnocr/karius-academic-system` cho chu kỳ 12–18 tháng (`v1.1.0 -> v2.0.0`), xây dựng trên nền tảng khởi nguyên **`KAS v1.0.0` Genesis**.  
+> **Tài liệu liên quan:** [`KAS_ARCHITECTURE.md`](architecture/KAS_ARCHITECTURE.md) · [`ADR-001`..`ADR-006`](adr/README.md) · [`AGENTS.md`](../AGENTS.md) · [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md) · [`USER_GUIDE.md`](USER_GUIDE.md)
 
 ---
 
-## 1. Tầm Nhìn Sản Phẩm, Định Vị Chiến Lược & Nhóm Người Dùng Mục Tiêu
+## Mục Lục
+
+1. [Tầm Nhìn, Định Vị Hệ Sinh Thái & 4 Hành Trình Người Dùng](#1-tầm-nhìn-định-vị-hệ-sinh-thái--4-hành-trình-người-dùng)
+2. [Kiểm Toán Thực Nghiệm Nền Tảng `KAS v1.0.0` Genesis](#2-kiểm-toán-thực-nghiệm-nền-tảng-kas-v100-genesis)
+3. [Bốn Làn Sóng Công Nghệ SOTA 2025–2026 & Nguyên Tắc Tiếp Thu](#3-bốn-làn-sóng-công-nghệ-sota-20252026--nguyên-tắc-tiếp-thu)
+4. [Lộ Trình 4 Chặng, Bản Đồ 7-Layer DAG & Ma Trận Tương Thích Ngược](#4-lộ-trình-4-chặng-bản-đồ-7-layer-dag--ma-trận-tương-thích-ngược)
+5. [Định Hướng Kỹ Thuật Chuyên Sâu Theo 6 Trục Chiến Lược](#5-định-hướng-kỹ-thuật-chuyên-sâu-theo-6-trục-chiến-lược)
+6. [Đặc Tả Luồng Tương Tác Chuẩn Bằng Sơ Đồ Tuần Tự](#6-đặc-tả-luồng-tương-tác-chuẩn-bằng-sơ-đồ-tuần-tự)
+7. [Đặc Tả Hợp Đồng Giao Diện Python (`Protocols` & Chữ Ký API)](#7-đặc-tả-hợp-đồng-giao-diện-python-protocols--chữ-ký-api)
+8. [Đặc Tả Lược Đồ SQLite Mở Rộng (`v1.2 -> v2.0` Additive DDL)](#8-đặc-tả-lược-đồ-sqlite-mở-rộng-v12---v20-additive-ddl)
+9. [Đặc Tả Tiến Hóa Bề Mặt CLI (`25` Lệnh) & MCP (`<= 55` Tools)](#9-đặc-tả-tiến-hóa-bề-mặt-cli-25-lệnh--mcp--55-tools)
+10. [Lộ Trình Đa Ngôn Ngữ 16 Hệ Chữ, Công Thức Khoa Học & Phương Tiện](#10-lộ-trình-đa-ngôn-ngữ-16-hệ-chữ-công-thức-khoa-học--phương-tiện)
+11. [Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars & Cổng OAuth 2.1 (`v2.0.0`)](#11-kiến-trúc-bảo-mật-cho-4-mcp-apps-sidecars--cổng-oauth-21-v200)
+12. [Lộ Trình Track-2 `Digitizer SSOT` (`Apache-2.0`) & Hệ Sinh Thái Plugin](#12-lộ-trình-track-2-digitizer-ssot-apache-20--hệ-sinh-thái-plugin)
+13. [Chiến Lược Benchmark Thực Nghiệm, Ngân Sách Tài Nguyên & 4 Tầng Phần Cứng](#13-chiến-lược-benchmark-thực-nghiệm-ngân-sách-tài-nguyên--4-tầng-phần-cứng)
+14. [Đồ Thị Phụ Thuộc Gói Công Việc (`WP DAG`) & Đặc Tả `WP-1.1 -> WP-4.4`](#14-đồ-thị-phụ-thuộc-gói-công-việc-wp-dag--đặc-tả-wp-11---wp-44)
+15. [Sổ Đăng Ký Rủi Ro & Bảng Chỉ Số Sức Khỏe Bắc Đẩu (`Scorecard`)](#15-sổ-đăng-ký-rủi-ro--bảng-chỉ-số-sức-khỏe-bắc-đẩu-scorecard)
+16. [Năm Rào Chắn Chống Phình Phạm Vi, Quản Trị SemVer & Checklist Sprint `v1.1.0`](#16-năm-rào-chắn-chống-phình-phạm-vi-quản-trị-semver--checklist-sprint-v110)
+
+---
+
+## 1. Tầm Nhìn, Định Vị Hệ Sinh Thái & 4 Hành Trình Người Dùng
 
 ### 1.1. Tầm Nhìn Dài Hạn
-Đưa **Karius Academic System (`KAS`)** trở thành **nền tảng tri thức học thuật Local-First, 100% thuần Python, AI-Platform-First chuẩn tham chiếu** cho cả lĩnh vực **Khoa học Tự nhiên / Kỹ thuật (STEM)** lẫn **Khoa học Xã hội & Nhân văn** — nơi toàn bộ vòng đời học thuật (*thiết lập & duyệt kho CSDL -> số hóa & chuẩn hóa -> công thức toán–lý–hóa, gỡ băng bài giảng, dịch thuật đa ngôn ngữ, phương tiện bảng/sơ đồ/biểu đồ -> đồ thị suy luận đa bước -> tích lũy kinh nghiệm dài hạn*) vận hành gọn nhẹ trên một tệp SQLite duy nhất, tuyệt đối thuộc quyền sở hữu của người dùng và kết nối chuẩn hóa với mọi nền tảng AI qua **MCP `2026+`**.
+Đưa **Karius Academic System (`KAS`)** trở thành **nền tảng tri thức học thuật Local-First, 100% thuần Python, AI-Platform-First chuẩn tham chiếu** cho cả **Khoa học Tự nhiên / Kỹ thuật (STEM)** lẫn **Khoa học Xã hội & Nhân văn** — nơi toàn bộ vòng đời học thuật (*thiết lập & duyệt kho CSDL -> số hóa & chuẩn hóa -> công thức toán–lý–hóa, gỡ băng bài giảng, dịch thuật đa ngôn ngữ, phương tiện bảng/sơ đồ/biểu đồ -> đồ thị suy luận đa bước -> tích lũy kinh nghiệm dài hạn*) vận hành gọn nhẹ trên một tệp SQLite duy nhất, thuộc 100% quyền sở hữu dữ liệu của người dùng và kết nối chuẩn hóa với mọi nền tảng AI qua **MCP `2026+`**.
 
-### 1.2. Định Vị So Sánh Trong Hệ Sinh Thái Công Cụ Học Thuật
+### 1.2. Định Vị Bổ Trợ Trong Hệ Sinh Thái Học Thuật
 
-KAS **không cạnh tranh thay thế trình soạn thảo ghi chú hay trình quản lý trích dẫn trình duyệt**, mà đóng vai trò **động cơ xử lý, số hóa, chỉ mục SQLite, suy luận đồ thị và giao tiếp AI thống nhất** đứng phía sau và kết nối hai chiều với các công cụ học giả đang dùng:
+KAS không thay thế trình soạn thảo ghi chú hay trình quản lý thư mục trình duyệt, mà là **động cơ dữ liệu, số hóa khoa học, suy luận đồ thị và giao thức AI thống nhất** kết nối hai chiều với công cụ hiện hữu:
 
-| Tiêu chí | Zotero | Obsidian | Hệ thống RAG đám mây / nặng | **Karius Academic System (`KAS`)** |
+| Tiêu chí | Zotero | Obsidian | Cụm RAG đám mây / nặng | **Karius Academic System (`KAS`)** |
 | --- | --- | --- | --- | --- |
-| **Vai trò lõi** | Quản lý thư mục trích dẫn & đọc PDF | Soạn thảo Markdown & đồ thị ghi chú thủ công | Hỏi-đáp trên cụm Vector DB / Cloud API | **Động cơ 3 Trụ cột Local-First + MCP `2026+` cho mọi AI Agent** |
-| **Số hóa, Công thức OMML & Gỡ băng** | Không có | Phụ thuộc plugin ngoài rời rạc | Tách rời, thường phụ thuộc cloud/AGPL | **Tích hợp gốc: Word OMML, HTML5 MathML, `\ce{}`, SI, NFC-Safe, VAD tiếng Việt** |
-| **Dịch thuật IR & Phương tiện Học thuật** | Không có | Không có | Dịch văn bản phẳng làm vỡ công thức/bảng | **Dịch bảo toàn IR + Glossary + 3 chế độ song ngữ + APA 7th / SVG+Mermaid / Biểu đồ** |
-| **Hạ tầng vận hành** | Ứng dụng Desktop Electron/Firefox | Ứng dụng Desktop Electron | Docker, Neo4j/Qdrant/Milvus, tốn RAM | **100% Pure-Python, 1 tệp SQLite WAL, khởi động `1.39 ms`, 0 daemon bắt buộc** |
-| **Quan hệ với KAS** | **Nguồn đồng bộ vào KAS (`v1.1` bridge)** | **Đầu ra/đồng bộ 2 chiều (`.md`, `.base`, `.canvas`)** | KAS thay thế bằng SQLite + `sqlite-vec` + PPR | **Xương sống tri thức thống nhất nối thẳng vào Antigravity / Claude / Codex / Cursor** |
+| **Vai trò cốt lõi** | Quản lý thư mục trích dẫn & PDF | Soạn thảo Markdown & liên kết tay | Hỏi-đáp trên Vector DB / Cloud API | **Động cơ 3 Trụ cột Local-First + MCP `2026+` cho mọi AI Agent** |
+| **Số hóa, Công thức OMML & Gỡ băng** | Không có | Phụ thuộc plugin rời rạc | Tách rời, dễ vướng cloud/AGPL | **Tích hợp gốc: Word OMML, HTML5 MathML, `\ce{}`, SI, NFC-Safe, VAD tiếng Việt** |
+| **Dịch thuật IR & Phương tiện Học thuật** | Không có | Không có | Dịch phẳng dễ vỡ công thức & bảng | **Dịch bảo toàn IR + Glossary + 3 chế độ song ngữ + APA 7th / SVG+Mermaid / Biểu đồ** |
+| **Hạ tầng vận hành** | Desktop Electron/Firefox | Desktop Electron | Docker, Neo4j/Qdrant/Milvus | **100% Pure-Python, 1 tệp SQLite WAL, khởi động `1.39 ms`, 0 daemon bắt buộc** |
+| **Quan hệ tích hợp với KAS** | **Nguồn đồng bộ chỉ-đọc (`v1.1`)** | **Đầu ra & đồng bộ 2 chiều (`.md`, `.base`, `.canvas`)** | KAS thay thế gọn bằng SQLite + `sqlite-vec` + PPR | **Xương sống nối thẳng Antigravity, Claude, Codex, Cursor, Gemini, Windsurf** |
 
-### 1.3. Bản Đồ Hành Trình 4 Nhóm Người Dùng Trọng Tâm
+### 1.3. Bốn Hành Trình Người Dùng Đầu-Cuối
 
-| Nhóm người dùng | Đầu vào điển hình | Chuỗi xử lý KAS mục tiêu (`v1.0 -> v2.0`) | Đầu ra tạo giá trị trực tiếp |
+| Nhóm người dùng | Đầu vào thực tế | Chuỗi xử lý KAS (`v1.0 -> v2.0`) | Đầu ra học thuật kiểm chứng được |
 | --- | --- | --- | --- |
-| **1. Học giả & Nghiên cứu sinh STEM** | PDF 2 cột nhiều công thức, Word `.docx` chứa OMML, dữ liệu thí nghiệm CSV/XLSX, thư viện Zotero | `zotero_bridge` -> `ooxml`/`Granite-Docling`/`UniMERNet` -> `formulas.py` (OMML/SI/SymPy QA) -> `visuals` (APA 7th, `error_bar`, `forest_plot`) -> `citations` (OpenAlex) + `kg_triples` | Word `.docx` chứa công thức OMML chỉnh sửa được, Literature Review Matrix, đồ thị trích dẫn & suy luận đa bước |
-| **2. Nhà nghiên cứu Nhân văn & Đa ngôn ngữ** | Tài liệu scan tiếng Việt/Hán-Nôm/Pháp/Anh/16 hệ chữ, sách cổ nhiều chú thích chân trang | `ocr_pipeline` + `faithful_cleaner` (NFC-Safe, `PersonalLexicon`) -> `translator.py` (`AcademicGlossary` + `translation_memory`) -> `Auto-Linking` + `GraphRAG v2` | Ấn phẩm song ngữ đối chiếu 2 cột (DOCX/HTML5/PDF) không rơi chú thích, tìm kiếm xuyên ngôn ngữ chuẩn xác |
-| **3. Giảng viên & Sinh viên** | Tệp ghi âm bài giảng dài tiếng Việt/song ngữ + bộ slide PDF/PPTX môn học | `transcriber.py` (`large-v3-turbo` + Silero VAD + `lecture_mode=True`) -> `align_slides_to_transcript` -> `diagrams.py` (Mindmap/Timeline) -> `second_brain_exporter` | Biên bản bài giảng gắn mốc `[HH:MM:SS]` khớp slide, sơ đồ hệ thống kiến thức, ghi chú liên kết vào kho |
-| **4. Kỹ sư & Nhóm làm việc AI-First** | Kho tài liệu lớn đa thiết bị + phiên làm việc dài trên Antigravity, Claude Code, Codex, Cursor | MCP Progressive (`-92.5%` tokens) + Sampling/Elicitation + **MCP Apps Sidecars** + **Experience Store** (`kas://experience/context`) + Merkle Sync | Trợ lý AI tự kế thừa bài học, tránh lặp lỗi cũ, xác minh trực quan không rủi ro RCE, đồng bộ an toàn xuyên máy |
+| **1. Học giả & Nghiên cứu sinh STEM** | PDF 2 cột nhiều phương trình, `.docx` chứa OMML, bảng số liệu CSV/XLSX, thư viện Zotero | `zotero_bridge` -> `ooxml`/`Granite-Docling`/`UniMERNet` -> `formulas.py` (OMML/SI/SymPy QA) -> `visuals` (APA 7th, `error_bar`, `forest_plot`) -> `citations` (OpenAlex) + `kg_triples` | Tệp `.docx` chứa công thức OMML nhấp đúp sửa được, Literature Review Matrix, đồ thị đồng trích dẫn & suy luận đa bước |
+| **2. Nhà nghiên cứu Nhân văn & Đa ngôn ngữ** | Sách scan tiếng Việt, Hán–Việt, Pháp, Anh, CJK, cổ ngữ (16 hệ chữ) nhiều chú thích chân trang | `ocr_pipeline` + `faithful_cleaner` (NFC-Safe, `PersonalLexicon`) -> `translator.py` (`AcademicGlossary` + `translation_memory`) -> `Auto-Linking` + `GraphRAG v2` | Ấn phẩm song ngữ đối chiếu 2 cột (DOCX/HTML5/PDF) giữ nguyên chú thích, truy hồi xuyên ngôn ngữ chuẩn xác |
+| **3. Giảng viên & Sinh viên** | Ghi âm bài giảng tiếng Việt 60–180 phút + bộ slide PDF/PPTX | `transcriber.py` (`large-v3-turbo` + Silero VAD + `lecture_mode=True`) -> `align_slides_to_transcript` -> `diagrams.py` (Mindmap/Timeline) -> `second_brain_exporter` | Biên bản bài giảng gắn mốc `[HH:MM:SS]` khớp từng slide, sơ đồ tổng kết chương, ghi chú nối thẳng vào CSDL |
+| **4. Kỹ sư & Nhóm làm việc AI-First** | Kho tài liệu lớn đa thiết bị + phiên làm việc liên tục trên Antigravity / Claude / Codex / Cursor | MCP Progressive (`-92.5%` tokens) + Sampling/Elicitation + **MCP Apps Sidecars** + **Experience Store** (`kas://experience/context`) + Merkle Sync | AI tự động nạp bài học liên quan, không lặp lại lỗi cũ, duyệt trực quan an toàn 0 RCE, đồng bộ đa máy O(log N) |
 
 ---
 
-## 2. Kiểm Toán Thực Tế Nền Tảng `KAS v1.0.0` Genesis (Số Liệu Đo Trực Tiếp)
+## 2. Kiểm Toán Thực Nghiệm Nền Tảng `KAS v1.0.0` Genesis
 
-Toàn bộ lộ trình được xây dựng trên số đo trực tiếp từ mã nguồn `KAS v1.0.0` (không dựa trên ước lượng cảm tính):
+Toàn bộ mục tiêu kỹ thuật của lộ trình được neo trên số đo thực tế của nhánh `main` `KAS v1.0.0`:
 
-### 2.1. Tổng Quan Chỉ Số Mã Nguồn & Vận Hành (`v1.0.0`)
+### 2.1. Bảng Đo Lường Hệ Thống Hiện Tại (`v1.0.0` Baseline)
 
-| Hạng mục đo | Số liệu thực tế `v1.0.0` | Ý nghĩa kỹ thuật cho bước đi kế tiếp |
+| Phân hệ / Chỉ số | Số đo thực tế trên `KAS v1.0.0` | Nhận định & Hướng nâng cấp |
 | --- | --- | --- |
-| **Lõi `src/karius_academic_system/`** | `156` tệp · `50,755 LOC` · `0` TODO/FIXME | Kiến trúc đã sạch và phân tầng rõ (`studio`: 15,087L / 44t; `ops`: 12,671L / 33t; `core`: 7,392L / 24t; `ai`: 6,167L / 21t; `store`: 4,651L / 11t; `media`: 2,130L / 7t; `cli`: 1,497L / 9t; `foundation`: 1,144L / 4t). |
-| **Kích thước tệp & Độ phức tạp** | Lớn nhất `714 LOC` (`ai/mcp_server.py`), kế tiếp `690L` (`transcriber.py`), `689L` (`media/readers/text.py`); `CC <= 18` 100% | Chỉ còn 3 tệp nằm trong vùng `680–714 LOC` — rất dễ siết trần CI xuống `<= 700 LOC` ngay ở `v1.1–v1.2` và `<= 600 LOC` ở `v2.0`. |
-| **Kiểm định tĩnh & Kiến trúc** | `0` lỗi Ruff (`E,F,W,I,B,UP,SIM,PERF,PIE,C901`), `0` lỗi Mypy (`167` tệp), `0` vi phạm AST 7-Layer DAG, khởi động lạnh `1.39 ms` | Mọi tính năng mới từ `v1.1` trở đi phải bảo toàn tuyệt đối các chỉ số 0-lỗi này. |
-| **Kiểm thử & Benchmark** | `49` tệp test (`14,556 LOC`), `279/279` tests pass (Linux 3.11–3.13 + Windows 3.12); `KAS-VN-DocBench` `24/24` tổng hợp; `rag_scale_bench` `10k` (`MRR@10 = 1.0`, `p50 = 20.4 ms`) | Điểm yếu rõ nhất: chưa có **kho mẫu benchmark thực tế** (PDF scan/công thức/bài giảng thật) và chưa đo tải `100k` chunks. |
-| **Bề mặt MCP `2026-07-28`** | Flat: `53` tools = **`40,770 B`** (~`10k–11.5k` tokens); Progressive: `4` tools = **`3,070 B`** (~`720` tokens, **`-92.5%`**); `7` resources; `6` prompts | Bật Progressive Discovery làm khuyến nghị mặc định ở `v1.1` tiết kiệm ngay `~9,000+` tokens mỗi lượt hội thoại AI. |
-| **Lược đồ SQLite (`schema_v1.py`)** | `54` bảng (kể cả bảng nội bộ FTS5) · `59` chỉ mục | Còn `9` bảng di sản từ các phân hệ đã cắt trước Genesis (`flashcards`, `flashcard_reviews`, `canvas_boards`, `sync_conflicts`, `sync_oplog`, `sync_peer_watermarks`, `sync_peers`, `sync_runs`, `sync_states`) đang giữ để nâng cấp `kas.db` cũ -> ngừng tạo mới từ `schema_v2` (`v2.0`), thay lớp sync bằng `merkle_nodes` gọn nhẹ ở `v1.3`. |
-| **Plugin chính thức** | `2` plugin (`kas-plugin-cloud-backends` `1,285L`, `kas-plugin-publishers` `1,640L`), Plugin API v2.1 (`8` hooks) | Hệ plugin gọn sạch (`2,925 LOC`), sẵn sàng mở rộng bằng SDK Template & PyPI. |
+| **Tổng quy mô lõi (`src/`)** | `156` tệp · `50,755 LOC` · `0` TODO/FIXME | Phân bổ gọn: `studio/` (`15,087L`, 44 tệp), `ops/` (`12,671L`, 33 tệp), `core/` (`7,392L`, 24 tệp), `ai/` (`6,167L`, 21 tệp), `store/` (`4,651L`, 11 tệp), `media/` (`2,130L`, 7 tệp), `cli/` (`1,497L`, 9 tệp), `foundation/` (`1,144L`, 4 tệp). |
+| **Top tệp lớn nhất trong `src/`** | `ai/mcp_server.py` (`714L`), `studio/audio/transcriber.py` (`690L`), `media/readers/text.py` (`689L`), `studio/core/normalizer.py` (`656L`), `ops/experience_store.py` (`647L`), `studio/core/formulas.py` (`646L`) | Chỉ duy nhất `mcp_server.py` vượt nhẹ `700 LOC` (`14` dòng) -> thuận lợi tuyệt đối để khóa cứng trần `<= 700 LOC` ngay ở `v1.1.0`. |
+| **Chất lượng tĩnh & Tốc độ nạp** | `0` lỗi Ruff (`E,F,W,I,B,UP,SIM,PERF,PIE,C901 <= 18`), `0` lỗi Mypy (`167` tệp), `0` vi phạm AST 7-Layer DAG, cold import **`1.39 ms`** | Nền móng cực sạch; mục tiêu tiếp theo là hạ dần `CC <= 15 -> 12` và bổ sung fuzzing tự động `hypothesis`. |
+| **Bộ kiểm thử & Benchmark** | `49` tệp test (`14,556 LOC`), `279/279` pass (Linux 3.11–3.13 + Windows 3.12); `KAS-VN-DocBench` `24/24` tổng hợp; `rag_scale_bench` `10k` (`MRR@10 = 1.0`, `p50 = 20.4 ms`) | Cần bổ sung tập tài liệu thực tế (`KAS-VN-DocBench Real`) và mở rộng benchmark quy mô `100k` chunks. |
+| **Bề mặt MCP `2026-07-28`** | Flat: `53` tools = **`40,770 B`**; Progressive: `4` bootstrap tools = **`3,070 B`** (**`-92.5%`**); `7` resources (`kas://vaults`, `kas://active/*`, `kas://experience/lessons`); `6` prompts | Đưa Progressive Discovery thành cấu hình khuyến nghị giúp tiết kiệm ~`9,000+` tokens mỗi lượt gọi AI. |
+| **Lược đồ SQLite (`schema_v1.py`)** | `54` bảng · `59` chỉ mục | Chứa `9` bảng di sản không còn dùng trong 3 trụ cột mới (`flashcards`, `flashcard_reviews`, `canvas_boards`, `sync_conflicts`, `sync_oplog`, `sync_peer_watermarks`, `sync_peers`, `sync_runs`, `sync_states`) được giữ tạm cho `auto_upgrade_legacy_db` -> sẽ ngừng tạo mới ở `schema_v2` (`v2.0.0`). |
+| **Hệ sinh thái Plugin** | `2` plugin (`kas-plugin-cloud-backends` `1,285L`, `kas-plugin-publishers` `1,640L`), Plugin API v2.1 (`8` hooks) | Giữ nguyên 2 plugin chính thức trong kho lõi; phát hành PyPI & SDK Template cho plugin cộng đồng. |
 
-### 2.2. Kiểm Toán Chi Tiết `251` Tham Chiếu `sc.*` Còn Lại (Mục Tiêu Dọn Sạch Ở `v1.1.0`)
+### 2.2. Bản Đồ Xóa Sạch `251` Tham Chiếu `sc.*` (Thực Thi Ngay Ở `v1.1.0`)
 
-Phân tích AST trực tiếp trên `v1.0.0` cho thấy `251` tham chiếu `sc.<CONSTANT>` chia làm đúng **2 nhóm rạch ròi**:
-- **Nhóm 1 — Hằng số bất biến (`162` tham chiếu = `64.5%`):** `FOLDER_MIME` (`81`), `TONG_QUAN_FOLDER` (`31`), `SHORTCUT_MIME` (`14`), `GOOGLE_NATIVE_MIMES` (`7`), `QUARANTINE_FOLDER` (`6`), `NAMING_PRESETS` (`5`), `CATALOG_NAMING_PROFILES` (`4`), `SHEET_MIME` (`4`), `DANH_SACH_FOLDER` (`3`), `SEVERITY_ORDER` (`2`), `ACRONYMS_UPPER` (`2`), `KIEM_TRA_FOLDER` (`1`), `APP_NAME` (`1`), `APP_SHORT` (`1`). -> **Giải pháp:** gom trọn về `src/karius_academic_system/core/constants.py` (L1 bất biến).
-- **Nhóm 2 — Biến toàn cục khả biến theo kho (`89` tham chiếu = `35.5%`):** `ROOT_NAME` (`55`), `ROOT_ID` (`20`), `CONFIG` (`10`), `VAULT_SOURCE_KIND` (`2`), `VAULT_ROOT` (`1`), `VAULT_SLUG` (`1`), tập trung tại 9 tệp chính: `ops/inspector.py` (`34`), `ops/ingestor.py` (`32`), `ops/indexer.py` (`30`), `ops/transfer.py` (`24`), `ops/dedup.py` (`23`), `cli/commands/vault_cmds.py` (`20`), `ops/auditor.py` (`20`), `ops/reporter.py` (`17`), `ops/explorer.py` (`14`). -> **Giải pháp:** tiêm `VaultContext` bất biến 100%, đưa số biến toàn cục khả biến về **`0`** ở `v1.1.0`!
-
----
-
-## 3. Bốn Xu Thế Công Nghệ SOTA 2025–2026 & Nguyên Tắc Tiếp Thu
-
-KAS không chạy theo công nghệ nhất thời mà tiếp thu có chọn lọc 4 xu thế có độ bền kiến trúc cao nhất:
-
-1. **Single-File Local-First GraphRAG (`SQLite + sqlite-vec + HippoRAG 2`):** Hợp nhất FTS5, vector lượng tử hóa `int8`/binary và đồ thị bộ ba thực thể `kg_triples` (PPR đa bước) ngay trong 1 tệp `kas.db`, kết hợp mạng trích dẫn Zotero/OpenAlex để trả lời câu hỏi suy luận xuyên nhiều tài liệu mà không cần bất kỳ máy chủ DB ngoài nào.
-2. **Mô Hình Hiểu Tài Liệu & Âm Thanh Giấy Phép Mở (`Granite-Docling V2`, `UniMERNet`, `Whisper large-v3-turbo`):** Chỉ tích hợp qua cơ chế **optional adapter nạp lười (lazy import)** thuộc giấy phép **MIT / Apache-2.0 / BSD** — người dùng máy cấu hình thấp giữ bản cài thuần Python siêu nhẹ, còn máy có GPU/RAM lớn bật ngay độ chính xác số hóa cấp xuất bản.
-3. **Giao Thức MCP `2026+` Hai Chiều (`Progressive Discovery`, `Sampling`, `Elicitation`, `MCP Apps`, `OAuth 2.1`):** Biến máy chủ MCP từ kho công cụ thụ động thành đối tác cộng tác 2 chiều: giảm `-92.5%` token ngữ cảnh nền, xác nhận người dùng chuẩn hóa cho thao tác ghi, và mở khóa khung hiển thị trực quan **MCP Apps Read-Only Sidecar** ngay trong IDE/Chat AI mà **tuyệt đối không tái tạo Web SPA hay bề mặt RCE**.
-4. **Trí Nhớ Thủ Tục–Tình Tiết Tự Tiến Hóa (`Evo-Memory`) & Đồng Bộ Merkle-DAG:** Nâng Kho Kinh nghiệm Tích lũy từ kho ghi chép bán thủ công thành vòng lặp tự cải tiến có kiểm soát (*Episode -> Đề xuất Playbook có phê duyệt -> Độ tin cậy & Suy giảm -> Kháng nhiễm độc IPI -> Đồng bộ Merkle O(log N)*).
+| Phân loại | Số lượng | Danh sách thuộc tính & Tệp chịu tác động chính | Hành động kỹ thuật ở `WP-1.1` |
+| --- | ---: | --- | --- |
+| **Hằng số bất biến** | `162` (`64.5%`) | `FOLDER_MIME` (81), `TONG_QUAN_FOLDER` (31), `SHORTCUT_MIME` (14), `GOOGLE_NATIVE_MIMES` (7), `QUARANTINE_FOLDER` (6), `NAMING_PRESETS` (5), `CATALOG_NAMING_PROFILES` (4), `SHEET_MIME` (4), `DANH_SACH_FOLDER` (3), `SEVERITY_ORDER` (2), `ACRONYMS_UPPER` (2), `KIEM_TRA_FOLDER` (1), `APP_NAME` (1), `APP_SHORT` (1) | Chuyển sang mô-đun thuần hằng `src/karius_academic_system/core/constants.py` (`Final[str]`, `frozenset`, `MappingProxyType`). |
+| **Biến toàn cục khả biến** | `89` (`35.5%`) | `ROOT_NAME` (55), `ROOT_ID` (20), `CONFIG` (10), `VAULT_SOURCE_KIND` (2), `VAULT_ROOT` (1), `VAULT_SLUG` (1) tại: `ops/inspector.py` (34), `ops/ingestor.py` (32), `ops/indexer.py` (30), `ops/transfer.py` (24), `ops/dedup.py` (23), `cli/commands/vault_cmds.py` (20), `ops/auditor.py` (20), `ops/reporter.py` (17), `ops/explorer.py` (14) | Truyền tường minh `ctx: VaultContext` (bất biến); thêm quy tắc AST vào `verify_security_gate.py` cấm truy cập biến toàn cục khả biến. |
 
 ---
 
-## 4. Sơ Đồ Tiến Hóa Kiến Trúc & Ma Trận Tương Thích Ngược
+## 3. Bốn Làn Sóng Công Nghệ SOTA 2025–2026 & Nguyên Tắc Tiếp Thu
 
-### 4.1. Sơ Đồ Lộ Trình 4 Chặng (`v1.0.0 -> v2.0.0`)
+1. **Single-File Associative GraphRAG (`SQLite + sqlite-vec + HippoRAG 2`):** Kết hợp FTS5 đa hệ chữ, vector lượng tử hóa `int8`/binary và đồ thị bộ ba thực thể `kg_triples` chạy Personalized PageRank (PPR) hai tầng trong một tệp `kas.db` duy nhất — đạt năng lực suy luận đa bước xuyên tài liệu mà không cần máy chủ Graph/Vector ngoài.
+2. **Mô Hình Tài Liệu & Giọng Nói Giấy Phép Mở (`Granite-Docling V2`, `UniMERNet`, `Whisper large-v3-turbo`):** Chỉ tích hợp qua **optional adapter nạp lười** thuộc giấy phép **MIT / Apache-2.0 / BSD**, đảm bảo lõi cài mặc định không phình dung lượng nhưng mở khóa ngay độ chính xác cấp xuất bản khi người dùng cài thêm gói mở rộng.
+3. **MCP `2026+` Cộng Tác Hai Chiều (`Progressive Discovery`, `Sampling`, `Elicitation`, `MCP Apps`, `OAuth 2.1`):** Tiết kiệm `-92.5%` token khởi động, chuẩn hóa hộp thoại xác nhận người dùng trước thao tác ghi hàng loạt, dùng Sampling để gọi ngược LLM chủ nhà trong 1 bước, và cung cấp giao diện tương tác **MCP Apps Read-Only Sidecar** ngay trong IDE/Chat AI mà không mở bề mặt RCE.
+4. **Trí Nhớ Tự Tiến Hóa (`Evo-Memory`) & Đồng Bộ Merkle-DAG Local-First:** Biến lịch sử sửa lỗi OCR, thuật ngữ dịch thuật, postmortem kỹ thuật và mốc benchmark thành kho Playbook có kiểm duyệt, kháng nhiễm độc IPI và đồng bộ đa thiết bị O(log N) qua cây băm SHA-256.
+
+---
+
+## 4. Lộ Trình 4 Chặng, Bản Đồ 7-Layer DAG & Ma Trận Tương Thích Ngược
+
+### 4.1. Sơ Đồ Tiến Hóa 4 Chặng (`v1.0.0 -> v2.0.0`)
 
 ```mermaid
 flowchart LR
@@ -83,9 +103,7 @@ flowchart LR
     V10 --> V11 --> V12 --> V13 --> V20
 ```
 
-### 4.2. Sơ Đồ Ánh Xạ Năng Lực Mới Vào Kiến Trúc 7 Tầng DAG (`L0..L6` Bất Biến)
-
-Mọi mô-đun mở rộng từ `v1.1` đến `v2.0` đều khớp chặt vào đúng tầng quy định, không tạo vòng lặp phụ thuộc:
+### 4.2. Ánh Xạ Toàn Bộ Mô-Đun Tương Lai Vào Kiến Trúc 7-Layer DAG (`L0..L6`)
 
 ```mermaid
 flowchart TB
@@ -103,64 +121,205 @@ flowchart TB
     L3 --> L1
 ```
 
-### 4.3. Ma Trận Tương Thích Ngược & Tiến Hóa Hợp Đồng (Zero-Breaking Guarantee)
+### 4.3. Ma Trận Tiến Hóa Hợp Đồng Không Đứt Gãy (Zero-Breaking Evolution Matrix)
 
-| Hợp đồng hệ thống | `v1.0.0` (Hiện tại) | `v1.1.0` | `v1.2.0` | `v1.3.0` | `v2.0.0` |
+| Hợp đồng | `v1.0.0` | `v1.1.0` | `v1.2.0` | `v1.3.0` | `v2.0.0` |
 | --- | --- | --- | --- | --- | --- |
-| **SQLite (`kas.db`)** | `schema_v1` (`54` bảng) | Giữ nguyên DDL | Additive: `+translation_memory`, `+citation_edges` | Additive: `+kg_triples`, `+merkle_nodes` (tự sao lưu `.bak`) | `schema_v2` sạch (ngừng tạo 9 bảng legacy mới; tự nâng cấp không mất dữ liệu từ `v1.x`) |
-| **Canonical IR (`SSOT`)** | `IR 1.0.0` | `IR 1.0.0` | `IR 1.1.0` (`+equation_label`, `+slide_ref`, `+tm_hit`) | `IR 1.2.0` (`+extracted_triples`) | `IR 2.0.0` (đọc ngược 100% `IR 1.x`) |
-| **Plugin API** | `v2.1` (`8` hooks) | `v2.1` (`8` hooks + SDK Template) | `v2.1` (`8` hooks) | `v2.1` (`8` hooks) | `v2.2` (`+register_mcp_apps`, tương thích `v2.1`) |
-| **MCP `2026+`** | `53` tools (`40.8 KB` flat / `3.1 KB` prog) | Progressive khuyến nghị (`-92.5%`), `+Sampling`, `+Elicitation` | Giữ `<= 55` tools (thêm actions vào tools hiện có) | `+kas://experience/context?topic=...` | `+4 MCP Apps Sidecars`, `+OAuth 2.1 opt-in` |
-| **Chuẩn Mã Nguồn CI** | `LOC <= 850`, `CC <= 18` | `0` mutable `sc.*`, `LOC <= 700` | `LOC <= 700`, `CC <= 15` | `LOC <= 650`, `CC <= 15` | `LOC <= 600`, `CC <= 12`, coverage `>= 85%` |
+| **SQLite (`kas.db`)** | `schema_v1` (`54` bảng) | Giữ nguyên DDL | Additive: `+translation_memory`, `+citation_edges` | Additive: `+kg_triples`, `+merkle_nodes` (sao lưu `.bak` tự động) | `schema_v2` sạch (ngừng tạo 9 bảng di sản trên kho mới; tự nâng cấp không mất dữ liệu từ `v1.x`) |
+| **Canonical IR (`SSOT`)** | `IR 1.0.0` | `IR 1.0.0` | `IR 1.1.0` (`+equation_label`, `+slide_ref`, `+tm_hit`) | `IR 1.2.0` (`+extracted_triples`) | `IR 2.0.0` (bộ nạp đọc ngược 100% `IR 1.x`) |
+| **Plugin API** | `v2.1` (`8` hooks) | `v2.1` (+SDK Template) | `v2.1` | `v2.1` | `v2.2` (`+register_mcp_apps`, tương thích hoàn toàn plugin `v2.1`) |
+| **MCP `2026+`** | `53` tools (`40.8 KB` / `3.1 KB` prog) | Progressive khuyến nghị, `+Sampling`, `+Elicitation` | Giữ `<= 55` tools (mở rộng `action` nội bộ) | `+kas://experience/context?topic={topic}` | `+4 MCP Apps Sidecars`, `+OAuth 2.1 PKCE opt-in` |
+| **Trần Chất Lượng CI** | `LOC <= 850`, `CC <= 18` | `0` mutable `sc.*`, `LOC <= 700` | `LOC <= 700`, `CC <= 15` | `LOC <= 650`, `CC <= 15` | `LOC <= 600`, `CC <= 12`, coverage `>= 85%` |
 
 ---
 
 ## 5. Định Hướng Kỹ Thuật Chuyên Sâu Theo 6 Trục Chiến Lược
 
-### Trục 1 — Trụ Cột 1: Kho Dữ Liệu SQLite-First, Zotero & Đồng Bộ Merkle-DAG
-- **Hoàn tất kiến trúc không trạng thái toàn cục (`v1.1.0`):** Tách `162` hằng số sang `core/constants.py` và loại bỏ toàn bộ `89` tham chiếu khả biến `sc.*` bằng `VaultContext` bất biến -> cho phép chạy nhiều kho đồng thời an toàn đa luồng.
-- **Cầu nối Zotero cục bộ chỉ-đọc (`v1.1.0` — `ops/zotero_bridge.py`):** Mở `file:<path>/zotero.sqlite?mode=ro&immutable=1` an toàn tuyệt đối ngay cả khi ứng dụng Zotero đang chạy; đồng bộ 1 chiều thư mục, mục trích dẫn, DOI, thẻ và đường dẫn PDF vào `documents`/`citations`/`collections` của KAS.
-- **Tối ưu quy mô `100,000` đoạn (`v1.2.0`):** Bổ sung hỗ trợ vector lượng tử hóa `int8` / binary trong `chunk_vectors_v2` & `sqlite-vec` (giảm `~75%` dung lượng đĩa, giữ `p95 < 25 ms` trên 100k chunks CPU thuần).
-- **Đồng bộ Merkle-DAG đa thiết bị (`v1.3.0` — `ops/merkle_sync.py`):** Tính cây băm SHA-256 phân cấp theo phân vùng (`vault_meta`, `notes`, `annotations`, `experience`) để chỉ truyền đúng nhánh thay đổi qua Google Drive / WebDAV / S3 / R2 / rclone mà không cần máy chủ trung gian hay daemon chạy nền.
-
-### Trục 2 — Trụ Cột 2: Độ Chính Xác Khoa Học Cấp Xuất Bản
-- **Công thức Toán–Lý–Hóa Thế hệ 2 (`v1.2.0`):** Nâng bộ biên dịch OMML/MathML thuần Python trong `studio/core/formulas.py`, `media/readers/ooxml.py`, `docx_builder.py`, `markup_builder.py` để phủ trọn vẹn hệ phương trình nhiều dòng, ký hiệu vật lý lý thuyết (Dirac, tensor), tham chiếu chéo phương trình (`\label`/`\eqref` -> bookmark Word/HTML thật), kiểm tra thứ nguyên SI và cân bằng phương trình hóa học tùy chọn qua `sympy` (BSD-3).
-- **Adapter OCR / Bố cục Khoa học Giấy phép Mở (`v1.2.0`):** Bổ sung `Granite-Docling V2` (Apache-2.0/MIT) cho PDF hai cột/bảng phức tạp và `UniMERNet` (MIT/Apache-2.0) cho vùng cắt ảnh công thức scan/viết tay khó (`source_crop_path`).
-- **Bộ nhớ Dịch thuật & Ngữ cảnh Liên đoạn (`v1.2.0`):** Lưu các cặp câu/đoạn đã dịch và đã được người dùng kiểm duyệt vào bảng `translation_memory` (SQLite) kèm `glossary_hash` -> tái sử dụng O(1) khi dịch bản sửa đổi tài liệu, kết hợp cửa sổ thuật ngữ liên đoạn để giữ nhất quán suốt toàn bộ sách/luận văn.
-- **Gỡ băng Bài giảng Thế hệ 2 & Khớp Slide (`v1.1.0`–`v1.2.0`):** Thêm preset `faster-whisper` `large-v3-turbo` INT8 tối ưu tiếng Việt; tùy chọn phân tách diễn giả thần kinh (`pyannote.audio`) cho hội thảo nhiều người; và bộ **Khớp Slide với Bài giảng (`align_slides_to_transcript`)** căn chỉnh slide PDF/PPTX vào đúng mốc `[HH:MM:SS]` trong `media_segments`.
-- **Phương tiện Học thuật Mở rộng (`v1.2.0`–`v1.3.0`):** Mở rộng `studio/visuals/diagrams.py` (`sequenceDiagram`, `erDiagram`, `gantt`) và `studio/visuals/charts.py` (`box_plot`, `error_bar`, `stacked_bar`, `forest_plot`).
-
-### Trục 3 — Trụ Cột 3: Đồ Thị Suy Luận Đa Bước (HippoRAG 2) & Mạng Trích Dẫn Mở
-- **Đồ thị Thực thể–Quan hệ `kg_triples` kiểu HippoRAG 2 (`v1.3.0`):** Trích xuất có kiểm chứng bộ ba `(head_entity, relation, tail_entity, provenance)` cho định lý, thuật toán, bộ dữ liệu, biến thí nghiệm, tác giả (qua MCP Sampling hoặc Ollama cục bộ), kết hợp PPR 2 tầng (**Tầng Tài liệu** + **Tầng Thực thể**) để truy hồi đa bước xuyên các tài liệu không trùng từ khóa trực tiếp.
-- **Mạng Trích dẫn Mở Cục Bộ (`v1.2.0`):** Tra cứu opt-in **OpenAlex / CrossRef / Semantic Scholar** lưu đệm vào `citation_edges`: phân tích đồng trích dẫn (co-citation), ghép đôi thư mục (bibliographic coupling), gợi ý bài báo nền tảng còn thiếu trong kho, và xuất thẳng **Ma trận Tổng quan Tài liệu (Literature Review Matrix)** sang `studio/visuals/tables.py`.
-- **Xếp hạng lại Tương tác Muộn & Tương thích Obsidian (`v1.3.0`):** Bổ sung late-interaction reranker tùy chọn nâng cao độ chính xác truy vấn công thức & thuật ngữ song ngữ; hỗ trợ đồng bộ 2 chiều sạch với Obsidian `.base` và `.canvas`.
-
-### Trục 4 — Giao Thức MCP `2026+` Hai Chiều & 4 MCP Apps Sidecar Không RCE
-- **Progressive Discovery + Elicitation + Sampling (`v1.1.0`):** Giảm ngữ cảnh nền từ `40.8 KB` xuống `3.1 KB` (`-92.5%`); bổ sung luồng xác nhận cấu trúc **MCP Elicitation** trước các thao tác ghi lớn; bổ sung **MCP Sampling** có trần ngân sách token để dịch IR, kiểm định OCR diff-only và trích xuất `kg_triples` trong 1 lượt gọi.
-- **4 MCP Apps Read-Only Sidecars (`v2.0.0`):** Giao diện HTML/SVG/JS tĩnh thuần (0 build bundler, 0 shell/exec API, CSP `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'`, kháng XSS) nhúng ngay trong sidecar của Antigravity / Claude / Cursor:
-  1. **Knowledge Graph Explorer:** duyệt trực quan tiểu đồ thị tri thức & trích dẫn, lọc theo quan hệ (`cites`, `supports`, `contradicts`, `part_of`), bấm vào nút mở trích dẫn gốc.
-  2. **Bilingual Side-by-Side Reviewer:** đối chiếu song ngữ Nguyên bản | Bản dịch hiển thị MathML gốc và nút duyệt thuật ngữ vào `AcademicGlossary` + `translation_memory`.
-  3. **Formula OMML QA Inspector:** đối chiếu 3 cột (Ảnh cắt gốc | LaTeX | MathML/OMML) cho các công thức gắn cờ `needs_review`.
-  4. **Vault Faceted Browser:** bảng lọc đa chiều SQLite tốc độ cao theo thẻ, ngôn ngữ, bộ sưu tập, trạng thái đọc.
-- **Cổng Đội Nhóm OAuth 2.1 + PKCE Opt-In (`v2.0.0`):** Cho phép nhóm nghiên cứu chia sẻ 1 kho chung trên mạng nội bộ với scope rạch ròi (`vault:read`, `vault:write`, `experience:read`); cấu hình cá nhân mặc định giữ nguyên loopback `127.0.0.1` + `read_only`.
-
-### Trục 5 — Kho Kinh Nghiệm Tự Tiến Hóa (`ops/experience_store.py`)
-- **Vòng lặp Chưng cất & Kháng Nhiễm Độc (`v1.1.0`–`v1.2.0`):** Kết nối tự động `review_events` (`faithful_cleaner`), duyệt thuật ngữ (`translator`), và lỗi `KAS-VN-DocBench` thành ứng viên bản ghi nháp `status: draft` (bắt buộc phê duyệt người dùng trước khi chuyển `active`). Triển khai cơ chế điểm tin cậy `confidence` (tăng khi bài học được tham chiếu thành công, giảm/đánh dấu `superseded` khi kiến trúc đổi) và cổng lọc chống tiêm độc IPI (`Poisoning Resilience = 100%`).
-- **Đồng bộ Merkle & Nạp Ngữ Cảnh Động (`v1.3.0`):** Nâng `sync_with_remote()` sang Merkle Root O(log N); bổ sung MCP Resource động `kas://experience/context?topic=<module_or_domain>` chỉ trả về 5–10 bài học sát nhất cho tác vụ hiện tại.
-
-### Trục 6 — Siết Chuẩn Mã Nguồn Sạch & Phân Phối Hệ Sinh Thái PyPI / Plugin SDK
-- **Chuỗi cung ứng PyPI (`v1.1.0`):** Thiết lập GitHub OIDC Trusted Publishing xuất bản tự động `karius-academic-system`, `kas-plugin-cloud-backends`, `kas-plugin-publishers` kèm CycloneDX SBOM -> người dùng cài đặt 1 dòng qua `pip install karius-academic-system` hoặc `uvx --from karius-academic-system kas-connect`.
-- **Siết chuẩn chất lượng tự động (Clean-Code Ratchet):** `LOC <= 850 -> 700 -> 650 -> 600`; `CC <= 18 -> 15 -> 12`; coverage lõi `>= 85%`; fuzzing định kỳ bằng `hypothesis` (dev-only).
-- **Hệ sinh thái Plugin Mở (`v1.1.0` -> `v2.0.0`):** Phát hành Plugin SDK Template mẫu (Plugin API v2.1/v2.2) để cộng đồng xây dựng các bộ nạp nguồn (ArXiv, PubMed, Notion, Moodle) hoặc bộ dịch/biểu đồ chuyên ngành mà không phình lõi.
+1. **Trục 1 — Kho Dữ Liệu SQLite-First, Zotero & Đồng Bộ Merkle (`Trụ cột 1`):** Triệt tiêu biến toàn cục bằng `core/constants.py` + `VaultContext` (`v1.1`); đọc chỉ-đọc `zotero.sqlite` với cờ `immutable=1` không khóa ứng dụng Zotero (`v1.1`); lượng tử hóa vector `int8`/binary trên `sqlite-vec` đạt `p95 < 25 ms` ở quy mô `100k` đoạn (`v1.2`); đồng bộ siêu dữ liệu đa thiết bị qua cây băm SHA-256 `ops/merkle_sync.py` không cần daemon nền (`v1.3`).
+2. **Trục 2 — Độ Chính Xác Khoa Học Cấp Ấn Phẩm (`Trụ cột 2`):** Mở rộng OMML/MathML cho `align`, `cases`, Dirac, tensor, tham chiếu chéo `\label`/`\eqref`, kiểm tra thứ nguyên SI & cân bằng hóa học `sympy` (`v1.2`); tích hợp tùy chọn `Granite-Docling V2` & `UniMERNet` (`v1.2`); thêm `translation_memory` SQLite & cửa sổ thuật ngữ liên đoạn (`v1.2`); thêm preset `Whisper large-v3-turbo` INT8 (`v1.1`), khớp Slide PDF/PPTX vào mốc `[HH:MM:SS]` bài giảng & diarization thần kinh tùy chọn (`v1.2`); bổ sung 3 sơ đồ + 4 biểu đồ nghiên cứu (`v1.2`–`v1.3`).
+3. **Trục 3 — Đồ Thị Suy Luận Đa Bước HippoRAG 2 & Mạng Trích Dẫn Mở (`Trụ cột 3`):** Làm giàu mạng trích dẫn cục bộ từ OpenAlex/CrossRef/Semantic Scholar (opt-in) và sinh tự động Literature Review Matrix (`v1.2`); trích xuất bộ ba `kg_triples` kết hợp PPR 2 tầng (Tài liệu + Khái niệm) và xếp hạng lại tương tác muộn kiểu ColBERT cho truy vấn STEM/song ngữ + đồng bộ Obsidian `.base`/`.canvas` (`v1.3`).
+4. **Trục 4 — Giao Thức MCP `2026+` Hai Chiều & 4 MCP Apps Sidecars:** Bật Progressive Discovery (`-92.5%` wire bytes), MCP Elicitation cho thao tác ghi hàng loạt và MCP Sampling cho dịch IR/trích thực thể 1 bước (`v1.1`); xây dựng 4 MCP Apps Read-Only Sidecar tĩnh thuần 0 RCE và cổng nhóm OAuth 2.1 + PKCE opt-in (`v2.0`).
+5. **Trục 5 — Kho Kinh Nghiệm Tự Tiến Hóa (`ops/experience_store.py`):** Chưng cất tự động các sửa lỗi đã xác nhận từ `faithful_cleaner`, `translator`, `KAS-VN-DocBench` thành bản ghi `draft` chờ người dùng duyệt, tính điểm tin cậy `confidence`, chống nhiễm độc IPI (`v1.1`–`v1.2`), đồng bộ Merkle O(log N) và cấp ngữ cảnh động theo chủ đề `kas://experience/context?topic=...` (`v1.3`).
+6. **Trục 6 — Siết Chuẩn Mã Sạch & Chuỗi Cung Ứng PyPI / Plugin SDK:** Xuất bản tự động lên PyPI qua GitHub OIDC Trusted Publishing kèm CycloneDX SBOM (`pip install` / `uvx`), cung cấp Plugin SDK Template và siết một chiều trần `LOC`/`CC`/fuzzing qua từng bản phát hành.
 
 ---
 
-## 6. Đặc Tả Kỹ Thuật Bổ Sung: Lược Đồ SQL, Hợp Đồng MCP & Độ Phủ Công Thức/Phương Tiện
+## 6. Đặc Tả Luồng Tương Tác Chuẩn Bằng Sơ Đồ Tuần Tự
 
-### 6.1. Đặc Tả DDL Mở Rộng Không Phá Hủy (SQLite Additive Migrations `v1.2` -> `v1.3`)
+### 6.1. Luồng MCP `2026+` Hai Chiều (Sampling & Elicitation Kèm Cơ Chế Rơi An Toàn)
+
+```mermaid
+sequenceDiagram
+    participant User as Nguoi dung
+    participant Host as AI Host (Antigravity / Claude / Cursor)
+    participant MCP as KAS MCP Server (L5)
+    participant Engine as Translator / Dedup Engine (L3-L4)
+    participant DB as SQLite WAL (L2)
+
+    Host->>MCP: tools/call kas_studio_translate (path, dst_lang="vi", backend="host_ai", use_tm=true)
+    MCP->>Engine: Tach Canonical IR + Khoa Cong thuc/Code/Bang + Tra translation_memory
+    alt Client ho tro MCP Sampling
+        MCP->>Host: sampling/createMessage (untrusted_vault_data + AcademicGlossary + max_tokens)
+        Host-->>MCP: Cac doan van da dich
+        MCP->>Engine: Lap ghep IR + Chay TranslationQA + Luu translation_memory
+        MCP-->>Host: Ket qua hoan chinh (DOCX OMML / HTML5 MathML + QA Score)
+    else Client khong ho tro Sampling
+        MCP-->>Host: Tra TranslationPacket JSON (2-step fallback tuong thich 100%)
+    end
+
+    Host->>MCP: tools/call kas_dedup_quarantine (batch_size=25, dry_run=false)
+    alt Client ho tro MCP Elicitation
+        MCP->>Host: elicitation/create (Danh sach 25 tep + SHA-256 + Kich thuoc)
+        Host->>User: Hien hop thoai xac nhan chuan
+        User-->>Host: Phe duyet
+        Host-->>MCP: action="accept"
+        MCP->>DB: Chuyen vao .kas_quarantine + Ghi Undo Journal + O(1) Delta
+    else Client khong ho tro Elicitation
+        MCP-->>Host: Tu dong ha ve dry_run=true + Bao cao xem truoc an toan
+    end
+```
+
+### 6.2. Luồng Truy Hồi Liên Kết Đa Bước HippoRAG 2 (`v1.3.0`)
+
+```mermaid
+sequenceDiagram
+    participant Query as Truy van Hoc thuat / Cong thuc
+    participant Lex as FTS5 (16-Script + Formula Dual-Index)
+    participant Vec as sqlite-vec (int8 Quantized Vectors)
+    participant PPR as Two-Tier SQLite PPR (Docs + kg_triples)
+    participant Rerank as Late-Interaction Reranker
+
+    Query->>Lex: Tim tu khoa NFC + Ky hieu LaTeX/Unicode
+    Query->>Vec: Tim KNN tren chunk_vectors_v2
+    Lex-->>PPR: Top Seed Chunks & Seed Entities
+    Vec-->>PPR: Top Semantic Seed Chunks
+    PPR->>PPR: Lan truyen PageRank tren Do thi 2 tang (Documents/Citations/Notes <-> kg_triples)
+    PPR-->>Rerank: Top-K Ung vien Da buoc (kem duong dan suy luan)
+    Rerank-->>Query: Ket qua xep hang chinh xac + Provenance + <untrusted_vault_data>
+```
+
+### 6.3. Luồng Đồng Bộ Đa Thiết Bị Merkle-DAG & Chống Nhiễm Độc Kinh Nghiệm (`v1.3.0`)
+
+```mermaid
+sequenceDiagram
+    participant DevA as Thiet bi A (ExperienceStore / Vault)
+    participant Gate as ExperienceSanitizer (Zero-Leak + IPI Guard)
+    participant Cloud as Backend Dam may (Drive / S3 / R2 / WebDAV)
+    participant DevB as Thiet bi B (Local FTS5 Cache Ngoai Cloud)
+
+    DevA->>DevA: Tinh Merkle Root & Subtree Hashes (SHA-256)
+    DevA->>Cloud: Tai manifest Merkle Root tu xa
+    Cloud-->>DevA: So khop nhanh khac biet O(log N)
+    DevA->>Gate: Quet Secret + Duong dan Ca nhan + Mau IPI tren nhanh thay doi
+    Gate-->>Cloud: Day cac tep Markdown+YAML da lam sach
+    DevB->>Cloud: Kiem tra Merkle Diff & keo nhanh moi ve
+    Cloud->>Gate: Quet lai Zero-Leak + IPI truoc khi ghi dia Thiet bi B
+    alt Xung dot sua dong thoi tren cung ID
+        Gate-->>DevB: Ghi <id>.conflict-<host>.md (0 mat du lieu)
+    else Khong xung dot
+        Gate-->>DevB: Cap nhat nguyen tu (.tmp -> os.replace) + Cap nhat FTS5 cuc bo O(1)
+    end
+```
+
+---
+
+## 7. Đặc Tả Hợp Đồng Giao Diện Python (`Protocols` & Chữ Ký API)
+
+Các giao diện mở rộng từ `v1.1` đến `v2.0` được cố định bằng kiểu tĩnh nghiêm ngặt (`mypy` 0 lỗi) để các gói công việc triển khai độc lập mà không xung đột:
+
+```python
+# 1. [v1.1.0] ops/zotero_bridge.py (L4)
+@dataclass(frozen=True)
+class ZoteroImportOptions:
+    zotero_db_path: Path
+    collection_filter: tuple[str, ...] = ()
+    attachment_mode: Literal["link_metadata", "copy_into_vault"] = "link_metadata"
+    dry_run: bool = True
+
+def import_zotero_library(ctx: VaultContext, opts: ZoteroImportOptions) -> dict[str, Any]: ...
+
+# 2. [v1.2.0] studio/core/formulas.py (L3) — Kiểm định thứ nguyên SI & tham chiếu chéo
+@dataclass(frozen=True)
+class DimensionalCheckResult:
+    consistent: bool
+    lhs_dimension: str
+    rhs_dimension: str
+    warnings: tuple[str, ...] = ()
+
+def check_si_dimensions(latex: str) -> DimensionalCheckResult: ...
+def resolve_equation_xrefs(doc: CanonicalDocument) -> CanonicalDocument: ...
+
+# 3. [v1.2.0] studio/audio/transcriber.py (L3) — Khớp Slide vào mốc thời gian bài giảng
+@dataclass(frozen=True)
+class SlideAlignment:
+    segment_idx: int
+    start_sec: float
+    end_sec: float
+    slide_number: int
+    slide_title: str
+    similarity: float
+
+def align_slides_to_transcript(
+    slides_doc: CanonicalDocument,
+    segments: Sequence[TranscriptSegment],
+    *,
+    min_similarity: float = 0.35,
+) -> list[SlideAlignment]: ...
+
+# 4. [v1.3.0] ops/kg/triples.py (L4) — Bộ ba thực thể HippoRAG 2
+@dataclass(frozen=True)
+class AcademicTriple:
+    head_entity: str
+    head_type: str
+    relation: str
+    tail_entity: str
+    tail_type: str
+    doc_uid: str
+    chunk_id: int | None = None
+    confidence: float = 0.85
+
+def two_tier_hipporag_ppr(
+    db: StorageDB,
+    *,
+    seed_doc_weights: Mapping[str, float],
+    seed_entity_weights: Mapping[str, float],
+    damping: float = 0.85,
+    max_iter: int = 25,
+) -> dict[str, float]: ...
+
+# 5. [v1.3.0] ops/merkle_sync.py (L4) — Đồng bộ cây Merkle-DAG
+@dataclass(frozen=True)
+class MerkleDiff:
+    scope: str
+    local_only: tuple[str, ...]
+    remote_only: tuple[str, ...]
+    modified_local: tuple[str, ...]
+    modified_remote: tuple[str, ...]
+    conflicts: tuple[str, ...]
+
+def compute_merkle_root(entries: Mapping[str, str]) -> str: ...
+
+# 6. [v2.0.0] core/plugins.py (L1) — Plugin API v2.2 Read-Only MCP Apps
+@dataclass(frozen=True)
+class McpAppDescriptor:
+    app_uri: str           # vi du: "ui://kas/kg-explorer"
+    title: str
+    html_bundle_path: Path # tinh thuan, 0 inline script, CSP khoa chat
+    read_only: bool = True
+
+class KasPlugin:  # mo rong tuong thich nguoc tren v2.1
+    def register_mcp_apps(self) -> list[McpAppDescriptor]:
+        return []
+```
+
+---
+
+## 8. Đặc Tả Lược Đồ SQLite Mở Rộng (`v1.2 -> v2.0` Additive DDL)
+
+### 8.1. Bốn Bảng Mở Rộng Không Phá Hủy (`v1.2.0` & `v1.3.0`)
 
 ```sql
--- [v1.2.0] Bộ nhớ dịch thuật bảo toàn cấu trúc (reuses verified translations O(1))
+-- [v1.2.0] Bộ nhớ dịch thuật bảo toàn cấu trúc (tái dùng đoạn dịch đã duyệt O(1))
 CREATE TABLE IF NOT EXISTS translation_memory (
     tm_id INTEGER PRIMARY KEY AUTOINCREMENT,
     source_sha256 TEXT NOT NULL,
@@ -176,7 +335,7 @@ CREATE TABLE IF NOT EXISTS translation_memory (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tm_lookup
     ON translation_memory(source_sha256, src_lang, dst_lang, glossary_hash);
 
--- [v1.2.0] Mạng lưới trích dẫn học thuật mở cục bộ (OpenAlex / CrossRef / Zotero)
+-- [v1.2.0] Đồ thị trích dẫn học thuật mở cục bộ (OpenAlex / CrossRef / Zotero)
 CREATE TABLE IF NOT EXISTS citation_edges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     citing_key TEXT NOT NULL,
@@ -189,7 +348,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_citation_edges_pair
     ON citation_edges(citing_key, cited_key);
 CREATE INDEX IF NOT EXISTS idx_citation_edges_cited ON citation_edges(cited_key);
 
--- [v1.3.0] Đồ thị thực thể-quan hệ kiểu HippoRAG 2 (multi-hop associative retrieval)
+-- [v1.3.0] Đồ thị thực thể-quan hệ kiểu HippoRAG 2
 CREATE TABLE IF NOT EXISTS kg_triples (
     triple_id INTEGER PRIMARY KEY AUTOINCREMENT,
     head_entity TEXT NOT NULL,
@@ -207,7 +366,7 @@ CREATE INDEX IF NOT EXISTS idx_kg_triples_head ON kg_triples(head_entity, relati
 CREATE INDEX IF NOT EXISTS idx_kg_triples_tail ON kg_triples(tail_entity);
 CREATE INDEX IF NOT EXISTS idx_kg_triples_doc ON kg_triples(doc_uid);
 
--- [v1.3.0] Trạng thái cây Merkle-DAG phục vụ đồng bộ gia tăng đa thiết bị
+-- [v1.3.0] Cây băm Merkle-DAG cho đồng bộ đa thiết bị
 CREATE TABLE IF NOT EXISTS merkle_nodes (
     scope TEXT NOT NULL,
     node_path TEXT NOT NULL,
@@ -217,127 +376,224 @@ CREATE TABLE IF NOT EXISTS merkle_nodes (
 );
 ```
 
-### 6.2. Ma Trận Độ Phủ Công Thức & Phương Tiện Học Thuật (`v1.0.0` -> `v1.3.0`)
+### 8.2. Quy Tắc Di Trú An Toàn & Thu Hồi Bảng Di Sản Ở `v2.0.0`
+- **Trong suốt `v1.1 -> v1.3`:** Chỉ dùng `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` và `ALTER TABLE ADD COLUMN` có giá trị `DEFAULT` an toàn; luôn tạo bản sao lưu trực tuyến qua `sqlite3.Connection.backup()` và kiểm tra `PRAGMA integrity_check` trước khi nâng `PRAGMA user_version`.
+- **Tại `v2.0.0` (`store/schema_v2.py`):** Các kho tạo mới sẽ ngừng sinh `9` bảng di sản không còn sử dụng (`flashcards`, `flashcard_reviews`, `canvas_boards`, `sync_conflicts`, `sync_oplog`, `sync_peer_watermarks`, `sync_peers`, `sync_runs`, `sync_states`), giảm từ `54` xuống `49` bảng gọn sạch; các kho cũ nâng cấp lên `v2.0.0` **không bị xóa bảng cũ** (giữ nguyên dữ liệu lịch sử nếu có).
 
-| Miền năng lực | Đã đạt ở `KAS v1.0.0` | Mở rộng mục tiêu `v1.2.0 -> v1.3.0` |
+---
+
+## 9. Đặc Tả Tiến Hóa Bề Mặt CLI (`25` Lệnh) & MCP (`<= 55` Tools)
+
+Để chống phình bề mặt giao diện, **số lệnh CLI cấp 1 được giữ cố định ở `25` lệnh** và **tổng số công cụ MCP lõi giữ `<= 55` tools** (mở rộng qua lệnh con / tham số `action`):
+
+| Phiên bản | Mở rộng lệnh con CLI (trong 25 lệnh hiện có) | Mở rộng `action` / tham số trong MCP hiện có |
 | --- | --- | --- |
-| **Toán học & Word OMML** | Phân số `m:f`, mũ/chỉ số `m:sSup/sSub/sSubSup`, căn `m:rad`, tích phân/tổng `m:nary`, ma trận `m:m`, ngoặc `m:d`, dấu mũ `m:acc`, hàm `m:func` | Hệ phương trình nhiều dòng `\begin{align}`, hàm phân mảnh `\begin{cases}`, giới hạn & toán tử chồng `\overset/\underset`, nhãn & tham chiếu chéo `\label`/`\eqref` thành bookmark Word/HTML |
-| **Vật lý & Hóa học** | Ký tự Hy Lạp, toán tử, `ℏ`, đơn vị SI (`m·s⁻²`, `Ω`, `μm`, `Å`, `°C`), `\ce{H2O}`, `\ce{SO4^2-}`, phản ứng `->`/`<=>`, NFC-Safe tuyệt đối | Ký hiệu lượng tử Dirac `⟨ψ|Ĥ|φ⟩`, tensor hỗn hợp `R^{\mu}_{\nu\rho\sigma}`, kiểm định thứ nguyên SI cơ bản, cân bằng phản ứng hóa học tùy chọn qua `sympy` (BSD-3) |
-| **Sơ đồ thuần Python (Mermaid + SVG)** | `flowchart` (`LR`/`TD`), `mindmap`, `timeline`, `knowledge_graph` | `+sequenceDiagram` (luồng giao thức/quy trình), `+erDiagram` (lược đồ thực thể), `+gantt` (tiến độ đề tài nghiên cứu) |
-| **Biểu đồ khoa học (SVG + PNG)** | `bar`, `grouped_bar`, `horizontal_bar`, `line`, `scatter` (OLS + Pearson `r`/`R^2`), `heatmap` | `+box_plot` (tứ phân vị/ngoại lai), `+error_bar` (mean ± SD/CI 95%), `+stacked_bar`, `+forest_plot` (phân tích gộp meta-analysis) |
-
-### 6.3. Ma Trận Giao Thức MCP `2026+` (Ngân Sách Token & Cơ Chế Kiểm Soát)
-
-| Cơ chế MCP | Trạng thái `v1.0.0` | Chuẩn mục tiêu `v1.1 -> v2.0` | Ràng buộc an toàn bắt buộc |
-| --- | --- | --- | --- |
-| **Progressive Tool Discovery** | Đã có (`3,070 B` vs `40,770 B`, `-92.5%`), tắt mặc định | Bật khuyến nghị trong `connect.py` cho client hỗ trợ mở khóa động | Giữ trần `<= 55` tools toàn hệ thống; không tách mảnh tool |
-| **MCP Elicitation** | Chưa có | Bắt buộc kích hoạt trước `dedup` xóa/cách ly hàng loạt, `batch_rename > 10` tệp, xử lý xung đột `experience sync` | Không bao giờ bỏ qua xác nhận nếu client không hỗ trợ -> tự động rơi về `dry_run=True` |
-| **MCP Sampling** | Chưa có | Dùng cho dịch thuật IR (`host_ai` 1 bước), Diff-Only OCR Verifier, trích xuất `kg_triples` | Cấp trần cứng `max_tokens` mỗi lượt; dữ liệu kho gửi đi luôn bọc `<untrusted_vault_data>` |
-| **MCP Apps Sidecars (`v2.0`)** | Chưa có | 4 trình xem tĩnh thuần (KG Explorer, Bilingual Reviewer, Formula QA, Vault Table) | Chỉ-đọc (read-only), 0 shell/exec, CSP khóa chặt, dữ liệu escape chuẩn |
+| **`v1.1.0`** | `kas vault import-zotero <db_path> [--copy-pdfs] [--dry-run]`<br>`kas studio transcribe --model large-v3-turbo`<br>`kas experience drafts [--approve <id> \| --reject <id>]`<br>`kas-connect install --discovery progressive` | `kas_vault_browse`: `+action="import_zotero"`<br>`kas_studio_translate`: `+via_sampling=True`<br>`kas_experience_manage`: `+action="list_drafts" \| "approve_draft"` |
+| **`v1.2.0`** | `kas studio transcribe --slides <deck.pdf\|pptx> [--diarize-neural]`<br>`kas studio translate --use-tm [--verify-tm]`<br>`kas studio formula --check-si`<br>`kas trich-dan enrich-graph --provider openalex [--export-matrix <xlsx>]` | `kas_studio_formula`: `+action="check_si_dimensions"`<br>`kas_studio_translate`: `+use_tm=True`<br>`kas_studio_visuals`: thêm `sequenceDiagram`, `erDiagram`, `gantt`, `box_plot`, `error_bar`, `stacked_bar`, `forest_plot`<br>`kas_citations_manage`: `+action="enrich_graph" \| "literature_matrix"` |
+| **`v1.3.0`** | `kas vault sync-merkle --remote <uri> [--scope all\|meta\|notes]`<br>`kas brain extract-triples [--backend sampling\|ollama]`<br>`kas brain sync-obsidian [--bases] [--canvas]`<br>`kas experience bench-evo` | `kas_brain_systematize`: `+action="extract_triples" \| "sync_obsidian"`<br>`kas_hybrid_search`: `+multi_hop_triples=True`, `+late_interaction=True`<br>MCP Resource Template mới: `kas://experience/context?topic={topic}&limit={limit}` |
+| **`v2.0.0`** | `kas mcp --oauth2-team-gateway --host <bind> --issuer <url>` | Đăng ký 4 tài nguyên giao diện `ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}` |
 
 ---
 
-## 7. Chiến Lược Đánh Giá Thực Nghiệm & Bộ Chuẩn Benchmark
+## 10. Lộ Trình Đa Ngôn Ngữ 16 Hệ Chữ, Công Thức Khoa Học & Phương Tiện
 
-Mỗi phiên bản phát hành bắt buộc chứng minh cải tiến bằng số liệu thực nghiệm tự động (không nhận định định tính):
+### 10.1. Lộ Trình Ngôn Ngữ Học Chuyên Sâu Theo Nhóm Hệ Chữ
 
-| Bộ Benchmark | Quy mô & Thành phần dữ liệu | Chỉ số mục tiêu (`v1.2 -> v2.0`) |
+| Nhóm hệ chữ | Trạng thái `v1.0.0` | Nâng cấp chuyên sâu `v1.1 -> v1.3` |
 | --- | --- | --- |
-| **`KAS-VN-DocBench Real`** (`v1.2`) | Bộ mẫu mở phi bản quyền: tài liệu PDF tiếng Việt & song ngữ STEM/Nhân văn thật (2 cột, bảng nhiều trang, công thức scan, đoạn bài giảng âm thanh) | `CER (NFC) < 1.5%` · `WER < 3.0%` · `FPR >= 0.97` · `TEDS (Bảng) >= 0.92` · `OMML Round-Trip >= 98%` · `Formula Lock = 100%` · `Glossary Compliance >= 95%` |
-| **`rag_scale_bench`** (`v1.2`–`v1.3`) | Mở rộng từ `1k, 10k` lên **`1k, 10k, 100k` đoạn văn** (đa ngôn ngữ VI/EN/CJK + công thức) | `100k` chunks: `p95 < 25 ms` (CPU, `sqlite-vec` int8); `MRR@10 >= 0.92`; Multi-hop QA `Recall@10` tăng **`>= +20%`** nhờ HippoRAG 2 `kg_triples` |
-| **`Evo-Memory Experience Bench`** (`v1.3`) | Kịch bản luồng tác vụ lặp lại có nhiễu & mẫu tiêm độc IPI giả lập | `Regret Reduction Rate >= 35%` (giảm bước/lỗi lặp); `Poisoning Resilience = 100%` (chặn tuyệt đối IPI); Merkle Sync diff `< 200 ms` trên `10k` bản ghi |
-| **Security & Fuzzing Gate** (`v1.1`) | `hypothesis` fuzzing (`>= 500` ca/mô-đun) trên `formulas.py`, `redaction.py`, `mcp_security.py`, `schema_v1.py` | `0` crash không bắt lỗi, `0` rò rỉ secret/đường dẫn cá nhân, `0` vượt rào `VaultRootJail`, `0` vượt cổng IPI BiDi/10 ngôn ngữ |
+| **Tiếng Việt hiện đại, Quốc ngữ cổ & Thuật ngữ Hán–Việt** | Chuẩn hóa NFC, 4 gói `DOMAIN_LEXICON_PACKS`, đặt dấu thanh hiện đại/cổ điển | Bảo toàn chữ Quốc ngữ cổ thế kỷ 17–19 (`ꞗ`, dấu móc cổ) ở chế độ bảo tàng (`archival_diplomatic=True`); bộ phân giải đa nghĩa thuật ngữ Hán–Việt theo chuyên ngành trong `AcademicGlossary`. |
+| **CJK (`zh`, `ja`, `ko`) & Abugida không khoảng trắng (`th`, `lo`, `km`, `my`)** | Nhận diện hệ chữ, tách cụm FTS5 cơ bản & font fallback | Tối ưu hóa tách n-gram lai từ vựng học thuật cho FTS5 & `chunker.py` giúp độ phủ tìm kiếm CJK/Thái/Khmer ngang bằng hệ chữ Latin mà không cần thư viện C++ ngoài. |
+| **Hệ chữ RTL (`ar`, `he`, `fa`) & Cổ ngữ (`el` Hy Lạp đa âm, `sa` Devanagari/IAST, `ru`)** | Nhận diện hệ chữ & chặn BiDi Trojan `U+202E` | Hỗ trợ xuất đoạn văn RTL chuẩn `<w:bidi/>` trong `docx_builder.py` & `dir="auto"` trong HTML5; phân biệt chính xác ký tự cô lập BiDi hợp lệ (`U+2066..U+2069`) với chuỗi tấn công đảo chiều BiDi Trojan trong `mcp_security.py`. |
+
+### 10.2. Độ Phủ Công Thức Khoa Học & Phương Tiện (`v1.0 -> v1.3`)
+- **Toán–Lý–Hóa (`studio/core/formulas.py`):** Từ nền tảng `v1.0.0` (`m:f`, `m:sSup/sSub/sSubSup`, `m:rad`, `m:nary`, `m:m`, `m:d`, `m:acc`, `m:func`, `\ce{}`, SI, NFC-Safe) mở rộng lên `align`, `cases`, `\overset/\underset`, ký hiệu lượng tử Dirac `⟨ψ|Ĥ|φ⟩`, tensor hỗn hợp `R^{\mu}_{\nu\rho\sigma}`, liên kết chéo `\label`/`\eqref` thành bookmark thật, kiểm tra thứ nguyên SI và cân bằng phản ứng hóa học qua `sympy` (BSD-3).
+- **Sơ đồ & Biểu đồ (`studio/visuals/`):** Từ `4` sơ đồ + `6` chế độ biểu đồ hiện có mở rộng lên **`7` sơ đồ** (`+sequenceDiagram`, `+erDiagram`, `+gantt`) và **`10` biểu đồ khoa học** (`+box_plot`, `+error_bar`, `+stacked_bar`, `+forest_plot`), giữ nguyên 100% thuần Python SVG + `openpyxl` + optional `Pillow`.
 
 ---
 
-## 8. Hồ Sơ Phần Cứng & Chế Độ Cài Đặt Tham Chiếu (Hardware Tiers)
+## 11. Kiến Trúc Bảo Mật Cho 4 MCP Apps Sidecars & Cổng OAuth 2.1 (`v2.0.0`)
 
-Để đảm bảo KAS chạy mượt từ máy tính phổ thông tới máy trạm nghiên cứu mà vẫn giữ lõi siêu nhẹ:
+Để mở rộng trải nghiệm trực quan và làm việc nhóm ở `v2.0.0` mà **không bao giờ vi phạm `ADR-001` & `ADR-003`**:
 
-| Tầng cấu hình | Phần cứng tối thiểu | Lệnh cài đặt mục tiêu | Năng lực kích hoạt |
+1. **Mô hình Hộp Cát Cho 4 MCP Apps Sidecars (`ui://kas/*`):**
+   - Tệp giao diện là gói HTML + SVG + JS tĩnh thuần (không React/Vite bundler, không tải CDN ngoài).
+   - Header/meta CSP khóa cứng: `default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'`.
+   - Giao tiếp duy nhất qua cầu `window.parent.postMessage` của MCP Host theo lược đồ JSON cố định; mọi thao tác sửa đổi (như bấm duyệt 1 thuật ngữ vào `AcademicGlossary`) bắt buộc đi qua công cụ MCP có kiểm tra chính sách + **Elicitation**, tuyệt đối không có API thực thi lệnh hệ thống.
+2. **Mô hình Phân Quyền Cổng Đội Nhóm OAuth 2.1 + PKCE (Opt-In):**
+   - Mặc định khi chạy `kas-mcp --http` vẫn chỉ lắng nghe `127.0.0.1` với Bearer token hằng thời gian (`hmac.compare_digest`) và chính sách `read_only`.
+   - Chỉ khi quản trị viên phòng lab bật tường minh `--oauth2-team-gateway` kèm cấu hình OIDC/JWKS: bắt buộc OAuth 2.1 Authorization Code + PKCE (`S256`), kiểm tra chữ ký JWT cục bộ, tách biệt quyền theo 4 scope (`vault:read`, `vault:write`, `experience:read`, `experience:write`), giới hạn tốc độ theo token và ghi toàn bộ truy cập vào `mcp_audit_log`.
+
+---
+
+## 12. Lộ Trình Track-2 `Digitizer SSOT` (`Apache-2.0`) & Hệ Sinh Thái Plugin
+
+### 12.1. Đồng Tiến Hóa `digitizer_ssot/` (100% Stdlib, Apache-2.0)
+Track-2 luôn tiến hóa song hành với lõi Python nhưng giữ độc lập tuyệt đối 100% thư viện chuẩn để chạy trực tiếp trên ChatGPT, Claude, Gemini, Antigravity, Codex, Cursor:
+- **`SSOT v1.1.0`:** Bổ sung hướng dẫn chuẩn hóa nhập thư mục Zotero & quy trình MCP Sampling 1 bước.
+- **`SSOT v1.2.0` (`IR 1.1.0`):** Nâng cấp skill `digitizer-tables-formulas` (môi trường `align`/`cases`/Dirac/SI), `digitizer-multilingual-translation` (quy ước Translation Memory), và thêm skill `digitizer-lecture-slide-alignment`.
+- **`SSOT v1.3.0` (`IR 1.2.0`):** Thêm skill `digitizer-hipporag-triple-curation` chuẩn hóa trích xuất bộ ba thực thể học thuật không ảo giác.
+- **`SSOT v2.0.0` (`IR 2.0.0`):** Chuẩn hóa schema đầu ra cho 4 MCP Apps Sidecars (giữ bộ đọc tương thích ngược 100% với `IR 1.x`).
+
+### 12.2. Ba Tầng Hệ Sinh Thái Plugin Mở
+1. **Lõi (`karius-academic-system`):** Chỉ chứa 3 Trụ cột + Kho Kinh nghiệm + MCP Hub.
+2. **2 Plugin Chính Thức Trong Kho (`plugins/`):** Chỉ duy trì đúng `kas-plugin-cloud-backends` và `kas-plugin-publishers`.
+3. **Plugin Cộng Đồng Ngoài Kho (`kas-plugin-*` trên PyPI / GitHub):** Tạo từ **KAS Plugin SDK Template** (`v1.1.0`), ví dụ: `kas-plugin-arxiv-pubmed`, `kas-plugin-notion-import`, `kas-plugin-moodle-lms`, `kas-plugin-deepl-translator` — cài qua `kas plugins install` trong hộp cát cô lập lỗi.
+
+---
+
+## 13. Chiến Lược Benchmark Thực Nghiệm, Ngân Sách Tài Nguyên & 4 Tầng Phần Cứng
+
+### 13.1. Bốn Bộ Chuẩn Thực Nghiệm Bắt Buộc Trong CI / Release
+- **`KAS-VN-DocBench Real` (`v1.2+`):** Tài liệu mở thực tế (PDF 2 cột, bảng đa trang, công thức scan, âm thanh bài giảng tiếng Việt) -> `CER (NFC) < 1.5%`, `WER < 3.0%`, `FPR >= 0.97`, `TEDS >= 0.92`, `OMML Round-Trip >= 98%`, `Formula Lock = 100%`, `Glossary Compliance >= 95%`.
+- **`rag_scale_bench` (`v1.2+`):** Quy mô `1k, 10k, 100k` đoạn -> `100k` chunks `p95 < 25 ms` (CPU `sqlite-vec` int8), `MRR@10 >= 0.92`, Multi-hop QA `Recall@10 >= +20%` (`v1.3`).
+- **`Evo-Memory Bench` (`v1.3+`):** Luồng tác vụ lặp lại + mẫu tiêm độc IPI -> `Regret Reduction Rate >= 35%`, `Poisoning Resilience = 100%`, Merkle diff `< 200 ms` trên `10k` bản ghi.
+- **Security & Formula Fuzzing (`v1.1+`):** `hypothesis` (`>= 500` mẫu ngẫu nhiên/mô-đun) trên `formulas.py`, `redaction.py`, `mcp_security.py`, `schema_v1.py` -> `0` crash, `0` rò rỉ secret, `0` vượt rào IPI/`VaultRootJail`.
+
+### 13.2. Ngân Sách Kích Thước Mã Nguồn, Bộ Nhớ & Độ Trễ Toàn Chu Kỳ
+
+| Ngân sách kỹ thuật | `v1.0.0` (Đo thực tế) | Trần cứng xuyên suốt `v1.1 -> v2.0` |
+| --- | ---: | ---: |
+| **Tổng quy mô lõi `src/`** | `50,755 LOC` | **`<= 58,000 LOC`** (mỗi WP tăng ròng `<= +350–500 LOC`, bù trừ bằng tái cấu trúc gọn) |
+| **Độ trễ `import karius_academic_system`** | `1.39 ms` | **`< 25 ms`** (bắt buộc PEP 562 lazy import cho mọi mô-đun mới) |
+| **RAM nền máy chủ MCP (`stdio`/`HTTP`)** | `~28 MB` | **`<= 45 MB`** (ở cấu hình Tier 0/1 không nạp mô hình local) |
+| **Wire schema MCP khởi động (Progressive)** | `3,070 B` (`~720` tokens) | **`<= 3,500 B`** (`<= 850` tokens) |
+| **Độ trễ cập nhật Explorer O(1) delta** | `< 5 ms` | **`< 10 ms`** |
+
+### 13.3. Bốn Hồ Sơ Phần Cứng & Lệnh Cài Đặt Tham Chiếu
+- **Tier 0 · Core Siêu Nhẹ (`< 64 MB` RAM, mọi CPU):** `pip install karius-academic-system` -> đủ 3 Trụ cột thuần Python + OMML/MathML + IR Translator `host_ai` + Visuals SVG/XLSX + GraphRAG `local_vi_nfc:256` + Experience Store + MCP Hub.
+- **Tier 1 · Học Thuật Chuẩn (`4–8 GB` RAM CPU):** `pip install "karius-academic-system[studio,rag,formula,translate]"` -> thêm `pypdfium2`, `Pillow`, `sqlite-vec`, `latex2mathml`, `mathml2omml`, `sympy`, `argostranslate`, `faster-whisper` INT8.
+- **Tier 2 · STEM & AI Cục Bộ (`16–32 GB` RAM, khuyến nghị GPU `8–16 GB`):** thêm `docling` (`Granite-Docling V2`), `unimernet`, `pyannote.audio` và `Ollama` (`bge-m3`, `qwen2.5`) chạy 100% ngoại tuyến.
+- **Tier 3 · Phòng Lab / Nhóm Nghiên Cứu (`v2.0`):** máy chủ Linux nội bộ + `kas-plugin-cloud-backends` (S3/R2/WebDAV) + cổng OAuth 2.1 + đồng bộ Merkle-DAG.
+
+---
+
+## 14. Đồ Thị Phụ Thuộc Gói Công Việc (`WP DAG`) & Đặc Tả `WP-1.1 -> WP-4.4`
+
+### 14.1. Sơ Đồ Phụ Thuộc & Khả Năng Chạy Song Song (Sub-Agent Parallel Execution DAG)
+
+```mermaid
+flowchart TD
+    subgraph R11["Sprint v1.1.0"]
+        WP11["WP-1.1: core/constants.py & 0 mutable sc.*"]
+        WP12["WP-1.2: Zotero Read-Only Bridge"]
+        WP13["WP-1.3: Whisper large-v3-turbo Preset"]
+        WP14["WP-1.4: MCP Progressive + Sampling + Elicitation"]
+        WP15["WP-1.5: Hypothesis Fuzzing & Experience Drafts"]
+        WP16["WP-1.6: PyPI OIDC & Plugin SDK Template"]
+        WP11 --> WP12
+        WP11 --> WP14
+    end
+
+    subgraph R12["Sprint v1.2.0"]
+        WP21["WP-2.1: OMML v2 (align/cases/Dirac/SI/xref)"]
+        WP22["WP-2.2: Granite-Docling V2 & UniMERNet Adapters"]
+        WP23["WP-2.3: SQLite Translation Memory & Context Window"]
+        WP24["WP-2.4: Slide-to-Transcript Align & Neural Diarization"]
+        WP25["WP-2.5: OpenAlex Citation Graph & Visuals+"]
+        WP26["WP-2.6: KAS-VN-DocBench Real & RAG 100k int8"]
+        WP13 --> WP24
+        WP14 --> WP23
+        WP21 --> WP26
+        WP22 --> WP26
+    end
+
+    subgraph R13["Sprint v1.3.0"]
+        WP31["WP-3.1: HippoRAG 2 kg_triples & 2-Tier PPR"]
+        WP32["WP-3.2: Late-Interaction Formula/Term Reranker"]
+        WP33["WP-3.3: Merkle-DAG Multi-Device Sync"]
+        WP34["WP-3.4: Dynamic kas://experience/context & Evo-Memory Bench"]
+        WP35["WP-3.5: Obsidian .base & .canvas Bidirectional Sync"]
+        WP25 --> WP31
+        WP26 --> WP32
+        WP15 --> WP34
+        WP33 --> WP34
+    end
+
+    subgraph R20["Sprint v2.0.0"]
+        WP41["WP-4.1: 4 Read-Only MCP Apps Sidecars"]
+        WP42["WP-4.2: Plugin API v2.2 & Community Catalog"]
+        WP43["WP-4.3: Opt-In OAuth 2.1 + PKCE Team Gateway"]
+        WP44["WP-4.4: Clean schema_v2 Consolidation"]
+        WP31 --> WP41
+        WP23 --> WP41
+        WP21 --> WP41
+        WP16 --> WP42
+        WP33 --> WP44
+    end
+```
+
+### 14.2. Bảng Đặc Tả Chi Tiết 21 Gói Công Việc (`WP-1.1 -> WP-4.4`)
+
+| Mã WP | Phiên bản | Tệp / Mô-đun Đích Chính | Ngân sách LOC ròng | Kiểm thử & Cổng nghiệm thu bắt buộc |
+| --- | --- | --- | ---: | --- |
+| **`WP-1.1`** | `v1.1.0` | `core/constants.py` (mới), `core/config.py`, `ops/{inspector,ingestor,indexer,transfer,dedup,auditor,reporter,explorer}.py`, `cli/commands/vault_cmds.py`, `ai/mcp_server.py` (`714 -> <= 660L`) | `-50 LOC` | `0` biến `sc.*` khả biến toàn kho (cưỡng chế AST trong `verify_security_gate.py`); mọi tệp `src/` `<= 700 LOC`. |
+| **`WP-1.2`** | `v1.1.0` | `ops/zotero_bridge.py` (mới), `cli/commands/vault_cmds.py`, `ai/tool_domains/core_vault_rag.py` | `+280 LOC` | Đọc `zotero.sqlite` giả lập đang mở khóa WAL (`immutable=1`), nhập đúng DOI, thẻ, bộ sưu tập, đường dẫn PDF. |
+| **`WP-1.3`** | `v1.1.0` | `studio/audio/transcriber.py`, `studio/core/engines.py` | `+60 LOC` | Unit test chọn model `large-v3-turbo` INT8 + Silero VAD + `initial_prompt` tiếng Việt, giữ tệp `<= 700 LOC`. |
+| **`WP-1.4`** | `v1.1.0` | `ai/mcp_server.py`, `python_mcp_hub/{server,connect}.py`, `studio/core/translator.py` | `+240 LOC` | Test JSON-RPC `sampling/createMessage` & `elicitation/create` + fallback an toàn khi client không hỗ trợ. |
+| **`WP-1.5`** | `v1.1.0` | `ops/experience_store.py`, `tests/test_fuzz_security_and_formulas.py` (mới) | `+220 LOC` | `>= 2,000` ca fuzzing `hypothesis` 0 lỗi; luồng đề xuất `draft -> approve -> active` hoạt động kèm Redaction Gate. |
+| **`WP-1.6`** | `v1.1.0` | `.github/workflows/publish-pypi.yml` (mới), `docs/PLUGIN_SDK_TEMPLATE.md` (mới) | `+180 LOC` | Dry-run build `twine check` / wheel metadata chuẩn PEP 621 cho core + 2 plugin chính thức. |
+| **`WP-2.1`** | `v1.2.0` | `studio/core/formulas.py`, `media/readers/ooxml.py`, `studio/builders/{docx_elements,markup_builder}.py` | `+320 LOC` | Round-trip OMML <-> LaTeX `>= 98%` cho `align`, `cases`, Dirac, tensor, `\label`/`\eqref`; kiểm định thứ nguyên SI. |
+| **`WP-2.2`** | `v1.2.0` | `studio/vision/ocr_backends.py`, `media/readers/pdf.py`, `studio/core/engines.py` | `+240 LOC` | Adapter nạp lười `Granite-Docling V2` & `UniMERNet` (0 tăng cold-import ms; kiểm tra SBOM 0 copyleft). |
+| **`WP-2.3`** | `v1.2.0` | `store/schema_v1.py`, `studio/core/translator.py` | `+260 LOC` | Bảng `translation_memory` tra cứu `< 5 ms`, khớp `glossary_hash`, giữ nguyên 100% công thức & cấu trúc bảng. |
+| **`WP-2.4`** | `v1.2.0` | `studio/audio/transcriber.py` (tách `studio/audio/slide_align.py` mới) | `+290 LOC` | Khớp đúng `>= 90%` slide PDF/PPTX vào mốc `[HH:MM:SS]`; tùy chọn diarization thần kinh cho hội thảo đa người. |
+| **`WP-2.5`** | `v1.2.0` | `ops/citations.py`, `studio/visuals/{tables,diagrams,charts}.py` | `+380 LOC` | Lưu đệm `citation_edges` OpenAlex/CrossRef opt-in, sinh Literature Matrix `.xlsx/.docx`, validate XML 7 sơ đồ + 10 biểu đồ. |
+| **`WP-2.6`** | `v1.2.0` | `benchmarks/kas_vn_docbench/`, `benchmarks/rag_scale_bench.py`, `store/search_repo.py`, `pyproject.toml` | `+310 LOC` | `KAS-VN-DocBench Real` đạt `CER < 1.5%`, `TEDS >= 0.92`; `100k` chunks `p95 < 25 ms`; siết CI `CC <= 15`, `LOC <= 700`. |
+| **`WP-3.1`** | `v1.3.0` | `store/schema_v1.py`, `ops/kg/triples.py` (mới), `ops/graph_ppr.py`, `ai/rag/fusion.py` | `+360 LOC` | PPR 2 tầng trên `kg_triples` nâng Multi-hop QA `Recall@10 >= +20%` so với baseline `v1.0.0`. |
+| **`WP-3.2`** | `v1.3.0` | `ai/rag/reranker.py` | `+190 LOC` | Late-interaction reranker cải thiện `nDCG@10` trên tập câu hỏi công thức STEM & thuật ngữ song ngữ Anh–Việt. |
+| **`WP-3.3`** | `v1.3.0` | `ops/merkle_sync.py` (mới), `ops/experience_store.py` | `+340 LOC` | Merkle diff `< 200 ms` trên `10k` bản ghi; đồng bộ 2 chiều đa thiết bị 0 mất dữ liệu khi xung đột. |
+| **`WP-3.4`** | `v1.3.0` | `ai/mcp_server.py`, `ops/experience_store.py`, `benchmarks/evo_memory_bench.py` (mới) | `+250 LOC` | Resource `kas://experience/context?topic=...` hoạt động; `Regret Reduction >= 35%`, `Poisoning Resilience = 100%`. |
+| **`WP-3.5`** | `v1.3.0` | `ops/kg/obsidian_sync.py` | `+230 LOC` | Đồng bộ 2 chiều không mất trường tùy chỉnh với tệp `.base` (Obsidian Bases) và `.canvas` (JSON Canvas 1.0). |
+| **`WP-4.1`** | `v2.0.0` | `src/karius_academic_system/ai/mcp_apps/` (mới, 4 gói tĩnh thuần) | `+480 LOC` | 4 MCP Apps Sidecars vượt qua 100% kiểm định CSP/XSS, 0 inline JS nguy hiểm, Playwright E2E xanh. |
+| **`WP-4.2`** | `v2.0.0` | `core/plugins.py` (v2.2), `website/` (trang danh mục plugin xác thực) | `+180 LOC` | Hook `register_mcp_apps` tương thích ngược 100% với plugin `v2.1`. |
+| **`WP-4.3`** | `v2.0.0` | `python_mcp_hub/oauth2_guard.py` (mới), `python_mcp_hub/server.py` | `+310 LOC` | OAuth 2.1 + PKCE (`S256`) + kiểm tra JWT scope; mặc định cá nhân vẫn giữ nguyên `127.0.0.1` + `read_only`. |
+| **`WP-4.4`** | `v2.0.0` | `store/schema_v2.py` (mới), `store/sqlite_core.py`, `pyproject.toml` | `-120 LOC` | Kho mới chỉ tạo `49` bảng chuẩn; nâng cấp tự động không mất dữ liệu từ mọi `kas.db` `v1.x`; siết CI `CC <= 12`, `LOC <= 600`, coverage `>= 85%`. |
+
+---
+
+## 15. Sổ Đăng Ký Rủi Ro & Bảng Chỉ Số Sức Khỏe Bắc Đẩu (`Scorecard`)
+
+### 15.1. Sổ Đăng Ký Rủi Ro & Cơ Chế Phòng Vệ Tự Động
+
+| STT | Rủi ro | Mức độ | Cổng chặn & Phương án giảm thiểu |
 | --- | --- | --- | --- |
-| **Tier 0 · Core Siêu Nhẹ** | Bất kỳ CPU, `< 64 MB` RAM, Python 3.11+ | `pip install karius-academic-system` | Toàn bộ 3 Trụ cột lõi (SQLite WAL, Explorer v2, OMML/MathML thuần Python, IR Translator `host_ai`, APA 7th / SVG+Mermaid / 5 Charts, GraphRAG v2 `local_vi_nfc:256`, Experience Store, MCP Hub `1.39 ms` cold start). |
-| **Tier 1 · Học Thuật Chuẩn** | CPU đa nhân, 4–8 GB RAM | `pip install "karius-academic-system[studio,rag,formula,translate]"` | + `pypdfium2`, `Pillow`, `sqlite-vec`, `latex2mathml`, `mathml2omml`, `sympy`, `argostranslate` ngoại tuyến, `faster-whisper` INT8 CPU. |
-| **Tier 2 · STEM & AI Cục Bộ** | 16–32 GB RAM (khuyến nghị GPU 8–16 GB VRAM) | `+ docling`, `unimernet`, `pyannote.audio`, `Ollama` (`bge-m3`, `qwen2.5`) | + `Granite-Docling V2` VLM parsing, `UniMERNet` OCR công thức phức tạp, `Whisper large-v3-turbo` + neural diarization, embedding đa ngôn ngữ & trích xuất `kg_triples` 100% ngoại tuyến. |
-| **Tier 3 · Phòng Lab / Nhóm (`v2.0`)** | Máy chủ nội bộ Linux/Docker nhẹ | `+ kas-plugin-cloud-backends` + cờ OAuth 2.1 | + Kho chia sẻ nội bộ (S3/R2/WebDAV/Nextcloud), cổng MCP OAuth 2.1 + PKCE phân quyền theo scope, đồng bộ Merkle-DAG đa máy trạm. |
+| 1 | **Ô nhiễm giấy phép AGPL/GPL bắc cầu** | Cao | `verify_security_gate.py` + `generate_sbom.py --verify-only` chặn cứng cả phụ thuộc trực tiếp và bắc cầu trong CI. |
+| 2 | **Khóa/hỏng tệp SQLite trên thư mục đồng bộ đám mây OS** | Cao | Cấm đặt `experience_index.sqlite` trong `KAS_EXPERIENCE_DIR`; đồng bộ đa máy qua Markdown+YAML & `merkle_sync.py`. |
+| 3 | **Tiêm lệnh gián tiếp (IPI) làm nhiễm độc Kho Kinh nghiệm** | Cao | Bọc `<untrusted_vault_data>`, tự hạ quyền `read_only`, `ExperienceSanitizer`, duyệt tay bản ghi `draft`, fuzzing `hypothesis`. |
+| 4 | **Phình schema MCP làm giảm trí thông minh chọn tool** | Trung bình | Khóa trần `<= 55` tools, bật Progressive Discovery (`3.1 KB`, `-92.5%`), đẩy ngữ cảnh tham chiếu sang MCP Resources. |
+| 5 | **Khác biệt render OMML giữa MS Word & LibreOffice Writer** | Trung bình | Kiểm định DOM qua `verify_docx()`, đo round-trip trên `KAS-VN-DocBench Real`, nhánh rơi an toàn Cambria Math Unicode. |
+| 6 | **Import nhầm thư viện AI nặng ở đỉnh tệp làm chậm khởi động** | Trung bình | Nạp lười trong thân hàm + bài kiểm thử CI bắt buộc `import karius_academic_system < 25 ms`. |
+| 7 | **Trượt phạm vi (Scope Creep) về lại mô hình ứng dụng đa năng cũ** | Trung bình | Áp dụng 5 rào chắn Anti-Bloat tại Mục 16 và bắt buộc phê duyệt ADR trước mọi nhánh kiến trúc mới. |
+
+### 15.2. Bảng Chỉ Số Sức Khỏe Bắc Đẩu (`North-Star Engineering Scorecard`)
+
+| Chỉ số Bắc Đẩu | `v1.0.0` (Hiện tại) | `v1.1.0` | `v1.2.0` | `v1.3.0` | `v2.0.0` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Trần kích thước tệp `src/` (CI)** | `<= 850L` (max `714L`) | `<= 700L` | `<= 700L` | `<= 650L` | **`<= 600L`** |
+| **Trần độ phức tạp hàm `C901` (CI)** | `<= 18` | `<= 18` | `<= 15` | `<= 15` | **`<= 12`** |
+| **Biến toàn cục khả biến (`sc.*`)** | `89` (tổng `251` ref) | **`0`** | **`0`** | **`0`** | **`0`** |
+| **Vi phạm AST 7-Layer DAG / Ruff / Mypy** | `0 / 0 / 0` | `0 / 0 / 0` | `0 / 0 / 0` | `0 / 0 / 0` | **`0 / 0 / 0`** |
+| **Độ trễ nạp lạnh gói lõi** | `1.39 ms` | `< 25 ms` | `< 25 ms` | `< 25 ms` | **`< 20 ms`** |
+| **Wire schema MCP khởi động (Progressive)** | `3,070 B` | `<= 3,200 B` | `<= 3,300 B` | `<= 3,400 B` | **`<= 3,500 B`** |
+| **Quy mô kiểm chứng `rag_scale_bench`** | `10k` chunks | `10k` chunks | `100k` chunks | `100k` (+Multi-hop) | **`100k` (`p95 < 20 ms`)** |
+| **Số lượng bài kiểm thử tự động (`pytest`)** | `279` | `>= 320` | `>= 370` | `>= 420` | **`>= 480` (cov `>= 85%`)** |
 
 ---
 
-## 9. Lộ Trình Triển Khai Chi Tiết Từng Phiên Bản (Work Packages & ADRs)
+## 16. Năm Rào Chắn Chống Phình Phạm Vi, Quản Trị SemVer & Checklist Sprint `v1.1.0`
 
-### 9.1. `KAS v1.1.0` — Khung Sạch Tuyệt Đối, PyPI & MCP `2026+` (Tháng 1–2)
-- **ADR dự kiến:** `ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md`.
-- **Gói công việc (Work Packages):**
-  - `WP-1.1`: Tạo `core/constants.py`, di chuyển `162` hằng số và thay sạch `89` biến `sc.*` khả biến sang `VaultContext` DI across `ops/` & `cli/`.
-  - `WP-1.2`: Xây `ops/zotero_bridge.py` (`kas vault import-zotero`, chế độ chỉ-đọc `immutable=1`) + tests tích hợp.
-  - `WP-1.3`: Thêm preset `faster-whisper` `large-v3-turbo` INT8 vào `studio/audio/transcriber.py`.
-  - `WP-1.4`: Triển khai MCP **Elicitation**, **Sampling** (có trần `max_tokens`), và tùy chọn `--discovery progressive` mặc định khuyến nghị trong `connect.py`.
-  - `WP-1.5`: Bổ sung `tests/test_fuzz_security_and_formulas.py` (`hypothesis` dev-only) + luồng `status: draft` đề xuất bài học nháp trong `ops/experience_store.py`.
-  - `WP-1.6`: Thiết lập workflow phát hành **PyPI OIDC Trusted Publishing** (`karius-academic-system` + 2 plugin) + Plugin SDK Template.
-- **Tiêu chí nghiệm thu:** `0` mutable `sc.*`; mọi tệp `src/` `<= 700 LOC`; `pip install karius-academic-system` & `uvx` hoạt động sạch trên Python 3.11–3.13; cold import `< 25 ms`; `>= 320` tests pass 100%.
+### 16.1. Năm Rào Chắn Bất Biến (Anti-Bloat Guardrails)
+1. **Chỉ phục vụ 3 Trụ cột & Kho Kinh nghiệm:** Mọi đề xuất ngoài 3 Trụ cột học thuật và Kho Kinh nghiệm Tích lũy đều bị từ chối khỏi lõi (chuyển sang plugin cộng đồng ngoài kho nếu phù hợp).
+2. **Giữ lõi Pure-Python siêu nhẹ:** Không đưa thư viện nặng vào `dependencies` mặc định; mọi mô hình AI/OCR/Audio chỉ được kết nối qua optional extra nạp lười với giấy phép MIT/Apache-2.0/BSD.
+3. **Không tái tạo ứng dụng cài đặt riêng hay bề mặt RCE:** Cấm tuyệt đối Flutter/Dart, Rust FFI, PyInstaller/MSIX, Web SPA có thực thi lệnh hay daemon chạy nền bắt buộc. Mọi giao diện trực quan mới đi qua **MCP Apps Read-Only Sidecar** hoặc xuất tệp tĩnh.
+4. **Kỷ luật chất lượng một chiều (One-Way Ratchet):** Ngưỡng `LOC`, `CC`, độ phủ kiểm thử, hiệu năng và bảo mật chỉ được giữ nguyên hoặc siết chặt hơn sau mỗi lần phát hành.
+5. **Quyền riêng tư mặc định (Zero-Leak & Opt-In Egress):** Không telemetry, không hardcode secret/Drive ID/đường dẫn cá nhân; mọi kết nối mạng ngoài mặc định tắt cho tới khi người dùng bật tường minh.
 
-### 9.2. `KAS v1.2.0` — Độ Chính Xác Khoa Học & Benchmark Thực Tế (Tháng 3–5)
-- **ADR dự kiến:** `ADR-008-scientific-omml-v2-translation-memory-and-real-docbench.md`, `ADR-009-local-openalex-citation-graph.md`.
-- **Gói công việc:**
-  - `WP-2.1`: Nâng `formulas.py`, `ooxml.py`, `docx_builder.py`, `markup_builder.py` (`align`, `cases`, Dirac, tensor, `\label`/`\eqref`, kiểm tra SI + cân bằng hóa học `sympy`).
-  - `WP-2.2`: Tích hợp adapter tùy chọn `Granite-Docling V2` & `UniMERNet` (100% MIT/Apache-2.0) vào `ocr_backends.py` & `media/readers/pdf.py`.
-  - `WP-2.3`: Thêm bảng `translation_memory` + ngữ cảnh liên đoạn trong `studio/core/translator.py`.
-  - `WP-2.4`: Xây `align_slides_to_transcript()` + tùy chọn `pyannote.audio` diarization trong `studio/audio/transcriber.py`.
-  - `WP-2.5`: Xây đồng bộ mạng trích dẫn OpenAlex/CrossRef opt-in (`citation_edges`) + xuất Literature Review Matrix sang `studio/visuals/tables.py`; bổ sung 3 sơ đồ + 4 biểu đồ mới trong `studio/visuals/`.
-  - `WP-2.6`: Xây tập kiểm thử thực tế `benchmarks/kas_vn_docbench/real_corpus/` và nâng `rag_scale_bench` lên `100k` chunks (`sqlite-vec` lượng tử hóa `int8`).
-- **Tiêu chí nghiệm thu:** Siết CI **`CC <= 15`**, **`LOC <= 700`**; OMML round-trip `>= 98%`; `CER < 1.5%`, `TEDS >= 0.92`, Formula Lock `100%`; `100k` chunks `p95 < 25 ms`.
+### 16.2. Quy Trình Quản Trị Phiên Bản (`SemVer` & Chu Trình ADR -> Experience)
+- **SemVer:** `1.0.x` chỉ vá lỗi/bảo mật; `1.x.0` mở rộng tính năng tương thích ngược 100% (SQLite additive); `2.0.0` nâng hợp đồng nền tảng kèm `auto_upgrade` không mất dữ liệu.
+- **Vòng lặp chuẩn cho mỗi phiên bản:** `Soạn ADR-007+` -> `Phê duyệt` -> `Triển khai WP song song trên nhánh riêng` -> `Vượt 100% CI Linux (3.11–3.13) & Windows (3.12) + Benchmarks` -> `Phát hành GitHub Release & PyPI` -> `Kết tinh bài học & mốc benchmark mới vào Kho Kinh nghiệm Tích lũy`.
 
-### 9.3. `KAS v1.3.0` — Suy Luận Đa Bước HippoRAG 2 & Đồng Bộ Merkle-DAG (Tháng 6–10)
-- **ADR dự kiến:** `ADR-010-hipporag2-kg-triples-and-late-interaction-reranking.md`, `ADR-011-merkle-dag-local-first-sync-and-evo-memory.md`.
-- **Gói công việc:**
-  - `WP-3.1`: Thêm bảng `kg_triples`, mô-đun `ops/kg/triples.py` và nâng PPR 2 tầng trong `ops/graph_ppr.py` + `ai/rag/fusion.py`.
-  - `WP-3.2`: Thêm bộ xếp hạng lại tương tác muộn (late-interaction reranker tùy chọn) trong `ai/rag/reranker.py`.
-  - `WP-3.3`: Xây `ops/merkle_sync.py` (SHA-256 Merkle-DAG) tích hợp cho siêu dữ liệu kho & `ops/experience_store.py`.
-  - `WP-3.4`: Thêm MCP Resource động `kas://experience/context?topic=...` + bộ đo `Evo-Memory` (Regret Reduction & Poisoning Resilience).
-  - `WP-3.5`: Bổ sung đồng bộ 2 chiều sạch với Obsidian `.base` & `.canvas` trong `ops/kg/obsidian_sync.py`.
-- **Tiêu chí nghiệm thu:** Siết CI **`LOC <= 650`**; Multi-hop QA `Recall@10` tăng `>= +20%`; Merkle diff `< 200 ms` / `10k` bản ghi; Poisoning Resilience `100%`; `>= 420` tests pass.
-
-### 9.4. `KAS v2.0.0` — Trải Nghiệm Tương Tác MCP Apps & Hệ Sinh Thái Mở (Tháng 12–18)
-- **ADR dự kiến:** `ADR-012-readonly-mcp-apps-sidecars-and-plugin-api-v22.md`, `ADR-013-optin-oauth21-team-gateway-and-schema-v2.md`.
-- **Gói công việc:**
-  - `WP-4.1`: Xây 4 **MCP Apps Read-Only Sidecars** tĩnh thuần (KG Explorer, Bilingual Reviewer, Formula OMML QA Inspector, Vault Faceted Table) kèm kiểm định CSP/XSS & Playwright E2E.
-  - `WP-4.2`: Nâng Plugin API lên **v2.2** (`+register_mcp_apps`, tương thích plugin `v2.1`) và xuất bản danh mục plugin cộng đồng xác thực tự động.
-  - `WP-4.3`: Xây cổng MCP đội nhóm **OAuth 2.1 + PKCE** opt-in cho phòng thí nghiệm / nhóm nghiên cứu (mặc định cá nhân giữ `127.0.0.1` + `read_only`).
-  - `WP-4.4`: Hợp nhất `store/schema_v2.py` sạch (ngừng tạo 9 bảng di sản mới trên kho tạo mới, vẫn tự nâng cấp không mất dữ liệu từ mọi `kas.db` `v1.x`).
-- **Tiêu chí nghiệm thu:** Siết CI **`CC <= 12`**, **`LOC <= 600`**, coverage lõi `>= 85%`; 4 MCP Apps pass 100% kiểm định bảo mật & trình duyệt; `0` hồi quy trên dữ liệu kho `v1.x`.
-
----
-
-## 10. Sổ Đăng Ký Rủi Ro Toàn Diện (Risk Register)
-
-| STT | Nhóm rủi ro | Kịch bản cụ thể | Mức độ | Biện pháp phòng ngừa & Kiểm soát trong CI |
-| --- | --- | --- | --- | --- |
-| 1 | **Giấy phép (Copyleft)** | Gói OCR/PDF tùy chọn kéo phụ thuộc bắc cầu AGPL/GPL (`pymupdf`, `surya`, `texify`) làm vi phạm Dual-Track License. | Cao | `verify_security_gate.py` + `generate_sbom.py --verify-only` quét và chặn cả phụ thuộc trực tiếp lẫn bắc cầu trước khi merge. |
-| 2 | **Hỏng SQLite trên Cloud Drive** | Đặt `kas.db` hoặc `experience_index.sqlite` trong thư mục Google Drive Desktop / OneDrive gây hỏng WAL. | Cao | Tách cứng cache SQLite về thư mục cục bộ ngoài cloud; dùng Markdown+YAML & Merkle-DAG SHA-256 cho đồng bộ đám mây; sao lưu `.bak` trước mọi migration. |
-| 3 | **Nhiễm độc Trí nhớ / IPI** | Tài liệu độc hại lén cài chỉ dẫn vào `ExperienceStore` hoặc leo thang quyền ghi MCP. | Cao | Phòng thủ 3 lớp `ADR-003`, `ExperienceSanitizer` Zero-Leak, bắt buộc duyệt tay bản ghi nháp, fuzzing IPI 10 ngôn ngữ + BiDi `hypothesis`. |
-| 4 | **Phình ngữ cảnh Token AI** | Tăng tính năng làm `tools/list` phình quá 50 KB gây chậm và giảm độ chính xác chọn tool của LLM. | Trung bình | Khống chế trần `<= 55` tools giàu tham số, khuyến nghị Progressive Discovery (`3.1 KB`, `-92.5%`), đẩy dữ liệu tĩnh sang MCP Resources. |
-| 5 | **Lệch hiển thị OMML giữa Word & LibreOffice** | Biểu thức `align`/`cases`/tensor sinh OMML không đồng nhất trên các phiên bản Office khác nhau. | Trung bình | Kiểm định XML chặt bằng `verify_docx()`, đối chiếu round-trip trên `KAS-VN-DocBench Real`, luôn có nhánh rơi an toàn Cambria Math Unicode. |
-| 6 | **Phụ thuộc mô hình nặng làm chậm lõi** | Vô tình import `torch`/`docling`/`sympy` ở cấp mô-đun làm vỡ ngưỡng khởi động lạnh `< 30 ms`. | Trung bình | Mọi optional extra bắt buộc nạp lười trong thân hàm + bài test CI kiểm tra `import karius_academic_system < 30 ms`. |
-| 7 | **Phình phạm vi (Scope Creep)** | Đưa lại tính năng ngoài 3 trụ cột (app desktop/mobile riêng, flashcard, daemon sync, truyền thông giải trí). | Trung bình | Cưỡng chế 5 rào chắn Anti-Bloat tại Mục 11 và yêu cầu ADR được chủ dự án phê duyệt trước khi mở nhánh. |
-
----
-
-## 11. Năm Rào Chắn Chống Phình Phạm Vi & Khung Quản Trị Lộ Trình
-
-### 11.1. Năm Rào Chắn Bất Biến (Anti-Bloat Guardrails)
-1. **Trung thành tuyệt đối với 3 Trụ cột & Kho Kinh nghiệm:** Mọi tính năng không trực tiếp nâng tầm Trụ cột 1 (Kho/Explorer), Trụ cột 2 (Số hóa/Công thức/Dịch thuật/Phương tiện/Gỡ băng), Trụ cột 3 (Mạng lưới Tri thức/GraphRAG) hoặc Kho Kinh nghiệm Tích lũy sẽ **không đưa vào lõi**.
-2. **Giữ lõi Pure-Python siêu nhẹ (`< 30 ms`):** Không thêm phụ thuộc bắt buộc nặng vào `dependencies` của `pyproject.toml`; mọi bộ tăng tốc AI/OCR/Audio đều là optional extra MIT/Apache-2.0/BSD nạp lười.
-3. **Không tái tạo ứng dụng cài đặt riêng hay bề mặt RCE:** Cấm đưa Flutter/Dart, Rust FFI, PyInstaller/MSIX, Web SPA có thực thi lệnh hay daemon chạy nền bắt buộc vào `main`. Trực quan hóa tương tác đi qua MCP Apps Read-Only Sidecar hoặc tệp xuất tĩnh.
-4. **Siết chuẩn chất lượng theo hướng một chiều (One-Way Quality Ratchet):** Ngưỡng `LOC`, `CC`, độ phủ test và tốc độ khởi động chỉ được phép giữ nguyên hoặc siết chặt hơn qua từng phiên bản, không bao giờ nới lỏng ngược lại.
-5. **Quyền riêng tư mặc định (Zero-Leak & Opt-In Egress):** Không telemetry, không hardcode secret/Drive ID/đường dẫn cá nhân; mọi truy cập mạng ngoài mặc định tắt cho đến khi người dùng bật tường minh.
-
-### 11.2. Quy Trình Quản Trị Phiên Bản & Vòng Lặp Phản Hồi Kinh Nghiệm
-- **Chính sách SemVer:**
-  - `1.0.x` (`PATCH`): chỉ vá lỗi, bảo mật, cập nhật tương thích Python/OS.
-  - `1.x.0` (`MINOR`): mở rộng năng lực tương thích ngược 100%, migration SQLite hoàn toàn additive.
-  - `2.0.0` (`MAJOR`): thay đổi hợp đồng nền tảng kèm công cụ nâng cấp tự động không mất dữ liệu từ mọi bản `1.x`.
-- **Chu trình kỹ thuật khép kín cho mỗi phiên bản:**
-  1. **Mở ADR (`ADR-007+`)** chốt phạm vi, ranh giới tệp, thiết kế dữ liệu và KPIs nghiệm thu.
-  2. **Triển khai trên nhánh tính năng / PR** tuân thủ 7-Layer DAG và toàn bộ cổng CI đa hệ điều hành (Linux `3.11–3.13` + Windows `3.12`).
-  3. **Chạy Benchmark đối chiếu** (`KAS-VN-DocBench`, `rag_scale_bench`, `Evo-Memory`, cold-import ms) trước khi gắn tag phát hành.
-  4. **Đóng vòng phản hồi vào Kho Kinh nghiệm Tích lũy (`ops/experience_store.py`):** ghi nhận các quyết định, postmortem và mốc benchmark mới vào `01_decisions/`, `02_postmortems/`, `05_benchmarks/` để tri thức kỹ thuật của dự án liên tục tích lũy qua từng phiên bản.
+### 16.3. Checklist Sẵn Sàng Khởi Chạy Ngay Sprint `KAS v1.1.0`
+Khi bắt đầu chu kỳ phát triển tiếp theo, đội ngũ / hệ thống AI sub-agent có thể khởi chạy ngay theo đúng thứ tự chuẩn bị sẵn:
+1. Mở `docs/adr/ADR-007-zero-mutable-globals-zotero-bridge-and-mcp-sampling-elicitation.md`.
+2. Thực thi trước **`WP-1.1`** (tách `core/constants.py`, xóa sạch `89` biến `sc.*` khả biến, hạ `ai/mcp_server.py` từ `714` xuống `<= 660 LOC`, bật cổng khóa `LOC <= 700` & `0 mutable sc.*` trong `scripts/verify_security_gate.py`).
+3. Sau khi `WP-1.1` xanh, chạy song song 4 nhánh độc lập không đụng tệp: **`WP-1.2` (Zotero Bridge)**, **`WP-1.3` (Whisper Turbo)**, **`WP-1.4` (MCP Sampling/Elicitation/Progressive)**, và **`WP-1.5` (`hypothesis` Fuzzing + Experience Drafts)**, rồi khép lại bằng **`WP-1.6` (PyPI OIDC & Plugin SDK Template)** để phát hành `KAS v1.1.0`.
