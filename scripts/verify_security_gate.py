@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Automated Security, Architecture Fitness, License, Privacy & Contract Parity Gate for KAS.
 
-Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-008):
+Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-009):
 1. AST 7-Layer Acyclic Import DAG Check (`check_layer_dag`) — zero forbidden upward imports.
-2. File LOC Ceiling (`check_file_loc_ceiling`, <= 700 LOC) & McCabe Complexity Ceiling (`check_mccabe_ceiling`, CC <= 15).
+2. File LOC Ceiling (`check_file_loc_ceiling`, <= 650 LOC) & McCabe Complexity Ceiling (`check_mccabe_ceiling`, CC <= 15).
 3. Zero Mutable `sc.*` Global Reads (`check_zero_mutable_sc_globals`) — 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads outside `core/config.py`.
 4. Zero-AGPL/GPL Dependency Check (`check_zero_copyleft_deps`) — blocks `pymupdf`, `surya`, `surya-ocr`, `texify`,
    and strong copyleft licenses in `pyproject.toml` and `plugins/*/pyproject.toml`.
@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MAX_LOC = 700
+DEFAULT_MAX_LOC = 650
 DEFAULT_MAX_CC = 15
 MUTABLE_SC_GLOBALS = frozenset({"ROOT_NAME", "ROOT_ID", "CONFIG", "VAULT_SOURCE_KIND", "VAULT_ROOT", "VAULT_SLUG"})
 
@@ -246,7 +246,7 @@ def check_layer_dag(root: Path = ROOT) -> List[str]:
 
 
 def check_file_loc_ceiling(root: Path = ROOT, *, max_loc: int = DEFAULT_MAX_LOC) -> List[str]:
-    """Check B: Assert 0 Python files in `src/karius_academic_system/` exceed `max_loc` (default 700 LOC)."""
+    """Check B: Assert 0 Python files in `src/karius_academic_system/` exceed `max_loc` (default 650 LOC)."""
     pkg_root = root / "src" / "karius_academic_system"
     if not pkg_root.is_dir():
         return []

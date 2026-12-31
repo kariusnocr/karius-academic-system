@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+from pathlib import Path
 from typing import List
 
 from karius_academic_system import core as sc
@@ -66,6 +68,9 @@ def _build_parser() -> argparse.ArgumentParser:
     grp.add_argument("--approve", metavar="DRAFT_ID", default="", help="Phê duyệt và đưa bản nháp vào danh mục hoạt động")
     grp.add_argument("--reject", metavar="DRAFT_ID", default="", help="Từ chối và xóa bản nháp")
     p_dr.add_argument("--json", action="store_true", dest="as_json")
+
+    p_be = sub.add_parser("bench-evo", help="Chạy kiểm chuẩn Evo-Memory Bench (Gate 3: Regret, OWASP ASI06, Merkle 10k)")
+    p_be.add_argument("--json", action="store_true", dest="as_json")
     return ap
 
 
@@ -177,6 +182,23 @@ def _handle_export(store: ExperienceStore, args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_bench_evo(store: ExperienceStore, args: argparse.Namespace) -> int:
+    del store
+    bench_path = Path(__file__).resolve().parents[4] / "benchmarks" / "evo_memory_bench.py"
+    if not bench_path.is_file():
+        print(json.dumps({"ok": False, "error": f"Không tìm thấy tệp kiểm chuẩn: {bench_path}"}, ensure_ascii=False, indent=2))
+        return 1
+    spec = importlib.util.spec_from_file_location("kas_evo_memory_bench", str(bench_path))
+    if spec is None or spec.loader is None:
+        print(json.dumps({"ok": False, "error": "Không thể nạp mô-đun evo_memory_bench.py"}, ensure_ascii=False, indent=2))
+        return 1
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    report = mod.run_evo_memory_benchmark()
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report.get("passed") else 1
+
+
 _ACTION_HANDLERS = {
     "init": _handle_init,
     "add": _handle_add,
@@ -186,6 +208,7 @@ _ACTION_HANDLERS = {
     "sync": _handle_sync,
     "export": _handle_export,
     "drafts": _handle_drafts,
+    "bench-evo": _handle_bench_evo,
 }
 
 

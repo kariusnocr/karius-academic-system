@@ -8,7 +8,7 @@
   "server_info": {
     "name": "karius-academic-system",
     "title": "Karius Academic System",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "policy_note": {
     "default_policy": "read_only",
@@ -653,6 +653,16 @@
             "type": "boolean",
             "default": true,
             "description": "Bật bộ xếp hạng lại Stage 2 Reranker"
+          },
+          "multi_hop_triples": {
+            "type": "boolean",
+            "default": false,
+            "description": "Bật tăng cường suy luận đa bước HippoRAG 2 qua kg_triples"
+          },
+          "late_interaction": {
+            "type": "boolean",
+            "default": false,
+            "description": "Bật xếp hạng lại Late-Interaction MaxSim (ColBERT-style)"
           },
           "rrf_k": {
             "type": "integer",
@@ -1401,7 +1411,7 @@
       "desc_vi": "Hệ thống hóa kho tri thức: báo cáo sức khỏe hệ thống hóa (`report`), gợi ý/áp dụng tự động liên kết (`auto_link`, mặc định `dry_run=true`) và xuất sơ đồ đồ thị con (`export_diagram` SVG/Mermaid).",
       "desc_en": "Hệ thống hóa kho tri thức: báo cáo sức khỏe hệ thống hóa (`report`), gợi ý/áp dụng tự động liên kết (`auto_link`, mặc định `dry_run=true`) và xuất sơ đồ đồ thị con (`export_diagram` SVG/Mermaid).",
       "annotations": {
-        "title": "Hệ thống hóa kho tri thức & xuất sơ đồ đồ thị",
+        "title": "Hệ thống hóa kho tri thức, HippoRAG 2 & Obsidian Sync",
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
@@ -1415,7 +1425,9 @@
             "enum": [
               "report",
               "auto_link",
-              "export_diagram"
+              "export_diagram",
+              "extract_triples",
+              "sync_obsidian"
             ],
             "default": "report"
           },
@@ -1424,6 +1436,27 @@
             "default": ""
           },
           "item_id": {
+            "type": "string",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "default": ""
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "heuristic",
+              "sampling",
+              "ollama"
+            ],
+            "default": "heuristic"
+          },
+          "bases_path": {
+            "type": "string",
+            "default": ""
+          },
+          "canvas_path": {
             "type": "string",
             "default": ""
           },
@@ -2933,6 +2966,14 @@
       "name_en": "Second Brain Note with Backlinks",
       "desc_vi": "Đọc toàn văn Markdown, siêu dữ liệu Zettelkasten, liên kết đi & Backlinks ngữ cảnh của 1 ghi chú theo `note_id` hoặc tiêu đề.",
       "desc_en": "Read full Markdown, Zettelkasten metadata, outgoing links, and contextual backlinks for a note by `note_id` or title."
+    },
+    {
+      "uriTemplate": "kas://experience/context?topic={topic}&limit={limit}",
+      "mimeType": "application/json",
+      "name_vi": "Ngữ cảnh Kinh nghiệm Động (Prompt-Cache & ASI06 Safe)",
+      "name_en": "Dynamic Experience Context (Prompt-Cache & ASI06 Safe)",
+      "desc_vi": "Tải bài học kinh nghiệm theo chủ đề với thứ tự tiền tố ổn định, lọc Zero-Leak và chặn bản ghi cách ly ASI06.",
+      "desc_en": "Load topic-filtered experience lessons with stable prompt-cache prefix ordering, Zero-Leak redaction, and ASI06 quarantine filtering."
     }
   ],
   "prompts": [

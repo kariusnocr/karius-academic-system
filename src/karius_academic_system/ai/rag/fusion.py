@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from karius_academic_system.ai.rag.chunker import format_timestamp_hms, infer_source_kind
 from karius_academic_system.ai.rag.embedder import (
@@ -263,6 +263,144 @@ def _compute_ppr_doc_boosts(handle: StorageDB, entries: Sequence[Dict[str, Any]]
         return {}
 
 
+def _fetch_doc_fallback_entry(
+    handle: Optional[StorageDB],
+    doc_uid: str,
+    *,
+    tokens: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """Fetch a minimal chunk entry from SQLite for a multi-hop PPR-discovered `doc_uid`."""
+    base: Dict[str, Any] = {
+        "chunk_id": 0,
+        "doc_uid": doc_uid,
+        "item_id": doc_uid,
+        "id": doc_uid,
+        "name": doc_uid,
+        "parent_path": "",
+        "mime_type": "",
+        "source_kind": "document",
+        "tags": [],
+        "page_no": 0,
+        "locator": "",
+        "heading": "",
+        "snippet": "",
+        "text_content": "",
+        "citation_label": doc_uid,
+        "rrf_score": 0.0,
+        "cosine": 0.0,
+        "bm25_rank": None,
+        "vec_rank": None,
+        "nfc_rank": None,
+        "match": "multi_hop_triples",
+    }
+    if handle is None:
+        return base
+    try:
+        with handle._lock:
+            row = handle._conn.execute(
+                "SELECT c.chunk_id, c.doc_uid, c.item_id, c.page_no, c.heading, c.text_content, c.locator, "
+                "COALESCE(i.name, c.doc_uid) AS name, COALESCE(i.parent_path, '') AS parent_path, "
+                "COALESCE(i.mime_type, '') AS mime_type "
+                "FROM doc_chunks c LEFT JOIN items i ON i.id = c.item_id "
+                "WHERE c.doc_uid = ? ORDER BY c.chunk_index ASC, c.chunk_id ASC LIMIT 1",
+                (doc_uid,),
+            ).fetchone()
+        if not row:
+            return base
+        body = str(row["text_content"] or "")
+        page_no = int(row["page_no"] or 0)
+        locator = str(row["locator"] or (f"page:{page_no}" if page_no > 0 else ""))
+        name = str(row["name"] or doc_uid)
+        mime_t = str(row["mime_type"] or "")
+        iid = str(row["item_id"] or doc_uid)
+        base.update(
+            {
+                "chunk_id": int(row["chunk_id"]),
+                "item_id": iid,
+                "id": iid,
+                "name": name,
+                "parent_path": str(row["parent_path"] or ""),
+                "mime_type": mime_t,
+                "source_kind": infer_source_kind(name, mime_t, is_media_segment=False),
+                "page_no": page_no,
+                "locator": locator,
+                "heading": str(row["heading"] or ""),
+                "snippet": _make_snippet(body, tokens),
+                "text_content": body,
+                "citation_label": _citation_label(name, page_no, locator, None),
+            }
+        )
+    except Exception:
+        return base
+    return base
+
+
+def fuse_hipporag_multi_hop(
+    base_candidates: Sequence[Mapping[str, Any]],
+    triple_ppr_scores: Mapping[str, float],
+    *,
+    handle: Optional[StorageDB] = None,
+    tokens: Sequence[str] = (),
+    k_val: int = DEFAULT_RRF_K,
+    ppr_weight: float = 1.25,
+    top_k: int = 20,
+    reasoning_paths: Optional[Mapping[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    """Fuse dense/lexical RRF candidates with HippoRAG 2 two-tier PPR passage scores (`multi_hop_triples` lane)."""
+    eff_k = max(1, int(k_val))
+    eff_w = max(0.05, float(ppr_weight))
+    ranked_ppr = sorted(
+        ((str(uid), float(sc)) for uid, sc in triple_ppr_scores.items() if str(uid) and float(sc) > 0.0),
+        key=lambda x: (-x[1], x[0]),
+    )
+    ppr_rank_map: Dict[str, Tuple[int, float]] = {
+        uid: (rank, sc) for rank, (uid, sc) in enumerate(ranked_ppr, start=1)
+    }
+
+    fused_list: List[Dict[str, Any]] = []
+    seen_docs: Set[str] = set()
+    for item in base_candidates:
+        entry = dict(item)
+        uid = str(entry.get("doc_uid") or "")
+        base_rrf = float(entry.get("rrf_score", entry.get("score", 0.0)) or 0.0)
+        if uid:
+            seen_docs.add(uid)
+        if uid and uid in ppr_rank_map:
+            p_rank, p_score = ppr_rank_map[uid]
+            entry["triple_ppr_score"] = round(p_score, 6)
+            entry["triple_ppr_rank"] = p_rank
+            entry["multi_hop_lane"] = True
+            entry["rrf_score"] = round(base_rrf + eff_w / (eff_k + p_rank), 6)
+            if reasoning_paths and uid in reasoning_paths:
+                entry["reasoning_path"] = reasoning_paths[uid]
+        else:
+            entry["rrf_score"] = round(base_rrf, 6)
+        fused_list.append(entry)
+
+    for rank, (uid, p_score) in enumerate(ranked_ppr, start=1):
+        if uid in seen_docs:
+            continue
+        injected = _fetch_doc_fallback_entry(handle, uid, tokens=tokens)
+        injected["triple_ppr_score"] = round(p_score, 6)
+        injected["triple_ppr_rank"] = rank
+        injected["multi_hop_lane"] = True
+        injected["rrf_score"] = round(eff_w / (eff_k + rank), 6)
+        if reasoning_paths and uid in reasoning_paths:
+            injected["reasoning_path"] = reasoning_paths[uid]
+        fused_list.append(injected)
+        seen_docs.add(uid)
+
+    fused_list.sort(
+        key=lambda r: (
+            float(r.get("rrf_score", 0.0)),
+            float(r.get("triple_ppr_score", 0.0)),
+            float(r.get("cosine", 0.0)),
+        ),
+        reverse=True,
+    )
+    return fused_list[: max(1, int(top_k))]
+
+
 def fuse_stage1_candidates(
     handle: StorageDB,
     *,
@@ -276,6 +414,8 @@ def fuse_stage1_candidates(
     seg_hits: Sequence[Dict[str, Any]],
     norm_source_kinds: Set[str],
     k_val: int,
+    triple_ppr_scores: Optional[Mapping[str, float]] = None,
+    triple_ppr_weight: float = 1.25,
 ) -> List[Dict[str, Any]]:
     """Fuse BM25, Vector KNN, NFC diacritic, Media Segments, and SQLite PPR boost via RRF (`k=60`)."""
     segments_by_file: Dict[str, List[Dict[str, Any]]] = {}
@@ -355,4 +495,14 @@ def fuse_stage1_candidates(
                 entry["ppr_score"] = ppr_sc
                 entry["rrf_score"] = round(float(entry["rrf_score"]) + min(0.006, 0.015 * ppr_sc), 6)
         fused.sort(key=lambda r: (r["rrf_score"], r["cosine"]), reverse=True)
+    if triple_ppr_scores:
+        return fuse_hipporag_multi_hop(
+            fused,
+            triple_ppr_scores,
+            handle=handle,
+            tokens=tokens,
+            k_val=k_val,
+            ppr_weight=triple_ppr_weight,
+            top_k=max(len(fused) + len(triple_ppr_scores), 50),
+        )
     return fused

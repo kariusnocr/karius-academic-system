@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="ogTitle ogDesc">
-  <title id="ogTitle">Karius Academic System (KAS v1.2.0)</title>
-  <desc id="ogDesc">100% Pure-Python AI-Platform-First Academic Knowledge Platform — 3 Core Pillars, Scientific Formulas OMML v2, Multilingual IR Translation with TM, 16 Output Formats, Academic Visuals+, Experience Vault (Zero-Leak), MCP 2026-07-28, 2 Official Plugins, Digitizer SSOT v1.2.0 (Apache-2.0).</desc>
+  <title id="ogTitle">Karius Academic System (KAS v1.3.0)</title>
+  <desc id="ogDesc">100% Pure-Python AI-Platform-First Academic Knowledge Platform — 3 Core Pillars, HippoRAG 2 Associative GraphRAG, Late-Interaction Reranker, HLC + Merkle-DAG Sync &amp; ASI06 Quarantine, Obsidian Bases/Canvas, RO-Crate 1.1, MCP 2026-07-28, 2 Official Plugins, Digitizer SSOT v1.3.0 (IR 1.2.0, Apache-2.0).</desc>
 
   <!-- Archival Paper canvas & Swiss Editorial accent rule -->
   <rect width="1200" height="630" fill="#f8f7f4" />
@@ -20,7 +20,7 @@
 
     <text x="96" y="28" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" letter-spacing="1.8">PURE-PYTHON ACADEMIC KNOWLEDGE PLATFORM</text>
     <rect x="96" y="42" width="152" height="26" rx="4" fill="#eef6fb" />
-    <text x="172" y="60" text-anchor="middle" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">v1.2.0 RELEASE</text>
+    <text x="172" y="60" text-anchor="middle" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">v1.3.0 RELEASE</text>
   </g>
 
   <line x1="112" y1="204" x2="1088" y2="204" stroke="#eae8e0" stroke-width="1" />
@@ -40,13 +40,13 @@
     <text x="362" y="22" text-anchor="middle" fill="#14181f">OMML · IR Translate · Visuals</text>
 
     <rect x="506" y="0" width="212" height="34" rx="6" fill="#f1efe9" stroke="#e2e0d8" stroke-width="1" />
-    <text x="612" y="22" text-anchor="middle" fill="#14181f">Unified GraphRAG v2</text>
+    <text x="612" y="22" text-anchor="middle" fill="#14181f">HippoRAG 2 · MaxSim</text>
 
     <rect x="734" y="0" width="242" height="34" rx="6" fill="#eef6fb" stroke="#bae6fd" stroke-width="1" />
-    <text x="855" y="22" text-anchor="middle" fill="#0369a1">Experience Vault · Zero-Leak</text>
+    <text x="855" y="22" text-anchor="middle" fill="#0369a1">Merkle-DAG · ASI06 Safe</text>
   </g>
 
   <!-- Single Mono Footer Fact Line -->
   <line x1="112" y1="466" x2="1088" y2="466" stroke="#eae8e0" stroke-width="1" />
-  <text x="112" y="514" fill="#5b6574" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="500">MCP 2026-07-28 · 7-Layer DAG · 2 Official Plugins · SSOT v1.2.0 (Apache-2.0) · Zero Telemetry</text>
+  <text x="112" y="514" fill="#5b6574" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="500">MCP 2026-07-28 · 7-Layer DAG (&lt;=650 LOC) · 2 Plugins · SSOT v1.3.0 (Apache-2.0) · RO-Crate 1.1</text>
 </svg>

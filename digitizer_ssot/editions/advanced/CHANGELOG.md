@@ -1,5 +1,10 @@
 # Changelog — KAS Digitizer Studio Advanced (`digitizer_ssot`)
 
+## 1.3.0 (Canonical IR 1.2.0)
+- Bumped SSOT to `v1.3.0` and Canonical IR to `1.2.0` (`digitizer-ir-v1.2.schema.json`, 100% additive & backward compatible with IR `1.1.0`, `1.0.0`, `2.3.0`, and `2.2.0`).
+- Added additive IR `1.2.0` fields for HippoRAG 2 `extracted_triples` (`head_entity`, `head_type`, `relation`, `tail_entity`, `tail_type`, `confidence`, `doc_uid`, `chunk_id`), FAIR Data `ro_crate_manifest`, and `merkle_hlc_meta` multi-device sync provenance.
+- Synchronized all 4 deterministic release compiler channels (`kas_dist_compiler.py --build --verify`) and retained all legacy IR schemas (`1.1.0`, `1.0.0`, `2.3.0`, `2.2.0`).
+
 ## 1.2.0 (Canonical IR 1.1.0)
 - Bumped SSOT to `v1.2.0` and Canonical IR to `1.1.0` (`digitizer-ir-v1.1.schema.json`, 100% additive & backward compatible with IR `1.0.0`, `2.3.0`, and `2.2.0`).
 - Documented OMML v2 (`<m:eqArr>`, `\begin{cases}`, Dirac/tensor notation, 1x3 equation numbering & `\label`/`\eqref` cross-refs), SI dimensional consistency auditing, 16+ canonical output formats with 16/16+ QA verifiers, JATS/TEI structured XML ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, and Web W2 archival snapshots.

@@ -21,8 +21,141 @@ from karius_academic_system.ai.rag.fusion import (
     retrieve_vector_channel,
 )
 from karius_academic_system.ai.rag.lexical import _bm25_chunk_ranking, _nfc_diacritic_ranks
-from karius_academic_system.ai.rag.reranker import rerank_hits
+from karius_academic_system.ai.rag.reranker import late_interaction_rerank, rerank_hits
 from karius_academic_system.store.sqlite_store import StorageDB
+
+
+def _has_kg_triples(handle: StorageDB) -> bool:
+    """Return True if `kg_triples` exists and contains at least one row."""
+    try:
+        with handle._lock:
+            row = handle._conn.execute("SELECT 1 FROM kg_triples LIMIT 1").fetchone()
+        return row is not None
+    except Exception:
+        return False
+
+
+def _normalize_ppr_doc_scores(raw: Any) -> Dict[str, float]:
+    """Extract `{doc_uid: float}` mapping from a `two_tier_hipporag_ppr` result."""
+    mapping = raw
+    if isinstance(raw, dict):
+        for key in ("doc_scores", "scores", "doc_boosts", "results"):
+            if isinstance(raw.get(key), dict):
+                mapping = raw[key]
+                break
+    if not isinstance(mapping, dict):
+        return {}
+    out: Dict[str, float] = {}
+    for k, v in mapping.items():
+        if not isinstance(v, (int, float)) or float(v) <= 0.0:
+            continue
+        sk = str(k)
+        uid = sk[4:] if sk.startswith("doc:") else sk
+        out[uid] = max(out.get(uid, 0.0), float(v))
+    return out
+
+
+def _query_two_tier_hipporag(handle: StorageDB, query: str) -> Optional[Dict[str, float]]:
+    """Lazy-import `two_tier_hipporag_ppr` if present (no circular/hard dependency on Wave 1A)."""
+    import importlib
+
+    fn: Any = None
+    for mod_name in (
+        "karius_academic_system.ops.graph_ppr",
+        "karius_academic_system.ops.kg.hipporag",
+        "karius_academic_system.ops.kg.algorithms",
+    ):
+        try:
+            mod = importlib.import_module(mod_name)
+            cand = getattr(mod, "two_tier_hipporag_ppr", None)
+            if callable(cand):
+                fn = cand
+                break
+        except Exception:
+            continue
+    if fn is None:
+        return None
+    for call_args, call_kwargs in (
+        ((handle, query), {}),
+        ((), {"db": handle, "query": query}),
+    ):
+        try:
+            return _normalize_ppr_doc_scores(fn(*call_args, **call_kwargs))
+        except TypeError:
+            continue
+        except Exception:
+            return None
+    return None
+
+
+def _fallback_kg_triple_doc_scores(handle: StorageDB, query: str) -> Dict[str, float]:
+    """Direct 2-hop SQLite fallback over `kg_triples` when `two_tier_hipporag_ppr` is unavailable."""
+    q_toks = set(_tokenize_ascii(query))
+    if not q_toks:
+        return {}
+    try:
+        with handle._lock:
+            rows = handle._conn.execute(
+                "SELECT head_entity, tail_entity, doc_uid, confidence FROM kg_triples LIMIT 5000"
+            ).fetchall()
+    except Exception:
+        return {}
+    if not rows:
+        return {}
+
+    seed_entities: set[str] = set()
+    doc_scores: Dict[str, float] = {}
+    parsed: List[Tuple[str, str, str, float]] = []
+    for r in rows:
+        h = str(r["head_entity"] or "").strip().lower()
+        t = str(r["tail_entity"] or "").strip().lower()
+        uid = str(r["doc_uid"] or "").strip()
+        conf = max(0.1, min(1.0, float(r["confidence"] or 0.85)))
+        if not h or not t:
+            continue
+        parsed.append((h, t, uid, conf))
+        if (set(_tokenize_ascii(h)) & q_toks) or (set(_tokenize_ascii(t)) & q_toks):
+            seed_entities.add(h)
+            seed_entities.add(t)
+            if uid:
+                doc_scores[uid] = doc_scores.get(uid, 0.0) + conf
+
+    if not seed_entities:
+        return {}
+    for h, t, uid, conf in parsed:
+        if uid and (h in seed_entities or t in seed_entities):
+            doc_scores[uid] = doc_scores.get(uid, 0.0) + (0.65 * conf)
+    max_sc = max(doc_scores.values(), default=0.0)
+    return {uid: round(sc / max_sc, 6) for uid, sc in doc_scores.items()} if max_sc > 0.0 else {}
+
+
+def _apply_multi_hop_triples(
+    handle: StorageDB,
+    query: str,
+    pool: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], bool]:
+    """Boost stage-1 candidates via `kg_triples` / `two_tier_hipporag_ppr`; no-op if `kg_triples` is empty."""
+    if not pool or not _has_kg_triples(handle):
+        return pool, False
+    scores = _query_two_tier_hipporag(handle, query)
+    if scores is None:
+        scores = _fallback_kg_triple_doc_scores(handle, query)
+    if not scores:
+        return pool, False
+    boosted: List[Dict[str, Any]] = []
+    any_hit = False
+    for raw in pool:
+        item = dict(raw)
+        uid = str(item.get("doc_uid") or "")
+        m_sc = scores.get(uid, 0.0)
+        if m_sc > 0.0:
+            any_hit = True
+            item["multi_hop_score"] = round(m_sc, 6)
+            item["rrf_score"] = round(float(item.get("rrf_score") or 0.0) + min(0.08, 0.04 * m_sc), 6)
+        boosted.append(item)
+    if any_hit:
+        boosted.sort(key=lambda r: (r["rrf_score"], r.get("cosine", 0.0)), reverse=True)
+    return boosted, any_hit
 
 
 def _empty_search_response(
@@ -32,6 +165,8 @@ def _empty_search_response(
     space_id: Optional[str],
     k_val: int,
     rerank: bool,
+    late_interaction: bool = False,
+    multi_hop_triples: bool = False,
     t0: float,
 ) -> Dict[str, Any]:
     return {
@@ -41,6 +176,8 @@ def _empty_search_response(
         "space_id": space_id or LOCAL_EMBED_MODEL,
         "rrf_k": k_val,
         "rerank": bool(rerank),
+        "late_interaction": bool(late_interaction),
+        "multi_hop_triples": bool(multi_hop_triples),
         "has_fts5": bool(handle.has_chunks_fts),
         "has_sqlite_vec": bool(handle.has_sqlite_vec),
         "count": 0,
@@ -90,8 +227,10 @@ def hybrid_search(
     space_id: Optional[str] = None,
     rerank: bool = True,
     reranker: Optional[str] = None,
+    late_interaction: bool = False,
+    multi_hop_triples: bool = False,
 ) -> Dict[str, Any]:
-    """Hybrid RAG v2 search: BM25 (16-script + formulas) + Multi-Space Vector KNN + PPR RRF + Stage 2 Reranker."""
+    """Hybrid RAG v2 search: BM25 (16-script + formulas) + Multi-Space Vector KNN + PPR RRF + Stage 2 & Late-Interaction Reranker."""
     t0 = time.monotonic()
     q = (query or "").strip()
     lim = max(1, min(100, int(limit or 10)))
@@ -106,7 +245,16 @@ def hybrid_search(
             handle, item_ids=item_ids, tags=tags, exclude_tags=exclude_tags, lang=lang, collection_id=collection_id
         )
         if is_empty:
-            return _empty_search_response(q, handle, space_id=space_id, k_val=k_val, rerank=rerank, t0=t0)
+            return _empty_search_response(
+                q,
+                handle,
+                space_id=space_id,
+                k_val=k_val,
+                rerank=rerank,
+                late_interaction=late_interaction,
+                multi_hop_triples=multi_hop_triples,
+                t0=t0,
+            )
 
         norm_source_kinds = {str(s).strip().lower() for s in (source_kinds or []) if str(s).strip()}
         tokens = _tokenize_ascii(q)
@@ -140,11 +288,19 @@ def hybrid_search(
             nfc_ranks=nfc_ranks, seg_hits=seg_hits, norm_source_kinds=norm_source_kinds, k_val=k_val,
         )
         stage1_pool = fused[: max(lim * 3, 30)]
+        multi_hop_applied = False
+        if multi_hop_triples and stage1_pool:
+            stage1_pool, multi_hop_applied = _apply_multi_hop_triples(handle, q, stage1_pool)
         final_ranked = (
             rerank_hits(q, stage1_pool, db=handle, reranker=reranker, ollama_base_url=base_url or "http://localhost:11434")
             if (rerank and stage1_pool)
             else stage1_pool
         )
+        if late_interaction and final_ranked:
+            score_k = "rerank_score" if rerank else "rrf_score"
+            final_ranked = late_interaction_rerank(
+                q, final_ranked, top_k=lim, text_key="text_content", score_key=score_k
+            )
         top = final_ranked[:lim]
         return {
             "ok": True,
@@ -153,7 +309,10 @@ def hybrid_search(
             "space_id": target_space_id or used_model,
             "rrf_k": k_val,
             "rerank": bool(rerank),
-            "reranker": (top[0].get("reranker_used") if (rerank and top) else (reranker or "none")),
+            "late_interaction": bool(late_interaction),
+            "multi_hop_triples": bool(multi_hop_triples),
+            "multi_hop_triples_applied": bool(multi_hop_applied),
+            "reranker": (top[0].get("reranker_used") if ((rerank or late_interaction) and top) else (reranker or "none")),
             "has_fts5": bool(handle.has_chunks_fts),
             "has_sqlite_vec": bool(handle.has_sqlite_vec),
             "count": len(top),

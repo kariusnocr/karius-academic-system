@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from karius_academic_system.ai.tool_domains._shared import _ann, open_active_db
+from karius_academic_system.ai.tool_domains._shared import _ann, _resolve_tool_path, open_active_db
 from karius_academic_system.core.utils import now_utc_iso
 
 DOMAIN_NAME = "second_brain"
@@ -229,6 +229,69 @@ def _tool_collections_manage(args: Dict[str, Any]) -> Dict[str, Any]:
     return {"ok": False, "error": f"Hành động không hợp lệ: `{action}`. Hợp lệ: list, create, add_item, remove_item, sync_links."}
 
 
+def _systematize_extract_triples(db: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.kg.triples import extract_triples_from_text, index_document_triples
+
+    backend = str(args.get("backend") or "heuristic").strip().lower()
+    dry_run = bool(args.get("dry_run", False))
+    raw_text = str(args.get("text") or "").strip()
+    doc_key = str(args.get("doc_uid") or args.get("item_id") or "").strip()
+    if raw_text:
+        uid = doc_key or "inline"
+        if dry_run:
+            triples = extract_triples_from_text(raw_text, doc_uid=uid, backend=backend)
+            return {"ok": True, "dry_run": True, "doc_uid": uid, "backend": backend, "triples_extracted": len(triples), "triples": [t.to_dict() for t in triples]}
+        return index_document_triples(db, uid, raw_text, backend=backend)
+    if doc_key:
+        chunks = db.get_doc_chunks(doc_key, limit=200)
+        joined = "\n".join(str(c.get("text_content") or "") for c in chunks).strip()
+        if not joined:
+            return {"ok": False, "error": f"Không có nội dung phân đoạn cho `{doc_key}`."}
+        if dry_run:
+            triples = extract_triples_from_text(joined, doc_uid=doc_key, backend=backend)
+            return {"ok": True, "dry_run": True, "doc_uid": doc_key, "backend": backend, "triples_extracted": len(triples), "triples": [t.to_dict() for t in triples]}
+        return index_document_triples(db, doc_key, joined, backend=backend)
+    limit = max(1, min(200, int(args.get("limit") or 30)))
+    with db._lock:
+        rows = db._conn.execute("SELECT DISTINCT doc_uid FROM doc_chunks WHERE doc_uid != '' LIMIT ?", (limit,)).fetchall()
+    total_ext, total_ups, total_syn, docs_done = 0, 0, 0, 0
+    for r in rows:
+        uid = str(r["doc_uid"])
+        joined = "\n".join(str(c.get("text_content") or "") for c in db.get_doc_chunks(uid, limit=200)).strip()
+        if not joined:
+            continue
+        docs_done += 1
+        if dry_run:
+            total_ext += len(extract_triples_from_text(joined, doc_uid=uid, backend=backend))
+        else:
+            res = index_document_triples(db, uid, joined, backend=backend)
+            total_ext += int(res.get("triples_extracted", 0))
+            total_ups += int(res.get("triples_upserted", 0))
+            total_syn += int(res.get("synonyms_upserted", 0))
+    return {"ok": True, "dry_run": dry_run, "backend": backend, "documents_processed": docs_done, "triples_extracted": total_ext, "triples_upserted": total_ups, "synonyms_upserted": total_syn}
+
+
+def _systematize_sync_obsidian(db: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.kg.obsidian_sync import sync_obsidian_base, sync_obsidian_canvas
+    from karius_academic_system.ops.knowledge_graph import KnowledgeGraphEngine
+
+    raw_base = str(args.get("bases_path") or args.get("base_path") or "").strip()
+    raw_canvas = str(args.get("canvas_path") or "").strip()
+    if not raw_base and not raw_canvas:
+        return {"ok": False, "error": "Cần cung cấp `bases_path` và/hoặc `canvas_path` cho `sync_obsidian`."}
+    write = not bool(args.get("dry_run", False))
+    out: Dict[str, Any] = {"ok": True, "dry_run": not write}
+    if raw_base:
+        out["bases"] = sync_obsidian_base(_resolve_tool_path(raw_base), write=write)
+    if raw_canvas:
+        with KnowledgeGraphEngine(db) as kg:
+            g = kg.build_graph(max_nodes=max(10, min(300, int(args.get("limit") or 100))))
+        c_nodes = [{"id": str(n.get("id") or ""), "type": "text", "text": str(n.get("label") or n.get("id") or "")} for n in (g.get("nodes") or [])]
+        c_links = [{"source": str(e.get("source") or ""), "target": str(e.get("target") or ""), "relation": str(e.get("relation") or "related")} for e in (g.get("edges") or [])]
+        out["canvas"] = sync_obsidian_canvas(_resolve_tool_path(raw_canvas), nodes=c_nodes, links=c_links, write=write)
+    return out
+
+
 def _tool_brain_systematize(args: Dict[str, Any]) -> Dict[str, Any]:
     from karius_academic_system.ops.kg.algorithms import (
         auto_link_document_to_graph,
@@ -259,7 +322,11 @@ def _tool_brain_systematize(args: Dict[str, Any]) -> Dict[str, Any]:
                 fmt=str(args.get("format") or "svg"),
                 theme=str(args.get("theme") or "paper"),
             )
-    return {"ok": False, "error": f"Hành động không hợp lệ: `{action}`. Hợp lệ: report, auto_link, export_diagram."}
+        if action == "extract_triples":
+            return _systematize_extract_triples(db, args)
+        if action == "sync_obsidian":
+            return _systematize_sync_obsidian(db, args)
+    return {"ok": False, "error": f"Hành động không hợp lệ: `{action}`. Hợp lệ: report, auto_link, export_diagram, extract_triples, sync_obsidian."}
 
 
 TOOLS: List[Dict[str, Any]] = [
@@ -453,14 +520,18 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "kas_brain_systematize",
-        "description": "Hệ thống hóa kho tri thức: báo cáo sức khỏe hệ thống hóa (`report`), gợi ý/áp dụng tự động liên kết (`auto_link`, mặc định `dry_run=true`) và xuất sơ đồ đồ thị con (`export_diagram` SVG/Mermaid).",
-        "annotations": _ann("Hệ thống hóa kho tri thức & xuất sơ đồ đồ thị", read_only=False, destructive=False, idempotent=False),
+        "description": "Hệ thống hóa kho tri thức: báo cáo (`report`), tự động liên kết (`auto_link`), xuất sơ đồ (`export_diagram`), trích xuất bộ ba HippoRAG 2 (`extract_triples`) & đồng bộ Obsidian `.base`/`.canvas` (`sync_obsidian`).",
+        "annotations": _ann("Hệ thống hóa kho tri thức, HippoRAG 2 & Obsidian Sync", read_only=False, destructive=False, idempotent=False),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["report", "auto_link", "export_diagram"], "default": "report"},
+                "action": {"type": "string", "enum": ["report", "auto_link", "export_diagram", "extract_triples", "sync_obsidian"], "default": "report"},
                 "doc_uid": {"type": "string", "default": ""},
                 "item_id": {"type": "string", "default": ""},
+                "text": {"type": "string", "default": ""},
+                "backend": {"type": "string", "enum": ["heuristic", "sampling", "ollama"], "default": "heuristic"},
+                "bases_path": {"type": "string", "default": ""},
+                "canvas_path": {"type": "string", "default": ""},
                 "dry_run": {"type": "boolean", "default": True},
                 "min_score": {"type": "number", "default": 0.15},
                 "center_node": {"type": "string", "default": ""},

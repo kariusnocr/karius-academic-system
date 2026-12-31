@@ -87,6 +87,33 @@ DEFAULT_RESOURCE_I18N: Dict[str, Tuple[str, str, str, str]] = {
     ),
 }
 
+DEFAULT_RESOURCE_TEMPLATE_I18N: Dict[str, Tuple[str, str, str, str]] = {
+    "kas://experience/context?topic={topic}&limit={limit}": (
+        "Ngữ cảnh Kinh nghiệm Động (Prompt-Cache & ASI06 Safe)",
+        "Dynamic Experience Context (Prompt-Cache & ASI06 Safe)",
+        "Tải bài học kinh nghiệm theo chủ đề với thứ tự tiền tố ổn định, lọc Zero-Leak và chặn bản ghi cách ly ASI06.",
+        "Load topic-filtered experience lessons with stable prompt-cache prefix ordering, Zero-Leak redaction, and ASI06 quarantine filtering.",
+    ),
+}
+
+DEFAULT_EXPERIENCE_COMMAND: Dict[str, Any] = {
+    "cmd": "experience",
+    "aliases": ["kinh-nghiem"],
+    "category": "rag_mcp",
+    "read_only": False,
+    "syntax": "kas experience {list,add,search,sync,draft,approve,bench-evo} [options]",
+    "subcommands": ["list", "add", "search", "sync", "draft", "approve", "bench-evo"],
+    "example": "kas experience search \"omml\" && kas experience bench-evo",
+    "desc_vi": (
+        "Kho Kinh nghiệm Tích lũy (Zero-Leak + OWASP ASI06): quản lý bài học Markdown+YAML, nháp phê duyệt, "
+        "đồng bộ HLC + Merkle-DAG và kiểm chuẩn `bench-evo` (`Evo-Memory Bench`)."
+    ),
+    "desc_en": (
+        "Accumulated Experience Vault (Zero-Leak + OWASP ASI06): manage Markdown+YAML lessons, draft approvals, "
+        "HLC + Merkle-DAG multi-device sync, and `bench-evo` (`Evo-Memory Bench`) evaluation."
+    ),
+}
+
 DEFAULT_PROMPT_I18N: Dict[str, Tuple[str, str]] = {
     "kas_study": (
         "Tạo bộ học liệu có nguồn dẫn (tóm tắt, bảng so sánh, sơ đồ khái niệm, thẻ ôn tập) cho chủ đề học thuật trong kho.",
@@ -296,14 +323,15 @@ def build_mcp_tools_catalog(repo_root: Path) -> Dict[str, Any]:
     for tpl in srv_meta["resource_templates"]:
         uri_tpl = str(tpl["uriTemplate"])
         prev = existing_tpl_by_uri.get(uri_tpl, {})
+        default_tpl = DEFAULT_RESOURCE_TEMPLATE_I18N.get(uri_tpl)
         synced_templates.append(
             {
                 "uriTemplate": uri_tpl,
                 "mimeType": str(tpl.get("mimeType") or prev.get("mimeType") or "application/json"),
-                "name_vi": str(prev.get("name_vi") or tpl.get("name", uri_tpl)),
-                "name_en": str(prev.get("name_en") or tpl.get("name", uri_tpl)),
-                "desc_vi": str(prev.get("desc_vi") or tpl.get("description", "")),
-                "desc_en": str(prev.get("desc_en") or tpl.get("description", "")),
+                "name_vi": str(prev.get("name_vi") or (default_tpl[0] if default_tpl else tpl.get("name", uri_tpl))),
+                "name_en": str(prev.get("name_en") or (default_tpl[1] if default_tpl else tpl.get("name", uri_tpl))),
+                "desc_vi": str(prev.get("desc_vi") or (default_tpl[2] if default_tpl else tpl.get("description", ""))),
+                "desc_en": str(prev.get("desc_en") or (default_tpl[3] if default_tpl else tpl.get("description", ""))),
             }
         )
 
@@ -386,6 +414,67 @@ def _sync_categories(existing_categories: Sequence[Dict[str, Any]]) -> List[Dict
     return out
 
 
+def _ensure_subcommands(item: Dict[str, Any], required: Sequence[str]) -> List[str]:
+    subs = list(item.get("subcommands") or [])
+    for name in required:
+        if name not in subs:
+            subs.append(name)
+    item["subcommands"] = subs
+    return subs
+
+
+def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[str]) -> None:
+    cmd_name = str(item.get("cmd") or "")
+    if cmd_name == "studio":
+        item["subcommands"] = list(studio_subcommands)
+        item["syntax"] = f"kas studio {{{','.join(studio_subcommands)}}} <input> [options]"
+        item["desc_vi"] = (
+            "KAS Digitizer Studio: Web/HTML/RSS/Atom & Playwright W2 (`web`), bộ nạp đa nguồn (`universal`), "
+            "OCR/VLM/HTR/Whisper & khớp slide, OMML v2 + SI, dịch IR kèm Translation Memory (`translate --use-tm`), "
+            "dự án Batch/Book và xuất bản 16+ định dạng chuẩn hóa."
+        )
+        item["desc_en"] = (
+            "KAS Digitizer Studio: Web/HTML/RSS/Atom & Tier W2 Playwright (`web`), universal ingestor (`universal`), "
+            "OCR/VLM/HTR/Whisper & slide alignment, OMML v2 + SI checks, IR translation with Translation Memory (`translate --use-tm`), "
+            "Batch/Book checkpoints, and 16+ canonical output formats."
+        )
+    elif cmd_name == "vault":
+        subs = _ensure_subcommands(item, ("import-zotero", "sync-merkle", "export-archive"))
+        item["syntax"] = f"kas vault {{{','.join(subs)}}} [options]"
+        item["desc_vi"] = (
+            "Quản lý đa kho dữ liệu (Local/NAS/Drive), cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị "
+            "HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`)."
+        )
+        item["desc_en"] = (
+            "Manage multiple storage vaults (Local/NAS/Drive), Zotero 7 read-only bridge (`import-zotero`), "
+            "HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
+        )
+    elif cmd_name == "brain":
+        subs = _ensure_subcommands(item, ("extract-triples", "sync-obsidian"))
+        item["syntax"] = f"kas brain {{{','.join(subs)}}} [options]"
+        item["desc_vi"] = (
+            "Hệ sinh thái Second Brain & HippoRAG 2: mạng lưới tri thức [[Wikilinks]], trích xuất bộ ba thực thể "
+            "(`extract-triples`), GraphRAG 2-hop + MaxSim reranker, Dataview, đồng bộ 2 chiều Obsidian `.base`/`.canvas` (`sync-obsidian`)."
+        )
+        item["desc_en"] = (
+            "Second Brain & HippoRAG 2 engine: [[Wikilinks]] Knowledge Graph, academic triple extraction (`extract-triples`), "
+            "2-hop GraphRAG + MaxSim reranker, Dataview, and bidirectional Obsidian `.base`/`.canvas` sync (`sync-obsidian`)."
+        )
+    elif cmd_name == "experience":
+        subs = _ensure_subcommands(item, ("list", "add", "search", "sync", "draft", "approve", "bench-evo"))
+        item["syntax"] = f"kas experience {{{','.join(subs)}}} [options]"
+        item["desc_vi"] = DEFAULT_EXPERIENCE_COMMAND["desc_vi"]
+        item["desc_en"] = DEFAULT_EXPERIENCE_COMMAND["desc_en"]
+    elif cmd_name == "plugins":
+        subs = _ensure_subcommands(item, ("doctor",))
+        item["syntax"] = f"kas plugins {{{','.join(subs)}}} [name]"
+    elif cmd_name == "connect":
+        item["syntax"] = (
+            "kas connect {install,status,doctor,uninstall,print} "
+            "[--client antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]"
+        )
+
+
 def build_cli_commands_catalog(repo_root: Path) -> Dict[str, Any]:
     pyproject = read_pyproject(repo_root)
     version = str(pyproject["project"]["version"])
@@ -411,45 +500,15 @@ def build_cli_commands_catalog(repo_root: Path) -> Dict[str, Any]:
         item["category"] = RETIRED_CATEGORY_REMAP.get(cat, cat)
         item["desc_vi"] = _clean_retired_prose(str(item.get("desc_vi") or ""), version)
         item["desc_en"] = _clean_retired_prose(str(item.get("desc_en") or ""), version)
-
-        if cmd_name == "studio":
-            item["subcommands"] = list(studio_subcommands)
-            sub_csv = ",".join(studio_subcommands)
-            item["syntax"] = f"kas studio {{{sub_csv}}} <input> [options]"
-            item["desc_vi"] = (
-                "KAS Digitizer Studio: Web/HTML/RSS/Atom & Playwright W2 (`web`), bộ nạp đa nguồn (`universal`), "
-                "OCR/VLM/HTR/Whisper & khớp slide, OMML v2 + SI, dịch IR kèm Translation Memory (`translate --use-tm`), "
-                "dự án Batch/Book và xuất bản 16+ định dạng chuẩn hóa."
-            )
-            item["desc_en"] = (
-                "KAS Digitizer Studio: Web/HTML/RSS/Atom & Tier W2 Playwright (`web`), universal ingestor (`universal`), "
-                "OCR/VLM/HTR/Whisper & slide alignment, OMML v2 + SI checks, IR translation with Translation Memory (`translate --use-tm`), "
-                "Batch/Book checkpoints, and 16+ canonical output formats."
-            )
-        elif cmd_name == "plugins":
-            subs = list(item.get("subcommands") or [])
-            if "doctor" not in subs:
-                subs.append("doctor")
-            item["subcommands"] = subs
-            item["syntax"] = f"kas plugins {{{','.join(subs)}}} [name]"
-        elif cmd_name == "connect":
-            item["syntax"] = (
-                "kas connect {install,status,doctor,uninstall,print} "
-                "[--client antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]"
-            )
-        elif cmd_name == "sync":
-            item["desc_vi"] = (
-                "Động cơ đồng bộ 2 chiều 3-way SHA-256 + HLC/CRDT Oplog (plugin tùy chọn `kas-plugin-sync`) "
-                "cho Local <-> Cloud & LAN, hỗ trợ ghim tệp ngoại tuyến và giải quyết xung đột an toàn."
-            )
-            item["desc_en"] = (
-                "Two-way 3-way SHA-256 + HLC/CRDT Oplog sync engine (optional `kas-plugin-sync` plugin) "
-                "for Local <-> Cloud & LAN with offline pinning and deterministic conflict resolution."
-            )
+        _apply_command_overrides(item, studio_subcommands)
         synced_commands.append(item)
 
+    if not any(c.get("cmd") == "experience" for c in synced_commands):
+        synced_commands.append(copy.deepcopy(DEFAULT_EXPERIENCE_COMMAND))
+
     valid_cmd_names = {c["cmd"] for c in synced_commands}
-    raw_aliases = existing.get("aliases") or {}
+    raw_aliases = dict(existing.get("aliases") or {})
+    raw_aliases.setdefault("kinh-nghiem", "experience")
     synced_aliases = {
         str(k): str(v)
         for k, v in raw_aliases.items()

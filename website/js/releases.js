@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.2.0) — Connect Hub, Live GitHub Releases & Unified SHA-256 Asset Table
+ * Karius Academic System (KAS v1.3.0) — Connect Hub, Live GitHub Releases & Unified SHA-256 Asset Table
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -120,7 +120,7 @@ function renderOsBanner(os, release) {
   const banner = document.getElementById("osDetectBanner");
   if (!banner) return;
   const lang = getLang();
-  const tag = release?.tag_name || "v1.2.0";
+  const tag = release?.tag_name || "v1.3.0";
 
   const osLabel = {
     windows: "Windows (PowerShell · Python 3.11+)",
@@ -136,8 +136,8 @@ function renderOsBanner(os, release) {
   const sub =
     os === "android"
       ? lang === "en"
-        ? "Use the Apache-2.0 Digitizer SSOT v1.2.0 Compact pack inside mobile Chat AI."
-        : "Dùng gói Digitizer SSOT v1.2.0 Compact (Apache-2.0) ngay trên ứng dụng Chat AI."
+        ? "Use the Apache-2.0 Digitizer SSOT v1.3.0 Compact pack inside mobile Chat AI."
+        : "Dùng gói Digitizer SSOT v1.3.0 Compact (Apache-2.0) ngay trên ứng dụng Chat AI."
       : lang === "en"
       ? "100% Pure Python 3.11+ · 3 Core Pillars · MCP 2026-07-28 · 2 Official Plugins · 1-command connect for 7 AI platforms."
       : "100% Python 3.11+ · 3 Trụ cột · MCP 2026-07-28 · 2 Plugin chính thức · Kết nối 1 lệnh cho 7 nền tảng AI.";
@@ -224,7 +224,7 @@ function renderReleaseBindings(release) {
       tdSha.append(code, copyBtn);
     } else {
       tdSha.className = "mono";
-      tdSha.textContent = "SHA256SUMS-v1.2.0.txt";
+      tdSha.textContent = "SHA256SUMS-v1.3.0.txt";
     }
 
     const tdAct = document.createElement("td");

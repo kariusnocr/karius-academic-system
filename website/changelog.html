@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="kas-page" content="changelog" />
   <meta name="theme-color" content="#f6f5f1" />
-  <title>Kiến trúc 7-Layer DAG &amp; 3 Trụ cột — KAS v1.2.0</title>
-  <meta name="description" content="Sơ đồ kiến trúc 7-Layer DAG, 3 Trụ cột cốt lõi, Kho Kinh nghiệm Zero-Leak, 2 Plugin chính thức và lịch sử phát hành KAS v1.2.0." />
+  <title>Kiến trúc 7-Layer DAG &amp; 3 Trụ cột — KAS v1.3.0</title>
+  <meta name="description" content="Sơ đồ kiến trúc 7-Layer DAG (&lt;= 650 LOC, CC &lt;= 15), 3 Trụ cột cốt lõi, HippoRAG 2, HLC + Merkle-DAG &amp; OWASP ASI06, Obsidian Bases/Canvas, RO-Crate 1.1, 2 Plugin chính thức và lịch sử phát hành KAS v1.3.0." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Kiến trúc 7-Layer DAG &amp; 3 Trụ cột — KAS v1.2.0" />
-  <meta property="og:description" content="Kiến trúc 100% Python trên 7-Layer DAG một chiều, 3 Trụ cột cốt lõi, Kho Kinh nghiệm Zero-Leak và 2 Plugin chính thức của Karius Academic System (KAS v1.2.0)." />
+  <meta property="og:title" content="Kiến trúc 7-Layer DAG &amp; 3 Trụ cột — KAS v1.3.0" />
+  <meta property="og:description" content="Kiến trúc 100% Python trên 7-Layer DAG một chiều (&lt;= 650 LOC), 3 Trụ cột cốt lõi, HippoRAG 2, Kho Kinh nghiệm Merkle-DAG + ASI06 và 2 Plugin chính thức của Karius Academic System (KAS v1.3.0)." />
   <meta property="og:image" content="https://kariusnocr.github.io/karius-academic-system/assets/og-card.svg" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,7 +21,7 @@
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "KAS v1.2.0 Architecture & Release History",
+    "name": "KAS v1.3.0 Architecture & Release History",
     "url": "https://kariusnocr.github.io/karius-academic-system/changelog.html"
   }
   </script>
@@ -34,7 +34,7 @@
       <a class="brand" href="index.html">
         <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="26" height="26" />
         <span class="brand-name" data-i18n="brand.name">KAS</span>
-        <span class="brand-ver">v1.2.0</span>
+        <span class="brand-ver">v1.3.0</span>
       </a>
       <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
         <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
@@ -60,42 +60,42 @@
     <section class="page-hero">
       <div class="container">
         <p class="eyebrow" data-i18n="chg.kicker">KIẾN TRÚC &amp; LỊCH SỬ PHÁT HÀNH</p>
-        <h1 class="page-title" data-i18n="chg.h1">Kiến trúc KAS v1.2.0 &amp; Lịch sử Phát hành</h1>
-        <p class="page-lead" data-i18n="chg.lead">Tổng quan kiến trúc 100% Python trên 7-Layer DAG một chiều (&lt;= 700 LOC, CC &lt;= 15, 0 biến toàn cục sc.*) nối 7 nền tảng AI qua MCP 2026-07-28 (54 công cụ), 3 Trụ cột cốt lõi, Kho Kinh nghiệm Zero-Leak, 2 Plugin chính thức và Digitizer SSOT v1.2.0 (Apache-2.0).</p>
+        <h1 class="page-title" data-i18n="chg.h1">Kiến trúc KAS v1.3.0 &amp; Lịch sử Phát hành</h1>
+        <p class="page-lead" data-i18n="chg.lead">Tổng quan kiến trúc 100% Python trên 7-Layer DAG một chiều (&lt;= 650 LOC, CC &lt;= 15, 0 biến toàn cục sc.*) nối 7 nền tảng AI qua MCP 2026-07-28 (54 công cụ + kas://experience/context), 3 Trụ cột cốt lõi, HippoRAG 2, HLC + Merkle-DAG + ASI06, 2 Plugin chính thức và Digitizer SSOT v1.3.0 (IR 1.2.0, Apache-2.0).</p>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title" data-i18n="chg.archTitle">Sơ đồ Kiến trúc 7-Layer DAG &amp; 3 Trụ cột (KAS v1.2.0)</h2>
-          <p class="section-lead" data-i18n="chg.archDesc">Phụ thuộc một chiều nghiêm ngặt L0 -&gt; L6 (0 vòng lặp), VaultContext bất biến, SQLite WAL hợp nhất và phòng thủ MCP 3 lớp không đường tắt.</p>
+          <h2 class="section-title" data-i18n="chg.archTitle">Sơ đồ Kiến trúc 7-Layer DAG &amp; 3 Trụ cột (KAS v1.3.0)</h2>
+          <p class="section-lead" data-i18n="chg.archDesc">Phụ thuộc một chiều nghiêm ngặt L0 -&gt; L6 (0 vòng lặp, &lt;= 650 LOC), VaultContext bất biến, SQLite WAL hợp nhất và phòng thủ MCP 3 lớp + ASI06 không đường tắt.</p>
         </div>
         <div id="architectureDiagram" class="arch-frame">
-          <svg class="arch-svg" viewBox="0 0 880 430" role="img" aria-label="KAS v1.2.0 7-Layer DAG and 3 Core Pillars Architecture Diagram">
+          <svg class="arch-svg" viewBox="0 0 880 430" role="img" aria-label="KAS v1.3.0 7-Layer DAG and 3 Core Pillars Architecture Diagram">
             <rect class="svg-layer-accent" x="20" y="16" width="840" height="62" rx="8" />
-            <text x="40" y="42" font-size="14" font-weight="700">L6 · AI Platforms, MCP Hub, 2 Official Plugins &amp; Digitizer SSOT v1.2.0</text>
-            <text class="svg-mono" x="40" y="63" font-size="12">Antigravity · Codex (TOML) · Claude · Cursor · Gemini · Windsurf · cloud-backends · publishers · SSOT (Apache-2.0)</text>
+            <text x="40" y="42" font-size="14" font-weight="700">L6 · AI Platforms, MCP Hub, 2 Official Plugins &amp; Digitizer SSOT v1.3.0</text>
+            <text class="svg-mono" x="40" y="63" font-size="12">Antigravity · Codex (TOML) · Claude · Cursor · Gemini · Windsurf · cloud-backends · publishers · SSOT IR 1.2.0</text>
             <path class="svg-arrow" d="M440 78 L440 98" />
 
             <rect class="svg-layer" x="20" y="98" width="840" height="62" rx="8" />
-            <text x="40" y="124" font-size="14" font-weight="700">L5 · Thin CLI Dispatcher &amp; MCP 2026-07-28 Server (3-Layer Defense)</text>
-            <text class="svg-mono" x="40" y="145" font-size="12">kas / kas-studio / kas-mcp / kas-connect · read_only Default · VaultRootJail · 10-Lang + BiDi IPI Guard</text>
+            <text x="40" y="124" font-size="14" font-weight="700">L5 · Thin CLI Dispatcher &amp; MCP 2026-07-28 Server (3-Layer Defense + Prompt-Cache)</text>
+            <text class="svg-mono" x="40" y="145" font-size="12">kas / kas-studio / kas-mcp / kas-connect · read_only · VaultRootJail · IPI/ASI06 Guard · kas://experience/context</text>
             <path class="svg-arrow" d="M440 160 L440 180" />
 
             <rect class="svg-layer" x="20" y="180" width="840" height="62" rx="8" />
-            <text x="40" y="206" font-size="14" font-weight="700">L3–L4 · 3 Core Pillars + Accumulated Experience Vault (Zero-Leak)</text>
-            <text class="svg-mono" x="40" y="227" font-size="12">P1: Vault Explorer v2 · P2: OMML/VAD/IR Translate/Visuals · P3: Auto-Link &amp; GraphRAG v2 · ExperienceSanitizer</text>
+            <text x="40" y="206" font-size="14" font-weight="700">L3–L4 · 3 Core Pillars + HippoRAG 2 + Merkle-DAG Experience Vault + Obsidian/RO-Crate</text>
+            <text class="svg-mono" x="40" y="227" font-size="12">P1: Vault/RO-Crate · P2: OMML v2/TM/Visuals+ · P3: HippoRAG 2 + MaxSim + Obsidian · HLC + Merkle-DAG + ASI06</text>
             <path class="svg-arrow" d="M440 242 L440 262" />
 
             <rect class="svg-layer" x="20" y="262" width="840" height="62" rx="8" />
             <text x="40" y="288" font-size="14" font-weight="700">L1–L2 · Immutable VaultContext DI, SQLite WAL (schema_v1.py) &amp; Unified Readers</text>
-            <text class="svg-mono" x="40" y="309" font-size="12">O(1) Delta · 16-Script FTS5 + formula_tokens · chunk_vectors_v2 · media_segments · Local FS &amp; Drive API v3</text>
+            <text class="svg-mono" x="40" y="309" font-size="12">O(1) Delta · 16-Script FTS5 · kg_triples · kg_entity_synonyms · merkle_nodes · chunk_vectors_v2 · Drive API v3</text>
             <path class="svg-arrow" d="M440 324 L440 344" />
 
             <rect class="svg-layer-accent" x="20" y="344" width="840" height="62" rx="8" />
             <text x="40" y="370" font-size="14" font-weight="700">L0 · Foundation (100% Pure-Python Stdlib Primitives &amp; Zero-Leak Redaction)</text>
-            <text class="svg-mono" x="40" y="391" font-size="12">NFC-Safe Unicode · Redaction Gate · SHA-256 Guards · PEP 562 Lazy Imports (&lt; 30 ms) · Zero AGPL/GPL</text>
+            <text class="svg-mono" x="40" y="391" font-size="12">NFC-Safe Unicode · Redaction Gate · SHA-256 Guards · &lt;= 650 LOC / CC &lt;= 15 · PEP 562 (&lt; 30 ms) · Zero AGPL/GPL</text>
           </svg>
         </div>
       </div>
@@ -105,8 +105,8 @@
       <div class="container">
         <div class="section-head">
           <p class="eyebrow" data-i18n="chg.timelineKicker">LỊCH SỬ PHÁT HÀNH</p>
-          <h2 class="section-title" data-i18n="chg.timelineTitle">Lịch sử phiên bản — KAS v1.2.0, v1.1.0 &amp; v1.0.0</h2>
-          <p class="section-lead" data-i18n="chg.timelineLead">Mỗi bản phát hành được kiểm chứng đầy đủ trên Linux và Windows CI với RQI Evaluator, 10 tài nguyên chuẩn hóa, CycloneDX 1.5 SBOM (kas-sbom-v1.2.0.cdx.json) và SHA256SUMS-v1.2.0.txt.</p>
+          <h2 class="section-title" data-i18n="chg.timelineTitle">Lịch sử phiên bản — KAS v1.3.0, v1.2.0, v1.1.0 &amp; v1.0.0</h2>
+          <p class="section-lead" data-i18n="chg.timelineLead">Mỗi bản phát hành được kiểm chứng đầy đủ trên Linux và Windows CI với RQI Evaluator, 10 tài nguyên chuẩn hóa, CycloneDX 1.5 SBOM (kas-sbom-v1.3.0.cdx.json) và SHA256SUMS-v1.3.0.txt.</p>
         </div>
         <div id="releaseTimeline" class="timeline" aria-live="polite"></div>
       </div>
@@ -115,7 +115,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-meta" data-i18n="footer.copyright">© 2027 kariusnocr · KAS v1.2.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.</p>
+      <p class="footer-meta" data-i18n="footer.copyright">© 2027 kariusnocr · KAS v1.3.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.</p>
       <ul class="footer-links">
         <li><a href="https://github.com/kariusnocr/karius-academic-system" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/kariusnocr/karius-academic-system/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">Releases</a></li>

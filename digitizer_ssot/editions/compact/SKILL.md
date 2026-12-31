@@ -40,6 +40,9 @@ A self-contained, multi-domain skill pack optimized for platforms that limit the
 - **Evaluation:** apply static, unit, contract, integration, security and regression checks proportionate to task risk.
 - **Observability:** record sanitized task and tool outcomes without secrets or unnecessary sensitive payloads.
 
+## 1.3.0 & Canonical IR 1.2.0 — Additive Capabilities (100% Backward Compatible with IR 1.1.0 / 1.0.0)
+- **Associative Knowledge & Archival Provenance:** Additive IR `1.2.0` contracts for HippoRAG 2 `extracted_triples`, FAIR Data `ro_crate_manifest`, and `merkle_hlc_meta` multi-device sync provenance while keeping the strict 8-skill budget.
+
 ## 1.2.0 & Canonical IR 1.1.0 — Additive Capabilities (100% Backward Compatible with IR 1.0.0)
 - **Scientific & Scholarly Fidelity:** OMML v2 `<m:eqArr>` + 1x3 equation numbering (`\label`/`\eqref` cross-refs, `\begin{cases}`, Dirac/tensor notation), NFC-safe SI dimensional consistency checks, JATS/TEI XML structured ingest.
 - **16+ Canonical Outputs & Media/Translation:** 16+ canonical output formats (`docx`, `pdf`, `pdf_a`, `pptx`, `odt`, `md`, `html`, `latex`, `epub`, `srt`, `vtt`, `xlsx`, `csv`, `tsv`, `bib`, `ris`, `csl_json`, `svg`) with 100% QA verifier parity, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, and Web W2 archival snapshots.

@@ -1,8 +1,8 @@
-# Karius Academic System (`KAS v1.2.0`) — System & Source Architecture Blueprint
+# Karius Academic System (`KAS v1.3.0`) — System & Source Architecture Blueprint
 
-> **Status:** Authoritative Architecture (`v1.2.0`, built on `v1.0.0` Genesis + `v1.1.0` Hardening + `v1.2.0` Publication Fidelity)  
+> **Status:** Authoritative Architecture (`v1.3.0`, built on `v1.0.0` Genesis + `v1.1.0` Hardening + `v1.2.0` Publication Fidelity + `v1.3.0` Associative GraphRAG & Merkle-DAG)  
 > **Repository:** `kariusnocr/karius-academic-system`  
-> **Related Governance:** [ADR Index](../adr/README.md) (`ADR-001`..`ADR-008`) · [AGENTS.md](../../AGENTS.md) · [Developer Guide](../DEVELOPER_GUIDE.md)
+> **Related Governance:** [ADR Index](../adr/README.md) (`ADR-001`..`ADR-009`) · [AGENTS.md](../../AGENTS.md) · [Developer Guide](../DEVELOPER_GUIDE.md)
 
 ---
 
@@ -10,9 +10,9 @@
 
 1. **Pure-Python AI-Platform-First (`ADR-001`):** The entire platform runs on pure Python 3.11+ with zero standalone desktop/mobile/Web SPA shells (no Flutter/Dart, Rust FFI, Android APK, PyInstaller, or FastAPI SPA in `main`). Cold package import remains `< 30 ms` via PEP 562 lazy exports.
 2. **Strict 7-Layer Acyclic Import DAG (`L0`..`L6`):** Every module may import only from lower layers or explicitly permitted same-layer peers. Circular imports and hidden module-level mutable globals (`sc.*`) are forbidden; an immutable `VaultContext` (`core/context.py`) is the sole dependency-injection spine.
-3. **SQLite WAL Single Source of Truth (`ADR-002`, `ADR-007`, `ADR-008`):** `schema_v1.py` (SQLite WAL with B-tree indexes, 16-script FTS5 + `formula_tokens` dual-index, `chunk_vectors_v2`, additive `media_segments`, `web_cache`, `translation_memory`, `citation_edges`, unified `document_tags`, and `knowledge_links`) is the unified query plane for Local FS and cloud vaults, paired with non-destructive `auto_upgrade_legacy_db()` for pre-existing local `kas.db` files. Writes perform `O(1)` incremental SQLite deltas; `faceted_search()` executes pure SQL without in-memory full-table dumps or 1,000-row truncation.
-4. **Three-Layer Zero-Bypass MCP Security & Zero-Leak Experience Gate (`ADR-003`, `ADR-006`):** MCP `2026-07-28` defaults to `read_only`, enforces `VaultRootJail` on all path operations, wraps vault payloads in `<untrusted_vault_data>` with 10-language + BiDi + Hidden-DOM IPI detection and automatic session downgrade, and restricts Streamable HTTP `/mcp` to `127.0.0.1` with constant-time `hmac.compare_digest` Bearer auth and `Origin: null` rejection (`403`). Every Experience Store write or sync passes through `ExperienceSanitizer` (`foundation/redaction.py`).
-5. **Dual-Track Licensing & Zero-AGPL/GPL (`ADR-005`):** Track 1 (`Proprietary`: `src/`, `python_mcp_hub/`, `plugins/`, `scripts/`, `website/`) + Track 2 (`Apache-2.0`: `digitizer_ssot/` `v1.2.0` / Canonical IR `1.1.0`). Optional dependencies are strictly permissive (MIT/Apache-2.0/BSD); copyleft AGPL/GPL packages (`pymupdf`, `surya`, `texify`) are prohibited and blocked in CI.
+3. **SQLite WAL Single Source of Truth (`ADR-002`, `ADR-007`, `ADR-008`, `ADR-009`):** `schema_v1.py` (SQLite WAL with B-tree indexes, 16-script FTS5 + `formula_tokens` dual-index, `chunk_vectors_v2`, additive `media_segments`, `web_cache`, `translation_memory`, `citation_edges`, HippoRAG 2 `kg_triples` & `kg_entity_synonyms`, `merkle_nodes`, unified `document_tags`, and `knowledge_links`) is the unified query plane for Local FS and cloud vaults, paired with non-destructive `auto_upgrade_legacy_db()` for pre-existing local `kas.db` files. Writes perform `O(1)` incremental SQLite deltas; `faceted_search()` executes pure SQL without in-memory full-table dumps or 1,000-row truncation.
+4. **Three-Layer Zero-Bypass MCP Security & Zero-Leak / OWASP ASI06 Experience Gate (`ADR-003`, `ADR-006`, `ADR-009`):** MCP `2026-07-28` defaults to `read_only`, enforces `VaultRootJail` on all path operations, wraps vault payloads in `<untrusted_vault_data>` with 10-language + BiDi + Hidden-DOM IPI detection and automatic session downgrade, and restricts Streamable HTTP `/mcp` to `127.0.0.1` with constant-time `hmac.compare_digest` Bearer auth and `Origin: null` rejection (`403`). Every Experience Store write or sync passes through `ExperienceSanitizer` (`foundation/redaction.py`) and OWASP **ASI06** memory poisoning quarantine (`merkle_nodes.is_poisoned_flag = 1`), while `kas://experience/context?topic={topic}&limit={limit}` delivers prompt-cache-optimized filtered context.
+5. **Dual-Track Licensing & Zero-AGPL/GPL (`ADR-005`):** Track 1 (`Proprietary`: `src/`, `python_mcp_hub/`, `plugins/`, `scripts/`, `website/`) + Track 2 (`Apache-2.0`: `digitizer_ssot/` `v1.3.0` / Canonical IR `1.2.0`). Optional dependencies are strictly permissive (MIT/Apache-2.0/BSD); copyleft AGPL/GPL packages (`pymupdf`, `surya`, `texify`) are prohibited and blocked in CI.
 
 ---
 
@@ -29,7 +29,7 @@ flowchart TB
     subgraph Delivery["2. Interface & Distribution Layer"]
         MCPHub["MCP 2026-07-28 Hub (stdio + Loopback HTTP /mcp + .kas_jobs)"]
         CLIDisp["Thin CLI Dispatcher (25 canonical commands)"]
-        SSOT["Digitizer SSOT v1.2.0 (Apache-2.0 Skills + Canonical IR 1.1.0 + Compiler)"]
+        SSOT["Digitizer SSOT v1.3.0 (Apache-2.0 Skills + Canonical IR 1.2.0 + Compiler)"]
     end
 
     subgraph Guard["3. Security & Context Spine"]
@@ -39,28 +39,28 @@ flowchart TB
     end
 
     subgraph CoreDomains["4. Three Core Pillars + Experience Layer"]
-        subgraph P1["Pillar 1: Vault Setup & SQLite Explorer"]
-            VaultMgr["Vault Registry & Bootstrap (kas vault init, [00]..[07] + 4 Quarantine Dirs)"]
-            Explorer["Vault Explorer v2 (O(1) SQLite Delta + Pure-SQL Faceted Search)"]
+        subgraph P1["Pillar 1: Vault Setup, SQLite Explorer, Merkle Sync & RO-Crate"]
+            VaultMgr["Vault Registry & Bootstrap (kas vault init, [00]..[07], RO-Crate 1.1 Exit)"]
+            Explorer["Vault Explorer v2 (O(1) SQLite Delta + Pure-SQL Faceted Search + HLC Merkle Sync)"]
             FileStudio["File Studio (Safe Read / Edit / SHA-256 Guard / Revisions)"]
         end
 
         subgraph P2["Pillar 2: Digitization, Formulas, Translation & Visuals"]
             Ingest["Unified Readers & Lecture Audio (PDF / DOCX-OMML / Web / OCR / HTR / Faster-Whisper VAD)"]
-            Formula["Scientific Formulas & Special Chars (OMML / MathML / LaTeX / mhchem / SI / NFC-Safe)"]
-            Translate["Multilingual IR Translator (16 Scripts / AcademicGlossary / 3 Bilingual Modes)"]
-            Visuals["Academic Visuals (APA 7th Tables / SVG+Mermaid Diagrams / 5 Unicode Charts)"]
-            Standardize["Vault Standardizer (Naming V6-V8 / Smart Rules / SHA-256 Dedup / Multi-Format Builders)"]
+            Formula["Scientific Formulas & Special Chars (OMML v2 / MathML / LaTeX / mhchem / SI / NFC-Safe)"]
+            Translate["Multilingual IR Translator (16 Scripts / AcademicGlossary / Translation Memory / 3 Bilingual Modes)"]
+            Visuals["Academic Visuals+ (APA 7th Tables / 7 SVG+Mermaid Diagrams / 10 Okabe-Ito Charts)"]
+            Standardize["Vault Standardizer (Naming V6-V8 / Smart Rules / SHA-256 Dedup / 16+ Output Builders)"]
         end
 
-        subgraph P3["Pillar 3: Knowledge Network & Systematization"]
-            AutoLink["Auto-Linking Engine (Docs + Annotations + Citations + Collections + Notes)"]
-            GraphRAG["Unified GraphRAG v2 (SQLite PPR + Hybrid RRF + Vector v2 + Formula Dual-FTS5)"]
-            Systematize["2-Tier Systematizer (Physical Taxonomy + Semantic MOC + KG SVG Export)"]
+        subgraph P3["Pillar 3: HippoRAG 2 Knowledge Network & Obsidian Interop"]
+            AutoLink["Auto-Linking & HippoRAG 2 Triples (kg_triples + kg_entity_synonyms + OpenAlex citation_edges)"]
+            GraphRAG["Unified GraphRAG v2 (2-Tier PPR + Late-Interaction MaxSim Reranker + Vector v2 + Formula FTS5)"]
+            Systematize["2-Tier Systematizer & Obsidian .base/.canvas 2-Way Sync + KG SVG Export"]
         end
 
-        subgraph Exp["Cross-Cutting: Accumulated Experience Vault"]
-            ExpStore["Experience Store (Decisions / Postmortems / Playbooks / Lexicons / Benchmarks)"]
+        subgraph Exp["Cross-Cutting: Accumulated Experience Vault (HLC + Merkle-DAG + ASI06)"]
+            ExpStore["Experience Store (Decisions / Postmortems / Playbooks / Lexicons / Benchmarks + kas://experience/context)"]
         end
     end
 
@@ -184,7 +184,7 @@ All code under `src/karius_academic_system/`, `python_mcp_hub/`, `plugins/`, `di
 
 ```mermaid
 flowchart TB
-    L6["L6 · Delivery & Ecosystem: python_mcp_hub/, plugins/ (2 plugins), digitizer_ssot/ (v1.2.0), scripts/"]
+    L6["L6 · Delivery & Ecosystem: python_mcp_hub/, plugins/ (2 plugins), digitizer_ssot/ (v1.3.0), scripts/"]
     L5["L5 · Interface & Orchestration: cli/, ai/mcp_server.py, ai/tool_domains/, ai/tools.py"]
     L4["L4 · Domain Ops & Intelligence: ops/, ai/rag/, ai/naming_ai.py"]
     L3["L3 · Studio Engines: studio/{core, visuals, vision, audio, ingestors/web, builders, pipelines}"]
@@ -226,7 +226,7 @@ flowchart TB
 
 ## 5. Module Boundaries & Source Layout
 
-- **File Size & Complexity Discipline:** `0` files `>= 1,000 LOC`; CI hard ceiling `<= 700 LOC` (target `<= 650 LOC`); cyclomatic complexity `CC <= 15`; Ruff rules `E, F, W, I, B, UP, SIM, PERF, PIE, C901`; `mypy` 0 errors across `src/`, `python_mcp_hub/`, and `plugins/`.
+- **File Size & Complexity Discipline:** `0` files `> 650 LOC`; CI hard ceiling `<= 650 LOC`; cyclomatic complexity `CC <= 15`; Ruff rules `E, F, W, I, B, UP, SIM, PERF, PIE, C901`; `mypy` 0 errors across `src/`, `python_mcp_hub/`, and `plugins/`.
 - **Single Source per Responsibility:**
   - File classification & MIME mapping: `core/file_types.py`.
   - Document extraction (PDF, DOCX/OMML, PPTX, XLSX, EPUB, Text): `media/readers/{pdf,ooxml,ebooks,text}.py`.
@@ -234,7 +234,7 @@ flowchart TB
   - Storage layer: `store/{schema_v1,sqlite_core,items_repo,search_repo,academic_store,media_repo,fts}.py`.
   - Google Drive adapter: `core/drive/{client,mutations,sync_delta}.py`.
   - Hybrid RAG v2: `ai/rag/{chunker,embedder,lexical,fusion,reranker,service}.py`.
-  - Knowledge Graph weights & algorithms: `ops/kg/{weights,algorithms,parser,templates,obsidian_sync}.py` + `ops/dataview_engine.py`.
+  - Knowledge Graph, HippoRAG 2 & Interop: `ops/kg/{weights,algorithms,triples,parser,templates,obsidian_sync}.py`, `ops/merkle_sync.py`, `ops/ro_crate.py`, and `ops/dataview_engine.py`.
   - Studio scientific & visual engines: `studio/core/{ir,formulas,translator,faithful_cleaner,normalizer,engines,unit_orchestrator}.py`, `studio/visuals/{tables,diagrams,charts}.py`, `studio/vision/{preprocess,ocr_backends,ocr_pipeline,htr,hybrid_perception,vision_llm}.py`, `studio/audio/transcriber.py`, `studio/ingestors/web/{fetch,parser,crawl}.py`, `studio/builders/{docx_builder,docx_elements,pdf_builder,pdf_writer,markup_builder,academic_3a_exporter,second_brain_exporter}.py`.
   - CLI thin dispatcher (`< 220 LOC`): `cli/main.py` delegating to `cli/commands/{vault,studio,brain,experience,system}_cmds.py` (25 canonical commands).
   - Official plugins (2 packages): `plugins/kas-plugin-cloud-backends/` and `plugins/kas-plugin-publishers/`.
@@ -399,11 +399,11 @@ Every commit and pull request is gated by automated fitness functions enforced v
 
 | # | Fitness Function | Mandatory Threshold | Enforced By |
 | :-: | :--- | :--- | :--- |
-| 1 | **File Size Ceiling (No God-Files)** | `0` files `> 700 LOC`; CI ceiling `<= 700 LOC` (target `<= 650 LOC`) | `scripts/verify_security_gate.py` |
+| 1 | **File Size Ceiling (No God-Files)** | `0` files `> 650 LOC`; CI hard ceiling `<= 650 LOC` | `scripts/verify_security_gate.py` |
 | 2 | **Complexity & Clean Python 3.11+** | `0` Ruff errors across `E, F, W, I, B, UP, SIM, PERF, PIE, C901` (`max-complexity <= 15`) | `ruff check` + `verify_security_gate.py` |
 | 3 | **Static Type Safety** | `0` errors across 100% of `src/`, `python_mcp_hub/`, `plugins/` | `mypy` |
 | 4 | **7-Layer Import DAG Check** | `0` upward or cyclic imports across `L0`..`L6`; `0` mutable `sc.*` globals | `scripts/verify_security_gate.py` (AST) |
-| 5 | **Startup & Query Latency** | Cold import `< 30 ms`; Explorer delta `< 10 ms`; SQL faceted search `< 15 ms` (50k items); RAG 1k/10k/100k int8 PASS | `pytest` + `benchmarks/rag_scale_bench.py` |
-| 6 | **SSOT & Scientific DocBench** | `kas_dist_compiler.py --verify` PASS (`v1.2.0` / IR `1.1.0`); `KAS-VN-DocBench Real` 100% PASS (incl. OMML v2/LaTeX/SI/NFC) | `kas_dist_compiler.py` + `run_benchmark.py` |
+| 5 | **Startup & Query Latency** | Cold import `< 30 ms`; Explorer delta `< 10 ms`; SQL faceted search `< 15 ms` (50k items); RAG 1k/10k/100k int8 & Evo-Memory Bench PASS | `pytest` + `benchmarks/{rag_scale_bench,evo_memory_bench}.py` |
+| 6 | **SSOT & Scientific DocBench** | `kas_dist_compiler.py --verify` PASS (`v1.3.0` / IR `1.2.0`); `KAS-VN-DocBench Real` 100% PASS (incl. OMML v2/LaTeX/SI/NFC) | `kas_dist_compiler.py` + `run_benchmark.py` |
 | 7 | **Security, Zero-Leak & Licensing** | `0` hardcoded secrets/Drive IDs; `0` AGPL/GPL deps; MCP 3-layer defense PASS; Experience Zero-Leak Gate PASS | `verify_security_gate.py` + `generate_sbom.py --verify-only` |
 | 8 | **Website & MCP/CLI Contract Parity** | `export_website_catalog.py --check` PASS; `node --check` 100% JS; `connect.py doctor` PASS | `pytest` + `node --check` |

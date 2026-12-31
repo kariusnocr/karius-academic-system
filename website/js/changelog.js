@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.2.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v1.3.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,33 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
-    tag: "v1.2.0",
+    tag: "v1.3.0",
     date: "2027-01-01",
     badge_vi: "Phát hành Hiện tại",
     badge_en: "Current Release",
+    summary_vi:
+      "Bản nâng cấp KAS v1.3.0 hoàn thiện WP-3.1..WP-3.5 & ADR-009: đồ thị bộ ba HippoRAG 2 đơn tệp SQLite (kg_triples, kg_entity_synonyms, Recognition Memory + 2-Tier PPR), Late-Interaction MaxSim reranker cho công thức/song ngữ, đồng bộ đa thiết bị HLC + Merkle-DAG (merkle_nodes) + cổng cách ly OWASP ASI06, tài nguyên MCP động tối ưu Prompt-Cache kas://experience/context + Evo-Memory Bench, đồng bộ 2 chiều Obsidian .base/.canvas, xuất lưu trữ FAIR RO-Crate 1.1 + manifest-sha256.txt, SSOT v1.3.0 (IR 1.2.0) và siết trần CI <= 650 LOC.",
+    summary_en:
+      "KAS v1.3.0 delivers WP-3.1..WP-3.5 & ADR-009: single-file SQLite HippoRAG 2 associative GraphRAG (kg_triples, kg_entity_synonyms, Recognition Memory + 2-Tier PPR), pure-Python Late-Interaction MaxSim formula/bilingual reranker, multi-device HLC + Merkle-DAG sync (merkle_nodes) with OWASP ASI06 poisoning quarantine, prompt-cache-optimized kas://experience/context + Evo-Memory Bench, bidirectional Obsidian .base/.canvas sync, FAIR Data RO-Crate 1.1 archival exit + manifest-sha256.txt, SSOT v1.3.0 (IR 1.2.0), and one-way <= 650 LOC ratchet.",
+    bullets_vi: [
+      "WP-3.1 & WP-3.2 — HippoRAG 2 & Late-Interaction MaxSim Reranker: bảng cộng thêm kg_triples + kg_entity_synonyms, bộ lọc Recognition Memory + 2-Tier Personalized PageRank (alpha=0.15) và MaxSim reranker bảo toàn công thức NFC/LaTeX/SI & thuật ngữ song ngữ.",
+      "WP-3.3 — HLC + Merkle-DAG Sync & OWASP ASI06 Quarantine: bảng merkle_nodes đồng bộ cây Merkle < 200 ms / 10k bản ghi, sinh tệp .conflict-<host>.md không phá hủy và cách ly bản ghi nhiễm độc (is_poisoned_flag=1).",
+      "WP-3.4 — Prompt-Cache Resource Template & Evo-Memory Bench: tài nguyên MCP động kas://experience/context?topic={topic}&limit={limit} thứ tự tiền tố ổn định + kiểm chuẩn Evo-Memory (Regret Reduction >= 35%, Poisoning Resilience = 100%).",
+      "WP-3.5, RO-Crate 1.1, SSOT v1.3.0 & LOC <= 650: đồng bộ 2 chiều Obsidian .base/.canvas (`kas brain sync-obsidian`), xuất lưu trữ FAIR RO-Crate 1.1 (`kas vault export-archive --format ro-crate`), Digitizer SSOT v1.3.0 (Canonical IR 1.2.0) và khóa trần <= 650 LOC.",
+    ],
+    bullets_en: [
+      "WP-3.1 & WP-3.2 — HippoRAG 2 & Late-Interaction MaxSim Reranker: additive kg_triples + kg_entity_synonyms tables, Recognition Memory seed filter + 2-Tier Personalized PageRank (alpha=0.15), and pure-Python MaxSim reranker preserving NFC/LaTeX/SI tokens and bilingual terms.",
+      "WP-3.3 — HLC + Merkle-DAG Sync & OWASP ASI06 Quarantine: merkle_nodes table with < 200 ms / 10k diffing, non-destructive .conflict-<host>.md conflict files, and OWASP ASI06 memory poisoning quarantine (is_poisoned_flag=1).",
+      "WP-3.4 — Prompt-Cache Resource Template & Evo-Memory Bench: dynamic kas://experience/context?topic={topic}&limit={limit} template with stable prefix ordering and Evo-Memory Bench (Regret Reduction >= 35%, Poisoning Resilience = 100%).",
+      "WP-3.5, RO-Crate 1.1, SSOT v1.3.0 & LOC <= 650: bidirectional Obsidian .base/.canvas sync (`kas brain sync-obsidian`), FAIR RO-Crate 1.1 archival exit (`kas vault export-archive --format ro-crate`), Digitizer SSOT v1.3.0 (Canonical IR 1.2.0), and one-way <= 650 LOC ceiling.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v1.3.0",
+  },
+  {
+    tag: "v1.2.0",
+    date: "2027-01-01",
+    badge_vi: "Phát hành Xuất bản",
+    badge_en: "Publication Release",
     summary_vi:
       "Bản nâng cấp KAS v1.2.0 hoàn thiện WP-2.1..WP-2.8 & ADR-008: OMML v2 (<m:eqArr>, bảng đánh số 1x3, kiểm định SI), Granite-Docling-258M/UniMERNet nạp lười + bộ định tuyến PDF cấp trang, SQLite translation_memory, khớp Slide-Transcript + phụ đề kép .srt/.vtt + SenseVoice, đồ thị OpenAlex 50-DOI (citation_edges) + Literature Matrix + 7 sơ đồ/10 biểu đồ Okabe-Ito, 16+ định dạng xuất bản + ODT + JATS/TEI + ZIP chống Zip-Bomb + 16/16 QA, Tier W2 Playwright JS + snapshot MHTML/HTML, KAS-VN-DocBench Real + 100k int8 RAG, SSOT v1.2.0/IR 1.1.0 và siết CC <= 15.",
     summary_en:

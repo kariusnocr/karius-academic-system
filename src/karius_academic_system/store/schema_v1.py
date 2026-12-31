@@ -17,6 +17,7 @@ from karius_academic_system.store.schema_v1_v9 import (
     migrate_schema,
 )
 from karius_academic_system.store.schema_v10 import (
+    _V130_ADDITIVE_TABLES_SQL,
     SCHEMA_VERSION_V10,
     apply_schema_v10,
     backup_v9_database,
@@ -393,7 +394,7 @@ CREATE INDEX IF NOT EXISTS idx_citation_edges_dst ON citation_edges(dst_doi);
 CREATE INDEX IF NOT EXISTS idx_citation_edges_docs ON citation_edges(src_doc_id, dst_doc_id);
 """
 
-GENESIS_SCHEMA_SQL = GENESIS_SCHEMA_SQL + _V120_ADDITIVE_TABLES_SQL
+GENESIS_SCHEMA_SQL = GENESIS_SCHEMA_SQL + _V120_ADDITIVE_TABLES_SQL + _V130_ADDITIVE_TABLES_SQL
 
 _ITEMS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
@@ -544,6 +545,7 @@ def apply_genesis_additions(conn: sqlite3.Connection) -> bool:
         """
     )
     conn.executescript(_V120_ADDITIVE_TABLES_SQL)
+    conn.executescript(_V130_ADDITIVE_TABLES_SQL)
     return _upgrade_chunks_fts_formula_column(conn)
 
 

@@ -44,7 +44,7 @@ def _healthy_metrics() -> Dict[str, Any]:
     return {
         "src_file_count": 170,
         "src_total_loc": 55000,
-        "src_max_loc": 680,
+        "src_max_loc": 640,
         "src_avg_loc": 323.5,
         "todo_count": 0,
         "mutable_sc_refs": 0,
@@ -88,7 +88,7 @@ def test_deterministic_zip_reproducibility_and_10_asset_contract(tmp_path: Path)
     assert manifest_a["asset_count"] == 10
     assert manifest_a["schema_version"] == "1.0.0"
     assert manifest_a["ssot_version"] == expected_ssot_ver
-    assert manifest_a["ir_version"] in {"1.0.0", "1.1.0"}
+    assert manifest_a["ir_version"] in {"1.0.0", "1.1.0", "1.2.0"}
     assert manifest_a["rqi_scorecard"]["grade"] == "S"
     det_assets_a = [a for a in manifest_a["assets"] if a["role"] != "sbom_cyclonedx"]
     det_assets_b = [a for a in manifest_b["assets"] if a["role"] != "sbom_cyclonedx"]
@@ -213,14 +213,14 @@ def test_rqi_7_dimension_scoring_and_grade_thresholds() -> None:
 
 
 def test_delta_regression_detects_all_5_ratchet_violations() -> None:
-    """Delta Regression must catch cold-import spikes, docbench/RAG drops, >700 LOC, and mutable sc.*."""
+    """Delta Regression must catch cold-import spikes, docbench/RAG drops, >650 LOC, and mutable sc.*."""
     baseline = json.loads((REPO_ROOT / "benchmarks" / "baselines" / "v1.0.0.json").read_text(encoding="utf-8"))
 
     regressed = _healthy_metrics()
     regressed["cold_import_ms"] = baseline["cold_import_ms"] + 5.0
     regressed["docbench_pass_rate"] = 0.95
     regressed["rag_vi_combined_mrr10"] = 0.85
-    regressed["src_max_loc"] = 705
+    regressed["src_max_loc"] = 655
     regressed["mutable_sc_refs"] = 2
 
     delta = EVAL_MOD.evaluate_delta_regression(regressed, baseline)

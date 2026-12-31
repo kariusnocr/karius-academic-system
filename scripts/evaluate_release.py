@@ -259,10 +259,10 @@ def evaluate_delta_regression(metrics: Mapping[str, Any], baseline: Optional[Map
         failures.append(f"rag_vi_combined_mrr10={mrr} < baseline {b_mrr}")
 
     max_loc = int(metrics.get("src_max_loc", 9999))
-    loc_ok = max_loc <= 700
-    checks["src_max_loc"] = {"actual": max_loc, "max_allowed": 700, "passed": loc_ok}
+    loc_ok = max_loc <= 650
+    checks["src_max_loc"] = {"actual": max_loc, "max_allowed": 650, "passed": loc_ok}
     if not loc_ok:
-        failures.append(f"src_max_loc={max_loc} > 700")
+        failures.append(f"src_max_loc={max_loc} > 650")
 
     mut_sc = int(metrics.get("mutable_sc_refs", 1))
     sc_ok = mut_sc == 0
@@ -310,7 +310,7 @@ def compute_rqi_scorecard(
     max_loc = int(metrics.get("src_max_loc") or 0)
     mut_sc = int(metrics.get("mutable_sc_refs") or 0)
     todos = int(metrics.get("todo_count") or 0)
-    arch = (45.0 if sec_ok else 0.0) + (25.0 if 0 < max_loc <= 700 else 0.0) + (20.0 if mut_sc == 0 else 0.0) + (10.0 if todos == 0 else 0.0)
+    arch = (45.0 if sec_ok else 0.0) + (25.0 if 0 < max_loc <= 650 else 0.0) + (20.0 if mut_sc == 0 else 0.0) + (10.0 if todos == 0 else 0.0)
 
     fuzz_present = (root / "tests" / "test_fuzz_security_and_formulas.py").is_file()
     sec = (45.0 if sec_ok else 0.0) + (35.0 if sbom_ok else 0.0) + (10.0 if emoji_ok else 0.0) + (10.0 if fuzz_present else 5.0)
@@ -378,7 +378,7 @@ def build_baseline_payload(version: str, metrics: Mapping[str, Any]) -> Dict[str
         "src_file_count": int(metrics.get("src_file_count", 0)),
         "src_total_loc": int(metrics.get("src_total_loc", 0)),
         "src_max_loc": int(metrics.get("src_max_loc", 0)),
-        "max_loc_ceiling": 700,
+        "max_loc_ceiling": 650,
         "max_cc_ceiling": int(metrics.get("max_cc_ceiling", 15)),
         "mutable_sc_refs": int(metrics.get("mutable_sc_refs", 0)),
         "pytest_count": int(metrics.get("pytest_count", 0)),

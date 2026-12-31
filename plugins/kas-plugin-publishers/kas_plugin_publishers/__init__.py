@@ -8,7 +8,7 @@ from kas_plugin_publishers.odt_builder import build_odt, verify_odt
 from kas_plugin_publishers.plugin import PublishersPlugin, create_plugin
 from kas_plugin_publishers.pptx_builder import PPTX_THEMES, PptxTheme, build_pptx, verify_pptx
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 __all__ = [
     "LATEX_TEMPLATES",

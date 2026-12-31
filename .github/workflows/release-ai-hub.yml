@@ -1,4 +1,4 @@
-name: Release KAS v1.2.0 AI-Platform Hub & Digitizer SSOT
+name: Release KAS v1.3.0 AI-Platform Hub & Digitizer SSOT
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.2.0)"
+        description: "Release tag (e.g. v1.3.0)"
         required: true
-        default: "v1.2.0"
+        default: "v1.3.0"
       prerelease:
         description: "Mark as Pre-Release"
         type: boolean
@@ -83,7 +83,7 @@ jobs:
             PRE_ARGS="--allow-prerelease"
           fi
           python3 scripts/evaluate_release.py \
-            --baseline benchmarks/baselines/v1.1.0.json \
+            --baseline benchmarks/baselines/v1.2.0.json \
             --output release_rqi.json \
             ${PRE_ARGS}
 

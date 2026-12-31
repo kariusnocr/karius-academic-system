@@ -136,7 +136,8 @@ def test_export_website_catalog_detects_drift_and_syncs_cleanly(tmp_path: Path) 
     assert mcp_data["server_info"]["version"] == expected_ver
     assert len(mcp_data["tools"]) == 54
     assert len(mcp_data["resources"]) == 7
-    assert len(mcp_data["resource_templates"]) == 4
+    assert len(mcp_data["resource_templates"]) == 5
+    assert any("kas://experience/context" in str(rt.get("uriTemplate", "")) for rt in mcp_data["resource_templates"])
     assert len(mcp_data["prompts"]) == 6
     assert mcp_data["policy_note"]["default_policy"] == "read_only"
     assert "full_local" in mcp_data["policy_note"]["opt_in_policies"]

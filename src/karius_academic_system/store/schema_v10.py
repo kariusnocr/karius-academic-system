@@ -88,6 +88,47 @@ CREATE INDEX IF NOT EXISTS idx_document_tags_file
     ON document_tags(file_id);
 """
 
+_V130_ADDITIVE_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS kg_triples (
+    triple_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    head_entity TEXT NOT NULL,
+    head_type TEXT NOT NULL DEFAULT 'concept',
+    relation TEXT NOT NULL,
+    tail_entity TEXT NOT NULL,
+    tail_type TEXT NOT NULL DEFAULT 'concept',
+    doc_uid TEXT NOT NULL,
+    chunk_id INTEGER,
+    confidence REAL NOT NULL DEFAULT 0.85,
+    extractor TEXT NOT NULL DEFAULT 'host_ai',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_kg_triples_head ON kg_triples(head_entity, relation);
+CREATE INDEX IF NOT EXISTS idx_kg_triples_tail ON kg_triples(tail_entity);
+CREATE INDEX IF NOT EXISTS idx_kg_triples_doc ON kg_triples(doc_uid);
+
+CREATE TABLE IF NOT EXISTS kg_entity_synonyms (
+    entity_a TEXT NOT NULL,
+    entity_b TEXT NOT NULL,
+    cosine_sim REAL NOT NULL,
+    space_id TEXT NOT NULL DEFAULT 'local_vi_nfc:256',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (entity_a, entity_b, space_id)
+);
+
+CREATE TABLE IF NOT EXISTS merkle_nodes (
+    scope TEXT NOT NULL,
+    node_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    hlc_pt_ms INTEGER NOT NULL DEFAULT 0,
+    hlc_counter INTEGER NOT NULL DEFAULT 0,
+    hlc_node_id TEXT NOT NULL DEFAULT '',
+    is_poisoned_flag INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (scope, node_path)
+);
+CREATE INDEX IF NOT EXISTS idx_merkle_scope_poison ON merkle_nodes(scope, is_poisoned_flag);
+"""
+
 
 def backup_v9_database(conn: sqlite3.Connection, db_file: Optional[Path]) -> Optional[Path]:
     """Tạo bản sao lưu nguyên tử `<db_path>.v9.bak` trước khi di trú v9 → v10 (nếu chưa có)."""
@@ -272,6 +313,7 @@ __all__ = [
     "SCHEMA_VERSION_V10",
     "_DOCUMENT_TAGS_V10_SQL",
     "_SCHEMA_V10_CORE_SQL",
+    "_V130_ADDITIVE_TABLES_SQL",
     "apply_schema_v10",
     "backup_v9_database",
     "verify_sqlite_integrity",

@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kas-plugin-publishers"
-version = "1.2.0"
+version = "1.3.0"
 description = "Optional pure-Python document publishers plugin for Karius Academic System Digitizer Studio (EPUB 3.3, PPTX OOXML, Academic LaTeX/BibTeX, ODT)"
 requires-python = ">=3.11"
 authors = [
   { name = "kariusnocr" },
 ]
 dependencies = [
-  "karius-academic-system>=1.2.0",
+  "karius-academic-system>=1.3.0",
 ]
 
 [project.optional-dependencies]

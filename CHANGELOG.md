@@ -4,6 +4,29 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ---
 
+## [1.3.0] - 2027-01-01 (HippoRAG 2 Associative GraphRAG, Late-Interaction Reranker, HLC + Merkle-DAG Sync & ASI06 Quarantine, Evo-Memory, Obsidian Bases/Canvas, RO-Crate 1.1 & LOC <= 650 Release)
+
+### WP-3.1 — HippoRAG 2 Single-File Associative GraphRAG (`ADR-009`)
+- Bổ sung hai bảng cộng thêm không phá hủy `kg_triples` và `kg_entity_synonyms` vào `store/schema_v1.py` cùng đường dẫn nâng cấp `auto_upgrade_legacy_db()` cho các CSDL `v1.0`..`v1.2`.
+- Triển khai trích xuất bộ ba chủ thể–quan hệ–tân ngữ (`ops/kg/triples.py`, CLI `kas brain extract-triples`), bộ lọc hạt giống Recognition Memory và 2-Tier Personalized PageRank (`alpha = 0.15`) chạy hoàn toàn trên một tệp SQLite WAL duy nhất không cần dịch vụ đồ thị ngoài.
+
+### WP-3.2 — Late-Interaction Formula & Bilingual Term Reranker
+- Nâng cấp `ai/rag/reranker.py` với thuật toán tái xếp hạng **Late-Interaction MaxSim** thuần Python chấm điểm căn chỉnh token và biểu thức công thức NFC/LaTeX/SI cùng thuật ngữ học thuật song ngữ Việt–Anh mà không cần runtime cross-encoder nặng.
+
+### WP-3.3 — Multi-Device `HLC + Merkle-DAG` Sync & OWASP ASI06 Poisoning Quarantine
+- Bổ sung bảng cộng thêm `merkle_nodes` và động cơ `ops/merkle_sync.py` (CLI `kas vault sync-merkle`) kết hợp Hybrid Logical Clock (`hlc_pt_ms`, `hlc_counter`, `hlc_node_id`) với so sai phân cây Merkle `< 200 ms` trên `10,000` bản ghi.
+- Tự động tách xung đột đồng thời sang tệp không phá hủy `.conflict-<host>.md` và kích hoạt cổng cách ly nhiễm độc bộ nhớ **OWASP Agentic AI ASI06** (`is_poisoned_flag = 1`) chặn bản ghi tiêm nhiễm đi vào ngữ cảnh truy hồi.
+
+### WP-3.4 — Prompt-Cache-Optimized `kas://experience/context` & `Evo-Memory Bench`
+- Cung cấp mẫu tài nguyên MCP động tối ưu Prompt-Cache `kas://experience/context?topic={topic}&limit={limit}` với thứ tự tiền tố ổn định, lọc Zero-Leak (`foundation/redaction.py`), bọc `<untrusted_vault_data>` và loại trừ bản ghi bị cách ly ASI06 trong khi vẫn giữ lõi MCP `<= 55` công cụ.
+- Bổ sung bộ kiểm chuẩn tự động `benchmarks/evo_memory_bench.py` (CLI `kas experience bench-evo`) xác minh `Regret Reduction >= 35%`, `Poisoning Resilience = 100%` và tốc độ diff Merkle `< 200 ms` ở quy mô `10k`.
+
+### WP-3.5 — Obsidian `.base`/`.canvas` 2-Way Sync, FAIR `RO-Crate 1.1`, `SSOT v1.3.0` (`IR 1.2.0`) & `LOC <= 650` Ratchet
+- Triển khai đồng bộ hai chiều không phá hủy với **Obsidian Bases (`.base`)** và **JSON Canvas 1.0 (`.canvas`)** qua `kas brain sync-obsidian` cùng trình xuất lưu trữ chuẩn mở **FAIR Data `RO-Crate 1.1`** (`ro-crate-metadata.json` + `manifest-sha256.txt`) qua `kas vault export-archive --format ro-crate`.
+- Nâng cấp Track-2 `digitizer_ssot/` lên **`v1.3.0` / Canonical IR `1.2.0`** (`digitizer-ir-v1.2.schema.json` bổ sung `extracted_triples`, `ro_crate_manifest`, `merkle_hlc_meta`, tương thích ngược 100% `IR 1.1.0`/`1.0.0`/`2.3.0`/`2.2.0`) và khóa một chiều trần kích thước tệp CI xuống **`<= 650 LOC`** (`CC <= 15`, `0` biến `sc.*`).
+
+---
+
 ## [1.2.0] - 2027-01-01 (Publication-Grade OMML v2, 16 Output Formats, Translation Memory, Slide-Align, OpenAlex Graph & Tier W2 Web Release)
 
 ### WP-2.1 — Word OOXML OMML v2 & Scientific Dimensional Fidelity (`ADR-008`)

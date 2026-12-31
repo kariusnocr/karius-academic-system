@@ -1,13 +1,13 @@
 {
-  "version": "1.2.0",
-  "total_canonical": 43,
-  "total_aliases": 12,
+  "version": "1.3.0",
+  "total_canonical": 44,
+  "total_aliases": 13,
   "entrypoints": [
     {
       "name": "kas",
       "target": "karius_academic_system.cli.main:main",
-      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v1.2.0 (43 lệnh chuẩn + 12 bí danh).",
-      "desc_en": "Primary Karius Academic System v1.2.0 CLI (43 canonical commands + 12 aliases)."
+      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v1.3.0 (44 lệnh chuẩn + 13 bí danh).",
+      "desc_en": "Primary Karius Academic System v1.3.0 CLI (44 canonical commands + 13 aliases)."
     },
     {
       "name": "kas-mcp",
@@ -56,7 +56,8 @@
     "xuong-so-hoa": "studio",
     "tai-lieu": "studio",
     "naming": "dat-ten",
-    "ket-noi": "connect"
+    "ket-noi": "connect",
+    "kinh-nghiem": "experience"
   },
   "categories": [
     {
@@ -125,18 +126,21 @@
       "aliases": [],
       "category": "vaults",
       "read_only": false,
-      "syntax": "kas vault {list,add,use,info,remove,init-structure} [options]",
+      "syntax": "kas vault {list,add,use,info,remove,init-structure,import-zotero,sync-merkle,export-archive} [options]",
       "subcommands": [
         "list",
         "add",
         "use",
         "info",
         "remove",
-        "init-structure"
+        "init-structure",
+        "import-zotero",
+        "sync-merkle",
+        "export-archive"
       ],
       "example": "kas vault add \"Tài Liệu Học Tập\" \"D:\\TaiLieu\" && kas vault list",
-      "desc_vi": "Quản lý đa kho dữ liệu (thư mục cục bộ, ổ rời, NAS hoặc Google Drive): thêm, chuyển đổi, xem thông tin, gỡ kết nối và khởi tạo khung thư mục Chuẩn KAS V7.",
-      "desc_en": "Manage multiple storage vaults (local folders, external drives, NAS, or Google Drive): add, switch, inspect, disconnect, and initialize the KAS V7 folder scaffold."
+      "desc_vi": "Quản lý đa kho dữ liệu (Local/NAS/Drive), cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`).",
+      "desc_en": "Manage multiple storage vaults (Local/NAS/Drive), Zotero 7 read-only bridge (`import-zotero`), HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
     },
     {
       "cmd": "quet",
@@ -718,7 +722,7 @@
       ],
       "category": "second_brain_files",
       "read_only": false,
-      "syntax": "kas brain {sync,graph,stats,note,daily,link,path,moc,obsidian-import,obsidian-export,canvas,cards,query,inbox,gaps,graphrag} [options]",
+      "syntax": "kas brain {sync,graph,stats,note,daily,link,path,moc,obsidian-import,obsidian-export,canvas,cards,query,inbox,gaps,graphrag,extract-triples,sync-obsidian} [options]",
       "subcommands": [
         "sync",
         "graph",
@@ -735,11 +739,13 @@
         "query",
         "inbox",
         "gaps",
-        "graphrag"
+        "graphrag",
+        "extract-triples",
+        "sync-obsidian"
       ],
       "example": "kas brain sync && kas brain graphrag \"phương pháp nghiên cứu\" && kas brain cards due",
-      "desc_vi": "Hệ sinh thái Second Brain hoàn chỉnh kiểu Obsidian: mạng lưới tri thức [[Wikilinks]] & liên kết ngữ nghĩa, PageRank Hubs, Daily Notes, Auto-MOC, Spatial JSON Canvas 1.0, FSRS v4.5 Flashcards, KAS Dataview (TABLE/LIST/TASK), GraphRAG 2-hop và đồng bộ 2 chiều Obsidian Vault.",
-      "desc_en": "Complete Obsidian-style Second Brain: [[Wikilinks]] & semantic Knowledge Graph, PageRank hubs, Daily Notes, Auto-MOC, Spatial JSON Canvas 1.0, FSRS v4.5 Flashcards, KAS Dataview (TABLE/LIST/TASK), 2-hop GraphRAG, and 2-way Obsidian Vault sync."
+      "desc_vi": "Hệ sinh thái Second Brain & HippoRAG 2: mạng lưới tri thức [[Wikilinks]], trích xuất bộ ba thực thể (`extract-triples`), GraphRAG 2-hop + MaxSim reranker, Dataview, đồng bộ 2 chiều Obsidian `.base`/`.canvas` (`sync-obsidian`).",
+      "desc_en": "Second Brain & HippoRAG 2 engine: [[Wikilinks]] Knowledge Graph, academic triple extraction (`extract-triples`), 2-hop GraphRAG + MaxSim reranker, Dataview, and bidirectional Obsidian `.base`/`.canvas` sync (`sync-obsidian`)."
     },
     {
       "cmd": "studio",
@@ -797,6 +803,27 @@
       "example": "kas dat-ten thu \"giao_trinh_triet_hoc_vnu.pdf\" && kas dat-ten catalog-profiles",
       "desc_vi": "Pipeline Đặt tên AI & Chuẩn V8/Danh mục: gợi ý tên học thuật từ nội dung tài liệu, lập kế hoạch phân loại danh mục thông minh và xem trước theo lô an toàn.",
       "desc_en": "AI Naming & V8 Catalog Taxonomy Pipeline: suggest academic names from file content, plan smart catalog taxonomy, and preview safe batch renames."
+    },
+    {
+      "cmd": "experience",
+      "aliases": [
+        "kinh-nghiem"
+      ],
+      "category": "rag_mcp",
+      "read_only": false,
+      "syntax": "kas experience {list,add,search,sync,draft,approve,bench-evo} [options]",
+      "subcommands": [
+        "list",
+        "add",
+        "search",
+        "sync",
+        "draft",
+        "approve",
+        "bench-evo"
+      ],
+      "example": "kas experience search \"omml\" && kas experience bench-evo",
+      "desc_vi": "Kho Kinh nghiệm Tích lũy (Zero-Leak + OWASP ASI06): quản lý bài học Markdown+YAML, nháp phê duyệt, đồng bộ HLC + Merkle-DAG và kiểm chuẩn `bench-evo` (`Evo-Memory Bench`).",
+      "desc_en": "Accumulated Experience Vault (Zero-Leak + OWASP ASI06): manage Markdown+YAML lessons, draft approvals, HLC + Merkle-DAG multi-device sync, and `bench-evo` (`Evo-Memory Bench`) evaluation."
     }
   ]
 }

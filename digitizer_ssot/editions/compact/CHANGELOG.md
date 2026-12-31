@@ -1,4 +1,7 @@
-# Changelog — KAS Digitizer Studio Compact (`v1.2.0`)
+# Changelog — KAS Digitizer Studio Compact (`v1.3.0`)
+
+## 1.3.0 (Canonical IR 1.2.0)
+- Synchronized Compact edition (`8 skills`) to SSOT `v1.3.0` and Canonical IR `1.2.0` compatibility (`extracted_triples`, `ro_crate_manifest`, `merkle_hlc_meta`) while strictly preserving the 8-skill budget and IR `1.1.0`/`1.0.0` backward compatibility.
 
 ## 1.2.0 (Canonical IR 1.1.0)
 - Synchronized Compact edition (`8 skills`) to SSOT `v1.2.0` and Canonical IR `1.1.0` compatibility (OMML v2 `<m:eqArr>` + 1x3 equation numbering, 16+ canonical outputs & QA verifiers, JATS/TEI ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, and Web W2 archival snapshots) while strictly preserving the 8-skill budget and IR `1.0.0` backward compatibility.

@@ -156,6 +156,52 @@ def _vault_import_zotero(args: argparse.Namespace) -> int:
     return 0 if res.get("ok") else 1
 
 
+def _vault_sync_merkle(args: argparse.Namespace) -> int:
+    from karius_academic_system.ops.experience_store import ExperienceStore
+    from karius_academic_system.ops.merkle_sync import sync_directory_merkle
+
+    ctx = VaultContext.active()
+    scope = str(args.scope or "all").strip().lower()
+    if scope == "experience":
+        local_dir = ExperienceStore().experience_dir
+    elif ctx.source_kind == "local" and ctx.root:
+        local_dir = Path(ctx.root).expanduser().resolve()
+    else:
+        res_err = {"ok": False, "error": "Cần kích hoạt kho cục bộ trước khi chạy `kas vault sync-merkle`."}
+        print(json.dumps(res_err, ensure_ascii=False, indent=2))
+        return 1
+    remote_dir = Path(args.remote).expanduser().resolve()
+    with ctx.open_db() as db:
+        res = sync_directory_merkle(
+            local_dir, remote_dir, conn=db._conn, scope=scope, node_id=ctx.slug or "local", dry_run=bool(args.dry_run)
+        )
+    out = {"ok": True, "local_dir": str(local_dir), "remote_dir": str(remote_dir), **res}
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _vault_export_archive(args: argparse.Namespace) -> int:
+    from karius_academic_system.ops.rocrate_export import export_vault_rocrate, verify_rocrate_archive
+
+    ctx = VaultContext.active()
+    if ctx.source_kind != "local" or not ctx.root:
+        res_err = {"ok": False, "error": "Cần kích hoạt kho cục bộ trước khi chạy `kas vault export-archive`."}
+        print(json.dumps(res_err, ensure_ascii=False, indent=2))
+        return 1
+    out_dir = Path(args.out).expanduser().resolve()
+    exported = export_vault_rocrate(
+        Path(ctx.root).expanduser().resolve(),
+        out_dir,
+        db_path=ctx.db_path if ctx.db_path.is_file() else None,
+        title=args.title or ctx.name,
+        include_zip=bool(args.zip),
+    )
+    verification = verify_rocrate_archive(out_dir)
+    out = {"ok": bool(exported.get("ok") and verification.get("ok")), "format": args.format, **exported, "verification": verification}
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0 if out["ok"] else 1
+
+
 def _build_vault_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="kas vault", description="Quản lý đa kho dữ liệu (thư mục cục bộ / ổ rời / NAS / Google Drive).")
     sub = ap.add_subparsers(dest="action", required=True)
@@ -195,6 +241,19 @@ def _build_vault_parser() -> argparse.ArgumentParser:
     p_zot.add_argument("--execute", action="store_true", help="Thực thi ghi vào SQLite kho (mặc định dry_run=True)")
     p_zot.add_argument("--limit", type=int, default=5000, help="Giới hạn số mục tối đa")
     p_zot.add_argument("--json", action="store_true", dest="as_json")
+
+    p_mk = sub.add_parser("sync-merkle", help="Đồng bộ thư mục bằng SHA-256 Merkle-DAG + HLC + cách ly OWASP ASI06")
+    p_mk.add_argument("--remote", required=True, help="Thư mục đích/từ xa cần đồng bộ Merkle-DAG")
+    p_mk.add_argument("--scope", choices=["all", "meta", "notes", "experience"], default="all")
+    p_mk.add_argument("--dry-run", action="store_true", dest="dry_run", help="Chỉ tính sai khác Merkle, không ghi tệp")
+    p_mk.add_argument("--json", action="store_true", dest="as_json")
+
+    p_ar = sub.add_parser("export-archive", help="Xuất gói lưu trữ chuẩn FAIR RO-Crate 1.1 kèm manifest SHA-256")
+    p_ar.add_argument("--out", required=True, help="Thư mục đầu ra cho gói lưu trữ RO-Crate")
+    p_ar.add_argument("--format", choices=["ro-crate"], default="ro-crate")
+    p_ar.add_argument("--zip", action="store_true", help="Đóng gói thêm tệp .zip lưu trữ")
+    p_ar.add_argument("--title", default="", help="Tiêu đề gói lưu trữ (mặc định dùng tên kho)")
+    p_ar.add_argument("--json", action="store_true", dest="as_json")
     return ap
 
 
@@ -251,6 +310,8 @@ _VAULT_HANDLERS = {
     "add": _vault_add,
     "init-structure": _vault_init_structure,
     "import-zotero": _vault_import_zotero,
+    "sync-merkle": _vault_sync_merkle,
+    "export-archive": _vault_export_archive,
     "list": _vault_list,
     "use": _vault_use,
     "info": _vault_info,

@@ -6,13 +6,11 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sys
-import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from karius_academic_system import APP_NAME, __version__
@@ -33,6 +31,14 @@ from karius_academic_system.ai.mcp_audit import (
     get_progressive_bootstrap_tools,
     list_mcp_audit_log,
     negotiate_protocol_version,
+)
+from karius_academic_system.ai.mcp_client_config import (
+    MCP_DEFAULT_SERVER_NAME,
+    generate_mcp_client_config,
+    get_mcp_client_paths,
+    get_mcp_client_status,
+    install_mcp_client,
+    uninstall_mcp_client,
 )
 from karius_academic_system.ai.mcp_jobs import (
     _JOB_ID_RE,
@@ -68,7 +74,6 @@ from karius_academic_system.ai.mcp_security import (
 from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.core.naming_rules import get_active_naming_rules
 
-MCP_DEFAULT_SERVER_NAME = "karius-academic-system"
 MULTI_AGENT_WORKFLOW_PRESETS: Dict[str, Dict[str, Any]] = {
     "orchestrator_workers": {"title": "Orchestrator-Workers Parallel Synthesis", "stages": ["planner", "parallel_retrieval_workers", "citation_verifier", "matrix_synthesizer"], "guardrails": ["read_only_workers", "untrusted_vault_fencing", "page_level_citations"]},
     "review_swarm": {"title": "Adversarial Citation & Contradiction Review Swarm", "stages": ["evidence_collector", "contradiction_checker", "coverage_auditor", "final_editor"], "guardrails": ["zero_hallucination", "provenance_lock"]},
@@ -102,6 +107,7 @@ def _mcp_resource_templates() -> List[Dict[str, Any]]:
         ("kas://vault/{slug}/content/{doc_uid}", "Nội dung văn bản trích xuất của tài liệu", "Đọc toàn văn các phân đoạn của tài liệu theo `doc_uid`.", "text/markdown"),
         ("kas://vault/{slug}/annotations/{doc_uid}", "Highlight và ghi chú của tài liệu", "Đọc danh sách highlight/ghi chú gắn với tài liệu.", "application/json"),
         ("kas://vault/{slug}/note/{note_id}", "Ghi chú Second Brain kèm Backlinks", "Đọc Markdown, siêu dữ liệu Zettelkasten, liên kết đi & Backlinks.", "text/markdown"),
+        ("kas://experience/context?topic={topic}&limit={limit}", "experience_context", "Ngữ cảnh bài học kinh nghiệm động theo chủ đề (Prompt-Cache Prefix-Stable, lọc OWASP ASI06 & Zero-Leak).", "application/json"),
     )]
 
 
@@ -147,6 +153,35 @@ def _read_template_resource(uri: str, slug: str, kind: str, doc_uid: str) -> Dic
     return {"contents": [{"uri": uri, "mimeType": mime, "text": fenced_text, "security": sec_meta}]}
 
 
+def _read_experience_context_resource(uri: str) -> Dict[str, Any]:
+    from karius_academic_system.ops.experience_store import ExperienceStore
+
+    parsed = urllib.parse.urlparse(uri)
+    qs = urllib.parse.parse_qs(parsed.query)
+    topic = (qs.get("topic") or [""])[0]
+    try:
+        raw_limit = int((qs.get("limit") or ["5"])[0])
+    except (TypeError, ValueError):
+        raw_limit = 5
+    limit = max(1, min(20, raw_limit))
+    payload = ExperienceStore().query_experience_context(topic, limit=limit)
+    rendered = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
+    return {
+        "contents": [{
+            "uri": uri,
+            "mimeType": "application/json",
+            "text": rendered,
+            "security": {
+                "fenced": False,
+                "zero_leak": True,
+                "owasp_asi06_filtered": True,
+                "quarantined_blocked": int(payload.get("quarantined_blocked", 0)),
+                "ipi_suspected": False,
+            },
+        }]
+    }
+
+
 def _read_mcp_resource(uri: str) -> Dict[str, Any]:
     static_tools = {"kas://vaults": "kas_list_vaults", "kas://active/stats": "kas_vault_stats", "kas://active/rag-status": "kas_doctor_report", "kas://active/knowledge-graph": "kas_brain_analytics"}
     if uri in static_tools:
@@ -161,6 +196,8 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
 
         p = ExperienceStore().build_lessons_resource_payload()
         return {"contents": [{"uri": p["uri"], "mimeType": p["mimeType"], "text": p["fenced_text"], "security": p["security"]}]}
+    if str(uri or "").startswith("kas://experience/context"):
+        return _read_experience_context_resource(uri)
     if not (m := _TEMPLATE_URI_RE.match(uri or "")):
         raise KeyError(f"Không tìm thấy tài nguyên MCP: {uri}")
     return _read_template_resource(uri, m.group("slug"), m.group("kind"), m.group("doc_uid"))
@@ -213,7 +250,11 @@ def _is_tool_call_read_only(t_name: str, t_schema: Dict[str, Any], t_args: Dict[
     if t_name == "kas_experience_manage":
         return action in {"get", "list", "search"} or (action == "sync" and bool(t_args.get("dry_run", True)))
     if t_name == "kas_brain_systematize":
-        return action in {"report", "export_diagram"} or (action == "auto_link" and bool(t_args.get("dry_run", True)))
+        return (
+            action in {"report", "export_diagram"}
+            or (action == "auto_link" and bool(t_args.get("dry_run", True)))
+            or (action in {"extract_triples", "sync_obsidian"} and bool(t_args.get("dry_run", False)))
+        )
     if t_name == "kas_citations_manage":
         return action in {"list", "extract", "export_bibtex"} or (action == "resolve" and not str(t_args.get("save_for") or t_args.get("doc_uid") or "").strip())
     if t_name == "kas_collections_manage":
@@ -353,149 +394,6 @@ def handle_mcp_http(payload: Any, protocol_header: str = "", *, policy: Optional
             headers["MCP-Protocol-Version"] = str(resp["result"]["protocolVersion"])
         return 200, resp, headers
     return 400, _rpc_error(None, -32600, "Invalid Request: expected JSON object or array"), headers
-
-
-def get_mcp_client_paths(home_dir: Optional[Union[str, Path]] = None, platform_name: Optional[str] = None) -> Dict[str, Path]:
-    home, plat = Path(home_dir).expanduser() if home_dir is not None else Path.home(), (platform_name or sys.platform).lower()
-    base = (Path(os.environ["APPDATA"]) if (home_dir is None and os.environ.get("APPDATA")) else home / "AppData/Roaming") if plat.startswith("win") else (home / ("Library/Application Support" if plat == "darwin" else ".config"))
-    return {"antigravity": home / ".gemini/antigravity/mcp_config.json", "antigravity_legacy": home / ".gemini/config/mcp_config.json", "cursor": home / ".cursor/mcp.json", "claude": base / "Claude/claude_desktop_config.json"}
-
-
-def generate_mcp_client_config(client: str = "generic", http_port: int = 8765, *, transport: str = "auto", vault: str = "", server_name: str = MCP_DEFAULT_SERVER_NAME, python_executable: Optional[str] = None) -> Dict[str, Any]:
-    ck, tr, srv, url = str(client or "generic").strip().lower(), str(transport or "auto").strip().lower(), str(server_name or MCP_DEFAULT_SERVER_NAME).strip() or MCP_DEFAULT_SERVER_NAME, f"http://127.0.0.1:{int(http_port)}/mcp"
-    if ck == "antigravity-http" or (ck in {"antigravity", "antigravity_legacy"} and tr == "http"):
-        return {"mcpServers": {srv: {"serverUrl": url}}}
-    if ck == "http" or (tr == "http" and ck not in {"antigravity", "antigravity_legacy"}):
-        return {"mcpServers": {srv: {"url": url, "transport": "streamable-http", "protocolVersion": MCP_PROTOCOL_VERSION}}}
-    env = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", **({"KAS_VAULT": str(vault).strip()} if str(vault or "").strip() else {})}
-    return {"mcpServers": {srv: {"command": str(python_executable or sys.executable or "python3"), "args": ["-m", "karius_academic_system", "mcp", "serve"], "env": env}}}
-
-
-def _read_json_config_object(path: Path) -> Tuple[Optional[Dict[str, Any]], str]:
-    try:
-        raw = path.read_text(encoding="utf-8")
-        data = json.loads(raw) if raw.strip() else {}
-    except Exception as exc:
-        return None, f"Không thể phân tích tệp cấu hình `{path}` ({exc})."
-    return (data, "") if isinstance(data, dict) else (None, f"Tệp `{path}` không phải JSON object hợp lệ.")
-
-
-def _inspect_mcp_config_file(path: Path, server_name: str, current_python: str) -> Dict[str, Any]:
-    info: Dict[str, Any] = {"path": str(path), "exists": path.exists(), "parent_exists": path.parent.exists(), "valid_json": True, "installed": False, "transport": "none", "entry": None, "python_exists": None, "matches_current_python": None, "other_servers": [], "error": ""}
-    if not path.exists():
-        return info
-    data, err = _read_json_config_object(path)
-    if data is None:
-        return {**info, "valid_json": False, "error": err}
-    if not isinstance(servers := data.get("mcpServers"), dict):
-        return info
-    info["other_servers"] = sorted(k for k in servers if k != server_name)
-    if not isinstance(entry := servers.get(server_name), dict):
-        return info
-    info["installed"], info["entry"] = True, entry
-    if entry.get("serverUrl") or entry.get("url"):
-        info["transport"] = "http"
-    elif cmd := str(entry.get("command") or "").strip():
-        info["transport"], cp = "stdio", Path(cmd)
-        if cp.is_absolute():
-            info["python_exists"] = cp.exists()
-            try:
-                info["matches_current_python"] = cp.resolve() == Path(current_python).resolve() if (cp.exists() and Path(current_python).exists()) else (cmd == current_python)
-            except OSError:
-                info["matches_current_python"] = cmd == current_python
-        else:
-            info["python_exists"], info["matches_current_python"] = shutil.which(cmd) is not None, False
-    return info
-
-
-def get_mcp_client_status(http_port: int = 8765, *, server_name: str = MCP_DEFAULT_SERVER_NAME, home_dir: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
-    paths, cur_py = get_mcp_client_paths(home_dir=home_dir), str(sys.executable or "python3")
-    clients = {k: _inspect_mcp_config_file(p, server_name=server_name, current_python=cur_py) for k, p in paths.items()}
-    ag_p, ag_l = clients["antigravity"], clients["antigravity_legacy"]
-    return {
-        "ok": True, "server_name": server_name, "protocol_version": MCP_PROTOCOL_VERSION, "supported_protocol_versions": list(SUPPORTED_PROTOCOL_VERSIONS),
-        "tools_count": len(get_agent_tool_schemas()), "resources_count": len(_mcp_resources()), "templates_count": len(_mcp_resource_templates()), "prompts_count": len(_mcp_prompts()),
-        "python_executable": cur_py, "http_endpoint": f"http://127.0.0.1:{int(http_port)}/api/mcp", "streamable_http_endpoint": f"http://127.0.0.1:{int(http_port)}/mcp",
-        "antigravity_connected": bool(ag_p["installed"] or ag_l["installed"]), "antigravity_transport": ag_p["transport"] if ag_p["installed"] else ag_l["transport"],
-        "antigravity_primary_path": str(paths["antigravity"]), "antigravity_legacy_path": str(paths["antigravity_legacy"]), "clients": clients,
-    }
-
-
-def _atomic_write_json(path: Path, payload: Dict[str, Any], *, backup: bool = True) -> Optional[Path]:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    bak = path.with_name(path.name + ".bak") if (backup and path.exists()) else None
-    if bak is not None:
-        shutil.copy2(path, bak)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(_jdump(payload) + "\n")
-        os.replace(tmp_name, path)
-    except Exception:
-        Path(tmp_name).unlink(missing_ok=True)
-        raise
-    return bak
-
-
-def _resolve_install_targets(client: str, *, config_path: Optional[Union[str, Path]] = None, sync_legacy: bool = True, force_legacy: bool = False, home_dir: Optional[Union[str, Path]] = None) -> Tuple[str, List[Path]]:
-    ck = "antigravity" if (raw := str(client or "antigravity").strip().lower()) == "antigravity-http" else raw
-    if config_path:
-        return ck, [Path(config_path).expanduser()]
-    paths = get_mcp_client_paths(home_dir=home_dir)
-    if ck not in paths:
-        raise ValueError(f"Client MCP không hỗ trợ: `{client}`.")
-    targets = [paths[ck]]
-    if ck == "antigravity" and (force_legacy or (sync_legacy and (paths["antigravity_legacy"].exists() or paths["antigravity_legacy"].parent.exists()))):
-        targets.append(paths["antigravity_legacy"])
-    return ck, targets
-
-
-def install_mcp_client(client: str = "antigravity", *, transport: str = "stdio", http_port: int = 8765, vault: str = "", server_name: str = MCP_DEFAULT_SERVER_NAME, config_path: Optional[Union[str, Path]] = None, sync_legacy: bool = True, force_legacy: bool = False, backup: bool = True, dry_run: bool = False, home_dir: Optional[Union[str, Path]] = None, python_executable: Optional[str] = None) -> Dict[str, Any]:
-    raw_c = str(client or "antigravity").strip().lower()
-    tr = "http" if raw_c == "antigravity-http" else str(transport or "stdio").strip().lower()
-    if tr not in {"stdio", "http"}:
-        return {"ok": False, "detail": f"Transport không hỗ trợ: `{tr}`."}
-    try:
-        norm_c, targets = _resolve_install_targets(raw_c, config_path=config_path, sync_legacy=sync_legacy, force_legacy=force_legacy, home_dir=home_dir)
-    except ValueError as exc:
-        return {"ok": False, "detail": str(exc)}
-    srv = str(server_name or MCP_DEFAULT_SERVER_NAME).strip() or MCP_DEFAULT_SERVER_NAME
-    gen_c = "antigravity-http" if (norm_c in {"antigravity", "antigravity_legacy"} and tr == "http") else ("http" if tr == "http" else norm_c)
-    entry = generate_mcp_client_config(client=gen_c, http_port=http_port, transport=tr, vault=vault, server_name=srv, python_executable=python_executable)["mcpServers"][srv]
-    prepared: List[Tuple[Path, Dict[str, Any]]] = []
-    for target in targets:
-        data, err = _read_json_config_object(target) if target.exists() else ({}, "")
-        if data is None or (data.get("mcpServers") is not None and not isinstance(data.get("mcpServers"), dict)):
-            return {"ok": False, "detail": err or f"Trường `mcpServers` trong `{target}` không hợp lệ."}
-        prepared.append((target, {**data, "mcpServers": {**(data.get("mcpServers") or {}), srv: entry}}))
-    written, backups = [str(t) for t, _ in prepared], []
-    if not dry_run:
-        backups = [str(b) for t, m in prepared if (b := _atomic_write_json(t, m, backup=backup)) is not None]
-    out: Dict[str, Any] = {"ok": True, "client": norm_c, "transport": tr, "server_name": srv, "dry_run": bool(dry_run), "written_paths": written, "backups": backups, "entry": entry, "restart_hint": "Refresh MCP Servers."}
-    return {**out, "status": get_mcp_client_status(http_port=http_port, server_name=srv, home_dir=home_dir)} if not dry_run else out
-
-
-def uninstall_mcp_client(client: str = "antigravity", *, server_name: str = MCP_DEFAULT_SERVER_NAME, config_path: Optional[Union[str, Path]] = None, include_legacy: bool = True, backup: bool = True, dry_run: bool = False, home_dir: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
-    try:
-        norm_c, targets = _resolve_install_targets(client, config_path=config_path, sync_legacy=include_legacy, force_legacy=False, home_dir=home_dir)
-    except ValueError as exc:
-        return {"ok": False, "detail": str(exc)}
-    srv, removed, untouched, backups = str(server_name or MCP_DEFAULT_SERVER_NAME).strip() or MCP_DEFAULT_SERVER_NAME, [], [], []
-    for target in targets:
-        if not target.exists():
-            untouched.append(str(target))
-            continue
-        data, err = _read_json_config_object(target)
-        if data is None:
-            return {"ok": False, "detail": err}
-        servers = data.get("mcpServers")
-        if not isinstance(servers, dict) or srv not in servers:
-            untouched.append(str(target))
-            continue
-        if not dry_run and (bak := _atomic_write_json(target, {**data, "mcpServers": {k: v for k, v in servers.items() if k != srv}}, backup=backup)) is not None:
-            backups.append(str(bak))
-        removed.append(str(target))
-    return {"ok": True, "client": norm_c, "server_name": srv, "dry_run": bool(dry_run), "removed_paths": removed, "untouched_paths": untouched, "backups": backups, "status": get_mcp_client_status(server_name=srv, home_dir=home_dir) if not dry_run else None}
 
 
 def verify_mcp_connection(transport: str = "stdio", http_port: int = 8765, timeout: float = 3.0) -> Dict[str, Any]:

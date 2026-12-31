@@ -1,15 +1,15 @@
 /**
- * Karius Academic System (KAS v1.2.0) — Homepage Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v1.3.0) — Homepage Bilingual Dictionary (VI / EN)
  */
 
 export const PAGE_DICT = {
   vi: {
     "meta.home.title":
-      "Karius Academic System (KAS v1.2.0) — Nền tảng Tri thức Học thuật AI-Platform-First 100% Python",
+      "Karius Academic System (KAS v1.3.0) — Nền tảng Tri thức Học thuật AI-Platform-First 100% Python",
     "meta.home.description":
-      "Nền tảng tri thức học thuật 100% Python xây trên 3 Trụ cột cốt lõi (SQLite Vault Explorer v2, Số hóa/Âm thanh bài giảng/Công thức OMML v2/Dịch IR + TM/16 định dạng xuất bản/Trực quan học thuật, Mạng Tri thức & GraphRAG v2), Kho Kinh nghiệm Zero-Leak, MCP 2026-07-28, 2 Plugin chính thức và Digitizer SSOT v1.2.0 (Apache-2.0).",
+      "Nền tảng tri thức học thuật 100% Python xây trên 3 Trụ cột cốt lõi (SQLite Vault Explorer v2 + RO-Crate 1.1, Số hóa/OMML v2/Dịch IR + TM/16 định dạng xuất bản/Trực quan+, Mạng Tri thức HippoRAG 2 & Late-Interaction Reranker), Kho Kinh nghiệm HLC + Merkle-DAG & ASI06 Quarantine, Obsidian Bases/Canvas, MCP 2026-07-28, 2 Plugin chính thức và Digitizer SSOT v1.3.0 (IR 1.2.0, Apache-2.0).",
 
-    "home.eyebrow": "KAS v1.2.0 · 100% PURE PYTHON · MCP 2026-07-28 · 54 TOOLS",
+    "home.eyebrow": "KAS v1.3.0 · 100% PURE PYTHON · MCP 2026-07-28 · 54 TOOLS",
     "home.h1": "Nền tảng tri thức học thuật 100% Python — kết nối trực tiếp mọi AI Agent.",
     "home.lead":
       "Clone một kho Python thuần khiết xây trên kiến trúc 7-Layer DAG và 3 Trụ cột cốt lõi: SQLite Vault Explorer v2, Số hóa tài liệu kèm Công thức khoa học OMML / Dịch IR đa ngôn ngữ / Trực quan học thuật, và Mạng Tri thức Unified GraphRAG v2 — đi kèm Kho Kinh nghiệm Tích lũy (Zero-Leak) và 2 Plugin chính thức cho Antigravity, OpenAI Codex, Claude, Cursor, Gemini CLI và Windsurf.",
@@ -19,13 +19,13 @@ export const PAGE_DICT = {
     "home.meta": "Python 3.11+ · Local-First · 7-Layer DAG · Zero Telemetry · Dual-Track",
 
     "home.proof1Val": "3 Trụ cột",
-    "home.proof1Lbl": "Vault SQLite · OMML/Dịch/Visuals · GraphRAG v2",
+    "home.proof1Lbl": "Vault SQLite · OMML/Dịch/Visuals · HippoRAG 2",
     "home.proof2Val": "MCP 2026-07-28",
-    "home.proof2Lbl": "Phòng thủ 3 lớp · 2 Plugin · Experience Vault",
-    "home.proof3Val": "SSOT v1.2.0",
-    "home.proof3Lbl": "Canonical IR 1.1.0 · Apache-2.0 · 16 định dạng",
+    "home.proof2Lbl": "Phòng thủ 3 lớp · Merkle-DAG · ASI06 Safe",
+    "home.proof3Val": "SSOT v1.3.0",
+    "home.proof3Lbl": "Canonical IR 1.2.0 · Apache-2.0 · RO-Crate 1.1",
     "home.proof4Val": "7-Layer DAG",
-    "home.proof4Lbl": "100% Python · CC <= 15 · Nạp < 30 ms · 0 AGPL/GPL",
+    "home.proof4Lbl": "100% Python · <= 650 LOC · CC <= 15 · 0 AGPL/GPL",
 
     "home.capKicker": "3 TRỤ CỘT CỐT LÕI & KHO KINH NGHIỆM",
     "home.capTitle": "Kiến trúc thuần Python tinh gọn, bảo toàn công thức và quyền kiểm soát dữ liệu cục bộ",
@@ -35,12 +35,12 @@ export const PAGE_DICT = {
     "home.cap2Title": "Trụ cột 2 · Số hóa, Công thức OMML, Dịch IR & Trực quan",
     "home.cap2Desc":
       "Đọc đa định dạng (JATS/TEI, PDF lai), phiên âm 99+ ngôn ngữ & khớp slide, công thức OMML v2/MathML/SI NFC-Safe, dịch thuật IR kèm Translation Memory, 16 định dạng xuất bản, nghiên cứu Web W0/W1/W2 và trực quan hóa học thuật (7 sơ đồ, 10 biểu đồ Okabe-Ito).",
-    "home.cap3Title": "Trụ cột 3 · Mạng Tri thức & Unified GraphRAG v2",
+    "home.cap3Title": "Trụ cột 3 · Mạng Tri thức HippoRAG 2 & Obsidian Interop",
     "home.cap3Desc":
-      "Tự động liên kết tài liệu, chú thích, trích dẫn và bộ sưu tập; hợp nhất tìm kiếm BM25 + chunk_vectors_v2 + SQLite PPR; hệ thống hóa 2 tầng và xuất đồ thị tri thức SVG/Mermaid.",
-    "home.cap4Title": "Kho Kinh nghiệm Zero-Leak, MCP 3 Lớp & 2 Plugin",
+      "Trích xuất bộ ba thực thể (kg_triples, kg_entity_synonyms) & 2-Tier PPR kiểu HippoRAG 2, Late-Interaction MaxSim reranker cho công thức/song ngữ, đồng bộ 2 chiều Obsidian .base/.canvas và xuất FAIR RO-Crate 1.1.",
+    "home.cap4Title": "Kho Kinh nghiệm Merkle-DAG + ASI06, MCP 3 Lớp & 2 Plugin",
     "home.cap4Desc":
-      "Lưu trữ bài học và quy chuẩn cục bộ/đám mây qua cổng lọc ExperienceSanitizer Zero-Leak, bảo vệ MCP 3 lớp (read_only mặc định, VaultRootJail, chống IPI 10 ngôn ngữ + BiDi) và mở rộng với 2 plugin chính thức: kas-plugin-cloud-backends và kas-plugin-publishers.",
+      "Đồng bộ đa thiết bị HLC + Merkle-DAG (merkle_nodes) với cổng cách ly OWASP ASI06 và tài nguyên động kas://experience/context tối ưu Prompt-Cache, bảo vệ MCP 3 lớp và 2 plugin chính thức: kas-plugin-cloud-backends & kas-plugin-publishers.",
 
     "home.licKicker": "GIẤY PHÉP DUAL-TRACK",
     "home.licTitle": "Ranh giới bản quyền minh bạch — 0 phụ thuộc AGPL/GPL",
@@ -49,16 +49,16 @@ export const PAGE_DICT = {
       "src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/, website/ — Bản quyền độc quyền (LICENSE).",
     "home.licTrack2Key": "Track 2 · Apache-2.0",
     "home.licTrack2Val":
-      "digitizer_ssot/ — Digitizer SSOT v1.2.0 (Canonical IR 1.1.0, 100% stdlib, 0 AGPL/GPL).",
+      "digitizer_ssot/ — Digitizer SSOT v1.3.0 (Canonical IR 1.2.0, 100% stdlib, 0 AGPL/GPL).",
   },
 
   en: {
     "meta.home.title":
-      "Karius Academic System (KAS v1.2.0) — 100% Pure-Python AI-Platform-First Academic Knowledge Platform",
+      "Karius Academic System (KAS v1.3.0) — 100% Pure-Python AI-Platform-First Academic Knowledge Platform",
     "meta.home.description":
-      "100% pure-Python academic knowledge platform built on 3 Core Pillars (SQLite Vault Explorer v2, Digitization/Lecture Audio/OMML v2 Formulas/Multilingual IR + TM/16 Output Formats/Academic Visuals+, Knowledge Network & GraphRAG v2), Zero-Leak Experience Vault, MCP 2026-07-28, 2 Official Plugins, and Apache-2.0 Digitizer SSOT v1.2.0.",
+      "100% pure-Python academic knowledge platform built on 3 Core Pillars (SQLite Vault Explorer v2 + RO-Crate 1.1, Digitization/OMML v2/Multilingual IR + TM/16 Output Formats/Visuals+, HippoRAG 2 & Late-Interaction Reranker), HLC + Merkle-DAG Experience Vault with OWASP ASI06 Quarantine, Obsidian Bases/Canvas sync, MCP 2026-07-28, 2 Official Plugins, and Apache-2.0 Digitizer SSOT v1.3.0 (IR 1.2.0).",
 
-    "home.eyebrow": "KAS v1.2.0 · 100% PURE PYTHON · MCP 2026-07-28 · 54 TOOLS",
+    "home.eyebrow": "KAS v1.3.0 · 100% PURE PYTHON · MCP 2026-07-28 · 54 TOOLS",
     "home.h1": "100% pure-Python academic knowledge — wired directly into every AI agent.",
     "home.lead":
       "Clone one lean Python repository built on a strict 7-Layer DAG and 3 Core Pillars: SQLite Vault Explorer v2, Document Digitization with Scientific OMML Formulas, Multilingual IR Translation and Academic Visuals, and Knowledge Network with Unified GraphRAG v2 — backed by an Accumulated Experience Vault (Zero-Leak) and 2 Official Plugins for Antigravity, OpenAI Codex, Claude, Cursor, Gemini CLI, and Windsurf.",
@@ -68,13 +68,13 @@ export const PAGE_DICT = {
     "home.meta": "Python 3.11+ · Local-First · 7-Layer DAG · Zero Telemetry · Dual-Track",
 
     "home.proof1Val": "3 Pillars",
-    "home.proof1Lbl": "SQLite Vault · OMML/Translate/Visuals · GraphRAG v2",
+    "home.proof1Lbl": "SQLite Vault · OMML/Translate/Visuals · HippoRAG 2",
     "home.proof2Val": "MCP 2026-07-28",
-    "home.proof2Lbl": "3-Layer Defense · 2 Plugins · Experience Vault",
-    "home.proof3Val": "SSOT v1.2.0",
-    "home.proof3Lbl": "Canonical IR 1.1.0 · Apache-2.0 · 16 Formats",
+    "home.proof2Lbl": "3-Layer Defense · Merkle-DAG · ASI06 Safe",
+    "home.proof3Val": "SSOT v1.3.0",
+    "home.proof3Lbl": "Canonical IR 1.2.0 · Apache-2.0 · RO-Crate 1.1",
     "home.proof4Val": "7-Layer DAG",
-    "home.proof4Lbl": "100% Python · CC <= 15 · < 30 ms Import · Zero AGPL/GPL",
+    "home.proof4Lbl": "100% Python · <= 650 LOC · CC <= 15 · Zero AGPL/GPL",
 
     "home.capKicker": "3 CORE PILLARS & EXPERIENCE VAULT",
     "home.capTitle": "Clean pure-Python architecture with formula fidelity and full local control",
@@ -84,12 +84,12 @@ export const PAGE_DICT = {
     "home.cap2Title": "Pillar 2 · Digitization, OMML Formulas, IR Translation & Visuals",
     "home.cap2Desc":
       "Multi-format readers (JATS/TEI, hybrid PDF router), 99+ language audio & slide alignment, NFC-safe OMML v2/MathML/SI formulas, 16-script IR translation with SQLite Translation Memory, 16 canonical outputs, W0/W1/W2 web research, and academic visuals (7 diagrams, 10 Okabe-Ito charts).",
-    "home.cap3Title": "Pillar 3 · Knowledge Network & Unified GraphRAG v2",
+    "home.cap3Title": "Pillar 3 · HippoRAG 2 Knowledge Network & Obsidian Interop",
     "home.cap3Desc":
-      "Auto-linking across documents, annotations, citations, and collections; unified BM25 + chunk_vectors_v2 + SQLite PPR retrieval; 2-tier systematization audit and KG SVG/Mermaid export.",
-    "home.cap4Title": "Zero-Leak Experience Vault, 3-Layer MCP & 2 Plugins",
+      "HippoRAG 2 triple extraction (kg_triples, kg_entity_synonyms) & 2-Tier PPR in single-file SQLite, Late-Interaction MaxSim formula/bilingual reranker, 2-way Obsidian .base/.canvas sync, and FAIR RO-Crate 1.1 archival exit.",
+    "home.cap4Title": "Merkle-DAG + ASI06 Experience Vault, 3-Layer MCP & 2 Plugins",
     "home.cap4Desc":
-      "Local/cloud sync-safe lessons gated by ExperienceSanitizer, 3-layer MCP defense (default read_only, VaultRootJail, 10-language + BiDi IPI guard), and 2 official plugins: kas-plugin-cloud-backends and kas-plugin-publishers.",
+      "Multi-device HLC + Merkle-DAG sync (merkle_nodes) with OWASP ASI06 poisoning quarantine, prompt-cache-optimized kas://experience/context resource template, 3-layer MCP defense, and 2 official plugins: kas-plugin-cloud-backends and kas-plugin-publishers.",
 
     "home.licKicker": "DUAL-TRACK LICENSE",
     "home.licTitle": "Clear licensing boundaries — zero AGPL/GPL dependencies",
@@ -98,6 +98,6 @@ export const PAGE_DICT = {
       "src/, python_mcp_hub/, plugins/ (2 official plugins), scripts/, website/ — All Rights Reserved (LICENSE).",
     "home.licTrack2Key": "Track 2 · Apache-2.0",
     "home.licTrack2Val":
-      "digitizer_ssot/ — Digitizer SSOT v1.2.0 (Canonical IR 1.1.0, 100% stdlib, zero AGPL/GPL).",
+      "digitizer_ssot/ — Digitizer SSOT v1.3.0 (Canonical IR 1.2.0, 100% stdlib, zero AGPL/GPL).",
   },
 };
