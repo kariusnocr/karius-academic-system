@@ -469,8 +469,9 @@ def extract_zip_archive_to_document(
                     except ArchiveSecurityError as exc:
                         warnings.append(f"Từ chối kho nén lồng `{info.filename}`: {exc}")
                         continue
+                    out_root = (Path(tmp_s) / "out").resolve()
                     for nf in nested_files:
-                        rel_lbl = f"{info.filename}!/{nf.relative_to(Path(tmp_s) / 'out').as_posix()}"
+                        rel_lbl = f"{info.filename}!/{nf.resolve().relative_to(out_root).as_posix()}"
                         processed.append(rel_lbl)
                         _ingest_archive_file_bytes(rel_lbl, nf.read_bytes(), blocks)
                 continue
