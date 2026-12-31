@@ -1,4 +1,4 @@
-name: Karius Academic System CI (KAS v1.1.0)
+name: Karius Academic System CI (KAS v1.2.0)
 
 on:
   push:
@@ -56,7 +56,7 @@ jobs:
           ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench examples
           mypy src python_mcp_hub plugins
 
-      - name: Verify Digitizer SSOT v1.1.0, KAS-VN-DocBench & RAG Scale Benchmark
+      - name: Verify Digitizer SSOT v1.2.0, KAS-VN-DocBench & RAG Scale Benchmark
         run: |
           python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
           python3 digitizer_ssot/tests/validate_package.py
@@ -171,7 +171,7 @@ jobs:
           mypy src python_mcp_hub plugins
           python python_mcp_hub/connect.py doctor
 
-      - name: Verify Digitizer SSOT v1.1.0, KAS-VN-DocBench & RAG Scale Benchmark on Windows
+      - name: Verify Digitizer SSOT v1.2.0, KAS-VN-DocBench & RAG Scale Benchmark on Windows
         env:
           PYTHONPATH: src
         run: |

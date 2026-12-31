@@ -14,6 +14,7 @@ Verifies:
 from __future__ import annotations
 
 import pathlib
+import sys
 import tempfile
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -21,6 +22,19 @@ import zipfile
 from typing import Any, Dict, List, Tuple
 
 REAL_CORPUS_DIR = pathlib.Path(__file__).resolve().parent / "real_corpus"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _ensure_publishers_plugin_available() -> None:
+    """Allow real-corpus 18-format benchmark to run cleanly from a source checkout before plugin pip install."""
+    pub_dir = REPO_ROOT / "plugins" / "kas-plugin-publishers"
+    if pub_dir.is_dir():
+        pub_str = str(pub_dir)
+        if pub_str not in sys.path:
+            sys.path.insert(0, pub_str)
+    from karius_academic_system.core.plugins import get_plugin_registry
+
+    get_plugin_registry().discover(force=True)
 
 CANONICAL_VERIFY_FORMATS: Tuple[str, ...] = (
     "docx",
@@ -191,6 +205,7 @@ def _check_structured_jats_tei_csv() -> Dict[str, Any]:
 
 
 def _check_all_output_formats_and_verifiers() -> Dict[str, Any]:
+    _ensure_publishers_plugin_available()
     from karius_academic_system.studio.core.formulas import resolve_equation_xrefs
     from karius_academic_system.studio.core.ir import CanonicalDocument, TranscriptSegment
     from karius_academic_system.studio.pipelines.qa import verify_output_artifact

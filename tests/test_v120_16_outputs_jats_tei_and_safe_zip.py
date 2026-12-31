@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import io
 import json
+import sys
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -12,10 +13,16 @@ from typing import Any, List
 from unittest import mock
 
 import pytest
-from kas_plugin_publishers import PublishersPlugin
-from kas_plugin_publishers.odt_builder import build_odt as plugin_build_odt
-from kas_plugin_publishers.odt_builder import verify_odt as plugin_verify_odt
 
+_PUB_PLUGIN_DIR = Path(__file__).resolve().parents[1] / "plugins" / "kas-plugin-publishers"
+if _PUB_PLUGIN_DIR.is_dir() and str(_PUB_PLUGIN_DIR) not in sys.path:
+    sys.path.insert(0, str(_PUB_PLUGIN_DIR))
+
+from kas_plugin_publishers import PublishersPlugin  # noqa: E402
+from kas_plugin_publishers.odt_builder import build_odt as plugin_build_odt  # noqa: E402
+from kas_plugin_publishers.odt_builder import verify_odt as plugin_verify_odt  # noqa: E402
+
+from karius_academic_system.core.plugins import get_plugin_registry  # noqa: E402
 from karius_academic_system.studio.builders.data_biblio_builder import (
     build_bibtex,
     build_csl_json,
@@ -89,6 +96,12 @@ ALL_CANONICAL_FORMATS: tuple[str, ...] = (
     "kasdoc",
     "svg",
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _discover_publishers_plugin() -> None:
+    """Ensure local repo kas-plugin-publishers is registered even in core-only CI jobs."""
+    get_plugin_registry().discover(force=True)
 
 
 def _sample_academic_doc() -> CanonicalDocument:
