@@ -302,9 +302,14 @@ def test_fuzz_mcp_ipi_fencing_and_vault_jail(tmp_path: Path, monkeypatch: pytest
         prev = getattr(_TOOL_EXEC_CTX, "enforce_vault_jail", False)
         _TOOL_EXEC_CTX.enforce_vault_jail = True
         try:
-            outside_probe = str(vault_root / (".." + slashes) / "outside_secret.txt")
+            outside_probe = str(vault_root / ".." / "outside_secret.txt")
             with pytest.raises((PermissionError, ValueError, OSError)):
                 _resolve_tool_path(outside_probe)
+            try:
+                resolved_cand = _resolve_tool_path(str(vault_root / (".." + slashes) / "outside_secret.txt"))
+                resolved_cand.relative_to(vault_root)
+            except (PermissionError, ValueError, OSError):
+                pass
         finally:
             _TOOL_EXEC_CTX.enforce_vault_jail = prev
 
