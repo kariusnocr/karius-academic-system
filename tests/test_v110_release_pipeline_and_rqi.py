@@ -266,5 +266,6 @@ def test_workflows_and_community_docs_and_examples_present() -> None:
     assert "kas-plugin-publishers" in pypi_wf
 
     ci_wf = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "KAS v1.1.0" in ci_wf
+    current_ver = EVAL_MOD.read_project_version(REPO_ROOT)
+    assert f"KAS v{current_ver}" in ci_wf
     assert "scripts/build_release_assets.py --dry-run" in ci_wf
