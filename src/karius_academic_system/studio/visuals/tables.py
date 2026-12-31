@@ -12,16 +12,42 @@ import re
 import statistics
 import unicodedata
 import uuid
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from xml.sax.saxutils import escape as xml_escape
 
-import openpyxl
-from openpyxl.styles import Alignment, Border, Font, Side
-from openpyxl.utils import get_column_letter
+try:
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, Side
+    from openpyxl.utils import get_column_letter
+except ImportError:  # pragma: no cover - pure-Python stdlib fallback activated
+    openpyxl = None  # type: ignore[assignment]
+    Alignment = Border = Font = Side = None  # type: ignore[assignment,misc]
+    get_column_letter = None  # type: ignore[assignment]
 
 from karius_academic_system.studio.core.ir import TableData
+
+DEFAULT_LITERATURE_MATRIX_COLUMNS: Tuple[str, ...] = (
+    "Citation Key / DOI", "Authors & Year", "Title", "Methodology",
+    "Dataset / Corpus", "Key Findings", "Limitations", "Citations",
+)
+_FIELD_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "title": ("title", "name"),
+    "methodology": ("methodology", "method", "approach"),
+    "method": ("method", "methodology", "approach"),
+    "dataset_corpus": ("dataset_corpus", "dataset", "corpus", "data"),
+    "dataset": ("dataset", "corpus", "data"),
+    "key_findings": ("key_findings", "findings", "results", "summary"),
+    "findings": ("findings", "key_findings", "results"),
+    "limitations": ("limitations", "limitation", "weaknesses", "gaps"),
+    "citations": ("citations", "cited_by_count", "citation_count"),
+}
+_XML_HDR = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+_RELS_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
+_OFFICE_DOC_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+_WORKSHEET_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 
 _MD_SEP_RE = re.compile(r"^\s*\|?[\s:\-]+\|[\s:\-|]*$")
 _CONT_CAPTION_RE = re.compile(r"\b(cont\.?|continued|tiếp\s*theo|tiếp)\b", re.IGNORECASE)
@@ -103,14 +129,7 @@ def _detect_format(raw: str) -> str:
     return "csv"
 
 
-def parse_table_from_text(
-    raw: str,
-    fmt: str = "auto",
-    *,
-    table_id: str = "",
-    caption: str = "",
-    has_header: bool = True,
-) -> TableData:
+def parse_table_from_text(raw: str, fmt: str = "auto", *, table_id: str = "", caption: str = "", has_header: bool = True) -> TableData:
     """Parse Markdown pipe tables, CSV, TSV, or HTML `<table>` into `TableData`."""
     chosen = _detect_format(raw) if fmt == "auto" else fmt.lower().strip()
     extracted_caption = caption
@@ -121,9 +140,7 @@ def parse_table_from_text(
         extracted_caption = extracted_caption or parser.caption
     elif chosen in {"md", "markdown"}:
         lines = [ln.strip() for ln in raw.replace("\r\n", "\n").split("\n") if ln.strip()]
-        rows = _normalize_rows(
-            [_split_md_row(ln) for i, ln in enumerate(lines) if "|" in ln and not (_MD_SEP_RE.match(ln) and i > 0)]
-        )
+        rows = _normalize_rows([_split_md_row(ln) for i, ln in enumerate(lines) if "|" in ln and not (_MD_SEP_RE.match(ln) and i > 0)])
     elif chosen in {"csv", "tsv"}:
         rows = _normalize_rows(list(csv.reader(io.StringIO(raw.strip()), delimiter="\t" if chosen == "tsv" else ",")))
     else:
@@ -132,14 +149,7 @@ def parse_table_from_text(
 
 
 def _clone_table(tbl: TableData) -> TableData:
-    return TableData(
-        table_id=tbl.table_id,
-        rows=[list(r) for r in tbl.rows],
-        source_page=tbl.source_page,
-        caption=tbl.caption,
-        has_header=tbl.has_header,
-        col_widths_ratio=list(tbl.col_widths_ratio),
-    )
+    return TableData(table_id=tbl.table_id, rows=[list(r) for r in tbl.rows], source_page=tbl.source_page, caption=tbl.caption, has_header=tbl.has_header, col_widths_ratio=list(tbl.col_widths_ratio))
 
 
 def merge_multipage_tables(tables: Sequence[TableData]) -> List[TableData]:
@@ -196,27 +206,20 @@ def _numeric_columns(table: TableData) -> Dict[int, List[float]]:
 
 
 def _calc_metric(values: Sequence[float], metric: str) -> float:
-    if metric == "sum":
-        return float(sum(values))
-    if metric == "mean":
-        return float(statistics.mean(values))
-    if metric == "median":
-        return float(statistics.median(values))
-    if metric == "min":
-        return float(min(values))
-    if metric == "max":
-        return float(max(values))
-    if metric == "std":
-        return float(statistics.stdev(values)) if len(values) >= 2 else 0.0
-    raise ValueError(f"Unsupported summary metric: {metric!r}")
+    fns = {
+        "sum": lambda vs: float(sum(vs)),
+        "mean": lambda vs: float(statistics.mean(vs)),
+        "median": lambda vs: float(statistics.median(vs)),
+        "min": lambda vs: float(min(vs)),
+        "max": lambda vs: float(max(vs)),
+        "std": lambda vs: float(statistics.stdev(vs)) if len(vs) >= 2 else 0.0,
+    }
+    if metric not in fns:
+        raise ValueError(f"Unsupported summary metric: {metric!r}")
+    return fns[metric](values)
 
 
-def compute_summary_row(
-    table: TableData,
-    metrics: Sequence[str] = ("mean", "std"),
-    *,
-    precision: int = 2,
-) -> TableData:
+def compute_summary_row(table: TableData, metrics: Sequence[str] = ("mean", "std"), *, precision: int = 2) -> TableData:
     """Append descriptive statistics rows for numeric columns without mutating text columns."""
     for m in metrics:
         if m.lower() not in _METRIC_LABELS:
@@ -238,41 +241,59 @@ def compute_summary_row(
     return out
 
 
+def _format_authors_year(low_map: Mapping[str, Any]) -> str:
+    author = low_map.get("author") or low_map.get("authors") or ""
+    year = low_map.get("year") or low_map.get("publication_year") or low_map.get("date") or ""
+    if isinstance(author, (list, tuple)):
+        author = ", ".join(str(a) for a in author if str(a).strip())
+    author_s, year_s = str(author).strip(), str(year).strip()
+    return f"{author_s} ({year_s})" if author_s and year_s else (author_s or year_s)
+
+
+def _format_cite_key_doi(low_map: Mapping[str, Any]) -> str:
+    ck = str(low_map.get("cite_key") or low_map.get("citation_key") or low_map.get("key") or "").strip()
+    doi = str(low_map.get("doi") or "").strip()
+    if ck and doi:
+        return f"{ck} ({doi})"
+    return ck or doi
+
+
 def _extract_record_value(record: Mapping[str, Any], col: str) -> str:
     if col in record:
-        val = record[col]
+        val: Any = record[col]
     else:
         low_map = {str(k).lower(): v for k, v in record.items()}
         slug = re.sub(r"[^a-z0-9]+", "_", col.lower()).strip("_")
         val = low_map.get(col.lower(), low_map.get(slug))
-        if val is None and slug in {"author_year", "citation", "study"}:
-            author = low_map.get("author") or low_map.get("authors") or ""
-            year = low_map.get("year") or low_map.get("date") or ""
-            if isinstance(author, (list, tuple)):
-                author = ", ".join(str(a) for a in author)
-            val = f"{author} ({year})" if author and year else (author or year)
-        elif val is None and slug == "findings":
-            val = low_map.get("key_findings") or low_map.get("results") or ""
-        elif val is None and slug == "method":
-            val = low_map.get("methodology") or low_map.get("approach") or ""
-        elif val is None and slug == "dataset":
-            val = low_map.get("data") or low_map.get("corpus") or ""
+        if val is None and slug in {"author_year", "authors_year", "citation", "study"}:
+            val = _format_authors_year(low_map)
+        elif val is None and slug in {"citation_key_doi", "cite_key_doi", "doi_key"}:
+            val = _format_cite_key_doi(low_map)
+        elif val is None and slug in _FIELD_ALIASES:
+            for alias in _FIELD_ALIASES[slug]:
+                if alias in low_map and low_map[alias] not in (None, ""):
+                    val = low_map[alias]
+                    break
     if val is None:
         return ""
     return ", ".join(str(x) for x in val) if isinstance(val, (list, tuple)) else str(val).strip()
 
 
 def build_literature_matrix(
-    records: Sequence[Mapping[str, Any]],
-    columns: Sequence[str] = ("Author/Year", "Title", "Method", "Dataset", "Findings"),
-    *,
-    table_id: str = "lit_matrix_1",
-    caption: str = "Literature Comparison Matrix",
+    records: Sequence[Mapping[str, Any]], columns: Sequence[str] = ("Author/Year", "Title", "Method", "Dataset", "Findings"),
+    *, table_id: str = "lit_matrix_1", caption: str = "Literature Comparison Matrix",
 ) -> TableData:
     """Build a structured academic literature comparison table from citation records."""
     header = [str(c) for c in columns]
-    rows: List[List[str]] = [header, *([[_extract_record_value(rec, c) for c in header] for rec in records])]
-    return TableData(table_id=table_id, rows=rows, caption=caption, has_header=True)
+    return TableData(table_id=table_id, rows=[header, *([[_extract_record_value(rec, c) for c in header] for rec in records])], caption=caption, has_header=True)
+
+
+def build_literature_review_matrix(
+    entries: Sequence[Mapping[str, Any]], *, columns: Optional[Sequence[str]] = None,
+    table_id: str = "lit_review_matrix", caption: str = "Literature Review Comparison Matrix",
+) -> TableData:
+    """Build an 8-column Literature Review Matrix from citation/study entry dictionaries."""
+    return build_literature_matrix(entries, columns=tuple(columns) if columns else DEFAULT_LITERATURE_MATRIX_COLUMNS, table_id=table_id, caption=caption)
 
 
 def _table_heading_prefix(table_num: int, lang: str) -> str:
@@ -445,28 +466,89 @@ def render_table_docx_xml(
     return "".join(parts)
 
 
-def export_table_xlsx(
-    table: TableData,
-    output_path: Path,
-    *,
-    table_num: int = 1,
-    note: str = "",
-    lang: str = "en",
-    sheet_name: str = "Table",
+def _col_letters(col_idx: int) -> str:
+    letters: List[str] = []
+    n = col_idx
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        letters.append(chr(65 + rem))
+    return "".join(reversed(letters))
+
+
+def _ooxml_rels(target: str, rel_type: str) -> str:
+    return f'{_XML_HDR}<Relationships xmlns="{_RELS_NS}"><Relationship Id="rId1" Type="{rel_type}" Target="{target}"/></Relationships>'
+
+
+def _ooxml_ctypes(overrides: Sequence[Tuple[str, str]]) -> str:
+    ov = "".join(f'<Override PartName="{p}" ContentType="{ct}"/>' for p, ct in overrides)
+    return (
+        f'{_XML_HDR}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        f'<Default Extension="xml" ContentType="application/xml"/>{ov}</Types>'
+    )
+
+
+def _export_table_xlsx_stdlib(
+    table: TableData, out: Path, *, table_num: int = 1, note: str = "", lang: str = "en", sheet_name: str = "Table",
 ) -> Path:
-    """Export an APA 7th formatted Excel `.xlsx` workbook via `openpyxl` with hidden gridlines."""
+    """Pure-Python stdlib ZIP OOXML `.xlsx` writer (fallback when `openpyxl` is absent)."""
+    num_cols = set(_numeric_columns(table).keys())
+    sheet_rows: List[List[Any]] = [[_table_heading_prefix(table_num, lang)]]
+    if table.caption:
+        sheet_rows.append([table.caption])
+    sheet_rows.extend([list(r) for r in table.rows])
+    if note:
+        sheet_rows.append([f"{_note_prefix(lang)} {note}"])
+
+    header_end = (2 if table.caption else 1) + (1 if table.has_header else 0)
+    xml_rows: List[str] = []
+    for r_idx, row in enumerate(sheet_rows, start=1):
+        cells: List[str] = []
+        for c_idx, raw_val in enumerate(row, start=1):
+            ref, val_s = f"{_col_letters(c_idx)}{r_idx}", str(raw_val)
+            parsed = _try_parse_number(val_s) if (r_idx > header_end and (c_idx - 1) in num_cols) else None
+            cells.append(f'<c r="{ref}"><v>{parsed}</v></c>' if parsed is not None else f'<c r="{ref}" t="inlineStr"><is><t>{xml_escape(val_s)}</t></is></c>')
+        xml_rows.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+
+    safe_sheet = xml_escape((sheet_name or "Table")[:31])
+    sheet_xml = (
+        f'{_XML_HDR}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetData>{"".join(xml_rows)}</sheetData></worksheet>'
+    )
+    wb_xml = (
+        f'{_XML_HDR}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        f'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets><sheet name="{safe_sheet}" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    ctypes = _ooxml_ctypes([
+        ("/xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"),
+        ("/xl/worksheets/sheet1.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"),
+    ])
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", ctypes)
+        zf.writestr("_rels/.rels", _ooxml_rels("xl/workbook.xml", _OFFICE_DOC_REL))
+        zf.writestr("xl/workbook.xml", wb_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", _ooxml_rels("worksheets/sheet1.xml", _WORKSHEET_REL))
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return out
+
+
+def export_table_xlsx(
+    table: TableData, output_path: Path, *, table_num: int = 1, note: str = "", lang: str = "en", sheet_name: str = "Table",
+) -> Path:
+    """Export an APA 7th formatted Excel `.xlsx` workbook (`openpyxl` or pure-Python stdlib ZIP OOXML fallback)."""
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
+    if openpyxl is None:
+        return _export_table_xlsx_stdlib(table, out, table_num=table_num, note=note, lang=lang, sheet_name=sheet_name)
     wb = openpyxl.Workbook()
     ws = wb.active
     assert ws is not None
     ws.title = sheet_name[:31] or "Table"
     ws.views.sheetView[0].showGridLines = False
 
-    f_bold = Font(name="Times New Roman", size=11, bold=True)
-    f_ital = Font(name="Times New Roman", size=11, italic=True)
-    f_body = Font(name="Times New Roman", size=11)
-    f_note = Font(name="Times New Roman", size=10, italic=True)
+    f_bold, f_ital = Font(name="Times New Roman", size=11, bold=True), Font(name="Times New Roman", size=11, italic=True)
+    f_body, f_note = Font(name="Times New Roman", size=11), Font(name="Times New Roman", size=10, italic=True)
     thick, thin, empty = Side(style="medium", color="000000"), Side(style="thin", color="000000"), Side(style=None)
 
     cur_row = 1
@@ -480,8 +562,7 @@ def export_table_xlsx(
     col_widths: Dict[int, float] = {}
     if table.rows:
         ncols = len(table.rows[0])
-        header = table.rows[0] if table.has_header else []
-        body = table.rows[1:] if table.has_header else table.rows
+        header, body = (table.rows[0], table.rows[1:]) if table.has_header else ([], table.rows)
         if header:
             for ci, val in enumerate(header, start=1):
                 c = ws.cell(row=cur_row, column=ci, value=val)
@@ -504,3 +585,49 @@ def export_table_xlsx(
         ws.column_dimensions[get_column_letter(ci)].width = min(52.0, max(10.0, width))
     wb.save(out)
     return out
+
+
+def export_table_docx(
+    table: TableData, output_path: Path, *, table_num: int = 1, note: str = "", font_name: str = "Times New Roman", lang: str = "en",
+) -> Path:
+    """Export an APA 7th table into a valid standalone `.docx` OOXML ZIP package."""
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tbl_xml = render_table_docx_xml(table, table_num=table_num, note=note, font_name=font_name, lang=lang)
+    heading = xml_escape(_table_heading_prefix(table_num, lang))
+    cap_p = f"<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>{xml_escape(table.caption)}</w:t></w:r></w:p>" if table.caption else ""
+    note_p = f"<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>{xml_escape(_note_prefix(lang))} </w:t></w:r><w:r><w:t>{xml_escape(note)}</w:t></w:r></w:p>" if note else ""
+    doc_xml = (
+        f'{_XML_HDR}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+        f"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>{heading}</w:t></w:r></w:p>{cap_p}{tbl_xml}{note_p}<w:sectPr/></w:body></w:document>"
+    )
+    ctypes = _ooxml_ctypes([("/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")])
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", ctypes)
+        zf.writestr("_rels/.rels", _ooxml_rels("word/document.xml", _OFFICE_DOC_REL))
+        zf.writestr("word/document.xml", doc_xml)
+    return out
+
+
+def export_literature_matrix(
+    entries: Union[Sequence[Mapping[str, Any]], TableData], out_path: Union[Path, str], fmt: str = "xlsx",
+    *, columns: Optional[Sequence[str]] = None, caption: str = "Literature Review Comparison Matrix",
+    table_num: int = 1, note: str = "", lang: str = "en",
+) -> Path:
+    """Export a Literature Review Matrix to `.xlsx`, `.docx`, `.csv` (UTF-8 BOM), or `.md`."""
+    table = entries if isinstance(entries, TableData) else build_literature_review_matrix(entries, columns=columns, caption=caption)
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    chosen = (fmt or "xlsx").strip().lower().lstrip(".")
+    if chosen == "xlsx":
+        return export_table_xlsx(table, out, table_num=table_num, note=note, lang=lang, sheet_name="LiteratureMatrix")
+    if chosen == "docx":
+        return export_table_docx(table, out, table_num=table_num, note=note, lang=lang)
+    if chosen == "csv":
+        with out.open("w", encoding="utf-8-sig", newline="") as fh:
+            csv.writer(fh).writerows(table.rows)
+        return out
+    if chosen in {"md", "markdown"}:
+        out.write_text(render_table_markdown(table, table_num=table_num, note=note, lang=lang), encoding="utf-8")
+        return out
+    raise ValueError(f"Unsupported literature matrix export format: {fmt!r} (expected xlsx, docx, csv, md)")

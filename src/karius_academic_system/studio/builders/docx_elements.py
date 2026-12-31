@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import struct
 import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape
 
-from karius_academic_system.studio.core.formulas import OMML_NS, latex_to_omml
+from karius_academic_system.studio.core.formulas import (
+    OMML_NS,
+    extract_equation_label,
+    latex_to_omml,
+    sanitize_bookmark_name,
+)
 from karius_academic_system.studio.core.ir import (
     CanonicalDocument,
     DocBlock,
@@ -246,15 +252,32 @@ def _text_para(
     return _para_xml(run, **kwargs)
 
 
-def _equation_block_xml(blk: DocBlock, theme: DocxTheme) -> str:
-    """Render `BlockType.EQUATION` as native editable Word OMML `<m:oMathPara>` with optional equation number."""
+def _extract_block_eq_meta(blk: DocBlock, latex_expr: str) -> Tuple[str, str, str]:
+    """Return `(clean_latex, eq_num, eq_label)` from `FormulaData`, `metadata`/`meta`, and `\\label{...}`."""
     fd = blk.formula_data
-    latex_expr = (fd.latex if fd and fd.latex else blk.text or (fd.raw if fd else "")).strip()
-    eq_num = (fd.equation_number if fd else "").strip()
+    clean_latex, inline_label = extract_equation_label(latex_expr)
+    meta_dict: Dict[str, Any] = {}
+    if isinstance(getattr(blk, "metadata", None), dict):
+        meta_dict.update(blk.metadata)
+    alt_meta = getattr(blk, "meta", None)
+    if isinstance(alt_meta, dict):
+        meta_dict.update(alt_meta)
+    eq_num = ((fd.equation_number if fd else "") or str(meta_dict.get("equation_number") or "")).strip()
+    eq_label = (inline_label or str(meta_dict.get("equation_label") or "")).strip()
+    if eq_label and not eq_num:
+        eq_num = "(1)"
+    return clean_latex, eq_num, eq_label
+
+
+def _equation_block_xml(blk: DocBlock, theme: DocxTheme, *, bookmark_id: Optional[int] = None) -> str:
+    """Render `BlockType.EQUATION` as native editable Word OMML `<m:oMathPara>` (1x3 borderless table when numbered/labeled)."""
+    fd = blk.formula_data
+    raw_latex = (fd.latex if fd and fd.latex else blk.text or (fd.raw if fd else "")).strip()
+    latex_expr, eq_num, eq_label = _extract_block_eq_meta(blk, raw_latex)
     omml_para = _safe_omml_xml(latex_expr, display=True)
     if omml_para is None:
         fallback = (fd.unicode_pretty if fd and fd.unicode_pretty else latex_expr) or blk.text
-        num_suffix = f"   ({eq_num})" if eq_num else ""
+        num_suffix = f"   {eq_num if eq_num.startswith('(') else f'({eq_num})'}" if eq_num else ""
         return _text_para(
             f"{fallback}{num_suffix}",
             theme,
@@ -268,23 +291,35 @@ def _equation_block_xml(blk: DocBlock, theme: DocxTheme) -> str:
         )
 
     math_p = _para_xml(omml_para, align="center", space_before_pt=6.0, space_after_pt=6.0, line_mult=1.2)
-    if not eq_num:
+    if not eq_num and not eq_label:
         return math_p
 
     num_label = eq_num if eq_num.startswith("(") else f"({eq_num})"
-    w_eq, w_num = int(round(13.8 * DXA_PER_CM)), int(round(2.2 * DXA_PER_CM))
+    bm_name = sanitize_bookmark_name(eq_label or f"eq_{num_label.strip('()')}")
+    bm_id = bookmark_id if bookmark_id is not None else (1000 + (zlib.crc32(f"{bm_name}:{num_label}".encode()) % 900000))
+    w_side = int(round(1.6 * DXA_PER_CM))
+    w_mid = int(round(12.8 * DXA_PER_CM))
     no_bdr = (
         "<w:tblBorders>"
         '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/>'
         '<w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
         "</w:tblBorders>"
     )
-    num_p = _text_para(num_label, theme, size_pt=theme.body_size_pt, color_hex=theme.muted_hex, align="right", space_before_pt=6.0, space_after_pt=6.0)
+    num_run = (
+        f'<w:bookmarkStart w:id="{bm_id}" w:name="{escape(bm_name)}"/>'
+        f'<w:r>{_rpr_xml(theme.font_body, size_pt=theme.body_size_pt, color_hex=theme.muted_hex)}'
+        f'<w:t xml:space="preserve">{escape(num_label)}</w:t></w:r>'
+        f'<w:bookmarkEnd w:id="{bm_id}"/>'
+    )
+    num_p = _para_xml(num_run, align="right", space_before_pt=6.0, space_after_pt=6.0)
     return (
-        f'<w:tbl><w:tblPr><w:jc w:val="center"/>{no_bdr}</w:tblPr>'
-        f'<w:tblGrid><w:gridCol w:w="{w_eq}"/><w:gridCol w:w="{w_num}"/></w:tblGrid>'
-        f'<w:tr><w:tc><w:tcPr><w:tcW w:w="{w_eq}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>{math_p}</w:tc>'
-        f'<w:tc><w:tcPr><w:tcW w:w="{w_num}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>{num_p}</w:tc></w:tr></w:tbl>'
+        f'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:jc w:val="center"/>{no_bdr}</w:tblPr>'
+        f'<w:tblGrid><w:gridCol w:w="{w_side}"/><w:gridCol w:w="{w_mid}"/><w:gridCol w:w="{w_side}"/></w:tblGrid>'
+        "<w:tr>"
+        '<w:tc><w:tcPr><w:tcW w:w="500" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr><w:p/></w:tc>'
+        f'<w:tc><w:tcPr><w:tcW w:w="4000" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>{math_p}</w:tc>'
+        f'<w:tc><w:tcPr><w:tcW w:w="500" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>{num_p}</w:tc>'
+        "</w:tr></w:tbl>"
     )
 
 

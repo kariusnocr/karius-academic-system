@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="kas-page" content="docs" />
   <meta name="theme-color" content="#f6f5f1" />
-  <title>Tài liệu KAS v1.1.0 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28 &amp; Plugin API v2.1</title>
+  <title>Tài liệu KAS v1.2.0 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28 &amp; Plugin API v2.1</title>
   <meta name="description" content="Hướng dẫn kết nối nhanh 2 phút cho 7 nền tảng AI, trình khám phá lệnh CLI kas, quy ước Chuẩn V6/V7, cấu hình JSON/TOML cho MCP 2026-07-28, Kho Kinh nghiệm Zero-Leak và Plugin API v2.1 (8 hooks)." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Tài liệu kỹ thuật KAS v1.1.0" />
+  <meta property="og:title" content="Tài liệu kỹ thuật KAS v1.2.0" />
   <meta property="og:description" content="Quickstart 2 phút, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28, Kho Kinh nghiệm Zero-Leak và Plugin API v2.1 (8 hooks, 2 plugin chính thức)." />
   <meta property="og:image" content="https://kariusnocr.github.io/karius-academic-system/assets/og-card.svg" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
@@ -21,7 +21,7 @@
   {
     "@context": "https://schema.org",
     "@type": "TechArticle",
-    "headline": "Karius Academic System (KAS v1.1.0) Documentation",
+    "headline": "Karius Academic System (KAS v1.2.0) Documentation",
     "url": "https://kariusnocr.github.io/karius-academic-system/docs.html"
   }
   </script>
@@ -34,7 +34,7 @@
       <a class="brand" href="index.html">
         <img class="brand-icon" src="assets/icon.svg" alt="KAS logo" width="26" height="26" />
         <span class="brand-name" data-i18n="brand.name">KAS</span>
-        <span class="brand-ver">v1.1.0</span>
+        <span class="brand-ver">v1.2.0</span>
       </a>
       <nav id="primaryNav" class="primary-nav" aria-label="Điều hướng chính" data-i18n-attr="aria-label:a11y.mainNav">
         <a class="nav-link" href="index.html" data-i18n="nav.home">Trang chủ</a>
@@ -72,14 +72,14 @@
 
       <div class="docs-content">
         <section class="docs-section" id="quickstart">
-          <p class="eyebrow" data-i18n="docs.kicker">TÀI LIỆU KỸ THUẬT · KAS v1.1.0</p>
-          <h1 class="docs-h1" data-i18n="docs.h1">Tài liệu Vận hành KAS v1.1.0</h1>
+          <p class="eyebrow" data-i18n="docs.kicker">TÀI LIỆU KỸ THUẬT · KAS v1.2.0</p>
+          <h1 class="docs-h1" data-i18n="docs.h1">Tài liệu Vận hành KAS v1.2.0</h1>
           <p class="docs-p" data-i18n="docs.lead">Tra cứu nhanh lệnh CLI, quy ước Chuẩn V6/V7, cấu hình MCP 2026-07-28 kèm Kho Kinh nghiệm Tích lũy (kas://experience/lessons) và Plugin API v2.1 (8 hooks, 2 plugin chính thức).</p>
           <h2 class="docs-h2" data-i18n="docs.qsTitle">1. Kết nối nhanh trong 2 phút</h2>
           <p class="docs-p" data-i18n="docs.qsDesc">Clone kho Python thuần khiết, chạy connect.py cho 7 nền tảng AI, kiểm tra doctor và khởi tạo chỉ mục SQLite WAL hợp nhất (schema_v1.py).</p>
           <div class="code-block">
             <div class="code-header">
-              <span class="code-lang">Quickstart · KAS v1.1.0</span>
+              <span class="code-lang">Quickstart · KAS v1.2.0</span>
               <button class="copy-btn" type="button" data-copy-target="#qsCode" data-i18n="action.copy">Sao chép</button>
             </div>
             <pre><code id="qsCode">git clone https://github.com/kariusnocr/karius-academic-system.git
@@ -151,7 +151,7 @@ kas vault init "$HOME/TaiLieu" &amp;&amp; kas vault add "Hoc Thuat" "$HOME/TaiLi
 
 class MyAcademicPlugin(KasPlugin):
     name = "my-academic-plugin"
-    version = "1.1.0"
+    version = "1.2.0"
 
     def register_file_parsers(self): ...
     def register_smart_rules(self): ...
@@ -167,15 +167,15 @@ class MyAcademicPlugin(KasPlugin):
         <section class="docs-section" id="faq">
           <h2 class="docs-h2" data-i18n="docs.faqTitle">6. Giấy phép Dual-Track &amp; Câu hỏi thường gặp</h2>
           <details class="accordion-item" open>
-            <summary data-i18n="docs.faq1Q">Giấy phép Dual-Track của KAS v1.1.0 áp dụng ra sao?</summary>
-            <div class="accordion-body"><p data-i18n="docs.faq1A">Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v1.0.0 (Canonical IR 1.0.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.</p></div>
+            <summary data-i18n="docs.faq1Q">Giấy phép Dual-Track của KAS v1.2.0 áp dụng ra sao?</summary>
+            <div class="accordion-body"><p data-i18n="docs.faq1A">Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v1.2.0 (Canonical IR 1.1.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.</p></div>
           </details>
           <details class="accordion-item">
             <summary data-i18n="docs.faq2Q">Tác tử AI gọi MCP có thể làm hỏng tài liệu gốc hoặc lộ bí mật không?</summary>
             <div class="accordion-body"><p data-i18n="docs.faq2A">Không. Cổng MCP mặc định chạy ở chế độ read_only, chặn thoát thư mục bằng VaultRootJail, bọc dữ liệu bằng &lt;untrusted_vault_data&gt; chống IPI 10 ngôn ngữ + BiDi, ghi mcp_audit_log, bảo vệ ghi bằng .kas_quarantine/ + SHA-256 + Undo SQLite, và lọc Kho Kinh nghiệm qua ExperienceSanitizer Zero-Leak.</p></div>
           </details>
           <details class="accordion-item">
-            <summary data-i18n="docs.faq3Q">KAS v1.1.0 chạy trên môi trường nào?</summary>
+            <summary data-i18n="docs.faq3Q">KAS v1.2.0 chạy trên môi trường nào?</summary>
             <div class="accordion-body"><p data-i18n="docs.faq3A">100% thuần Python 3.11+ trên Windows 10/11, macOS và Linux; kết nối trực tiếp vào Antigravity, OpenAI Codex, Claude Code/Desktop, Cursor, Gemini CLI và Windsurf.</p></div>
           </details>
         </section>
@@ -185,7 +185,7 @@ class MyAcademicPlugin(KasPlugin):
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-meta" data-i18n="footer.copyright">© 2026 kariusnocr · KAS v1.1.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.</p>
+      <p class="footer-meta" data-i18n="footer.copyright">© 2027 kariusnocr · KAS v1.2.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.</p>
       <ul class="footer-links">
         <li><a href="https://github.com/kariusnocr/karius-academic-system" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/kariusnocr/karius-academic-system/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.linkReleases">Releases</a></li>

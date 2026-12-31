@@ -156,9 +156,8 @@ def _parse_markdown_frontmatter(text: str) -> Dict[str, str]:
 class ContentAndMetadataProcessor:
     name = "content_metadata"
 
-    def process(self, ctx: NamingContext, opts: PipelineOptions) -> None:
-        if ctx.is_folder or not opts.use_content:
-            return
+    @staticmethod
+    def _load_content_and_record(ctx: NamingContext, opts: PipelineOptions) -> tuple[Optional[Dict[str, Any]], str]:
         rec: Optional[Dict[str, Any]] = None
         text = opts.text_override or ""
         if opts.local_path and opts.local_path.is_file():
@@ -172,27 +171,21 @@ class ContentAndMetadataProcessor:
                     with contextlib.suppress(Exception):
                         text = opts.local_path.read_text(encoding="utf-8", errors="replace")[:12_000]
         if not text and opts.item_id:
-            try:
+            with contextlib.suppress(Exception):
                 from karius_academic_system.media import file_reader as fr
 
                 if cached := fr.load_cached_record(opts.item_id, include_text=True):
                     rec, text = cached, str(cached.get("text") or "")
-            except Exception:
-                pass
             if not text:
-                try:
-                    with sc.StorageDB() as db:
-                        text = "\n".join(str(c.get("text") or "") for c in db.get_doc_chunks(opts.item_id, limit=3))
-                except Exception:
-                    pass
+                with contextlib.suppress(Exception), sc.StorageDB() as db:
+                    text = "\n".join(str(c.get("text") or "") for c in db.get_doc_chunks(opts.item_id, limit=3))
+        return rec, text
 
-        meta = dict((rec or {}).get("metadata") or {})
-        if ctx.ext.lower() in {"md", "txt"} and text:
-            for k, v in _parse_markdown_frontmatter(text).items():
-                meta.setdefault(k, v)
-
+    @staticmethod
+    def _apply_metadata_hints(ctx: NamingContext, meta: Dict[str, Any]) -> None:
         meta_title = str(meta.get("title") or "").strip()
-        if len(meta_title) >= 3 and meta_title.lower() not in {"untitled", "document", "microsoft word"} and (not ctx.title_hint or len(ctx.title_hint) <= 4 or re.match(r"^(?:scan|doc|img|file)\d*$", ctx.title_hint, re.I)):
+        is_generic_hint = not ctx.title_hint or len(ctx.title_hint) <= 4 or bool(re.match(r"^(?:scan|doc|img|file)\d*$", ctx.title_hint, re.I))
+        if len(meta_title) >= 3 and meta_title.lower() not in {"untitled", "document", "microsoft word"} and is_generic_hint:
             ctx.title_hint = meta_title
         ctx.author_hint = ctx.author_hint or str(meta.get("author") or meta.get("creator") or "").strip()
         _apply_date_hint(str(meta.get("date") or meta.get("creation_date") or "").strip(), ctx)
@@ -201,13 +194,20 @@ class ContentAndMetadataProcessor:
         if not ctx.language and (ml := str(meta.get("language") or meta.get("lang") or "").strip()):
             ctx.language = ml[:2].lower()
 
+    def process(self, ctx: NamingContext, opts: PipelineOptions) -> None:
+        if ctx.is_folder or not opts.use_content:
+            return
+        rec, text = self._load_content_and_record(ctx, opts)
+        meta = dict((rec or {}).get("metadata") or {})
+        if ctx.ext.lower() in {"md", "txt"} and text:
+            for k, v in _parse_markdown_frontmatter(text).items():
+                meta.setdefault(k, v)
+        self._apply_metadata_hints(ctx, meta)
         if text:
             ctx.text_snippet = text[:2500]
-            try:
+            with contextlib.suppress(Exception):
                 lang, ctx.keywords = _detect_language_and_keywords(text, meta)
                 ctx.language = lang if lang != "unknown" else ctx.language
-            except Exception:
-                pass
         if meta or text:
             ctx.stages_applied.append(self.name)
 

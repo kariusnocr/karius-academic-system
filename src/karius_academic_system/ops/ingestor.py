@@ -356,6 +356,44 @@ def _ensure_branch_path_on_drive(
     return cur_id
 
 
+def _transfer_ingest_file(step: Dict[str, Any], index: dict, drive: sc.DriveProtocol) -> Dict[str, Any]:
+    kind = step["op"]
+    dpid = _ensure_branch_path_on_drive(drive, index, step["dest_parent_path"])
+    if kind == "copy_remote_file":
+        cid = drive.copy(step["source_id"], step["target_name"], dpid)
+    elif kind == "move_staging_file":
+        drive.move(step["source_id"], dpid)
+        if step["target_name"] != step["source_name"]:
+            drive.rename(step["source_id"], step["target_name"])
+        cid = step["source_id"]
+    else:
+        with tempfile.TemporaryDirectory(prefix="ingest_up_") as td:
+            staged = Path(td) / step["target_name"]
+            staged.write_bytes(Path(step["local_path"]).read_bytes())
+            cid = drive.upload(staged, dpid)
+    if cid:
+        index[step["dest_parent_path"]].setdefault("items", []).append(
+            {"id": cid, "name": step["target_name"], "mimeType": step.get("mimeType", ""), "size": step.get("size"), "modifiedTime": sc.now_utc_iso()}
+        )
+    return {**step, "dest_parent_id": dpid, "created_id": cid, "ts": int(time.time())}
+
+
+def _init_created_tong_quan(drive: sc.DriveProtocol, index: dict, created_branches: Set[str]) -> None:
+    for bp in sorted(created_branches):
+        if not (fid := index.get(bp, {}).get("id")):
+            continue
+        try:
+            tq_id = drive.ensure_folder(sc.TONG_QUAN_FOLDER, fid)
+            ctx = _folder_context_label(bp)
+            doc_name = f"Tổng Quan Hệ Thống - {ctx}.md"
+            with tempfile.TemporaryDirectory(prefix="tq_init_") as td:
+                mf = Path(td) / doc_name
+                mf.write_text(f"# TỔNG QUAN HỆ THỐNG — {ctx.upper()}\n\n- **Nhánh:** `{bp}` | **ID:** `{fid}` | **Ngày:** {sc.today_vn()}\n", encoding="utf-8")
+                sc.publish_file(drive, mf, tq_id, name=doc_name)
+        except sc.DriveError:
+            pass
+
+
 def execute_ingest_plan(plan_bundle: Dict[str, Any], index: dict, drive: Optional[sc.DriveProtocol] = None, init_tong_quan: bool = True) -> Dict[str, Any]:
     """Thực thi kế hoạch nhập dữ liệu mới và cập nhật chỉ mục + `ingest_log.json`."""
     drive = drive or sc.create_drive()
@@ -380,22 +418,7 @@ def execute_ingest_plan(plan_bundle: Dict[str, Any], index: dict, drive: Optiona
                 created_branches.add(step["target_path"])
                 executed.append({**step, "created_id": nid, "ts": int(time.time())})
             elif kind in ("copy_remote_file", "move_staging_file", "upload_local_file"):
-                dpid = _ensure_branch_path_on_drive(drive, index, step["dest_parent_path"])
-                if kind == "copy_remote_file":
-                    cid = drive.copy(step["source_id"], step["target_name"], dpid)
-                elif kind == "move_staging_file":
-                    drive.move(step["source_id"], dpid)
-                    if step["target_name"] != step["source_name"]:
-                        drive.rename(step["source_id"], step["target_name"])
-                    cid = step["source_id"]
-                else:
-                    with tempfile.TemporaryDirectory(prefix="ingest_up_") as td:
-                        staged = Path(td) / step["target_name"]
-                        staged.write_bytes(Path(step["local_path"]).read_bytes())
-                        cid = drive.upload(staged, dpid)
-                if cid:
-                    index[step["dest_parent_path"]].setdefault("items", []).append({"id": cid, "name": step["target_name"], "mimeType": step.get("mimeType", ""), "size": step.get("size"), "modifiedTime": sc.now_utc_iso()})
-                executed.append({**step, "dest_parent_id": dpid, "created_id": cid, "ts": int(time.time())})
+                executed.append(_transfer_ingest_file(step, index, drive))
             elif kind == "archive_ingested_shortcut":
                 sc_dir_id = sc_dir_id or drive.ensure_folder(q_sub.get("redundant_shortcut", "[02] SHORTCUT ĐÃ SAO CHÉP"), sc.quarantine_root_id())
                 drive.move(step["source_id"], sc_dir_id)
@@ -408,18 +431,7 @@ def execute_ingest_plan(plan_bundle: Dict[str, Any], index: dict, drive: Optiona
             failed.append({**step, "error": str(e)[:250]})
 
     if init_tong_quan:
-        for bp in sorted(created_branches):
-            if fid := index.get(bp, {}).get("id"):
-                try:
-                    tq_id = drive.ensure_folder(sc.TONG_QUAN_FOLDER, fid)
-                    ctx = _folder_context_label(bp)
-                    doc_name = f"Tổng Quan Hệ Thống - {ctx}.md"
-                    with tempfile.TemporaryDirectory(prefix="tq_init_") as td:
-                        mf = Path(td) / doc_name
-                        mf.write_text(f"# TỔNG QUAN HỆ THỐNG — {ctx.upper()}\n\n- **Nhánh:** `{bp}` | **ID:** `{fid}` | **Ngày:** {sc.today_vn()}\n", encoding="utf-8")
-                        sc.publish_file(drive, mf, tq_id, name=doc_name)
-                except sc.DriveError:
-                    pass
+        _init_created_tong_quan(drive, index, created_branches)
 
     if executed:
         sc.save_index(index)

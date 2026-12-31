@@ -1,0 +1,20 @@
+{
+  "version": "1.2.0",
+  "cold_import_ms": 0.681,
+  "src_file_count": 177,
+  "src_total_loc": 60372,
+  "src_max_loc": 693,
+  "max_loc_ceiling": 700,
+  "max_cc_ceiling": 15,
+  "mutable_sc_refs": 0,
+  "pytest_count": 392,
+  "mcp_tool_count": 56,
+  "mcp_progressive_bytes": 3070,
+  "docbench_synthetic_passed": 24,
+  "docbench_synthetic_total": 24,
+  "docbench_pass_rate": 1.0,
+  "rag_10k_numpy_p95_ms": 12.063,
+  "rag_vi_combined_mrr10": 1.0,
+  "rag_vi_combined_ndcg10": 1.0,
+  "rag_vi_combined_recall10": 1.0
+}

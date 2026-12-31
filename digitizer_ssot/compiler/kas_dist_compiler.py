@@ -29,8 +29,8 @@ import xml.sax.saxutils as saxutils
 import zipfile
 from typing import Any, Dict, List, Sequence
 
-SSOT_VERSION = "1.1.0"
-CANONICAL_IR_VERSION = "1.0.0"
+SSOT_VERSION = "1.2.0"
+CANONICAL_IR_VERSION = "1.1.0"
 SSOT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = SSOT_ROOT.parent
 DEFAULT_OUT = REPO_ROOT / "dist" / "digitizer_releases"
@@ -52,6 +52,14 @@ def read_ssot_version() -> str:
     return (SSOT_ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 
+def _write_deterministic_zip_entry(zf: zipfile.ZipFile, arcname: str, data: bytes) -> None:
+    zinfo = zipfile.ZipInfo(filename=arcname, date_time=(1980, 1, 1, 0, 0, 0))
+    zinfo.compress_type = zipfile.ZIP_DEFLATED
+    zinfo.create_system = 3
+    zinfo.external_attr = 0o100644 << 16
+    zf.writestr(zinfo, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+
 def _zip_directory(src_dir: pathlib.Path, out_zip: pathlib.Path) -> int:
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     files = sorted(
@@ -60,12 +68,7 @@ def _zip_directory(src_dir: pathlib.Path, out_zip: pathlib.Path) -> int:
     )
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for f in files:
-            arcname = f.relative_to(src_dir).as_posix()
-            zinfo = zipfile.ZipInfo(filename=arcname, date_time=(1980, 1, 1, 0, 0, 0))
-            zinfo.compress_type = zipfile.ZIP_DEFLATED
-            zinfo.create_system = 3
-            zinfo.external_attr = 0o100644 << 16
-            zf.writestr(zinfo, f.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            _write_deterministic_zip_entry(zf, f.relative_to(src_dir).as_posix(), f.read_bytes())
     with zipfile.ZipFile(out_zip, "r") as zf:
         bad = zf.testzip()
         if bad:
@@ -151,7 +154,7 @@ def _build_text_prompts(version: str) -> Dict[str, str]:
 
     standard = (
         f"# KAS Digitizer Studio v{version} — Standard Faithful Preservation & Adaptive Prompt\n\n"
-        "Tiến hành lập kế hoạch và số hóa – làm sạch – chuẩn hóa – chuyển đổi định dạng tài liệu theo chuẩn KAS Canonical IR v1.0.0:\n\n"
+        f"Tiến hành lập kế hoạch và số hóa – làm sạch – chuẩn hóa – chuyển đổi định dạng tài liệu theo chuẩn KAS Canonical IR v{CANONICAL_IR_VERSION} (tương thích ngược v1.0.0):\n\n"
         "## 1. Kiểm tra năng lực nền tảng & Chẩn đoán 9 mã trở ngại (Runtime Honesty)\n"
         "Trước khi xử lý, báo cáo rõ năng lực thật trên host (đọc PDF/ảnh/âm thanh/video, chạy Python sandbox, xuất .docx/.pdf/.pptx), "
         "lập **Dự toán chi phí token + phân rã đơn vị (`unit_01..unit_NN`)**. Khi gặp trở ngại kỹ thuật hoặc thiếu ngữ cảnh, phân loại theo 9 mã có chứng cứ "
@@ -243,10 +246,10 @@ def _write_minimal_academic_docx(out_path: pathlib.Path, title: str, paragraphs:
         "</Relationships>"
     )
 
-    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", content_types)
-        zf.writestr("_rels/.rels", root_rels)
-        zf.writestr("word/document.xml", document_xml)
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        _write_deterministic_zip_entry(zf, "[Content_Types].xml", content_types.encode("utf-8"))
+        _write_deterministic_zip_entry(zf, "_rels/.rels", root_rels.encode("utf-8"))
+        _write_deterministic_zip_entry(zf, "word/document.xml", document_xml.encode("utf-8"))
 
 
 def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[str, Any]:
@@ -283,10 +286,14 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
         agg_zip = skills_out / f"kas-digitizer-studio-2-editions-{version}.zip"
         with zipfile.ZipFile(agg_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
             for ez in edition_zips:
-                zf.write(ez, ez.name)
-            zf.write(SSOT_ROOT / "LICENSE-NOTICE.md", "LICENSE-NOTICE.md")
-            zf.write(SSOT_ROOT / "README.md", "README.md")
-            zf.write(SSOT_ROOT / "integrations" / "adaptive-intelligence" / "INTEGRATION.md", "INTEGRATION.md")
+                _write_deterministic_zip_entry(zf, ez.name, ez.read_bytes())
+            _write_deterministic_zip_entry(zf, "LICENSE-NOTICE.md", (SSOT_ROOT / "LICENSE-NOTICE.md").read_bytes())
+            _write_deterministic_zip_entry(zf, "README.md", (SSOT_ROOT / "README.md").read_bytes())
+            _write_deterministic_zip_entry(
+                zf,
+                "INTEGRATION.md",
+                (SSOT_ROOT / "integrations" / "adaptive-intelligence" / "INTEGRATION.md").read_bytes(),
+            )
         artifacts["channel2_skill_aggregate"] = {
             "path": agg_zip.relative_to(out_dir).as_posix(),
             "sha256": sha256_file(agg_zip),
@@ -354,13 +361,17 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
 
     starter_zip = files_out / f"KAS_Agent_Starter_Bundle_v{version}.zip"
     with zipfile.ZipFile(starter_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        zf.write(master_md, master_md.name)
-        zf.write(master_docx, master_docx.name)
-        zf.write(master_json, master_json.name)
-        zf.write(SSOT_ROOT / "LICENSE-NOTICE.md", "LICENSE-NOTICE.md")
-        zf.write(SSOT_ROOT / "integrations" / "adaptive-intelligence" / "INTEGRATION.md", "INTEGRATION.md")
-        zf.write(SSOT_ROOT / "subprograms_core" / "kas_project_bootstrap.py", "kas_project_bootstrap.py")
+        for arc, fpath in (
+            (master_md.name, master_md),
+            (master_docx.name, master_docx),
+            (master_json.name, master_json),
+            ("LICENSE-NOTICE.md", SSOT_ROOT / "LICENSE-NOTICE.md"),
+            ("INTEGRATION.md", SSOT_ROOT / "integrations" / "adaptive-intelligence" / "INTEGRATION.md"),
+            ("kas_project_bootstrap.py", SSOT_ROOT / "subprograms_core" / "kas_project_bootstrap.py"),
+        ):
+            _write_deterministic_zip_entry(zf, arc, fpath.read_bytes())
         for sname in (
+            "digitizer-ir-v1.1.schema.json",
             "digitizer-ir-v1.0.schema.json",
             "digitizer-ir-v2.3.schema.json",
             "digitizer-ir-v2.2.schema.json",
@@ -372,7 +383,7 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
             "security-invariants-v1.json",
             "security-invariants-v1.schema.json",
         ):
-            zf.write(SSOT_ROOT / "schemas" / sname, f"schemas/{sname}")
+            _write_deterministic_zip_entry(zf, f"schemas/{sname}", (SSOT_ROOT / "schemas" / sname).read_bytes())
 
     for key, fpath in (
         ("channel4_master_md", master_md),
@@ -435,9 +446,10 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Compile KAS Digitizer Studio SSOT into all 4 delivery channels.")
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="Output directory (default: dist/digitizer_releases)")
+    ap.add_argument("--build", action="store_true", help="Build all 4 deterministic distribution channels (default behavior)")
     ap.add_argument("--verify", action="store_true", help="Run structural and budget verification gates")
     args = ap.parse_args(list(argv) if argv is not None else None)
-    summary = compile_all_channels(pathlib.Path(args.out), verify=args.verify)
+    summary = compile_all_channels(pathlib.Path(args.out), verify=bool(args.verify))
     # Double-check zero leaked absolute paths in compiled release manifest.
     serialized = json.dumps(summary, indent=2, ensure_ascii=False)
     if re.search(r"/(?:home|Users)/", serialized):

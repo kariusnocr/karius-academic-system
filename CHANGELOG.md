@@ -4,6 +4,39 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ---
 
+## [1.2.0] - 2027-01-01 (Publication-Grade OMML v2, 16 Output Formats, Translation Memory, Slide-Align, OpenAlex Graph & Tier W2 Web Release)
+
+### WP-2.1 — Word OOXML OMML v2 & Scientific Dimensional Fidelity (`ADR-008`)
+- Nâng cấp `studio/core/formulas.py` hỗ trợ phương trình nhiều dòng (`\begin{align}`, `\begin{cases}`) qua `<m:eqArr>` + `<m:eqArrPr>`, ký hiệu Dirac bra-ket / tensor, và kiểm định thứ nguyên đơn vị SI (`check_si_dimensions` qua CLI `kas studio formula --check-si` & MCP `kas_studio_formula`).
+- Nâng cấp `studio/builders/docx_elements.py` sinh bảng đánh số phương trình chuẩn xuất bản 1 hàng x 3 cột không viền (`17% / 70% / 13%`, căn phải kèm `<w:bookmarkStart>` cho `\eqref`) tương thích đồng nhất Microsoft Word và LibreOffice Writer.
+
+### WP-2.2 — Lazy MIT/Apache OCR & Math Adapters + Page-Level PDF Hybrid Router
+- Tích hợp adapter nạp lười giấy phép MIT/Apache-2.0 cho **`Granite-Docling-258M`** (tài liệu 2 cột/bảng biểu) và **`UniMERNet`** (ảnh công thức scan/viết tay), đi kèm optional extra `ocr-vlm` (0 phụ thuộc AGPL/GPL).
+- Bổ sung bộ định tuyến PDF cấp từng trang (`text` / `OCR` / `VLM` / `HTR`) chỉ gọi mô hình thị giác trên các trang thiếu lớp chữ hoặc chứa công thức/ảnh phức tạp.
+
+### WP-2.3 — SQLite `translation_memory` & Cross-Paragraph Context Window
+- Thêm bảng cộng thêm không phá hủy `translation_memory` vào `store/schema_v1.py` khóa theo `(source_sha256, src_lang, dst_lang, glossary_hash)` giúp tra cứu tái dùng O(1) kết hợp cửa sổ ngữ cảnh thuật ngữ liên đoạn qua cờ `kas studio translate --use-tm` và MCP `kas_studio_translate`.
+
+### WP-2.4 — Slide-to-Transcript Alignment, Dual `.srt`/`.vtt` Subtitles & Optional `SenseVoice`
+- Bổ sung `studio/audio/slide_align.py` khớp slide PDF/PPTX vào mốc `[HH:MM:SS]` trong biên bản gỡ băng, xuất phụ đề song ngữ `.srt`/`.vtt` (`--translate-to`, `--dual-subtitles`), phục chế âm thanh lưu trữ FFmpeg + ẩn danh `--anonymize-pii`, và adapter nạp lười **`SenseVoice`/`FunASR`** (MIT/Apache-2.0) cho âm thanh CJK.
+
+### WP-2.5 — OpenAlex 50-DOI Citation Graph (`citation_edges`), Literature Matrix & Visuals+
+- Thêm bảng cộng thêm `citation_edges` và luồng làm giàu trích dẫn theo lô 50 DOI/request trên OpenAlex (`ops/citations.py`, `kas_citations_manage` `enrich_graph` / `literature_matrix`) cùng xuất **Literature Review Matrix** (`.xlsx`/`.docx`).
+- Mở rộng `studio/visuals/{diagrams,charts}.py` lên `7` loại sơ đồ (thêm `sequenceDiagram`, `erDiagram`, `gantt`) và `10` loại biểu đồ khoa học (thêm `box_plot`, `error_bar`, `stacked_bar`, `forest_plot`, `radar`) sử dụng bảng màu chuẩn tiếp cận **Okabe-Ito** (`WCAG 2.2 AA`).
+
+### WP-2.6 — `KAS-VN-DocBench Real`, `100k` int8 RAG Benchmark, `SSOT v1.2.0` (`IR 1.1.0`) & `CC <= 15` Ratchet
+- Mở rộng kiểm chuẩn thực nghiệm `KAS-VN-DocBench Real` và `benchmarks/rag_scale_bench.py` với lượng tử hóa vector `int8` quy mô `100k` chunks (`p95 < 25 ms`).
+- Nâng cấp Track-2 `digitizer_ssot/` lên **`v1.2.0` / Canonical IR `1.1.0`** và khóa một chiều trần độ phức tạp vòng lặp CI từ `CC <= 18` xuống **`CC <= 15`** (`pyproject.toml`, `scripts/verify_security_gate.py`, `scripts/evaluate_release.py`).
+
+### WP-2.7 — 16+ Canonical Output Formats, `odt` Publisher, JATS/TEI XML, Anti-Zip-Bomb ZIP & `16/16` QA Verifiers
+- Hoàn thiện đủ `16+` định dạng đầu ra (`docx`, `pdf`, `pdf_a`, `html`, `md`, `xlsx`, `csv`/`tsv` UTF-8 BOM, `bib`, `ris`, `csl_json`, `pptx`, `epub`, `tex`, `odt` trong `kas-plugin-publishers`, `srt`, `vtt`, `second_brain`) cùng `16/16` trình kiểm định `verify_*` trong `studio/pipelines/qa.py`.
+- Bổ sung bộ đọc JATS/TEI XML và giải nén hộp cát đệ quy `.zip` chống Zip-Bomb & Path Traversal trong `studio/ingestors/universal_ingestor.py`.
+
+### WP-2.8 — Tier W2 Optional Playwright JS Browser & Archival Snapshots
+- Triển khai tầng `W2` nạp lười (`studio/ingestors/web/browser.py`, extra `[web-js]` `playwright>=1.45.0` Apache-2.0) hỗ trợ tự phát hiện SPA, chặn tài nguyên rác, trích công thức KaTeX/MathJax, điều hướng đọc-chỉ nhiều bước và lưu bản chụp lưu trữ **MHTML/HTML + `SHA-256`** chống link rot.
+
+---
+
 ## [1.1.0] - 2026-12-31 (Hardening, Multimodal Audio/Content, Adaptive Pre-Flight, Token & Web Research Release)
 
 ### WP-1.1 — Architectural Purity: 0 Mutable `sc.*` Globals & `<= 700 LOC` Ceiling

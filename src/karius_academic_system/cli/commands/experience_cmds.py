@@ -102,85 +102,101 @@ def _handle_drafts(store: ExperienceStore, args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_init(store: ExperienceStore, args: argparse.Namespace) -> int:
+    res = store.init_store(seed_genesis=not args.no_genesis)
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[EXPERIENCE] Khởi tạo thành công tại {res['experience_dir']} ({res['record_count']} bản ghi).")
+    return 0
+
+
+def _handle_add(store: ExperienceStore, args: argparse.Namespace) -> int:
+    res = store.add_record(
+        args.category,
+        args.title,
+        args.body,
+        tags=_csv_items(args.tags),
+        applies_to=_csv_items(args.applies_to),
+        confidence=args.confidence,
+        status=args.status,
+    )
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[EXPERIENCE] Đã lưu `{res['record_id']}` -> {res['rel_path']} (redactions={res['redactions_applied']}).")
+    return 0
+
+
+def _handle_get(store: ExperienceStore, args: argparse.Namespace) -> int:
+    rec = store.get_record(args.record_id)
+    if rec is None:
+        sc.log(f"[LỖI] Không tìm thấy bản ghi `{args.record_id}`.")
+        return 1
+    if args.as_json:
+        print(json.dumps({"ok": True, "record": rec.to_dict()}, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[{rec.category}] {rec.title} ({rec.record_id})\n{rec.body}")
+    return 0
+
+
+def _handle_list(store: ExperienceStore, args: argparse.Namespace) -> int:
+    recs = store.list_records(category=args.category, status=args.status, limit=args.limit)
+    if args.as_json:
+        print(json.dumps({"ok": True, "count": len(recs), "records": [r.to_dict() for r in recs]}, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[EXPERIENCE] {len(recs)} bản ghi:")
+        for r in recs:
+            sc.log(f"  - [{r.category}] {r.record_id} | {r.title} ({r.status})")
+    return 0
+
+
+def _handle_search(store: ExperienceStore, args: argparse.Namespace) -> int:
+    hits = store.search(args.query, category=args.category, limit=args.limit, status=args.status)
+    if args.as_json:
+        print(json.dumps({"ok": True, "count": len(hits), "results": hits}, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[EXPERIENCE] Tìm thấy {len(hits)} kết quả cho `{args.query}`:")
+        for h in hits:
+            sc.log(f"  - [{h['category']}] {h['record_id']} | {h['title']}")
+    return 0
+
+
+def _handle_sync(store: ExperienceStore, args: argparse.Namespace) -> int:
+    res = store.sync_with_remote(remote_uri=args.remote, direction=args.direction, dry_run=not args.execute)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res.get("ok") else 1
+
+
+def _handle_export(store: ExperienceStore, args: argparse.Namespace) -> int:
+    res = store.export_bundle(args.output)
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[EXPERIENCE] Đã xuất {res['exported_count']} bản ghi ra {res['output_path']}.")
+    return 0
+
+
+_ACTION_HANDLERS = {
+    "init": _handle_init,
+    "add": _handle_add,
+    "get": _handle_get,
+    "list": _handle_list,
+    "search": _handle_search,
+    "sync": _handle_sync,
+    "export": _handle_export,
+    "drafts": _handle_drafts,
+}
+
+
 def cmd_experience(argv: List[str]) -> int:
     args = _build_parser().parse_args(argv)
     store = ExperienceStore(
         experience_dir=args.experience_dir or None,
         cache_dir=args.cache_dir or None,
     )
-
-    if args.action == "init":
-        res = store.init_store(seed_genesis=not args.no_genesis)
-        if args.as_json:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"[EXPERIENCE] Khởi tạo thành công tại {res['experience_dir']} ({res['record_count']} bản ghi).")
-        return 0
-
-    if args.action == "add":
-        res = store.add_record(
-            args.category,
-            args.title,
-            args.body,
-            tags=_csv_items(args.tags),
-            applies_to=_csv_items(args.applies_to),
-            confidence=args.confidence,
-            status=args.status,
-        )
-        if args.as_json:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"[EXPERIENCE] Đã lưu `{res['record_id']}` -> {res['rel_path']} (redactions={res['redactions_applied']}).")
-        return 0
-
-    if args.action == "get":
-        rec = store.get_record(args.record_id)
-        if rec is None:
-            sc.log(f"[LỖI] Không tìm thấy bản ghi `{args.record_id}`.")
-            return 1
-        if args.as_json:
-            print(json.dumps({"ok": True, "record": rec.to_dict()}, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"[{rec.category}] {rec.title} ({rec.record_id})\n{rec.body}")
-        return 0
-
-    if args.action == "list":
-        recs = store.list_records(category=args.category, status=args.status, limit=args.limit)
-        if args.as_json:
-            print(json.dumps({"ok": True, "count": len(recs), "records": [r.to_dict() for r in recs]}, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"[EXPERIENCE] {len(recs)} bản ghi:")
-            for r in recs:
-                sc.log(f"  - [{r.category}] {r.record_id} | {r.title} ({r.status})")
-        return 0
-
-    if args.action == "search":
-        hits = store.search(args.query, category=args.category, limit=args.limit, status=args.status)
-        if args.as_json:
-            print(json.dumps({"ok": True, "count": len(hits), "results": hits}, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"[EXPERIENCE] Tìm thấy {len(hits)} kết quả cho `{args.query}`:")
-            for h in hits:
-                sc.log(f"  - [{h['category']}] {h['record_id']} | {h['title']}")
-        return 0
-
-    if args.action == "sync":
-        res = store.sync_with_remote(remote_uri=args.remote, direction=args.direction, dry_run=not args.execute)
-        print(json.dumps(res, ensure_ascii=False, indent=2))
-        return 0 if res.get("ok") else 1
-
-    if args.action == "export":
-        res = store.export_bundle(args.output)
-        if args.as_json:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"[EXPERIENCE] Đã xuất {res['exported_count']} bản ghi ra {res['output_path']}.")
-        return 0
-
-    if args.action == "drafts":
-        return _handle_drafts(store, args)
-
-    return 1
+    handler = _ACTION_HANDLERS.get(args.action)
+    return handler(store, args) if handler is not None else 1
 
 
 __all__ = ["cmd_experience"]

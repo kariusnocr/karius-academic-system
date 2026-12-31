@@ -495,6 +495,74 @@ def normalize_text(
     return s, stats
 
 
+_SKIP_NORMALIZE_BLOCK_TYPES = frozenset(
+    {BlockType.CODE, BlockType.EQUATION, BlockType.MEDIA, BlockType.PAGE_BREAK, BlockType.SLIDE_BREAK, BlockType.DIVIDER}
+)
+
+
+def _resolve_normalize_mode(doc: CanonicalDocument, mode: str) -> str:
+    if mode != "auto":
+        return mode
+    src_t = (doc.metadata.source_type or "").lower()
+    if "audio" in src_t or "transcript" in src_t:
+        return "asr"
+    if "handwriting" in src_t or "htr" in src_t:
+        return "htr"
+    if "pdf" in src_t or "image" in src_t or "ocr" in src_t:
+        return "ocr"
+    return "generic"
+
+
+def _normalize_doc_block(
+    blk: DocBlock,
+    *,
+    eff_mode: str,
+    remove_asr_fillers: bool,
+    custom_replacements: Optional[Sequence[Tuple[str, str]]],
+    eff_lex: Optional[PersonalLexicon],
+    report: NormalizationReport,
+) -> DocBlock:
+    if blk.block_type in _SKIP_NORMALIZE_BLOCK_TYPES:
+        return blk
+    is_head = blk.block_type in BlockType.HEADING_TYPES
+    if blk.table_data is not None:
+        new_rows: List[List[str]] = []
+        for row in blk.table_data.rows:
+            norm_row: List[str] = []
+            for cell in row:
+                nc, st = normalize_text(cell, mode=eff_mode, remove_asr_fillers=remove_asr_fillers, custom_replacements=custom_replacements, lexicon=eff_lex, audit_log=report.sample_repairs)
+                _accumulate(report, st)
+                norm_row.append(nc)
+            new_rows.append(norm_row)
+        blk.table_data.rows = new_rows
+        if blk.table_data.caption:
+            blk.table_data.caption, st = normalize_text(blk.table_data.caption, mode=eff_mode, is_heading=True, lexicon=eff_lex)
+            _accumulate(report, st)
+        report.blocks_processed += 1
+        return blk
+    if blk.runs:
+        new_runs: List[InlineRun] = []
+        for r in blk.runs:
+            if r.code or r.footnote_ref:
+                new_runs.append(r)
+                continue
+            nt, st = normalize_text(r.text, mode=eff_mode, is_heading=is_head, remove_asr_fillers=remove_asr_fillers, custom_replacements=custom_replacements, lexicon=eff_lex, audit_log=report.sample_repairs)
+            lead = " " if r.text.startswith(" ") and not nt.startswith(" ") else ""
+            trail = " " if r.text.endswith(" ") and not nt.endswith(" ") else ""
+            r.text = f"{lead}{nt}{trail}"
+            _accumulate(report, st)
+            new_runs.append(r)
+        blk.runs = new_runs
+        blk.text = "".join(r.text for r in new_runs).strip()
+        report.blocks_processed += 1
+        return blk
+    norm_txt, st = normalize_text(blk.text, mode=eff_mode, is_heading=is_head, remove_asr_fillers=remove_asr_fillers, custom_replacements=custom_replacements, lexicon=eff_lex, audit_log=report.sample_repairs)
+    blk.text = norm_txt
+    _accumulate(report, st)
+    report.blocks_processed += 1
+    return blk
+
+
 def normalize_document(
     doc: CanonicalDocument,
     *,
@@ -506,113 +574,27 @@ def normalize_document(
 ) -> Tuple[CanonicalDocument, NormalizationReport]:
     """Chuẩn hóa toàn bộ một `CanonicalDocument` (bảo toàn code/equation nguyên gốc)."""
     eff_lex = lexicon
-    if eff_lex is None and use_default_lexicon:
-        default_p = get_default_lexicon_path()
-        if default_p.is_file():
-            eff_lex = PersonalLexicon(default_p)
-
-    eff_mode = mode
-    if eff_mode == "auto":
-        src_t = (doc.metadata.source_type or "").lower()
-        if "audio" in src_t or "transcript" in src_t:
-            eff_mode = "asr"
-        elif "handwriting" in src_t or "htr" in src_t:
-            eff_mode = "htr"
-        elif "pdf" in src_t or "image" in src_t or "ocr" in src_t:
-            eff_mode = "ocr"
-        else:
-            eff_mode = "generic"
-
+    if eff_lex is None and use_default_lexicon and (default_p := get_default_lexicon_path()).is_file():
+        eff_lex = PersonalLexicon(default_p)
+    eff_mode = _resolve_normalize_mode(doc, mode)
     report = NormalizationReport(mode=eff_mode)
-    new_blocks: List[DocBlock] = []
-
-    for blk in doc.blocks:
-        if blk.block_type in {BlockType.CODE, BlockType.EQUATION, BlockType.MEDIA, BlockType.PAGE_BREAK, BlockType.SLIDE_BREAK, BlockType.DIVIDER}:
-            new_blocks.append(blk)
-            continue
-
-        is_head = blk.block_type in BlockType.HEADING_TYPES
-        if blk.table_data is not None:
-            new_rows: List[List[str]] = []
-            for row in blk.table_data.rows:
-                norm_row: List[str] = []
-                for cell in row:
-                    nc, st = normalize_text(
-                        cell,
-                        mode=eff_mode,
-                        remove_asr_fillers=remove_asr_fillers,
-                        custom_replacements=custom_replacements,
-                        lexicon=eff_lex,
-                        audit_log=report.sample_repairs,
-                    )
-                    _accumulate(report, st)
-                    norm_row.append(nc)
-                new_rows.append(norm_row)
-            blk.table_data.rows = new_rows
-            if blk.table_data.caption:
-                blk.table_data.caption, st = normalize_text(blk.table_data.caption, mode=eff_mode, is_heading=True, lexicon=eff_lex)
-                _accumulate(report, st)
-            report.blocks_processed += 1
-            new_blocks.append(blk)
-            continue
-
-        if blk.runs:
-            new_runs: List[InlineRun] = []
-            for r in blk.runs:
-                if r.code or r.footnote_ref:
-                    new_runs.append(r)
-                else:
-                    nt, st = normalize_text(
-                        r.text,
-                        mode=eff_mode,
-                        is_heading=is_head,
-                        remove_asr_fillers=remove_asr_fillers,
-                        custom_replacements=custom_replacements,
-                        lexicon=eff_lex,
-                        audit_log=report.sample_repairs,
-                    )
-                    # Giữ khoảng trắng đầu/cuối run để không dính chữ giữa các run
-                    lead = " " if r.text.startswith(" ") and not nt.startswith(" ") else ""
-                    trail = " " if r.text.endswith(" ") and not nt.endswith(" ") else ""
-                    r.text = f"{lead}{nt}{trail}"
-                    _accumulate(report, st)
-                    new_runs.append(r)
-            blk.runs = new_runs
-            blk.text = "".join(r.text for r in new_runs).strip()
-            report.blocks_processed += 1
-            new_blocks.append(blk)
-            continue
-
-        norm_txt, st = normalize_text(
-            blk.text,
-            mode=eff_mode,
-            is_heading=is_head,
+    doc.blocks = [
+        _normalize_doc_block(
+            blk,
+            eff_mode=eff_mode,
             remove_asr_fillers=remove_asr_fillers,
             custom_replacements=custom_replacements,
-            lexicon=eff_lex,
-            audit_log=report.sample_repairs,
+            eff_lex=eff_lex,
+            report=report,
         )
-        blk.text = norm_txt
-        _accumulate(report, st)
-        report.blocks_processed += 1
-        new_blocks.append(blk)
-
+        for blk in doc.blocks
+    ]
     for fn in doc.footnotes:
         fn.text, st = normalize_text(fn.text, mode=eff_mode, lexicon=eff_lex, audit_log=report.sample_repairs)
         _accumulate(report, st)
-
     for seg in doc.transcript_segments:
-        seg.text, st = normalize_text(
-            seg.text,
-            mode="asr",
-            remove_asr_fillers=remove_asr_fillers,
-            custom_replacements=custom_replacements,
-            lexicon=eff_lex,
-            audit_log=report.sample_repairs,
-        )
+        seg.text, st = normalize_text(seg.text, mode="asr", remove_asr_fillers=remove_asr_fillers, custom_replacements=custom_replacements, lexicon=eff_lex, audit_log=report.sample_repairs)
         _accumulate(report, st)
-
-    doc.blocks = new_blocks
     return doc, report
 
 

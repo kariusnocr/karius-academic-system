@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xml:lang="vi">
+  <front>
+    <journal-meta>
+      <journal-title-group>
+        <journal-title>Tạp chí Khoa học tính toán Việt Nam</journal-title>
+      </journal-title-group>
+    </journal-meta>
+    <article-meta>
+      <article-id pub-id-type="doi">10.5555/kas.2026.0120</article-id>
+      <title-group>
+        <article-title>Mô phỏng động lực học lượng tử và kiểm định đơn vị SI</article-title>
+      </title-group>
+      <contrib-group>
+        <contrib contrib-type="author">
+          <name>
+            <surname>Nguyễn</surname>
+            <given-names>Minh Khoa</given-names>
+          </name>
+        </contrib>
+        <contrib contrib-type="author">
+          <name>
+            <surname>Trần</surname>
+            <given-names>Thu Hà</given-names>
+          </name>
+        </contrib>
+      </contrib-group>
+      <pub-date>
+        <year>2026</year>
+        <month>12</month>
+        <day>15</day>
+      </pub-date>
+      <abstract>
+        <p>Nghiên cứu trình bày mô hình toán học chuẩn hóa công thức OMML v2 và kiểm tra nhất quán thứ nguyên SI cho văn bản khoa học tiếng Việt.</p>
+      </abstract>
+      <kwd-group>
+        <kwd>OMML v2</kwd>
+        <kwd>SI dimensions</kwd>
+        <kwd>Vietnamese STEM</kwd>
+      </kwd-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec>
+      <title>Phương pháp mô phỏng</title>
+      <p>Trạng thái lượng tử được tính toán tại nhiệt độ 300 K với bước thời gian 5 ms và độ phân giải năng lượng 12.5 kJ/mol.</p>
+      <disp-formula id="eq1">
+        <tex-math>E^{2} = (pc)^{2} + (m_{0} c^{2})^{2}</tex-math>
+      </disp-formula>
+      <table-wrap id="tbl1">
+        <label>Bảng 1</label>
+        <caption><p>Thông số chuẩn hóa thực nghiệm</p></caption>
+        <table>
+          <thead>
+            <tr><th>Đại lượng</th><th>Giá trị</th><th>Đơn vị SI</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Gia tốc trọng trường</td><td>9.8</td><td>m·s⁻²</td></tr>
+            <tr><td>Áp suất buồng đo</td><td>50</td><td>kPa</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+  <back>
+    <ref-list>
+      <ref id="ref1">
+        <element-citation publication-type="journal">
+          <person-group person-group-type="author">
+            <name><surname>Einstein</surname><given-names>Albert</given-names></name>
+          </person-group>
+          <article-title>Ist die Trägheit eines Körpers von seinem Energieinhalt abhängig?</article-title>
+          <source>Annalen der Physik</source>
+          <year>1905</year>
+          <pub-id pub-id-type="doi">10.1002/andp.19053231314</pub-id>
+        </element-citation>
+      </ref>
+    </ref-list>
+  </back>
+</article>

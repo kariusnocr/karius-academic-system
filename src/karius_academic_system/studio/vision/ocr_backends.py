@@ -3,22 +3,27 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from karius_academic_system.studio.core.engines import detect_tesseract_languages, find_cli_tool, has_python_module
 from karius_academic_system.studio.core.formulas import (
     detect_formula_domain,
+    extract_formulas_from_text,
     extract_si_units,
     latex_to_mathml,
     latex_to_unicode_pretty,
+    mask_formulas,
+    restore_formulas,
     validate_formula,
 )
 from karius_academic_system.studio.core.ir import BlockType, DocBlock, FormulaData
@@ -409,3 +414,186 @@ def make_searchable_pdfa(
         return {"ok": False, "engine": "ocrmypdf", "input_path": str(src), "output_path": str(out_path), "error": f"Quá thời gian xử lý OCRmyPDF ({timeout}s)."}
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# Lazy MIT/Apache Optional OCR & Formula Adapters (`granite_docling`, `unimernet`)
+_GRANITE_DEFAULT_MODEL = "ibm-granite/granite-docling-258M"
+_UNIMERNET_DEFAULT_MODEL = "wanderkid/unimernet_base"
+_GRANITE_INSTALL_HINT = "pip install docling transformers"
+_UNIMERNET_INSTALL_HINT = "pip install unimernet torch"
+
+
+def _spec_installed(module_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except Exception:
+        return False
+
+
+def is_granite_docling_available() -> bool:
+    """Return True when optional Apache-2.0/MIT Granite-Docling runtime (`docling` or `transformers`) is installed."""
+    return _spec_installed("docling") or _spec_installed("transformers")
+
+
+def is_unimernet_available() -> bool:
+    """Return True when optional Apache-2.0/MIT UniMERNet runtime (`unimernet` + `torch`) is installed."""
+    return _spec_installed("unimernet") and _spec_installed("torch")
+
+
+def _nfc_safe_text(text: str) -> str:
+    """Normalize prose to NFC while preserving formulas/SI symbols intact (never applies NFKC)."""
+    if not text:
+        return ""
+    masked, mapping = mask_formulas(text)
+    return restore_formulas(unicodedata.normalize("NFC", masked), mapping)
+
+
+def _strip_latex_delimiters(raw: str) -> str:
+    s = unicodedata.normalize("NFC", (raw or "").strip())
+    for left, right in (("$$", "$$"), (r"\[", r"\]"), (r"\(", r"\)"), ("$", "$")):
+        if s.startswith(left) and s.endswith(right) and len(s) >= len(left) + len(right):
+            return s[len(left) : -len(right)].strip()
+    return s
+
+
+def _invoke_optional_runner(runner: Callable[..., Any], image_path: Path, **kwargs: Any) -> Any:
+    try:
+        return runner(image_path, **kwargs)
+    except TypeError:
+        return runner(image_path)
+
+
+def _blocks_from_structured_text(text: str) -> List[Dict[str, Any]]:
+    blocks: List[Dict[str, Any]] = []
+    for part in (c.strip() for c in re.split(r"\n{2,}", text.strip()) if c.strip()):
+        if (part.startswith("$$") and part.endswith("$$")) or (part.startswith(r"\[") and part.endswith(r"\]")):
+            btype = "formula"
+        elif "|" in part and len(part.splitlines()) >= 2:
+            btype = "table"
+        elif part.startswith("#"):
+            btype = "heading"
+        else:
+            btype = "paragraph"
+        blocks.append({"type": btype, "text": part})
+    return blocks
+
+
+def _run_granite_docling_runtime(src: Path, model_id: str) -> Dict[str, Any]:
+    if _spec_installed("docling"):
+        from docling.document_converter import DocumentConverter  # type: ignore[import-not-found]
+
+        doc = getattr(DocumentConverter().convert(str(src)), "document", None)
+        md = str(doc.export_to_markdown() or "").strip() if (doc is not None and hasattr(doc, "export_to_markdown")) else ""
+        return {"text": md, "blocks": _blocks_from_structured_text(md)}
+    if _spec_installed("transformers") and _spec_installed("torch") and _spec_installed("PIL"):
+        from PIL import Image  # type: ignore[import-not-found]
+        from transformers import AutoModelForVision2Seq, AutoProcessor  # type: ignore[import-not-found]
+
+        processor = AutoProcessor.from_pretrained(model_id)
+        model = AutoModelForVision2Seq.from_pretrained(model_id)
+        with Image.open(src) as img:
+            inputs = processor(images=img.convert("RGB"), return_tensors="pt")
+        decoded = str(processor.batch_decode(model.generate(**inputs, max_new_tokens=1024), skip_special_tokens=True)[0] or "").strip()
+        return {"text": decoded, "blocks": _blocks_from_structured_text(decoded)}
+    raise RuntimeError("optional_runtime_not_installed")
+
+
+def run_granite_docling_ocr(
+    image_path: Union[Path, str],
+    *,
+    model_id: str = _GRANITE_DEFAULT_MODEL,
+    lang: str = "auto",
+    extract_formulas: bool = True,
+    runner: Optional[Callable[..., Any]] = None,
+) -> Dict[str, Any]:
+    """Run lazy optional Apache-2.0 Granite-Docling-258M layout/table/formula OCR with graceful fallback."""
+    src = Path(image_path)
+    base: Dict[str, Any] = {
+        "ok": False, "engine": "granite_docling", "model_id": model_id, "license": "Apache-2.0",
+        "text": "", "blocks": [], "latex_formulas": [], "fallback_reason": None, "install_hint": "", "nfc_normalized": True,
+    }
+    if runner is None and not src.is_file():
+        return {**base, "fallback_reason": "missing_input_file"}
+    if runner is None and not is_granite_docling_available():
+        return {**base, "fallback_reason": "optional_runtime_not_installed", "install_hint": _GRANITE_INSTALL_HINT}
+    try:
+        raw_out = _invoke_optional_runner(runner, src, model_id=model_id, lang=lang) if runner is not None else _run_granite_docling_runtime(src, model_id)
+    except RuntimeError as exc:
+        if str(exc) == "optional_runtime_not_installed":
+            return {**base, "fallback_reason": "optional_runtime_not_installed", "install_hint": _GRANITE_INSTALL_HINT}
+        return {**base, "fallback_reason": f"runtime_error: {exc}"}
+    except Exception as exc:
+        return {**base, "fallback_reason": f"runtime_error: {exc}"}
+
+    payload: Dict[str, Any] = raw_out if isinstance(raw_out, dict) else {"text": str(raw_out or "")}
+    text = _nfc_safe_text(str(payload.get("text") or payload.get("markdown") or "").strip())
+    raw_blocks = payload.get("blocks")
+    blocks: List[Dict[str, Any]] = (
+        [{**b, "text": _nfc_safe_text(str(b.get("text") or ""))} if isinstance(b, dict) else {"type": "paragraph", "text": _nfc_safe_text(str(b))} for b in raw_blocks]
+        if isinstance(raw_blocks, list)
+        else _blocks_from_structured_text(text)
+    )
+    formulas: List[str] = [_strip_latex_delimiters(str(f)) for f in (payload.get("latex_formulas") or []) if str(f).strip()]
+    if extract_formulas and text:
+        formulas.extend(fd.latex for fd in extract_formulas_from_text(text) if fd.latex and fd.latex not in formulas)
+    return {**base, "ok": True, "text": text, "blocks": blocks, "latex_formulas": formulas}
+
+
+def _run_unimernet_runtime(src: Path, model_id: str) -> Tuple[str, float]:
+    import unimernet  # type: ignore[import-not-found]
+    from PIL import Image  # type: ignore[import-not-found]
+
+    predictor_cls = getattr(unimernet, "UniMERNet", None) or getattr(unimernet, "FormulaOCR", None)
+    if predictor_cls is None:
+        raise RuntimeError("unimernet predictor API unavailable")
+    with Image.open(src) as img:
+        return _parse_unimernet_output(predictor_cls(model_id)(img.convert("RGB")))
+
+
+def _parse_unimernet_output(raw_out: Any) -> Tuple[str, float]:
+    if isinstance(raw_out, dict):
+        return str(raw_out.get("latex") or raw_out.get("text") or ""), float(raw_out.get("confidence", 0.95))
+    if isinstance(raw_out, tuple):
+        return (str(raw_out[0] or "") if len(raw_out) > 0 else ""), (float(raw_out[1]) if len(raw_out) > 1 else 0.95)
+    return str(raw_out or ""), 0.95
+
+
+def run_unimernet_formula_ocr(
+    image_path: Union[Path, str],
+    *,
+    model_id: str = _UNIMERNET_DEFAULT_MODEL,
+    display_mode: bool = True,
+    runner: Optional[Callable[..., Any]] = None,
+) -> Dict[str, Any]:
+    """Run lazy optional Apache-2.0 UniMERNet formula OCR returning NFC-safe LaTeX and confidence."""
+    src = Path(image_path)
+    math_kind = "display_math" if display_mode else "inline_math"
+    meta_base: Dict[str, Any] = {
+        "nfc_normalized": True, "normalization_form": "NFC", "display_mode": bool(display_mode),
+        "math_kind": math_kind, "source_path": str(src),
+    }
+    base: Dict[str, Any] = {
+        "ok": False, "engine": "unimernet", "model_id": model_id, "license": "Apache-2.0",
+        "latex": "", "raw_latex": "", "confidence": 0.0, "math_kind": math_kind, "qa_status": "",
+        "domain": "math", "si_units": [], "nfc_safe": True, "metadata": meta_base, "fallback_reason": None, "install_hint": "",
+    }
+    if runner is None and not src.is_file():
+        return {**base, "fallback_reason": "missing_input_file"}
+    if runner is None and not is_unimernet_available():
+        return {**base, "fallback_reason": "optional_runtime_not_installed", "install_hint": _UNIMERNET_INSTALL_HINT}
+    try:
+        raw_out = _invoke_optional_runner(runner, src, model_id=model_id, display_mode=display_mode) if runner is not None else _run_unimernet_runtime(src, model_id)
+        raw_latex, conf = _parse_unimernet_output(raw_out)
+    except Exception as exc:
+        return {**base, "fallback_reason": f"runtime_error: {exc}"}
+
+    norm_latex = _strip_latex_delimiters(raw_latex)
+    clamped_conf = round(max(0.0, min(1.0, float(conf))), 4)
+    if not norm_latex:
+        return {**base, "raw_latex": unicodedata.normalize("NFC", raw_latex), "confidence": clamped_conf, "fallback_reason": "empty_formula"}
+    qa = validate_formula(norm_latex)
+    return {
+        **base, "ok": True, "latex": norm_latex, "raw_latex": unicodedata.normalize("NFC", raw_latex),
+        "confidence": clamped_conf, "qa_status": qa.status, "domain": detect_formula_domain(norm_latex),
+        "si_units": extract_si_units(norm_latex), "metadata": {**meta_base, "qa_valid": qa.valid, "qa_issues": list(qa.issues)},
+    }

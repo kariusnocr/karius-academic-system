@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
@@ -12,13 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from karius_academic_system.foundation.token_utils import estimate_tokens, truncate_to_token_budget
-from karius_academic_system.studio.core.formulas import (
-    detect_formula_domain,
-    extract_si_units,
-    latex_to_mathml,
-    latex_to_unicode_pretty,
-    validate_formula,
-)
+from karius_academic_system.studio.core import formulas as _formulas
 from karius_academic_system.studio.core.ir import (
     BlockType,
     CanonicalDocument,
@@ -36,44 +31,29 @@ from karius_academic_system.studio.ingestors.web.fetch import (
     is_web_url,
 )
 
-_NOISE_ID_CLASS_RE = re.compile(
-    r"(?:^|[\s_-])(cookie|consent|banner|sidebar|breadcrumb|share-buttons|social-share|newsletter|popup|modal|advert|adsense)(?:$|[\s_-])",
-    re.IGNORECASE,
-)
+_NOISE_ID_CLASS_RE = re.compile(r"(?:^|[\s_-])(cookie|consent|banner|sidebar|breadcrumb|share-buttons|social-share|newsletter|popup|modal|advert|adsense)(?:$|[\s_-])", re.IGNORECASE)
 _DISPLAY_MATH_RE = re.compile(r"\$\$(.+?)\$\$|\\\[(.+?)\\\]", re.DOTALL)
-_INLINE_MATH_RE = re.compile(r"\\\((.+?)\\\)", re.DOTALL)
+_INLINE_MATH_RE = re.compile(r"\\\((.+?)\\\)|(?<!\\)(?<!\$)\$(?!\$)(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)(?<!\\)\$(?!\$)(?!\d)", re.DOTALL)
 _CODE_LANG_RE = re.compile(r"(?:^|\s)(?:language|lang)-([A-Za-z0-9_+#.-]+)", re.IGNORECASE)
-_HIDDEN_STYLE_RE = re.compile(
-    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$|\s)|font-size\s*:\s*0(?:px|pt|em|rem|%)?(?:\s*;|\s*$|\s))",
-    re.IGNORECASE,
-)
+_HIDDEN_STYLE_RE = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$|\s)|font-size\s*:\s*0(?:px|pt|em|rem|%)?(?:\s*;|\s*$|\s))", re.IGNORECASE)
 _VOID_HTML_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
 
 
 def _is_hidden_dom_element(amap: Dict[str, str]) -> bool:
     """Detect hidden DOM nodes commonly abused for Indirect Prompt Injection."""
-    if amap.get("aria-hidden", "").strip().lower() == "true":
+    if amap.get("aria-hidden", "").strip().lower() == "true" or ("hidden" in amap and amap.get("hidden", "").strip().lower() != "false"):
         return True
-    if "hidden" in amap and amap.get("hidden", "").strip().lower() != "false":
-        return True
-    style = amap.get("style", "")
-    return bool(style and _HIDDEN_STYLE_RE.search(style))
+    return bool((style := amap.get("style", "")) and _HIDDEN_STYLE_RE.search(style))
 
 
 def _build_formula_block(expr: str, raw: str = "") -> DocBlock:
-    clean = (expr or "").strip()
-    qa = validate_formula(clean)
+    clean = unicodedata.normalize("NFC", (expr or "").strip())
     return DocBlock(
-        block_type=BlockType.EQUATION,
-        text=clean,
+        block_type=BlockType.EQUATION, text=clean,
         formula_data=FormulaData(
-            raw=raw or f"$${clean}$$",
-            latex=clean,
-            mathml=latex_to_mathml(clean),
-            unicode_pretty=latex_to_unicode_pretty(clean),
-            domain=detect_formula_domain(clean),
-            si_units=extract_si_units(clean),
-            qa_status=qa.status,
+            raw=raw or f"$${clean}$$", latex=clean, mathml=_formulas.latex_to_mathml(clean),
+            unicode_pretty=_formulas.latex_to_unicode_pretty(clean), domain=_formulas.detect_formula_domain(clean),
+            si_units=_formulas.extract_si_units(clean), qa_status=_formulas.validate_formula(clean).status,
         ),
     )
 
@@ -116,9 +96,7 @@ class _RichWebHTMLParser(HTMLParser):
 
     def __init__(self, *, base_url: str = "", strip_chrome: bool = True) -> None:
         super().__init__(convert_charrefs=True)
-        self.base_url = base_url
-        self.strip_chrome = strip_chrome
-
+        self.base_url, self.strip_chrome = base_url, strip_chrome
         self.title = self.canonical_url = self.description = self.author = self.published_at = self.language = ""
         self.opengraph: Dict[str, str] = {}
         self.twitter_card: Dict[str, str] = {}
@@ -130,35 +108,25 @@ class _RichWebHTMLParser(HTMLParser):
         self.equations: List[str] = []
         self.blocks: List[DocBlock] = []
         self.hidden_nodes_stripped = 0
-
         self._skip_stack: List[str] = []
-        self._in_title = self._in_json_ld = self._in_mathjax_script = False
-        self._mathjax_is_block = False
         self._title_buf: List[str] = []
         self._json_ld_buf: List[str] = []
         self._mathjax_buf: List[str] = []
-
-        self._cur_block_tag: Optional[str] = None
-        self._cur_code_lang = ""
         self._block_buf: List[str] = []
-        self._in_link = False
-        self._cur_link_href = ""
         self._cur_link_buf: List[str] = []
-
-        self._in_table = self._table_has_header = self._in_table_caption = self._in_cell = False
-        self._table_rows: List[List[str]] = []
-        self._table_caption = ""
         self._table_caption_buf: List[str] = []
         self._cur_row: List[str] = []
         self._cell_buf: List[str] = []
-        self._tbl_cnt = self._img_cnt = 0
-
-        self._math_depth = 0
-        self._math_is_block = self._math_in_annotation = False
-        self._math_alttext = ""
         self._math_annotation_buf: List[str] = []
         self._math_text_buf: List[str] = []
-
+        self._standalone_annot_buf: List[str] = []
+        self._table_rows: List[List[str]] = []
+        self._in_title = self._in_json_ld = self._in_mathjax_script = self._mathjax_is_block = False
+        self._cur_block_tag: Optional[str] = None
+        self._cur_code_lang = self._cur_link_href = self._table_caption = self._math_alttext = ""
+        self._in_link = self._in_table = self._table_has_header = self._in_table_caption = self._in_cell = False
+        self._tbl_cnt = self._img_cnt = self._math_depth = self._katex_display_nesting = 0
+        self._math_is_block = self._math_in_annotation = self._standalone_annot = False
         self._seen_links: Set[str] = set()
         self._seen_imgs: Set[str] = set()
         self._seen_media: Set[str] = set()
@@ -175,12 +143,9 @@ class _RichWebHTMLParser(HTMLParser):
             return
         if prop.startswith("og:"):
             self.opengraph[prop] = content
-            if prop == "og:title" and not self.title:
-                self.title = content
-            elif prop == "og:description" and not self.description:
-                self.description = content
-            elif prop == "og:url" and not self.canonical_url:
-                self.canonical_url = content
+            for key, attr in (("og:title", "title"), ("og:description", "description"), ("og:url", "canonical_url")):
+                if prop == key and not getattr(self, attr):
+                    setattr(self, attr, content)
         if name.startswith("twitter:") or prop.startswith("twitter:"):
             self.twitter_card[name or prop] = content
         if name == "description" and not self.description:
@@ -241,18 +206,37 @@ class _RichWebHTMLParser(HTMLParser):
             return True
         return False
 
-    def _handle_start_body_tag(self, t: str, amap: Dict[str, str]) -> None:
+    def _handle_start_math_tag(self, t: str, amap: Dict[str, str]) -> bool:
+        cls_tokens = amap.get("class", "").lower().split()
+        if t in {"span", "div"} and (self._katex_display_nesting > 0 or "katex-display" in cls_tokens):
+            self._katex_display_nesting += 1
+        if raw_tex := amap.get("data-tex", "").strip():
+            is_blk = amap.get("display", "").lower().strip() in {"true", "block"} or self._katex_display_nesting > 0 or self._cur_block_tag is None
+            if is_blk:
+                self._flush_block()
+            self._finish_math_expr(raw_tex, is_blk)
+            if t not in _VOID_HTML_TAGS:
+                self._skip_stack.append(t)
+            return True
         if t == "math":
             if self._math_depth == 0:
-                self._math_is_block = (amap.get("display", "").lower().strip() == "block") or (self._cur_block_tag is None)
+                self._math_is_block = (amap.get("display", "").lower().strip() == "block") or (self._katex_display_nesting > 0) or (self._cur_block_tag is None)
                 if self._math_is_block:
                     self._flush_block()
                 self._math_alttext, self._math_in_annotation, self._math_annotation_buf, self._math_text_buf = amap.get("alttext", "").strip(), False, [], []
             self._math_depth += 1
-            return
+            return True
         if self._math_depth > 0:
             if t == "annotation" and any(tok in amap.get("encoding", "").lower() for tok in ("tex", "latex")):
                 self._math_in_annotation, self._math_annotation_buf = True, []
+            return True
+        if t == "annotation" and any(tok in amap.get("encoding", "").lower() for tok in ("tex", "latex")):
+            self._standalone_annot, self._standalone_annot_buf = True, []
+            return True
+        return False
+
+    def _handle_start_body_tag(self, t: str, amap: Dict[str, str]) -> None:
+        if self._handle_start_math_tag(t, amap):
             return
         if t == "code" and self._cur_block_tag == "pre":
             if (m_lang := _CODE_LANG_RE.search(amap.get("class", ""))) and not self._cur_code_lang:
@@ -262,18 +246,20 @@ class _RichWebHTMLParser(HTMLParser):
             return
         if t in {"h1", "h2", "h3", "h4", "p", "li", "blockquote", "pre", "figcaption"}:
             self._flush_block()
-            self._cur_block_tag, self._cur_code_lang = t, ""
-            if t == "pre" and (m_lang := _CODE_LANG_RE.search(amap.get("class", ""))):
-                self._cur_code_lang = m_lang.group(1).lower()
+            self._cur_block_tag = t
+            m_lang = _CODE_LANG_RE.search(amap.get("class", "")) if t == "pre" else None
+            self._cur_code_lang = m_lang.group(1).lower() if m_lang else ""
 
     def handle_starttag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
         t = tag.lower()
+        if self._skip_stack:
+            if t == self._skip_stack[-1] and t not in _VOID_HTML_TAGS:
+                self._skip_stack.append(t)
+            return
         amap = {k.lower(): (v or "") for k, v in attrs}
         if t == "html" and amap.get("lang") and not self.language:
             self.language = amap["lang"].strip()
-        if t == "script" and self._handle_start_special_script(amap):
-            return
-        if t == "title" and not self._skip_stack:
+        if t == "title":
             self._in_title, self._title_buf = True, []
             return
         if t == "link":
@@ -288,19 +274,17 @@ class _RichWebHTMLParser(HTMLParser):
             if t not in _VOID_HTML_TAGS:
                 self._skip_stack.append(t)
             return
+        if t == "script" and self._handle_start_special_script(amap):
+            return
         if t in self._SKIP_ALWAYS or (self.strip_chrome and t in self._SKIP_CHROME) or (
             self.strip_chrome and t in {"div", "section"} and _NOISE_ID_CLASS_RE.search(f"{amap.get('id', '')} {amap.get('class', '')}")
         ):
             self._skip_stack.append(t)
             return
-        if self._skip_stack:
-            if t == self._skip_stack[-1] and t not in _VOID_HTML_TAGS:
-                self._skip_stack.append(t)
-            return
         self._handle_start_body_tag(t, amap)
 
     def _finish_math_expr(self, expr: str, is_block: bool) -> None:
-        clean = (expr or "").strip()
+        clean = unicodedata.normalize("NFC", (expr or "").strip())
         if not clean:
             return
         if clean not in self.equations:
@@ -329,40 +313,56 @@ class _RichWebHTMLParser(HTMLParser):
                 self.blocks.append(DocBlock(BlockType.TABLE, table_data=TableData(f"web_tbl_{self._tbl_cnt}", list(self._table_rows), caption=self._table_caption, has_header=self._table_has_header or len(self._table_rows) > 1)))
             self._table_rows, self._table_caption, self._table_has_header = [], "", False
 
+    def _handle_end_script(self) -> None:
+        if self._in_json_ld:
+            self._in_json_ld = False
+            try:
+                parsed_ld = json.loads("".join(self._json_ld_buf).strip())
+                self.json_ld.extend(parsed_ld if isinstance(parsed_ld, list) else ([parsed_ld] if isinstance(parsed_ld, dict) else []))
+            except Exception:
+                pass
+        elif self._in_mathjax_script:
+            self._in_mathjax_script = False
+            self._finish_math_expr("".join(self._mathjax_buf).strip(), self._mathjax_is_block)
+        if self._skip_stack and self._skip_stack[-1] == "script":
+            self._skip_stack.pop()
+
+    def _handle_end_math(self, t: str) -> None:
+        if t == "annotation" and self._math_in_annotation:
+            self._math_in_annotation = False
+        elif t == "math":
+            self._math_depth -= 1
+            if self._math_depth == 0:
+                expr = "".join(self._math_annotation_buf).strip() or self._math_alttext or " ".join("".join(self._math_text_buf).split()).strip()
+                self._finish_math_expr(expr, self._math_is_block)
+                self._math_alttext, self._math_annotation_buf, self._math_text_buf = "", [], []
+
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
         if t == "title" and self._in_title:
             self._in_title = False
             if cand := " ".join("".join(self._title_buf).split()).strip():
-                self.title = cand
+                self.title = unicodedata.normalize("NFC", cand)
             return
         if t == "script" and (self._in_json_ld or self._in_mathjax_script):
-            if self._in_json_ld:
-                self._in_json_ld = False
-                try:
-                    parsed_ld = json.loads("".join(self._json_ld_buf).strip())
-                    self.json_ld.extend(parsed_ld if isinstance(parsed_ld, list) else ([parsed_ld] if isinstance(parsed_ld, dict) else []))
-                except Exception:
-                    pass
-            elif self._in_mathjax_script:
-                self._in_mathjax_script = False
-                self._finish_math_expr("".join(self._mathjax_buf).strip(), self._mathjax_is_block)
-            if self._skip_stack and self._skip_stack[-1] == "script":
-                self._skip_stack.pop()
+            self._handle_end_script()
             return
         if self._skip_stack:
             if t == self._skip_stack[-1]:
                 self._skip_stack.pop()
             return
+        if t == "annotation" and self._standalone_annot:
+            self._standalone_annot = False
+            is_blk = self._katex_display_nesting > 0 or self._cur_block_tag is None
+            if is_blk:
+                self._flush_block()
+            self._finish_math_expr("".join(self._standalone_annot_buf).strip(), is_blk)
+            self._standalone_annot_buf = []
+            return
+        if t in {"span", "div"} and self._katex_display_nesting > 0:
+            self._katex_display_nesting -= 1
         if self._math_depth > 0:
-            if t == "annotation" and self._math_in_annotation:
-                self._math_in_annotation = False
-            elif t == "math":
-                self._math_depth -= 1
-                if self._math_depth == 0:
-                    expr = "".join(self._math_annotation_buf).strip() or self._math_alttext or " ".join("".join(self._math_text_buf).split()).strip()
-                    self._finish_math_expr(expr, self._math_is_block)
-                    self._math_alttext, self._math_annotation_buf, self._math_text_buf = "", [], []
+            self._handle_end_math(t)
             return
         if t == "a" and self._in_link:
             self._in_link = False
@@ -384,6 +384,8 @@ class _RichWebHTMLParser(HTMLParser):
             self._json_ld_buf.append(data)
         elif self._in_mathjax_script:
             self._mathjax_buf.append(data)
+        elif self._standalone_annot:
+            self._standalone_annot_buf.append(data)
         elif self._skip_stack:
             return
         elif self._math_depth > 0:
@@ -392,15 +394,22 @@ class _RichWebHTMLParser(HTMLParser):
             elif tok := data.strip():
                 self._math_text_buf.append(tok + " ")
         else:
-            if self._in_link:
-                self._cur_link_buf.append(data)
-            if self._in_table:
-                if self._in_table_caption:
-                    self._table_caption_buf.append(data)
-                elif self._in_cell:
-                    self._cell_buf.append(data)
-            elif self._cur_block_tag:
-                self._block_buf.append(data)
+            self._handle_body_data(data)
+
+    def _handle_body_data(self, data: str) -> None:
+        if self._in_link:
+            self._cur_link_buf.append(data)
+        if self._in_table:
+            if self._in_table_caption:
+                self._table_caption_buf.append(data)
+            elif self._in_cell:
+                self._cell_buf.append(data)
+        elif self._cur_block_tag:
+            self._block_buf.append(data)
+        elif "$$" in data or r"\[" in data:
+            for m in _DISPLAY_MATH_RE.finditer(data):
+                if expr := (m.group(1) or m.group(2) or "").strip():
+                    self._finish_math_expr(expr, True)
 
     def _flush_block(self) -> None:
         if not self._cur_block_tag:
@@ -414,11 +423,12 @@ class _RichWebHTMLParser(HTMLParser):
                 self.code_blocks.append({"language": lang, "code": code_txt})
                 self.blocks.append(DocBlock(BlockType.CODE, text=code_txt, language=lang))
             return
-        txt = " ".join(raw.split())
+        txt = unicodedata.normalize("NFC", " ".join(raw.split()))
         if not txt:
             return
         for m_in in _INLINE_MATH_RE.finditer(txt):
-            if (eq_in := m_in.group(1).strip()) and eq_in not in self.equations:
+            eq_in = unicodedata.normalize("NFC", (m_in.group(1) or m_in.group(2) or "").strip())
+            if eq_in and eq_in not in self.equations:
                 self.equations.append(eq_in)
         btype = {"h1": BlockType.HEADING_1, "h2": BlockType.HEADING_2, "h3": BlockType.HEADING_3, "h4": BlockType.HEADING_4, "li": BlockType.LIST_ITEM, "blockquote": BlockType.BLOCKQUOTE, "figcaption": BlockType.CENTER_NOTE}.get(tag, BlockType.PARAGRAPH)
         if btype == BlockType.PARAGRAPH and _DISPLAY_MATH_RE.search(txt):
@@ -426,7 +436,7 @@ class _RichWebHTMLParser(HTMLParser):
             for m in _DISPLAY_MATH_RE.finditer(txt):
                 if before := txt[pos : m.start()].strip():
                     self.blocks.append(DocBlock(BlockType.PARAGRAPH, text=before))
-                if expr := (m.group(1) or m.group(2) or "").strip():
+                if expr := unicodedata.normalize("NFC", (m.group(1) or m.group(2) or "").strip()):
                     if expr not in self.equations:
                         self.equations.append(expr)
                     self.blocks.append(_build_formula_block(expr, raw=m.group(0)))
@@ -451,7 +461,6 @@ def _parse_rss_or_atom(xml_text: str, *, base_url: str = "") -> Tuple[CanonicalD
     blocks: List[DocBlock] = []
     entries: List[Dict[str, str]] = []
     links: List[Dict[str, str]] = []
-
     if tag_local == "rss" or root.find("channel") is not None:
         kind = "rss_feed"
         ch = root.find("channel") if root.find("channel") is not None else root
@@ -467,28 +476,20 @@ def _parse_rss_or_atom(xml_text: str, *, base_url: str = "") -> Tuple[CanonicalD
         for e in root.findall(f"{ns}entry"):
             link_el = e.find(f"{ns}link")
             href_val = str(link_el.attrib.get("href") or "").strip() if link_el is not None else ""
-            raw_items.append(
-                (
-                    (e.findtext(f"{ns}title") or "").strip(),
-                    href_val,
-                    (e.findtext(f"{ns}updated") or e.findtext(f"{ns}published") or "").strip(),
-                    _strip_html_tags(e.findtext(f"{ns}content") or e.findtext(f"{ns}summary") or ""),
-                )
-            )
-
+            raw_items.append(((e.findtext(f"{ns}title") or "").strip(), href_val, (e.findtext(f"{ns}updated") or e.findtext(f"{ns}published") or "").strip(), _strip_html_tags(e.findtext(f"{ns}content") or e.findtext(f"{ns}summary") or "")))
     if feed_desc:
         blocks.append(DocBlock(BlockType.CALLOUT, callout_kind="note", text=feed_desc))
     for it_title, it_link, it_pub, it_body in raw_items:
         entries.append({"title": it_title, "link": it_link, "published": it_pub, "summary": it_body})
         if it_link:
             links.append({"href": it_link, "text": it_title})
-        if it_title:
-            blocks.append(DocBlock(BlockType.HEADING_2, text=it_title))
-        if it_pub or it_link:
-            blocks.append(DocBlock(BlockType.CENTER_NOTE, text=f"{it_pub} · {it_link}".strip(" ·")))
-        if it_body:
-            blocks.append(DocBlock(BlockType.PARAGRAPH, text=it_body))
-
+        blocks.extend(
+            b for b in (
+                DocBlock(BlockType.HEADING_2, text=it_title) if it_title else None,
+                DocBlock(BlockType.CENTER_NOTE, text=f"{it_pub} · {it_link}".strip(" ·")) if (it_pub or it_link) else None,
+                DocBlock(BlockType.PARAGRAPH, text=it_body) if it_body else None,
+            ) if b is not None
+        )
     plain = "\n\n".join(b.plain_text() for b in blocks if b.plain_text()).strip()
     res = WebExtractionResult(base_url or kind, kind, feed_title or "Nguồn cấp tin Web", base_url, feed_desc, links=links, feed_entries=entries, word_count=len(plain.split()), plain_text=plain)
     doc = CanonicalDocument(metadata=DocumentMetadata(title=res.title, source_path=base_url, source_type=kind, pipeline_used="ingestors:web_ingestor", extra={"canonical_url": base_url, "feed_entry_count": len(entries)}), blocks=blocks)
@@ -501,14 +502,12 @@ def extract_web_content(raw_content: str, *, base_url: str = "", content_type: s
     head_snip = body[:600].lstrip().lower()
     if "multipart/related" in head_snip or ("mime-version:" in head_snip and "content-location:" in head_snip):
         body, mhtml_base = _extract_html_from_mhtml(body)
-        eff_base = eff_base or mhtml_base
-        kind = "web_mhtml"
+        eff_base, kind = eff_base or mhtml_base, "web_mhtml"
     if any(tok in ct_low for tok in ("application/rss+xml", "application/atom+xml")) or head_snip.startswith("<rss") or "<rss " in head_snip or "<feed " in head_snip or (head_snip.startswith("<?xml") and ("<rss" in head_snip or "<feed" in head_snip)):
         try:
             return _parse_rss_or_atom(body, base_url=eff_base)
         except ET.ParseError:
             pass
-
     parser = _RichWebHTMLParser(base_url=eff_base, strip_chrome=strip_chrome)
     parser.feed(body)
     parser._flush_block()
@@ -521,34 +520,26 @@ def extract_web_content(raw_content: str, *, base_url: str = "", content_type: s
         for attr in ("links", "images", "media_embeds", "code_blocks", "equations"):
             if not getattr(parser, attr):
                 setattr(parser, attr, getattr(fb, attr))
-
     for obj in parser.json_ld:
         if not parser.author and obj.get("author"):
             auth = obj["author"]
             parser.author = str(auth["name"]) if isinstance(auth, dict) and auth.get("name") else (auth if isinstance(auth, str) else "")
         if not parser.published_at and obj.get("datePublished"):
             parser.published_at = str(obj["datePublished"])
-
-    plain = "\n\n".join(b.plain_text() for b in blocks if b.plain_text()).strip()
+    plain = unicodedata.normalize("NFC", "\n\n".join(b.plain_text() for b in blocks if b.plain_text()).strip())
     res = WebExtractionResult(
         eff_base or kind, kind, parser.title or (urllib.parse.urlparse(eff_base).netloc if eff_base else "Trang Web"),
         parser.canonical_url or eff_base, parser.description, parser.author, parser.published_at, parser.language,
         parser.opengraph, parser.twitter_card, parser.json_ld, parser.links, parser.images, parser.media_embeds,
         [], parser.code_blocks, parser.equations, len(plain.split()), plain, parser.hidden_nodes_stripped,
     )
-    doc_blocks = ([DocBlock(BlockType.CALLOUT, callout_kind="note", text=res.description)] if res.description else []) + blocks
     doc = CanonicalDocument(
         metadata=DocumentMetadata(
             title=res.title, authors=[res.author] if res.author else [], language=res.language or "vi",
             source_path=eff_base, source_type=kind, pipeline_used="ingestors:web_ingestor",
-            extra={
-                "canonical_url": res.canonical_url, "published_at": res.published_at, "opengraph": res.opengraph,
-                "link_count": len(res.links), "image_count": len(res.images), "media_embed_count": len(res.media_embeds),
-                "code_block_count": len(res.code_blocks), "equation_count": len(res.equations),
-                "hidden_nodes_stripped": res.hidden_nodes_stripped,
-            },
+            extra={"canonical_url": res.canonical_url, "published_at": res.published_at, "opengraph": res.opengraph, "link_count": len(res.links), "image_count": len(res.images), "media_embed_count": len(res.media_embeds), "code_block_count": len(res.code_blocks), "equation_count": len(res.equations), "hidden_nodes_stripped": res.hidden_nodes_stripped},
         ),
-        blocks=doc_blocks,
+        blocks=([DocBlock(BlockType.CALLOUT, callout_kind="note", text=res.description)] if res.description else []) + blocks,
     )
     return doc, res
 
@@ -596,7 +587,7 @@ def _split_doc_sections(doc: CanonicalDocument) -> List[Dict[str, Any]]:
 
 
 def build_web_outline(doc: CanonicalDocument, res: WebExtractionResult, *, fetched_via: str = "static_w0") -> Dict[str, Any]:
-    """Build a compact token-efficient outline (sections, numbered links & counts) for W0/W1 browsing."""
+    """Build a compact token-efficient outline (sections, numbered links & counts) for W0/W1/W2 browsing."""
     sections = [{k: v for k, v in s.items() if k != "markdown"} for s in _split_doc_sections(doc)]
     links = [{"link_id": f"lnk_{i}", "text": str(lk.get("text") or "").strip()[:120], "href": str(lk.get("href") or "").strip()} for i, lk in enumerate(res.links[:50], start=1) if lk.get("href")]
     return {
@@ -634,13 +625,8 @@ def extract_focused_markdown(doc: CanonicalDocument, *, focus_query: str = "", m
 
 
 def ingest_web_to_canonical(
-    source_or_url: str | Path,
-    *,
-    title: str = "",
-    strip_chrome: bool = True,
-    timeout_sec: int = 25,
-    max_bytes: int = DEFAULT_MAX_WEB_BYTES,
-    allow_private_hosts: bool = False,
+    source_or_url: str | Path, *, title: str = "", strip_chrome: bool = True, timeout_sec: int = 25,
+    max_bytes: int = DEFAULT_MAX_WEB_BYTES, allow_private_hosts: bool = False,
     transport: Optional[Callable[[str, Dict[str, str], int], Tuple[int, str, Dict[str, str], bytes]]] = None,
 ) -> Tuple[CanonicalDocument, WebExtractionResult]:
     """Ingest an HTTP/HTTPS URL or local `.html`/`.mhtml`/`.rss`/`.atom` file into `CanonicalDocument`."""

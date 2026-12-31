@@ -62,6 +62,18 @@ def _load_cases_runner() -> Any:
     return _load_local_module(BENCH_ROOT / "synthetic_cases_runner.py", "kas_vn_docbench_cases_runner")
 
 
+def _load_real_corpus_runner() -> Any:
+    return _load_local_module(BENCH_ROOT / "real_corpus_runner.py", "kas_vn_docbench_real_corpus_runner")
+
+
+def run_real_corpus_suite() -> Dict[str, Any]:
+    """Run CC0 realistic academic & scientific fixtures (OMML v2, SI dimensions, JATS/TEI, 18/18 QA verifiers)."""
+    src_dir = REPO_ROOT / "src"
+    if src_dir.is_dir() and str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
+    return dict(_load_real_corpus_runner().run_real_corpus_suite())
+
+
 def scan_ipi_threats(text: str) -> List[str]:
     return list(_load_cases_runner().scan_ipi_threats(text))
 
@@ -287,7 +299,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--out-json", default="", help="Optional path to write full JSON report")
     args = ap.parse_args(list(argv) if argv is not None else None)
 
-    report: Dict[str, Any] = {"synthetic": run_synthetic_suite()}
+    report: Dict[str, Any] = {
+        "synthetic": run_synthetic_suite(),
+        "real_corpus_v120": run_real_corpus_suite(),
+    }
     if args.corpus_dir:
         cdir = pathlib.Path(args.corpus_dir)
         if not cdir.is_dir():
@@ -298,7 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.out_json:
         pathlib.Path(args.out_json).write_text(serialized + "\n", encoding="utf-8")
     print(serialized)
-    return 0 if report["synthetic"]["pass_rate"] == 1.0 else 1
+    all_ok = report["synthetic"]["pass_rate"] == 1.0 and report["real_corpus_v120"]["pass_rate"] == 1.0
+    return 0 if all_ok else 1
 
 
 if __name__ == "__main__":

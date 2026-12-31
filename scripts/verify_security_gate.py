@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Automated Security, Architecture Fitness, License, Privacy & Contract Parity Gate for KAS.
 
-Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-007):
+Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-008):
 1. AST 7-Layer Acyclic Import DAG Check (`check_layer_dag`) — zero forbidden upward imports.
-2. File LOC Ceiling Check (`check_file_loc_ceiling`) — 0 files in `src/karius_academic_system/` > 700 LOC.
+2. File LOC Ceiling (`check_file_loc_ceiling`, <= 700 LOC) & McCabe Complexity Ceiling (`check_mccabe_ceiling`, CC <= 15).
 3. Zero Mutable `sc.*` Global Reads (`check_zero_mutable_sc_globals`) — 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads outside `core/config.py`.
 4. Zero-AGPL/GPL Dependency Check (`check_zero_copyleft_deps`) — blocks `pymupdf`, `surya`, `surya-ocr`, `texify`,
    and strong copyleft licenses in `pyproject.toml` and `plugins/*/pyproject.toml`.
@@ -27,6 +27,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MAX_LOC = 700
+DEFAULT_MAX_CC = 15
 MUTABLE_SC_GLOBALS = frozenset({"ROOT_NAME", "ROOT_ID", "CONFIG", "VAULT_SOURCE_KIND", "VAULT_ROOT", "VAULT_SLUG"})
 
 SECRET_PATTERNS = [
@@ -299,6 +300,26 @@ def check_zero_mutable_sc_globals(root: Path = ROOT) -> List[str]:
     return errors
 
 
+def check_mccabe_ceiling(root: Path = ROOT, *, max_cc: int = DEFAULT_MAX_CC) -> List[str]:
+    """Check B3: Assert `[tool.ruff.lint.mccabe].max-complexity` in `pyproject.toml` is `<= max_cc`."""
+    pyproject_path = root / "pyproject.toml"
+    if not pyproject_path.is_file():
+        return []
+    try:
+        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    mccabe = (((data.get("tool") or {}).get("ruff") or {}).get("lint") or {}).get("mccabe")
+    if not isinstance(mccabe, dict) or "max-complexity" not in mccabe:
+        return []
+    configured = int(mccabe["max-complexity"])
+    if configured > max_cc:
+        return [
+            f"[COMPLEXITY] pyproject.toml max-complexity={configured} exceeds <= {max_cc} one-way ratchet ceiling"
+        ]
+    return []
+
+
 def check_zero_copyleft_deps(root: Path = ROOT) -> List[str]:
     """Check C: Block AGPL/GPL packages (`pymupdf`, `surya`, `surya-ocr`, `texify`) & copyleft licenses."""
     errors: List[str] = []
@@ -405,6 +426,31 @@ def _check_mcp_security(root: Path) -> List[str]:
     ]
 
 
+def _check_plugin_and_ssot_version_parity(root: Path, expected_version: str) -> List[str]:
+    errors: List[str] = []
+    plugins_dir = root / "plugins"
+    if plugins_dir.is_dir():
+        for ptoml in sorted(plugins_dir.glob("*/pyproject.toml")):
+            rel = ptoml.relative_to(root).as_posix()
+            try:
+                pver = str((tomllib.loads(ptoml.read_text(encoding="utf-8")).get("project") or {}).get("version") or "").strip()
+            except Exception as exc:
+                errors.append(f"[PARITY] Failed to parse {rel}: {exc}")
+                continue
+            if pver != expected_version:
+                errors.append(
+                    f"[PARITY] Version mismatch: pyproject.toml={expected_version} != {rel}::version={pver or '<missing>'}"
+                )
+    ssot_ver_file = root / "digitizer_ssot" / "VERSION"
+    if ssot_ver_file.is_file():
+        ssot_ver = ssot_ver_file.read_text(encoding="utf-8").strip()
+        if ssot_ver != expected_version:
+            errors.append(
+                f"[PARITY] Version mismatch: pyproject.toml={expected_version} != digitizer_ssot/VERSION={ssot_ver or '<missing>'}"
+            )
+    return errors
+
+
 def check_version_and_contract_parity(root: Path = ROOT) -> List[str]:
     """Verify active version parity and block retired contract references in canonical website catalogs."""
     errors: List[str] = []
@@ -419,6 +465,7 @@ def check_version_and_contract_parity(root: Path = ROOT) -> List[str]:
             f"[PARITY] Version mismatch: pyproject.toml={expected_version} "
             f"!= src/karius_academic_system/__init__.py::__version__={init_version or '<missing>'}"
         )
+    errors.extend(_check_plugin_and_ssot_version_parity(root, expected_version))
 
     mcp_json_path = root / "website" / "data" / "mcp-tools.json"
     if mcp_json_path.is_file():
@@ -519,6 +566,7 @@ def run_gate(
         errors.extend(check_layer_dag(root))
         errors.extend(check_file_loc_ceiling(root, max_loc=max_loc))
         errors.extend(check_zero_mutable_sc_globals(root))
+        errors.extend(check_mccabe_ceiling(root))
 
     if check_parity:
         errors.extend(check_version_and_contract_parity(root))
@@ -530,7 +578,7 @@ def run_gate(
     summary = (
         f"[PASS] KAS v{version} Security, Architecture Fitness & Governance Gate: "
         "0 hardcoded secrets, 0 standalone-app/web-exec-case regressions, "
-        f"AST 7-Layer DAG, <= {max_loc} LOC ceiling & 0 mutable sc.* globals verified, "
+        f"AST 7-Layer DAG, <= {max_loc} LOC & CC <= {DEFAULT_MAX_CC} ceilings & 0 mutable sc.* globals verified, "
         f"Dual-Track Zero-AGPL/GPL verified, MCP 2026-07-28 3-layer security intact, {parity_label}."
     )
     return 0, [], summary

@@ -1,8 +1,8 @@
 ---
 name: kas-digitizer-studio
-description: A lean, portable academic and Vietnamese document digitization skill system (23 core specialist skills) for multimodal extraction, bidirectional OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/SVG academic visuals, SSRF-safe web archive ingest, Faithful Preservation (Canonical IR 1.0.0), and academic/knowledge outputs.
+description: A lean, portable academic and Vietnamese document digitization skill system (23 core specialist skills) for multimodal extraction, OMML v2 (<m:eqArr> + 1x3 equation numbering) scientific formulas, SI dimensional auditing, 16+ canonical outputs & QA verifiers, JATS/TEI ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, Web W2 archival snapshots, and Faithful Preservation (Canonical IR 1.1.0, backward compatible with 1.0.0).
 ---
-# KAS Digitizer Studio 1.0.0 — Advanced Edition (Genesis)
+# KAS Digitizer Studio 1.2.0 — Advanced Edition (Canonical IR 1.1.0)
 
 ## 1. Identity and scope
 KAS Digitizer Studio is a portable, platform-independent academic digitization skill system for AI agents. It does not require a specific application, model provider, backend, database, MCP server, CLI, repository or vendor. Host-specific tools are accessed only through explicit capability adapters.
@@ -82,9 +82,9 @@ Domain packs plug into the orchestration layer. They do not redefine the core op
 
 ## 6. Focused academic & multimodal scope
 - **Vietnamese & multilingual academic texts:** NFC normalization, orthography preservation, historical scripts, Han-Nom/CJK forensics, citation and footnote lineage.
-- **Structured scholarly content:** complex APA 7th tables, bidirectional Word OMML/LaTeX/MathML equations, chemistry `\ce{...}`, SI units (NFC-safe, zero global NFKC), structure-preserving multilingual IR translation, Mermaid/SVG diagrams, Unicode/SVG charts, bibliographies, and Canonical IR `1.0.0` provenance (`media_timeline` + `content_policy_tags`, backward compatible with `2.3.0`/`2.2.0`).
-- **Multimodal lecture & archival inputs:** PDFs/ebooks, scanned/handwritten pages, Office documents, lecture audio/video with honest coverage accounting, and scholarly citations.
-- **Deliverables:** Times New Roman 12pt academic Word/PDF/PPTX documents plus traceable Second Brain, FSRS-4.5 flashcards, glossaries, and knowledge exports.
+- **Structured scholarly content:** complex APA 7th tables, OMML v2 (`<m:eqArr>`, `\begin{cases}`, Dirac/tensor, 1x3 equation numbering & `\label`/`\eqref` cross-refs), HTML5 MathML, chemistry `\ce{...}`, SI dimensional consistency auditing (NFC-safe, zero global NFKC), structure-preserving multilingual IR translation with Translation Memory, Dual-Subtitles, Slide-to-Transcript alignment, JATS/TEI XML ingest, Web W2 archival snapshots, Mermaid/SVG diagrams, Unicode/SVG charts, bibliographies, and Canonical IR `1.1.0` provenance (`100%` backward compatible with `1.0.0`/`2.3.0`/`2.2.0`).
+- **Multimodal lecture & archival inputs:** PDFs/ebooks, scanned/handwritten pages, Office documents, JATS/TEI XML, lecture audio/video with Slide-to-Transcript alignment & honest coverage accounting, and scholarly citations.
+- **Deliverables:** 16+ canonical output formats (`docx`, `pdf`, `pdf_a`, `pptx`, `odt`, `md`, `html`, `latex`, `epub`, `srt`, `vtt`, `xlsx`, `csv`, `tsv`, `bib`, `ris`, `csl_json`, `svg`) with 100% QA verifier parity, plus traceable Second Brain, FSRS-4.5 flashcards, glossaries, and knowledge exports.
 
 ## 7. Standard operating lifecycle
 1. **Understand** — identify desired outcome, audience, constraints, deadline and success criteria.

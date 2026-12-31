@@ -79,6 +79,15 @@ def read_project_version(repo_root: Path) -> str:
     return str((data.get("project") or {}).get("version") or "0.0.0").strip()
 
 
+def read_max_cc_ceiling(repo_root: Path) -> int:
+    pyproject_path = repo_root / "pyproject.toml"
+    if not pyproject_path.is_file():
+        return 15
+    data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    mccabe = (((data.get("tool") or {}).get("ruff") or {}).get("lint") or {}).get("mccabe") or {}
+    return int(mccabe.get("max-complexity", 15))
+
+
 def measure_cold_import_ms(repo_root: Path, runs: int = 3) -> float:
     code = "import time; t0=time.perf_counter(); import karius_academic_system; print((time.perf_counter()-t0)*1000.0)"
     samples: List[float] = []
@@ -126,6 +135,7 @@ def collect_source_stats(repo_root: Path) -> Dict[str, Any]:
         "src_avg_loc": round(sum(file_locs) / max(1, len(file_locs)), 1),
         "todo_count": todo_count,
         "mutable_sc_refs": mutable_sc_refs,
+        "max_cc_ceiling": read_max_cc_ceiling(repo_root),
     }
 
 
@@ -260,6 +270,12 @@ def evaluate_delta_regression(metrics: Mapping[str, Any], baseline: Optional[Map
     if not sc_ok:
         failures.append(f"mutable_sc_refs={mut_sc} != 0")
 
+    max_cc = int(metrics.get("max_cc_ceiling", 15))
+    cc_ok = max_cc <= 15
+    checks["max_cc_ceiling"] = {"actual": max_cc, "max_allowed": 15, "passed": cc_ok}
+    if not cc_ok:
+        failures.append(f"max_cc_ceiling={max_cc} > 15")
+
     return {"passed": len(failures) == 0, "baseline_version": b_ver, "checks": checks, "failures": failures}
 
 
@@ -279,10 +295,11 @@ def compute_rqi_scorecard(
     delta_regression: Mapping[str, Any],
     *,
     repo_root: Optional[Path] = None,
-    version: str = "1.1.0",
+    version: str = "",
 ) -> Dict[str, Any]:
     """Compute weighted 7-dimension KAS Release Quality Index (0..100) and Go/No-Go grade."""
     root = repo_root or REPO_ROOT
+    resolved_version = version or read_project_version(root)
     sec_ok = bool((hard_blockers.get("security_architecture_gate") or {}).get("passed"))
     sbom_ok = bool((hard_blockers.get("sbom_zero_copyleft") or {}).get("passed"))
     cat_ok = bool((hard_blockers.get("website_catalog_parity") or {}).get("passed"))
@@ -340,7 +357,7 @@ def compute_rqi_scorecard(
     grade = classify_grade(rqi_score, all_hard, delta_ok)
 
     return {
-        "version": version,
+        "version": resolved_version,
         "evaluated_at": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "rqi_score": rqi_score,
         "grade": grade,
@@ -362,7 +379,7 @@ def build_baseline_payload(version: str, metrics: Mapping[str, Any]) -> Dict[str
         "src_total_loc": int(metrics.get("src_total_loc", 0)),
         "src_max_loc": int(metrics.get("src_max_loc", 0)),
         "max_loc_ceiling": 700,
-        "max_cc_ceiling": 18,
+        "max_cc_ceiling": int(metrics.get("max_cc_ceiling", 15)),
         "mutable_sc_refs": int(metrics.get("mutable_sc_refs", 0)),
         "pytest_count": int(metrics.get("pytest_count", 0)),
         "mcp_tool_count": int(metrics.get("mcp_tool_count", 0)),

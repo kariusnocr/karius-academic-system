@@ -14,14 +14,17 @@ import urllib.request
 import urllib.robotparser
 import zlib
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 DEFAULT_USER_AGENT = "KAS-Universal-Ingestor/1.3 (+https://github.com/kariusnocr/karius-academic-system)"
 DEFAULT_MAX_WEB_BYTES = 15 * 1024 * 1024
 DEFAULT_MAX_REDIRECTS = 5
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+_VALID_TIERS = frozenset({"w0", "w1", "w2", "auto"})
 _URL_RE = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
 _META_CHARSET_RE = re.compile(rb'charset=["\']?([A-Za-z0-9._-]+)', re.IGNORECASE)
+_TITLE_RE = re.compile(r"<title\b[^>]*>([\s\S]*?)</title>", re.IGNORECASE)
 WebTransport = Callable[[str, Dict[str, str], int], Tuple[int, str, Dict[str, str], bytes]]
 
 
@@ -86,6 +89,15 @@ def _validate_target_url(
     return pinned_ip
 
 
+def validate_public_url(
+    url: str, *, allow_private_hosts: bool = False, allowed_domains: Optional[Sequence[str]] = None, denied_domains: Optional[Sequence[str]] = None
+) -> str:
+    """Validate HTTP/HTTPS URL against SSRF private/loopback/link-local hosts and domain policies."""
+    return _validate_target_url(
+        url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains
+    )
+
+
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Redirect handler enforcing SSRF, domain policy, header stripping, and max hops on 301/302/303/307/308."""
 
@@ -129,12 +141,19 @@ class WebFetchResult:
     not_modified: bool = False
     redirect_chain: List[str] = field(default_factory=list)
     pinned_ip: str = ""
+    tier_used: str = "w1"
+    spa_detected: bool = False
+    w2_available: bool = False
+    snapshot_info: Optional[Dict[str, Any]] = None
+    accessibility_tree: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "requested_url": self.requested_url, "final_url": self.final_url, "status_code": self.status_code,
             "content_type": self.content_type, "charset": self.charset, "size_bytes": len(self.raw_bytes),
             "not_modified": self.not_modified, "redirect_chain": list(self.redirect_chain), "headers": dict(self.headers),
+            "tier_used": self.tier_used, "spa_detected": self.spa_detected, "w2_available": self.w2_available,
+            "snapshot_info": self.snapshot_info,
         }
 
 
@@ -213,15 +232,155 @@ def check_robots_allowed(
     return bool(rp.can_fetch(user_agent, clean))
 
 
+def _extract_quick_title(html: str) -> str:
+    m = _TITLE_RE.search(html or "")
+    return " ".join(m.group(1).split()).strip() if m else ""
+
+
+def _build_w2_fetch_result(clean_url: str, w2_res: Dict[str, Any], *, pinned_ip: str, spa_detected: bool) -> WebFetchResult:
+    html_text = str(w2_res.get("html") or "")
+    raw_bytes = html_text.encode("utf-8")
+    ct = str(w2_res.get("content_type") or "text/html; charset=utf-8")
+    return WebFetchResult(
+        clean_url,
+        str(w2_res.get("final_url") or clean_url),
+        int(w2_res.get("status_code") or 200),
+        ct,
+        "utf-8",
+        raw_bytes,
+        html_text,
+        {"content-type": ct},
+        False,
+        [],
+        pinned_ip,
+        tier_used="w2",
+        spa_detected=spa_detected,
+        w2_available=True,
+        snapshot_info=w2_res.get("snapshot"),
+        accessibility_tree=list(w2_res.get("accessibility_tree") or []),
+    )
+
+
+def _try_fetch_w2(
+    clean_url: str,
+    *,
+    timeout_sec: int,
+    allow_private_hosts: bool,
+    allowed_domains: Optional[Sequence[str]],
+    denied_domains: Optional[Sequence[str]],
+    respect_robots: bool,
+    snapshot_dir: Optional[Path],
+    capture_mhtml: bool,
+    guided_actions: Optional[List[Dict[str, Any]]],
+    browser_runner: Any,
+    allow_network: bool,
+) -> Dict[str, Any]:
+    from karius_academic_system.studio.ingestors.web.browser import fetch_url_w2
+
+    return fetch_url_w2(
+        clean_url,
+        allow_network=allow_network,
+        snapshot_dir=snapshot_dir,
+        capture_mhtml=capture_mhtml,
+        guided_actions=guided_actions,
+        browser_runner=browser_runner,
+        timeout_sec=float(timeout_sec),
+        allow_private_hosts=allow_private_hosts,
+        allowed_domains=allowed_domains,
+        denied_domains=denied_domains,
+        respect_robots=respect_robots,
+    )
+
+
+def _maybe_escalate_and_snapshot(
+    w1_result: WebFetchResult,
+    *,
+    eff_tier: str,
+    pinned_ip: str,
+    timeout_sec: int,
+    allow_private_hosts: bool,
+    allowed_domains: Optional[Sequence[str]],
+    denied_domains: Optional[Sequence[str]],
+    respect_robots: bool,
+    snapshot_dir: Optional[Path],
+    capture_mhtml: bool,
+    guided_actions: Optional[List[Dict[str, Any]]],
+    browser_runner: Any,
+    transport: Optional[WebTransport],
+) -> WebFetchResult:
+    from karius_academic_system.studio.ingestors.web.browser import (
+        is_playwright_available,
+        is_spa_empty_shell,
+        save_archival_snapshot,
+    )
+
+    is_html = "html" in (w1_result.content_type or "").lower()
+    pw_avail = is_playwright_available()
+    spa = is_spa_empty_shell(w1_result.text) if is_html else False
+    w1_result.spa_detected = spa
+    w1_result.w2_available = pw_avail or (browser_runner is not None)
+
+    can_run_w2 = browser_runner is not None or (pw_avail and transport is None)
+    if eff_tier == "auto" and spa and can_run_w2:
+        w2_res = _try_fetch_w2(
+            w1_result.final_url,
+            timeout_sec=timeout_sec,
+            allow_private_hosts=allow_private_hosts,
+            allowed_domains=allowed_domains,
+            denied_domains=denied_domains,
+            respect_robots=respect_robots,
+            snapshot_dir=snapshot_dir,
+            capture_mhtml=capture_mhtml,
+            guided_actions=guided_actions,
+            browser_runner=browser_runner,
+            allow_network=(transport is None),
+        )
+        if w2_res.get("ok"):
+            return _build_w2_fetch_result(w1_result.requested_url, w2_res, pinned_ip=pinned_ip, spa_detected=True)
+
+    if snapshot_dir is not None and not w1_result.not_modified:
+        w1_result.snapshot_info = save_archival_snapshot(
+            snapshot_dir,
+            url=w1_result.final_url,
+            content=w1_result.text,
+            title=_extract_quick_title(w1_result.text),
+            tier=w1_result.tier_used,
+            content_type=w1_result.content_type,
+            is_mhtml=False,
+        )
+    return w1_result
+
+
 def fetch_web_url(
     url: str, *, timeout_sec: int = 25, max_bytes: int = DEFAULT_MAX_WEB_BYTES, user_agent: str = DEFAULT_USER_AGENT,
     headers: Optional[Dict[str, str]] = None, allow_private_hosts: bool = False, max_redirects: int = DEFAULT_MAX_REDIRECTS,
     allowed_domains: Optional[Sequence[str]] = None, denied_domains: Optional[Sequence[str]] = None,
     etag: str = "", if_modified_since: str = "", respect_robots: bool = False, transport: Optional[WebTransport] = None,
+    tier: str = "auto", snapshot_dir: Optional[Path] = None, capture_mhtml: bool = True,
+    guided_actions: Optional[List[Dict[str, Any]]] = None, browser_runner: Any = None,
 ) -> WebFetchResult:
-    """Fetch an HTTP/HTTPS URL in pure stdlib with Redirect-SSRF guard, DNS pinning, robots & ETag."""
+    """Fetch an HTTP/HTTPS URL with Redirect-SSRF guard, DNS pinning, robots, ETag & optional W2 SPA escalation."""
     clean_url = str(url or "").strip()
+    eff_tier = str(tier or "auto").strip().lower()
+    if eff_tier not in _VALID_TIERS:
+        raise ValueError(f"Tier không hợp lệ (`{tier}`). Chỉ hỗ trợ: {sorted(_VALID_TIERS)}.")
     pinned_ip = _validate_target_url(clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+    if eff_tier == "w2":
+        w2_res = _try_fetch_w2(
+            clean_url,
+            timeout_sec=timeout_sec,
+            allow_private_hosts=allow_private_hosts,
+            allowed_domains=allowed_domains,
+            denied_domains=denied_domains,
+            respect_robots=respect_robots,
+            snapshot_dir=snapshot_dir,
+            capture_mhtml=capture_mhtml,
+            guided_actions=guided_actions,
+            browser_runner=browser_runner,
+            allow_network=(transport is None),
+        )
+        if w2_res.get("ok"):
+            return _build_w2_fetch_result(clean_url, w2_res, pinned_ip=pinned_ip, spa_detected=False)
     if respect_robots and not check_robots_allowed(clean_url, user_agent=user_agent, timeout_sec=min(10, timeout_sec), allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, transport=transport):
         raise PermissionError(f"Truy cập `{clean_url}` bị từ chối bởi chính sách `robots.txt`.")
     req_headers: Dict[str, str] = {"User-Agent": user_agent, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Encoding": "gzip, deflate", "Accept-Language": "vi,en-US;q=0.9,en;q=0.8", **(headers or {})}
@@ -251,7 +410,24 @@ def fetch_web_url(
     raw = _maybe_decompress(raw, low_headers.get("content-encoding", ""))
     ct = low_headers.get("content-type", "text/html; charset=utf-8")
     text, charset = _decode_web_bytes(raw, ct)
-    return WebFetchResult(clean_url, final_url, status_code, ct, charset, raw, text, low_headers, False, redirect_chain, pinned_ip)
+    res = WebFetchResult(clean_url, final_url, status_code, ct, charset, raw, text, low_headers, False, redirect_chain, pinned_ip, tier_used="w0" if eff_tier == "w0" else "w1")
+    if eff_tier in {"auto", "w2"} or snapshot_dir is not None:
+        return _maybe_escalate_and_snapshot(
+            res,
+            eff_tier=eff_tier,
+            pinned_ip=pinned_ip,
+            timeout_sec=timeout_sec,
+            allow_private_hosts=allow_private_hosts,
+            allowed_domains=allowed_domains,
+            denied_domains=denied_domains,
+            respect_robots=respect_robots,
+            snapshot_dir=snapshot_dir,
+            capture_mhtml=capture_mhtml,
+            guided_actions=guided_actions,
+            browser_runner=browser_runner,
+            transport=transport,
+        )
+    return res
 
 
 def _extract_html_from_mhtml(raw_mhtml: str) -> Tuple[str, str]:

@@ -8,13 +8,14 @@ from typing import Any, Callable, Dict, List
 from karius_academic_system.core.plugins import KasPlugin
 from kas_plugin_publishers.epub_builder import build_epub, verify_epub
 from kas_plugin_publishers.latex_builder import LATEX_TEMPLATES, build_latex, verify_latex
+from kas_plugin_publishers.odt_builder import build_odt, verify_odt
 from kas_plugin_publishers.pptx_builder import PPTX_THEMES, build_pptx, verify_pptx
 
 
 def _handle_publishers_info(_args: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "ok": True,
-        "formats": ["epub", "pptx", "latex"],
+        "formats": ["epub", "pptx", "latex", "odt"],
         "pptx_themes": sorted(PPTX_THEMES.keys()),
         "latex_templates": list(LATEX_TEMPLATES),
     }
@@ -32,6 +33,8 @@ def _handle_publishers_verify(args: Dict[str, Any]) -> Dict[str, Any]:
         return verify_pptx(p)
     if fmt in {"tex", "latex"}:
         return verify_latex(p)
+    if fmt == "odt":
+        return verify_odt(p)
     return {"ok": False, "error": f"Định dạng không được hỗ trợ để kiểm định: `{fmt}`"}
 
 
@@ -39,19 +42,20 @@ class PublishersPlugin(KasPlugin):
     """Plugin xuất bản tài liệu thuần Python cho Digitizer Studio: EPUB 3.3, PPTX 16:9 OOXML và LaTeX/BibTeX."""
 
     name: str = "kas-publishers"
-    version: str = "1.1.0"
+    version: str = "1.2.0"
     description: str = (
         "Pure-Python academic publishers (EPUB 3.3 OCF, PowerPoint PPTX PresentationML, "
-        "Vietnamese Academic LaTeX/BibTeX) for KAS Digitizer Studio."
+        "Vietnamese Academic LaTeX/BibTeX, OpenDocument ODT) for KAS Digitizer Studio."
     )
     author: str = "kariusnocr"
 
     def builders(self) -> Dict[str, Callable[..., Path]]:
-        """Trả về ánh xạ hàm dựng `{format: build_fn}` cho EPUB, PPTX và LaTeX."""
+        """Trả về ánh xạ hàm dựng `{format: build_fn}` cho EPUB, PPTX, LaTeX và ODT."""
         return {
             "epub": build_epub,
             "pptx": build_pptx,
             "latex": build_latex,
+            "odt": build_odt,
         }
 
     def register_mcp_tools(self) -> List[Dict[str, Any]]:
@@ -78,7 +82,7 @@ class PublishersPlugin(KasPlugin):
                         "path": {"type": "string", "description": "Đường dẫn tệp đầu ra cần kiểm định."},
                         "format": {
                             "type": "string",
-                            "enum": ["epub", "pptx", "latex", "tex"],
+                            "enum": ["epub", "pptx", "latex", "tex", "odt"],
                             "description": "Định dạng tường minh (mặc định suy từ phần mở rộng tệp).",
                         },
                     },

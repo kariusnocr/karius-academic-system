@@ -20,6 +20,31 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 _FFMPEG_ENCODERS_CACHE: Dict[str, List[str]] = {}
 _FFMPEG_ENCODER_LINE_RE = re.compile(r"^\s*[VAS\.][F\.][S\.][X\.][B\.][D\.]\s+([A-Za-z0-9_\-]+)\b")
 
+OPTIONAL_OCR_ENGINE_REGISTRY: Dict[str, Dict[str, Any]] = {
+    "granite_docling": {
+        "name": "granite_docling",
+        "display_name": "Granite-Docling-258M",
+        "model_id": "ibm-granite/granite-docling-258M",
+        "license": "Apache-2.0",
+        "kind": "ocr_vlm",
+        "capabilities": ["layout", "table", "formula", "multilingual"],
+        "optional_packages": ["docling", "transformers"],
+        "require_all_packages": False,
+        "install_hint": "pip install docling transformers",
+    },
+    "unimernet": {
+        "name": "unimernet",
+        "display_name": "UniMERNet",
+        "model_id": "wanderkid/unimernet_base",
+        "license": "Apache-2.0",
+        "kind": "formula_ocr",
+        "capabilities": ["latex", "inline_math", "display_math"],
+        "optional_packages": ["unimernet", "torch"],
+        "require_all_packages": True,
+        "install_hint": "pip install unimernet torch",
+    },
+}
+
 
 def has_python_module(module_name: str) -> bool:
     """Kiểm tra nhanh sự tồn tại của một gói Python mà không import nặng."""
@@ -29,9 +54,7 @@ def has_python_module(module_name: str) -> bool:
         return False
 
 
-def find_cli_tool(name: str) -> Optional[str]:
-    """Tìm tệp thực thi CLI trong PATH, biến môi trường và các vị trí cài đặt phổ biến trên Windows/Android."""
-    # 1. Biến môi trường chỉ định trực tiếp (vd: KAS_FFMPEG_DIR, FFMPEG_BINARY, FFPROBE_BINARY)
+def _find_cli_from_env(name: str) -> Optional[str]:
     env_bin = os.environ.get(f"{name.upper().replace('-', '_')}_BINARY", "").strip()
     if env_bin and Path(env_bin).is_file():
         return str(Path(env_bin).resolve())
@@ -42,45 +65,53 @@ def find_cli_tool(name: str) -> Optional[str]:
             cand_env = Path(ff_dir) / f"{name}{suffix}"
             if cand_env.is_file():
                 return str(cand_env.resolve())
+    return None
 
-    found = shutil.which(name)
-    if found:
+
+def _find_cli_windows_fallback(name: str) -> Optional[str]:
+    local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+    candidates = [
+        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Tesseract-OCR" / f"{name}.exe",
+        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "LibreOffice" / "program" / f"{name}.exe",
+        Path(r"C:\ffmpeg\bin") / f"{name}.exe",
+        Path(r"C:\ProgramData\chocolatey\bin") / f"{name}.exe",
+        local_app / "Programs" / name / f"{name}.exe",
+        Path.home() / "scoop" / "shims" / f"{name}.exe",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    if name in {"ffmpeg", "ffprobe"} and local_app.is_dir():
+        capcut_apps = local_app / "CapCut" / "Apps"
+        if capcut_apps.is_dir():
+            for ver_dir in sorted(capcut_apps.iterdir(), reverse=True):
+                cand_cc = ver_dir / f"{name}.exe"
+                if cand_cc.is_file():
+                    return str(cand_cc)
+    return None
+
+
+def find_cli_tool(name: str) -> Optional[str]:
+    """Tìm tệp thực thi CLI trong PATH, biến môi trường và các vị trí cài đặt phổ biến trên Windows/Android."""
+    if env_found := _find_cli_from_env(name):
+        return env_found
+    if found := shutil.which(name):
         return found
 
     from karius_academic_system.core.tools_env import find_cli_tool as _core_find_cli
 
-    core_found = _core_find_cli(name, refresh=False)
-    if core_found:
+    if core_found := _core_find_cli(name, refresh=False):
         return core_found
 
     if platform.system() == "Windows":
-        local_app = Path(os.environ.get("LOCALAPPDATA", ""))
-        candidates = [
-            Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Tesseract-OCR" / f"{name}.exe",
-            Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "LibreOffice" / "program" / f"{name}.exe",
-            Path(r"C:\ffmpeg\bin") / f"{name}.exe",
-            Path(r"C:\ProgramData\chocolatey\bin") / f"{name}.exe",
-            local_app / "Programs" / name / f"{name}.exe",
-            Path.home() / "scoop" / "shims" / f"{name}.exe",
-        ]
-        for c in candidates:
-            if c.is_file():
-                return str(c)
-        # Tự động phát hiện ffmpeg/ffprobe đi kèm CapCut hoặc các công cụ media trên Windows
-        if name in {"ffmpeg", "ffprobe"} and local_app.is_dir():
-            capcut_apps = local_app / "CapCut" / "Apps"
-            if capcut_apps.is_dir():
-                for ver_dir in sorted(capcut_apps.iterdir(), reverse=True):
-                    cand_cc = ver_dir / f"{name}.exe"
-                    if cand_cc.is_file():
-                        return str(cand_cc)
-    else:
-        termux_prefix = os.environ.get("PREFIX", "").strip()
-        prefixes = [p for p in (f"{termux_prefix}/bin" if termux_prefix else "", "/data/data/com.termux/files/usr/bin") if p]
-        for prefix in prefixes:
-            c = Path(prefix) / name
-            if c.is_file():
-                return str(c)
+        return _find_cli_windows_fallback(name)
+
+    termux_prefix = os.environ.get("PREFIX", "").strip()
+    prefixes = [p for p in (f"{termux_prefix}/bin" if termux_prefix else "", "/data/data/com.termux/files/usr/bin") if p]
+    for prefix in prefixes:
+        c = Path(prefix) / name
+        if c.is_file():
+            return str(c)
     return None
 
 
@@ -212,6 +243,92 @@ def detect_asr_engines() -> Dict[str, Any]:
     }
 
 
+def detect_optional_ocr_engines() -> Dict[str, Dict[str, Any]]:
+    """Report availability and metadata for optional MIT/Apache OCR & formula engines without heavy imports."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for key, spec in OPTIONAL_OCR_ENGINE_REGISTRY.items():
+        pkgs = list(spec["optional_packages"])
+        present = {pkg: has_python_module(pkg) for pkg in pkgs}
+        missing = [pkg for pkg, ok in present.items() if not ok]
+        available = all(present.values()) if spec.get("require_all_packages") else any(present.values())
+        out[key] = {
+            "name": spec["name"],
+            "display_name": spec["display_name"],
+            "model_id": spec["model_id"],
+            "license": spec["license"],
+            "kind": spec["kind"],
+            "capabilities": list(spec["capabilities"]),
+            "optional_packages": pkgs,
+            "packages_present": present,
+            "missing_packages": missing,
+            "available": bool(available),
+            "install_hint": spec["install_hint"],
+        }
+    return out
+
+
+def check_engine_availability(engine_name: Optional[str] = None) -> Dict[str, Any]:
+    """Check availability for optional OCR/formula engines (or a specific engine by name) with zero heavy imports."""
+    optional_ocr = detect_optional_ocr_engines()
+    if engine_name is None:
+        return optional_ocr
+    key = engine_name.strip().lower()
+    if key in optional_ocr:
+        return optional_ocr[key]
+    asr = detect_asr_engines()
+    if key in asr:
+        return {"name": key, "kind": "asr", **asr[key]}
+    mod_ok = has_python_module(key)
+    cli_path = find_cli_tool(key)
+    return {
+        "name": key,
+        "available": bool(mod_ok or cli_path),
+        "python_module": mod_ok,
+        "cli_path": cli_path or "",
+    }
+
+
+def _build_recommended_engines(
+    cli: Dict[str, bool],
+    py_mods: Dict[str, bool],
+    llm: Dict[str, Any],
+    ttf_reg: Optional[Path],
+) -> Dict[str, str]:
+    any_llm = any(v["configured"] for v in llm.values())
+    ocr_rec = (
+        "paddleocr"
+        if py_mods["paddleocr"]
+        else ("granite_docling" if py_mods["granite_docling"] else ("tesseract" if cli["tesseract"] else ("vision_llm" if any_llm else "pure_fallback")))
+    )
+    htr_rec = (
+        "vision_llm"
+        if any_llm
+        else ("trocr" if py_mods["transformers_trocr"] else ("paddleocr" if py_mods["paddleocr"] else ("tesseract" if cli["tesseract"] else "line_segment_only")))
+    )
+    asr_rec = (
+        "faster_whisper"
+        if py_mods["faster_whisper"]
+        else ("whisper_cli" if cli["whisper_cli"] else ("openai_whisper_api" if llm["openai"]["configured"] else ("gemini_audio" if llm["gemini"]["configured"] else "unavailable")))
+    )
+    formula_ocr_rec = (
+        "unimernet"
+        if py_mods["unimernet"]
+        else ("rapid_latex_ocr" if py_mods["rapid_latex_ocr"] else ("vision_llm" if any_llm else "pure_fallback"))
+    )
+    return {
+        "ocr": ocr_rec,
+        "htr": htr_rec,
+        "asr": asr_rec,
+        "asr_model": "large-v3-turbo",
+        "docx_builder": "pure_ooxml",
+        "pptx_builder": "pure_ooxml",
+        "pdf_builder": "pure_pdf_ttf" if ttf_reg else ("weasyprint" if py_mods["weasyprint"] else "pure_pdf_builtin"),
+        "formula_omml": "mathml2omml" if (py_mods["latex2mathml"] and py_mods["mathml2omml"]) else "pure_ooxml_omml",
+        "formula_ocr": formula_ocr_rec,
+        "translator": "argos" if py_mods["argostranslate"] else ("ollama" if llm["ollama"]["configured"] else "host_ai"),
+    }
+
+
 def detect_all_engines() -> Dict[str, Any]:
     """Báo cáo toàn diện khả năng của môi trường hiện tại cho mọi phân hệ số hóa và xuất bản."""
     cli = {
@@ -225,6 +342,7 @@ def detect_all_engines() -> Dict[str, Any]:
         "whisper_cli": bool(find_cli_tool("whisper-cli") or find_cli_tool("whisper")),
     }
     asr_models = detect_asr_engines()
+    optional_ocr = detect_optional_ocr_engines()
     py_mods = {
         "pillow": has_python_module("PIL"),
         "numpy": has_python_module("numpy"),
@@ -234,6 +352,8 @@ def detect_all_engines() -> Dict[str, Any]:
         "easyocr": has_python_module("easyocr"),
         "ocrmypdf": has_python_module("ocrmypdf"),
         "docling": has_python_module("docling"),
+        "granite_docling": optional_ocr["granite_docling"]["available"],
+        "unimernet": optional_ocr["unimernet"]["available"],
         "markitdown": has_python_module("markitdown"),
         "transformers_trocr": has_python_module("transformers") and has_python_module("torch"),
         "faster_whisper": asr_models["faster_whisper"]["available"],
@@ -251,33 +371,7 @@ def detect_all_engines() -> Dict[str, Any]:
     llm = detect_vision_llm_providers()
     ttf_reg = find_unicode_ttf_font(bold=False, serif=True)
     ttf_bold = find_unicode_ttf_font(bold=True, serif=True)
-
-    any_llm = any(v["configured"] for v in llm.values())
-
-    recommended = {
-        "ocr": (
-            "paddleocr"
-            if py_mods["paddleocr"]
-            else ("tesseract" if cli["tesseract"] else ("vision_llm" if any_llm else "pure_fallback"))
-        ),
-        "htr": (
-            "vision_llm"
-            if any_llm
-            else ("trocr" if py_mods["transformers_trocr"] else ("paddleocr" if py_mods["paddleocr"] else ("tesseract" if cli["tesseract"] else "line_segment_only")))
-        ),
-        "asr": (
-            "faster_whisper"
-            if py_mods["faster_whisper"]
-            else ("whisper_cli" if cli["whisper_cli"] else ("openai_whisper_api" if llm["openai"]["configured"] else ("gemini_audio" if llm["gemini"]["configured"] else "unavailable")))
-        ),
-        "asr_model": "large-v3-turbo",
-        "docx_builder": "pure_ooxml",
-        "pptx_builder": "pure_ooxml",
-        "pdf_builder": "pure_pdf_ttf" if ttf_reg else ("weasyprint" if py_mods["weasyprint"] else "pure_pdf_builtin"),
-        "formula_omml": "mathml2omml" if (py_mods["latex2mathml"] and py_mods["mathml2omml"]) else "pure_ooxml_omml",
-        "formula_ocr": "rapid_latex_ocr" if py_mods["rapid_latex_ocr"] else ("vision_llm" if any_llm else "pure_fallback"),
-        "translator": "argos" if py_mods["argostranslate"] else ("ollama" if llm["ollama"]["configured"] else "host_ai"),
-    }
+    recommended = _build_recommended_engines(cli, py_mods, llm, ttf_reg)
 
     return {
         "platform": platform.system(),
@@ -288,6 +382,7 @@ def detect_all_engines() -> Dict[str, Any]:
         "tessdata_dir": tessdata_dir,
         "vision_llm": llm,
         "asr_models": asr_models,
+        "optional_ocr_engines": optional_ocr,
         "unicode_ttf": {
             "regular": str(ttf_reg) if ttf_reg else "",
             "bold": str(ttf_bold) if ttf_bold else "",

@@ -354,6 +354,47 @@ CREATE INDEX IF NOT EXISTS idx_web_cache_expires ON web_cache(expires_at);
 CREATE INDEX IF NOT EXISTS idx_web_cache_domain ON web_cache(domain, fetched_at DESC);
 """
 
+_V120_ADDITIVE_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS translation_memory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_sha256 TEXT NOT NULL,
+    src_lang TEXT NOT NULL,
+    dst_lang TEXT NOT NULL,
+    glossary_hash TEXT NOT NULL DEFAULT '',
+    source_text TEXT NOT NULL,
+    translated_text TEXT NOT NULL,
+    engine TEXT NOT NULL DEFAULT 'local',
+    verified INTEGER NOT NULL DEFAULT 0,
+    use_count INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(source_sha256, src_lang, dst_lang, glossary_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_tm_lookup
+    ON translation_memory(source_sha256, src_lang, dst_lang, glossary_hash);
+CREATE INDEX IF NOT EXISTS idx_tm_langs
+    ON translation_memory(src_lang, dst_lang, verified);
+
+CREATE TABLE IF NOT EXISTS citation_edges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    src_doi TEXT NOT NULL,
+    dst_doi TEXT NOT NULL,
+    relation_type TEXT NOT NULL DEFAULT 'cites',
+    src_doc_id INTEGER,
+    dst_doc_id INTEGER,
+    openalex_id TEXT NOT NULL DEFAULT '',
+    weight REAL NOT NULL DEFAULT 1.0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(src_doi, dst_doi, relation_type)
+);
+CREATE INDEX IF NOT EXISTS idx_citation_edges_src ON citation_edges(src_doi);
+CREATE INDEX IF NOT EXISTS idx_citation_edges_dst ON citation_edges(dst_doi);
+CREATE INDEX IF NOT EXISTS idx_citation_edges_docs ON citation_edges(src_doc_id, dst_doc_id);
+"""
+
+GENESIS_SCHEMA_SQL = GENESIS_SCHEMA_SQL + _V120_ADDITIVE_TABLES_SQL
+
 _ITEMS_FTS5_SQL = """
 CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
     item_id UNINDEXED, name, name_ascii, parent_path, keywords, tokenize='unicode61'
@@ -502,6 +543,7 @@ def apply_genesis_additions(conn: sqlite3.Connection) -> bool:
         CREATE INDEX IF NOT EXISTS idx_web_cache_domain ON web_cache(domain, fetched_at DESC);
         """
     )
+    conn.executescript(_V120_ADDITIVE_TABLES_SQL)
     return _upgrade_chunks_fts_formula_column(conn)
 
 

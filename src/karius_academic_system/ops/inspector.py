@@ -77,6 +77,49 @@ def _row_to_search_hit(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+_SQLITE_KIND_MIME = {
+    "folder": sc.FOLDER_MIME,
+    "shortcut": sc.SHORTCUT_MIME,
+    "sheet": sc.SHEET_MIME,
+    "doc": "application/vnd.google-apps.document",
+}
+
+
+def _build_sqlite_search_where(
+    *,
+    branch: Optional[str],
+    item_id: Optional[str],
+    kind: str,
+    min_mb: Optional[float],
+    max_mb: Optional[float],
+    modified_after: Optional[str],
+) -> Tuple[List[str], List[Any]]:
+    clauses: List[str] = ["1 = 1"]
+    params: List[Any] = []
+    if nb := _norm_branch(branch):
+        clauses.append("(parent_path = ? OR parent_path LIKE ?)")
+        params.extend([nb, nb.rstrip("/") + "/%"])
+    if item_id:
+        clauses.append("id LIKE ?")
+        params.append(f"%{item_id}%")
+    if kind == "file":
+        clauses.append("mime_type != ?")
+        params.append(sc.FOLDER_MIME)
+    elif kind in _SQLITE_KIND_MIME:
+        clauses.append("mime_type = ?")
+        params.append(_SQLITE_KIND_MIME[kind])
+    if min_mb is not None:
+        clauses.append("size >= ?")
+        params.append(int(min_mb * 1024 * 1024))
+    if max_mb is not None:
+        clauses.append("size <= ?")
+        params.append(int(max_mb * 1024 * 1024))
+    if modified_after:
+        clauses.append("modified_time >= ?")
+        params.append(modified_after)
+    return clauses, params
+
+
 def _search_sqlite(
     db: sc.StorageDB,
     *,
@@ -95,43 +138,14 @@ def _search_sqlite(
     q_tokens = sc.strip_accents(sc.nfc(query)).lower().split() if query else []
     rx = re.compile(regex_pat, re.I) if regex_pat else None
     ext_set = {e.lower().lstrip(".") for e in (exts or []) if e.strip()}
-    min_b = int(min_mb * 1024 * 1024) if min_mb is not None else None
-    max_b = int(max_mb * 1024 * 1024) if max_mb is not None else None
-    nb = _norm_branch(branch)
-
-    clauses: List[str] = ["1 = 1"]
-    params: List[Any] = []
-    if nb:
-        clauses.append("(parent_path = ? OR parent_path LIKE ?)")
-        params.extend([nb, nb.rstrip("/") + "/%"])
-    if item_id:
-        clauses.append("id LIKE ?")
-        params.append(f"%{item_id}%")
-    if kind == "folder":
-        clauses.append("mime_type = ?")
-        params.append(sc.FOLDER_MIME)
-    elif kind == "file":
-        clauses.append("mime_type != ?")
-        params.append(sc.FOLDER_MIME)
-    elif kind == "shortcut":
-        clauses.append("mime_type = ?")
-        params.append(sc.SHORTCUT_MIME)
-    elif kind == "sheet":
-        clauses.append("mime_type = ?")
-        params.append(sc.SHEET_MIME)
-    elif kind == "doc":
-        clauses.append("mime_type = ?")
-        params.append("application/vnd.google-apps.document")
-    if min_b is not None:
-        clauses.append("size >= ?")
-        params.append(min_b)
-    if max_b is not None:
-        clauses.append("size <= ?")
-        params.append(max_b)
-    if modified_after:
-        clauses.append("modified_time >= ?")
-        params.append(modified_after)
-
+    clauses, params = _build_sqlite_search_where(
+        branch=branch,
+        item_id=item_id,
+        kind=kind,
+        min_mb=min_mb,
+        max_mb=max_mb,
+        modified_after=modified_after,
+    )
     rows = db._conn.execute(
         f"SELECT id, parent_path, name, mime_type, size, modified_time FROM items WHERE {' AND '.join(clauses)}",
         params,

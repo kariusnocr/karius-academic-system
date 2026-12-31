@@ -1,5 +1,10 @@
 # Changelog — KAS Digitizer Studio Advanced (`digitizer_ssot`)
 
+## 1.2.0 (Canonical IR 1.1.0)
+- Bumped SSOT to `v1.2.0` and Canonical IR to `1.1.0` (`digitizer-ir-v1.1.schema.json`, 100% additive & backward compatible with IR `1.0.0`, `2.3.0`, and `2.2.0`).
+- Documented OMML v2 (`<m:eqArr>`, `\begin{cases}`, Dirac/tensor notation, 1x3 equation numbering & `\label`/`\eqref` cross-refs), SI dimensional consistency auditing, 16+ canonical output formats with 16/16+ QA verifiers, JATS/TEI structured XML ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, and Web W2 archival snapshots.
+- Enforced bit-for-bit deterministic ZIP packaging across all 4 compiled distribution channels (`kas_dist_compiler.py --build --verify`).
+
 ## 1.0.0 (Genesis)
 - Released KAS Digitizer Studio Genesis `v1.0.0` with Canonical IR `1.0.0` (`digitizer-ir-v1.0.schema.json`, 100% backward compatible with legacy `2.3.0` and `2.2.0` schemas).
 - Upgraded `digitizer-tables-formulas` with bidirectional Word OMML (`<m:oMath>`), HTML5 MathML, chemistry `\ce{...}`, SI units, NFC-safe preservation (no global NFKC), and `FormulaQA`.

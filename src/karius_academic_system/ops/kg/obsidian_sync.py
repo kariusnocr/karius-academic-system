@@ -147,37 +147,45 @@ class KGObsidianSyncMixin:
         }
 
     # -- Đề cập chưa liên kết (Unlinked Mentions) + Chuyển đổi 1 chạm -------
-    def find_unlinked_mentions(self, kind: str, node_id: str, limit: int = 25) -> List[Dict[str, Any]]:
-        """Tìm các ghi chú có nhắc tới tiêu đề/bí danh của nút hiện tại nhưng chưa đặt trong `[[...]]`."""
+    @staticmethod
+    def _mask_wikilinks_view(body_text: str) -> str:
+        masked = _mask_code_preserve_offsets(body_text)
+        chars = list(masked)
+        for wm in _WIKILINK_FULL_RE.finditer(masked):
+            for idx in range(wm.start(), wm.end()):
+                if chars[idx] != "\n":
+                    chars[idx] = " "
+        return "".join(chars)
+
+    def _collect_mention_terms(self, kind: str, node_id: str) -> tuple[List[str], str]:
         terms: List[str] = []
-        exclude_note_id = ""
         if kind == "note":
-            exclude_note_id = node_id
             with self.db._lock:
                 r = self.db._conn.execute("SELECT title, aliases_json FROM notes WHERE note_id = ?", (node_id,)).fetchone()
             if not r:
-                return []
+                return [], node_id
             terms.append(str(r["title"]))
             with contextlib.suppress(Exception):
                 terms.extend(str(a) for a in json.loads(r["aliases_json"] or "[]"))
-        elif kind == "doc":
+            return [t.strip() for t in terms if len(t.strip()) >= 3], node_id
+        if kind == "doc":
             doc = self.db.get_document(node_id)
             if not doc:
-                return []
-            nm = str(doc.get("name") or "")
-            stem = Path(nm).stem
-            if stem:
+                return [], ""
+            if stem := Path(str(doc.get("name") or "")).stem:
                 terms.append(stem)
             cit = self.astore.get_citation(str(doc.get("doc_uid") or node_id))
             if cit and cit.get("cite_key"):
                 terms.append(str(cit["cite_key"]))
-        else:
-            return []
+            return [t.strip() for t in terms if len(t.strip()) >= 3], ""
+        return [], ""
 
-        clean_terms = [t.strip() for t in terms if len(t.strip()) >= 3]
+    def find_unlinked_mentions(self, kind: str, node_id: str, limit: int = 25) -> List[Dict[str, Any]]:
+        """Tìm các ghi chú có nhắc tới tiêu đề/bí danh của nút hiện tại nhưng chưa đặt trong `[[...]]`."""
+        clean_terms, exclude_note_id = self._collect_mention_terms(kind, node_id)
         if not clean_terms:
             return []
-
+        term_pats = [(term, re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)) for term in clean_terms]
         with self.db._lock:
             notes = self.db._conn.execute("SELECT note_id, title, body_md, updated_at FROM notes").fetchall()
 
@@ -189,19 +197,9 @@ class KGObsidianSyncMixin:
             if not body:
                 continue
             _, body_no_fm = parse_yaml_frontmatter(body)
-            masked = _mask_code_preserve_offsets(body_no_fm)
-            # Che luôn các [[...]] hiện có để chỉ bắt phần CHƯA liên kết
-            chars = list(masked)
-            for wm in _WIKILINK_FULL_RE.finditer(masked):
-                for idx in range(wm.start(), wm.end()):
-                    if chars[idx] != "\n":
-                        chars[idx] = " "
-            unlinked_view = "".join(chars)
-
-            for term in clean_terms:
-                pat = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
-                found = pat.search(unlinked_view)
-                if found:
+            unlinked_view = self._mask_wikilinks_view(body_no_fm)
+            for term, pat in term_pats:
+                if found := pat.search(unlinked_view):
                     snippet = _extract_snippet(body_no_fm, found.start(), found.end())
                     mentions.append(
                         {
@@ -232,13 +230,7 @@ class KGObsidianSyncMixin:
         fm_match = _FRONTMATTER_RE.match(body)
         offset = fm_match.end() if fm_match else 0
         body_part = body[offset:]
-        masked = _mask_code_preserve_offsets(body_part)
-        chars = list(masked)
-        for wm in _WIKILINK_FULL_RE.finditer(masked):
-            for idx in range(wm.start(), wm.end()):
-                if chars[idx] != "\n":
-                    chars[idx] = " "
-        unlinked_view = "".join(chars)
+        unlinked_view = self._mask_wikilinks_view(body_part)
         pat = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
         m = pat.search(unlinked_view)
         if not m:

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
+import sqlite3
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from karius_academic_system import APP_SHORT, __version__
 from karius_academic_system import core as sc
@@ -16,7 +18,19 @@ from karius_academic_system.core.naming_rules import get_active_naming_rules, pr
 from karius_academic_system.core.utils import now_utc_iso
 from karius_academic_system.ops.kg.weights import get_relation_weight
 from karius_academic_system.store.academic_store import AcademicStore
+from karius_academic_system.store.citation_repo import (
+    batch_upsert_citation_edges,
+    citation_graph_stats,
+    ensure_citation_edges_table,
+    normalize_doi,
+)
 from karius_academic_system.store.sqlite_store import StorageDB
+from karius_academic_system.studio.visuals.tables import (
+    build_literature_review_matrix,
+    export_literature_matrix,
+)
+
+OPENALEX_BATCH_SIZE = 50
 
 _DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
 _ARXIV_RE = re.compile(r"(?:arXiv\s*[:/]\s*|arxiv\.org/(?:abs|pdf)/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?/\d{7})", re.I)
@@ -65,8 +79,11 @@ def extract_identifiers(text: str) -> Dict[str, List[str]]:
     return {"doi": dois, "isbn": isbns, "arxiv_id": arxivs}
 
 
-def _http_get_bytes(url: str, *, accept: str = "application/json", timeout: int = 15) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": accept})
+def _http_get_bytes(url: str, *, accept: str = "application/json", timeout: int = 15, headers: Optional[Dict[str, str]] = None) -> bytes:
+    req_headers = {"User-Agent": _UA, "Accept": accept}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(url, headers=req_headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
@@ -155,6 +172,97 @@ def lookup_openalex(doi_or_query: str, *, timeout: int = 15) -> Dict[str, Any]:
     return _normalize_citation({"doi": doi_val, "title": str(work.get("display_name") or work.get("title") or ""), "authors": authors, "year": int(work.get("publication_year") or 0), "venue": venue, "url": str(work.get("id") or ""), "source_api": "openalex"})
 
 
+def _invoke_openalex_fetcher(
+    fetcher: Callable[..., Any], url: str, headers: Dict[str, str],
+) -> Dict[str, Any]:
+    params = inspect.signature(fetcher).parameters
+    accepts_two = len(params) >= 2 or any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params.values())
+    raw = fetcher(url, headers) if accepts_two else fetcher(url)
+    if isinstance(raw, (bytes, bytearray)):
+        return dict(json.loads(raw.decode("utf-8")))
+    if isinstance(raw, str):
+        return dict(json.loads(raw))
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def fetch_openalex_batch(
+    dois: Sequence[str], *, allow_network: bool = False, mailto: str = "",
+    fetcher: Optional[Callable[..., Any]] = None, timeout: int = 20,
+) -> Dict[str, Any]:
+    """Opt-in OpenAlex 50-DOI batch fetch (`filter=doi:d1|d2|...&per-page=50`) with Polite Pool `mailto`."""
+    clean_dois: List[str] = []
+    seen: Set[str] = set()
+    for raw in dois:
+        d = normalize_doi(raw)
+        if d and d not in seen:
+            seen.add(d)
+            clean_dois.append(d)
+    if fetcher is None and not allow_network:
+        return {
+            "ok": False, "opt_in_required": True, "network_blocked": True,
+            "notice": "OpenAlex network fetch is disabled by default (Zero-Leak policy). Pass allow_network=True to opt in.",
+            "requested_dois": len(clean_dois), "batches": 0, "works": [],
+        }
+    mail = (mailto or "").strip()
+    headers = {"User-Agent": f"{_UA} (mailto:{mail})" if mail else _UA, "Accept": "application/json"}
+    works: List[Dict[str, Any]] = []
+    batches = 0
+    for start in range(0, len(clean_dois), OPENALEX_BATCH_SIZE):
+        chunk = clean_dois[start : start + OPENALEX_BATCH_SIZE]
+        params: Dict[str, str] = {"filter": f"doi:{'|'.join(chunk)}", "per-page": str(OPENALEX_BATCH_SIZE)}
+        if mail:
+            params["mailto"] = mail
+        url = f"https://api.openalex.org/works?{urllib.parse.urlencode(params, safe=':|/')}"
+        payload = _invoke_openalex_fetcher(fetcher, url, headers) if fetcher is not None else json.loads(_http_get_bytes(url, headers=headers, timeout=timeout).decode("utf-8"))
+        batches += 1
+        batch_works = payload.get("results") or []
+        if isinstance(batch_works, list):
+            works.extend(w for w in batch_works if isinstance(w, dict))
+    return {"ok": True, "opt_in_required": False, "requested_dois": len(clean_dois), "batches": batches, "works": works}
+
+
+def _resolve_ref_target(raw_ref: str, oa_to_doi: Dict[str, str]) -> str:
+    ref = str(raw_ref or "").strip()
+    if not ref:
+        return ""
+    low = ref.lower()
+    if low.startswith(("10.", "https://doi.org/", "http://doi.org/", "doi:")):
+        return normalize_doi(ref)
+    short = ref.rsplit("/", 1)[-1].strip().upper()
+    return oa_to_doi.get(low) or oa_to_doi.get(short) or (f"openalex:{short.lower()}" if short else "")
+
+
+def sync_citation_graph_from_openalex(
+    conn: sqlite3.Connection, dois: Sequence[str], *, allow_network: bool = False,
+    mailto: str = "", fetcher: Optional[Callable[..., Any]] = None, timeout: int = 20,
+) -> Dict[str, Any]:
+    """Fetch OpenAlex works in 50-DOI batches and persist directed `cites` edges into `citation_edges`."""
+    ensure_citation_edges_table(conn)
+    res = fetch_openalex_batch(dois, allow_network=allow_network, mailto=mailto, fetcher=fetcher, timeout=timeout)
+    if not res.get("ok"):
+        return {**res, "edges_upserted": 0}
+    works: List[Dict[str, Any]] = res["works"]
+    oa_to_doi: Dict[str, str] = {}
+    for w in works:
+        w_doi, oa_id = normalize_doi(str(w.get("doi") or "")), str(w.get("id") or "").strip()
+        if w_doi and oa_id:
+            oa_to_doi[oa_id.lower()] = w_doi
+            oa_to_doi[oa_id.rsplit("/", 1)[-1].upper()] = w_doi
+    edges: List[Dict[str, Any]] = []
+    for w in works:
+        src_doi = normalize_doi(str(w.get("doi") or ""))
+        if not src_doi:
+            continue
+        oa_id = str(w.get("id") or "").strip()
+        meta = {"title": str(w.get("display_name") or w.get("title") or ""), "publication_year": int(w.get("publication_year") or 0), "cited_by_count": int(w.get("cited_by_count") or 0)}
+        for raw_ref in (*list(w.get("referenced_work_dois") or []), *list(w.get("referenced_works") or [])):
+            dst = _resolve_ref_target(str(raw_ref), oa_to_doi)
+            if dst and dst != src_doi:
+                edges.append({"src_doi": src_doi, "dst_doi": dst, "relation_type": "cites", "openalex_id": oa_id, "weight": 1.0, "metadata": meta})
+    written = batch_upsert_citation_edges(conn, edges)
+    return {"ok": True, "batches": res["batches"], "works_fetched": len(works), "edges_upserted": written, "stats": citation_graph_stats(conn)}
+
+
 def lookup_openlibrary(isbn: str, *, timeout: int = 15) -> Dict[str, Any]:
     """Tra cứu siêu dữ liệu sách qua OpenLibrary API theo ISBN-10/13."""
     clean = re.sub(r"[^0-9Xx]", "", isbn).upper()
@@ -219,21 +327,10 @@ def _collect_citation_index(db: StorageDB) -> Tuple[Dict[str, str], Dict[str, Di
     return id_to_doc, cit_by_doc
 
 
-def _collect_doc_citation_edges(
-    src_uid: str,
-    text_blob: str,
-    own_cit: Optional[Dict[str, Any]],
-    id_to_doc: Dict[str, str],
-    now: str,
-) -> List[Tuple[Any, ...]]:
+def _collect_doc_citation_edges(src_uid: str, text_blob: str, own_cit: Optional[Dict[str, Any]], id_to_doc: Dict[str, str], now: str) -> List[Tuple[Any, ...]]:
     weight = get_relation_weight("cites")
-    own_ids = {
-        str(own_cit.get(k) or "").strip().lower()
-        for k in ("doi", "arxiv_id", "isbn", "cite_key")
-        if own_cit and str(own_cit.get(k) or "").strip()
-    }
-    ids = extract_identifiers(text_blob)
-    c_keys = _extract_cite_keys(text_blob)
+    own_ids = {str(own_cit.get(k) or "").strip().lower() for k in ("doi", "arxiv_id", "isbn", "cite_key") if own_cit and str(own_cit.get(k) or "").strip()}
+    ids, c_keys = extract_identifiers(text_blob), _extract_cite_keys(text_blob)
     edges: List[Tuple[Any, ...]] = []
     seen: Set[Tuple[str, str]] = set()
 
@@ -254,11 +351,10 @@ def _collect_doc_citation_edges(
             _add("unresolved", norm, raw_ref, f"Trích dẫn ngoài kho {raw_ref}")
 
     for ck in c_keys:
-        if ck in own_ids:
-            continue
-        target_uid = id_to_doc.get(ck)
-        if target_uid and target_uid != src_uid:
-            _add("doc", target_uid, ck, f"Trích dẫn khóa {ck}")
+        if ck not in own_ids:
+            target_uid = id_to_doc.get(ck)
+            if target_uid and target_uid != src_uid:
+                _add("doc", target_uid, ck, f"Trích dẫn khóa {ck}")
 
     if own_cit and not any(e[2] == "doc" for e in edges):
         ref_key = str(own_cit.get("doi") or own_cit.get("arxiv_id") or own_cit.get("isbn") or own_cit.get("cite_key") or "").strip()
@@ -268,52 +364,33 @@ def _collect_doc_citation_edges(
     return edges
 
 
-def sync_citation_links(
-    doc_uid_or_item_id: Optional[str] = None,
-    *,
-    db: Optional[StorageDB] = None,
-) -> Dict[str, Any]:
+_INSERT_KLINK_SQL = (
+    "INSERT INTO knowledge_links(source_kind, source_id, target_kind, target_id, target_raw, target_heading, "
+    "alias_text, relation, context_snippet, weight, is_manual, created_at, updated_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+def sync_citation_links(doc_uid_or_item_id: Optional[str] = None, *, db: Optional[StorageDB] = None) -> Dict[str, Any]:
     """Phát sinh và đồng bộ các cạnh `cites` vào `knowledge_links` từ bảng `citations` và trích dẫn trong `doc_chunks`."""
-    own_db = db is None
-    eff_db = db or StorageDB()
+    own_db, eff_db = db is None, db or StorageDB()
     try:
         astore = AcademicStore(eff_db)
-        target_uid = ""
-        if doc_uid_or_item_id and str(doc_uid_or_item_id).strip():
-            target_uid = astore.resolve_doc_uid(str(doc_uid_or_item_id).strip())
-
+        target_uid = astore.resolve_doc_uid(str(doc_uid_or_item_id).strip()) if (doc_uid_or_item_id and str(doc_uid_or_item_id).strip()) else ""
         id_to_doc, cit_by_doc = _collect_citation_index(eff_db)
         with eff_db._lock:
-            chunk_rows = eff_db._conn.execute(
-                "SELECT doc_uid, text_content FROM doc_chunks WHERE doc_uid != ''"
-            ).fetchall()
+            chunk_rows = eff_db._conn.execute("SELECT doc_uid, text_content FROM doc_chunks WHERE doc_uid != ''").fetchall()
         doc_texts: Dict[str, List[str]] = {}
         for cr in chunk_rows:
             doc_texts.setdefault(str(cr["doc_uid"]), []).append(str(cr["text_content"] or ""))
-
-        candidate_uids = sorted(set(cit_by_doc.keys()) | set(doc_texts.keys()))
-        if target_uid:
-            # Khi có 1 doc cụ thể: quét cả doc đó lẫn các doc khác có thể nhắc tới ID của doc đó
-            candidate_uids = sorted(set(candidate_uids) | {target_uid})
-
-        now = now_utc_iso()
-        total_edges = 0
+        candidate_uids = sorted(set(cit_by_doc.keys()) | set(doc_texts.keys()) | ({target_uid} if target_uid else set()))
+        now, total_edges = now_utc_iso(), 0
         with eff_db._lock:
             for uid in candidate_uids:
-                blob = "\n".join(doc_texts.get(uid, []))
-                new_edges = _collect_doc_citation_edges(uid, blob, cit_by_doc.get(uid), id_to_doc, now)
-                eff_db._conn.execute(
-                    "DELETE FROM knowledge_links WHERE source_kind = 'doc' AND source_id = ? AND relation = 'cites' AND is_manual = 0",
-                    (uid,),
-                )
+                new_edges = _collect_doc_citation_edges(uid, "\n".join(doc_texts.get(uid, [])), cit_by_doc.get(uid), id_to_doc, now)
+                eff_db._conn.execute("DELETE FROM knowledge_links WHERE source_kind = 'doc' AND source_id = ? AND relation = 'cites' AND is_manual = 0", (uid,))
                 if new_edges:
-                    eff_db._conn.executemany(
-                        "INSERT INTO knowledge_links("
-                        "source_kind, source_id, target_kind, target_id, target_raw, target_heading, "
-                        "alias_text, relation, context_snippet, weight, is_manual, created_at, updated_at"
-                        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        new_edges,
-                    )
+                    eff_db._conn.executemany(_INSERT_KLINK_SQL, new_edges)
                     total_edges += len(new_edges)
             eff_db._conn.commit()
         return {"ok": True, "synced_docs": len(candidate_uids), "cites_edges": total_edges}
@@ -322,50 +399,21 @@ def sync_citation_links(
             eff_db.close()
 
 
-def sync_collection_links(
-    col_id: Optional[str] = None,
-    *,
-    db: Optional[StorageDB] = None,
-) -> Dict[str, Any]:
+def sync_collection_links(col_id: Optional[str] = None, *, db: Optional[StorageDB] = None) -> Dict[str, Any]:
     """Phát sinh các cạnh `part_of` trong `knowledge_links` từ `collection_items` (`doc:<uid>` -> `collection:<col_id>`)."""
-    own_db = db is None
-    eff_db = db or StorageDB()
+    own_db, eff_db = db is None, db or StorageDB()
     try:
-        now = now_utc_iso()
-        weight = get_relation_weight("part_of")
-        clean_cid = str(col_id or "").strip()
+        now, weight, clean_cid = now_utc_iso(), get_relation_weight("part_of"), str(col_id or "").strip()
         with eff_db._lock:
             if clean_cid:
-                eff_db._conn.execute(
-                    "DELETE FROM knowledge_links WHERE target_kind = 'collection' AND target_id = ? AND relation = 'part_of' AND is_manual = 0",
-                    (clean_cid,),
-                )
-                rows = eff_db._conn.execute(
-                    "SELECT ci.col_id, ci.doc_uid, c.name FROM collection_items ci "
-                    "JOIN collections c ON c.col_id = ci.col_id WHERE ci.col_id = ?",
-                    (clean_cid,),
-                ).fetchall()
+                eff_db._conn.execute("DELETE FROM knowledge_links WHERE target_kind = 'collection' AND target_id = ? AND relation = 'part_of' AND is_manual = 0", (clean_cid,))
+                rows = eff_db._conn.execute("SELECT ci.col_id, ci.doc_uid, c.name FROM collection_items ci JOIN collections c ON c.col_id = ci.col_id WHERE ci.col_id = ?", (clean_cid,)).fetchall()
             else:
-                eff_db._conn.execute(
-                    "DELETE FROM knowledge_links WHERE target_kind = 'collection' AND relation = 'part_of' AND is_manual = 0"
-                )
-                rows = eff_db._conn.execute(
-                    "SELECT ci.col_id, ci.doc_uid, c.name FROM collection_items ci "
-                    "JOIN collections c ON c.col_id = ci.col_id"
-                ).fetchall()
-
-            edges = [
-                ("doc", str(r["doc_uid"]), "collection", str(r["col_id"]), str(r["name"] or r["col_id"]), "", "", "part_of", f"Thuộc bộ sưu tập {r['name']}", weight, 0, now, now)
-                for r in rows if str(r["doc_uid"] or "").strip() and str(r["col_id"] or "").strip()
-            ]
+                eff_db._conn.execute("DELETE FROM knowledge_links WHERE target_kind = 'collection' AND relation = 'part_of' AND is_manual = 0")
+                rows = eff_db._conn.execute("SELECT ci.col_id, ci.doc_uid, c.name FROM collection_items ci JOIN collections c ON c.col_id = ci.col_id").fetchall()
+            edges = [("doc", str(r["doc_uid"]), "collection", str(r["col_id"]), str(r["name"] or r["col_id"]), "", "", "part_of", f"Thuộc bộ sưu tập {r['name']}", weight, 0, now, now) for r in rows if str(r["doc_uid"] or "").strip() and str(r["col_id"] or "").strip()]
             if edges:
-                eff_db._conn.executemany(
-                    "INSERT INTO knowledge_links("
-                    "source_kind, source_id, target_kind, target_id, target_raw, target_heading, "
-                    "alias_text, relation, context_snippet, weight, is_manual, created_at, updated_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    edges,
-                )
+                eff_db._conn.executemany(_INSERT_KLINK_SQL, edges)
             eff_db._conn.commit()
         return {"ok": True, "part_of_edges": len(edges), "col_id": clean_cid}
     finally:
@@ -373,35 +421,18 @@ def sync_collection_links(
             eff_db.close()
 
 
-def save_citation(
-    doc_uid_or_item_id: str,
-    citation: Dict[str, Any],
-    *,
-    db: Optional[StorageDB] = None,
-) -> Dict[str, Any]:
+def save_citation(doc_uid_or_item_id: str, citation: Dict[str, Any], *, db: Optional[StorageDB] = None) -> Dict[str, Any]:
     """Lưu trích dẫn cho tài liệu và tự động đồng bộ cạnh `cites` vào `knowledge_links`."""
-    own_db = db is None
-    eff_db = db or StorageDB()
+    own_db, eff_db = db is None, db or StorageDB()
     try:
-        astore = AcademicStore(eff_db)
-        norm = _normalize_citation(citation)
-        saved = astore.upsert_citation(doc_uid_or_item_id, norm)
-        sync_res = sync_citation_links(saved["doc_uid"], db=eff_db)
-        return {"ok": True, "citation": saved, "sync": sync_res}
+        saved = AcademicStore(eff_db).upsert_citation(doc_uid_or_item_id, _normalize_citation(citation))
+        return {"ok": True, "citation": saved, "sync": sync_citation_links(saved["doc_uid"], db=eff_db)}
     finally:
         if own_db:
             eff_db.close()
 
 
-def resolve_citation(
-    *,
-    doi: str = "",
-    isbn: str = "",
-    arxiv_id: str = "",
-    text: str = "",
-    save_for: str = "",
-    db: Optional[StorageDB] = None,
-) -> Dict[str, Any]:
+def resolve_citation(*, doi: str = "", isbn: str = "", arxiv_id: str = "", text: str = "", save_for: str = "", db: Optional[StorageDB] = None) -> Dict[str, Any]:
     """Tự trích xuất DOI/ISBN/arXiv từ văn bản (nếu có) và tra cứu CrossRef -> OpenAlex -> OpenLibrary -> arXiv."""
     ids = extract_identifiers(text) if text else {"doi": [], "isbn": [], "arxiv_id": []}
     eff_doi = (doi or (ids["doi"][0] if ids["doi"] else "")).strip()
@@ -594,3 +625,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(export_citations(cits, fmt=args.format))
         return 0
     return 0
+
+
+__all__ = [
+    "OPENALEX_BATCH_SIZE", "build_literature_review_matrix", "export_citations", "export_literature_matrix",
+    "extract_identifiers", "fetch_openalex_batch", "format_apa7", "format_bibtex", "format_chicago",
+    "format_csl_json", "format_ieee", "format_ris", "generate_citekey", "is_valid_isbn10", "is_valid_isbn13",
+    "lookup_arxiv", "lookup_crossref", "lookup_openalex", "lookup_openlibrary", "main",
+    "render_citation_filename", "resolve_citation", "save_citation", "sync_citation_graph_from_openalex",
+    "sync_citation_links", "sync_collection_links",
+]

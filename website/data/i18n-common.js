@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.1.0) — Shared Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v1.2.0) — Shared Bilingual Dictionary (VI / EN)
  * 100% key parity maintained between `vi` and `en`.
  */
 
@@ -32,7 +32,7 @@ export const COMMON_DICT = {
     "footer.linkReleases": "Releases",
     "footer.linkIssues": "Issues",
     "footer.copyright":
-      "© 2026 kariusnocr · KAS v1.1.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.",
+      "© 2027 kariusnocr · KAS v1.2.0 · Dual-Track (Proprietary + Apache-2.0) · Không telemetry.",
   },
 
   en: {
@@ -63,6 +63,6 @@ export const COMMON_DICT = {
     "footer.linkReleases": "Releases",
     "footer.linkIssues": "Issues",
     "footer.copyright":
-      "© 2026 kariusnocr · KAS v1.1.0 · Dual-Track (Proprietary + Apache-2.0) · Zero telemetry.",
+      "© 2027 kariusnocr · KAS v1.2.0 · Dual-Track (Proprietary + Apache-2.0) · Zero telemetry.",
   },
 };

@@ -6,8 +6,9 @@ import base64
 import html
 import mimetypes
 import re
+import unicodedata
 from pathlib import Path
-from typing import Any, List, Mapping, Optional
+from typing import Any, List, Mapping, Optional, Sequence, Tuple
 
 from karius_academic_system.studio.core.formulas import latex_to_mathml
 from karius_academic_system.studio.core.ir import BlockType, CanonicalDocument, DocBlock, format_timestamp
@@ -61,7 +62,24 @@ def _frontmatter_lines(doc: CanonicalDocument, extra_frontmatter: Optional[Mappi
     return lines
 
 
-def _render_block_md(b: DocBlock) -> List[str]:
+def _render_table_md(b: DocBlock) -> List[str]:
+    if not (b.table_data and b.table_data.rows):
+        return []
+    rows = b.table_data.rows
+    max_c = max(len(r) for r in rows)
+    norm_rows = [r + [""] * (max_c - len(r)) for r in rows]
+    out = [
+        "| " + " | ".join(c.replace("|", "\\|") for c in norm_rows[0]) + " |",
+        "| " + " | ".join(["---"] * max_c) + " |",
+        *("| " + " | ".join(c.replace("|", "\\|") for c in r) + " |" for r in norm_rows[1:]),
+    ]
+    if b.table_data.caption:
+        out.append(f"\n*{b.table_data.caption}*")
+    out.append("")
+    return out
+
+
+def _render_text_block_md(b: DocBlock) -> Optional[List[str]]:
     bt = b.block_type
     if bt in BlockType.HEADING_TYPES:
         lvl = int(bt.split("_")[1])
@@ -78,6 +96,13 @@ def _render_block_md(b: DocBlock) -> List[str]:
         tag = (b.callout_kind or "note").upper()
         body = "\n> ".join((b.text or "").splitlines())
         return [f"> [!{tag}]\n> {body}\n"]
+    return None
+
+
+def _render_block_md(b: DocBlock) -> List[str]:
+    if rendered := _render_text_block_md(b):
+        return rendered
+    bt = b.block_type
     if bt == BlockType.CODE:
         return [f"```{b.language or ''}\n{b.text}\n```\n"]
     if bt == BlockType.EQUATION:
@@ -91,19 +116,8 @@ def _render_block_md(b: DocBlock) -> List[str]:
         ts = f"[{format_timestamp(b.timestamp_start)}] " if b.timestamp_start is not None else ""
         spk = f"**{b.speaker}:** " if b.speaker else ""
         return [f"{ts}{spk}{b.text}\n"]
-    if bt == BlockType.TABLE and b.table_data and b.table_data.rows:
-        rows = b.table_data.rows
-        max_c = max(len(r) for r in rows)
-        norm_rows = [r + [""] * (max_c - len(r)) for r in rows]
-        out = [
-            "| " + " | ".join(c.replace("|", "\\|") for c in norm_rows[0]) + " |",
-            "| " + " | ".join(["---"] * max_c) + " |",
-            *("| " + " | ".join(c.replace("|", "\\|") for c in r) + " |" for r in norm_rows[1:]),
-        ]
-        if b.table_data.caption:
-            out.append(f"\n*{b.table_data.caption}*")
-        out.append("")
-        return out
+    if bt == BlockType.TABLE:
+        return _render_table_md(b)
     if bt == BlockType.MEDIA and b.media_asset:
         cap = b.media_asset.caption or b.media_asset.alt_text or b.media_asset.asset_id
         return [f"![{cap}]({b.media_asset.image_path})\n"]
@@ -343,3 +357,79 @@ def build_subtitles(doc: CanonicalDocument, output_path: Path, *, fmt: str = "sr
 
     out.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
     return out
+
+
+def _clean_sub_text(raw: Any) -> str:
+    nfc = unicodedata.normalize("NFC", str(raw or ""))
+    return re.sub(r"\s*\r?\n\s*", " ", nfc).strip()
+
+
+def _seg_attr(seg: Any, key: str, default: Any = "") -> Any:
+    return seg.get(key, default) if isinstance(seg, Mapping) else getattr(seg, key, default)
+
+
+def _extract_dual_cue(
+    seg: Any, primary_key: str, secondary_key: str
+) -> Optional[Tuple[float, float, str, str, str]]:
+    primary = _clean_sub_text(_seg_attr(seg, primary_key, ""))
+    secondary = _clean_sub_text(_seg_attr(seg, secondary_key, "")) if secondary_key else ""
+    if not primary and not secondary:
+        return None
+    start_sec = max(0.0, float(_seg_attr(seg, "start_sec", 0.0) or 0.0))
+    raw_end = float(_seg_attr(seg, "end_sec", 0.0) or 0.0)
+    end_sec = raw_end if raw_end > start_sec else (start_sec + 0.5)
+    if isinstance(seg, Mapping):
+        raw_spk = seg.get("speaker_label") if "speaker_label" in seg else seg.get("speaker", "")
+    else:
+        raw_spk = getattr(seg, "speaker_label", "") or getattr(seg, "speaker", "")
+    spk = _clean_sub_text(raw_spk).strip("[]").strip()
+    return start_sec, end_sec, spk, primary, secondary
+
+
+def _render_dual_subtitles(
+    segments: Sequence[Any], *, is_vtt: bool, primary_key: str, secondary_key: str
+) -> str:
+    lines: List[str] = ["WEBVTT", ""] if is_vtt else []
+    cue_idx = 0
+    for seg in segments:
+        parsed = _extract_dual_cue(seg, primary_key, secondary_key)
+        if parsed is None:
+            continue
+        start_sec, end_sec, spk, primary, secondary = parsed
+        cue_idx += 1
+        st = format_timestamp(start_sec, srt=not is_vtt, vtt=is_vtt)
+        en = format_timestamp(end_sec, srt=not is_vtt, vtt=is_vtt)
+        first_line = primary or secondary
+        if spk:
+            first_line = f"[{spk}] {first_line}"
+        cue_lines = [first_line]
+        if primary and secondary:
+            cue_lines.append(secondary)
+        if not is_vtt:
+            lines.append(str(cue_idx))
+        lines.append(f"{st} --> {en}")
+        lines.extend(cue_lines)
+        lines.append("")
+    if cue_idx == 0:
+        return "WEBVTT\n" if is_vtt else ""
+    return "\n".join(lines).strip() + "\n"
+
+
+def build_dual_subtitles_srt(
+    segments: Sequence[Any],
+    *,
+    primary_key: str = "text",
+    secondary_key: str = "translated_text",
+) -> str:
+    """Build NFC-safe bilingual `.srt` subtitles (`HH:MM:SS,mmm`) with graceful single-language fallback."""
+    return _render_dual_subtitles(segments, is_vtt=False, primary_key=primary_key, secondary_key=secondary_key)
+
+
+def build_dual_subtitles_vtt(
+    segments: Sequence[Any],
+    *,
+    primary_key: str = "text",
+    secondary_key: str = "translated_text",
+) -> str:
+    """Build NFC-safe bilingual WebVTT `.vtt` subtitles (`HH:MM:SS.mmm`) with graceful single-language fallback."""
+    return _render_dual_subtitles(segments, is_vtt=True, primary_key=primary_key, secondary_key=secondary_key)

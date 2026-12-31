@@ -7,6 +7,7 @@ import email.policy
 import hashlib
 import json
 import re
+import stat
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -129,16 +130,36 @@ class UniversalProcessResult:
         return asdict(self)
 
 
+class ArchiveSecurityError(ValueError):
+    """Raised when an archive violates Zip-Slip, symlink, Zip-Bomb, or max-depth security limits."""
+
+
+_XML_ROOT_TAG_RE = re.compile(r"<\s*([A-Za-z_][\w:.-]*)(?:\s|>|/)")
+_XML_PROLOG_STRIP_RE = re.compile(r"(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)", re.IGNORECASE)
+
+
+def _sniff_xml_kind(p: Path) -> str:
+    if not p.is_file():
+        return "xml"
+    try:
+        head = p.read_bytes()[:4096].decode("utf-8", errors="ignore")
+    except OSError:
+        return "xml"
+    cleaned = _XML_PROLOG_STRIP_RE.sub("", head).lstrip()
+    m_root = _XML_ROOT_TAG_RE.match(cleaned)
+    root_name = m_root.group(1).rsplit(":", 1)[-1].lower() if m_root else ""
+    if root_name in {"rss", "feed"}:
+        return "web_feed"
+    if root_name in {"article", "pmc-articleset"}:
+        return "jats_xml"
+    if root_name in {"tei", "teicorpus"}:
+        return "tei_xml"
+    return "xml"
+
+
 def _inspect_ambiguous_ext(p: Path, ext: str) -> str:
     if ext == ".xml":
-        if p.is_file():
-            try:
-                head = p.read_text(encoding="utf-8", errors="ignore")[:512].lower()
-                if "<rss" in head or "<feed" in head:
-                    return "web_feed"
-            except OSError:
-                pass
-        return "xml"
+        return _sniff_xml_kind(p)
     if ext == ".json":
         if p.is_file():
             try:
@@ -255,12 +276,164 @@ def extract_eml_to_document(eml_path: Path, *, title: str = "") -> CanonicalDocu
 
 
 def _is_safe_zip_member(name: str) -> bool:
+    if not name or "\x00" in name:
+        return False
     norm = name.replace("\\", "/")
-    return not (norm.startswith(("/", "../")) or "/../" in norm or norm == ".." or ":" in norm.split("/", 1)[0])
+    parts = [seg for seg in norm.split("/") if seg]
+    return not (
+        norm.startswith("/")
+        or ".." in parts
+        or (parts and ":" in parts[0])
+    )
 
 
-def extract_zip_archive_to_document(zip_path: Path, *, title: str = "", max_entries: int = 50, max_total_bytes: int = 25 * 1024 * 1024) -> Tuple[CanonicalDocument, List[str]]:
-    """Safely inspect `.zip` archives with zip-slip & size guards."""
+def _is_zip_symlink(info: zipfile.ZipInfo) -> bool:
+    mode = (info.external_attr >> 16) & 0o170000
+    return stat.S_ISLNK(mode)
+
+
+def _resolve_safe_dest(dest_root: Path, member_name: str) -> Path:
+    if not _is_safe_zip_member(member_name):
+        raise ArchiveSecurityError(f"Zip-Slip path traversal rejected: {member_name!r}")
+    rel = Path(*[seg for seg in member_name.replace("\\", "/").split("/") if seg and seg != "."])
+    target = (dest_root / rel).resolve()
+    if not target.is_relative_to(dest_root):
+        raise ArchiveSecurityError(f"Zip-Slip target escapes destination directory: {member_name!r}")
+    cur = target.parent
+    while cur != dest_root and cur.is_relative_to(dest_root):
+        if cur.is_symlink():
+            raise ArchiveSecurityError(f"Symlink directory encountered in extraction path: {cur}")
+        cur = cur.parent
+    return target
+
+
+def _stream_zip_entry(
+    zf: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    target: Path,
+    state: Dict[str, int],
+    *,
+    max_total_bytes: int,
+    max_ratio: float,
+) -> None:
+    if info.file_size > 0 and (info.file_size / float(max(info.compress_size, 1))) > max_ratio:
+        raise ArchiveSecurityError(f"Zip-Bomb compression ratio exceeded on {info.filename!r}.")
+    if state["total_bytes"] + info.file_size > max_total_bytes:
+        raise ArchiveSecurityError(f"Archive cumulative size exceeds limit ({max_total_bytes} bytes).")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    try:
+        with zf.open(info, "r") as src, target.open("wb") as dst:
+            while chunk := src.read(65536):
+                written += len(chunk)
+                state["total_bytes"] += len(chunk)
+                if state["total_bytes"] > max_total_bytes:
+                    raise ArchiveSecurityError(f"Archive decompressed stream exceeds limit ({max_total_bytes} bytes).")
+                if written > 0 and (written / float(max(info.compress_size, 1))) > max_ratio:
+                    raise ArchiveSecurityError(f"Zip-Bomb streaming ratio exceeded on {info.filename!r}.")
+                dst.write(chunk)
+    except Exception:
+        if target.exists():
+            target.unlink(missing_ok=True)
+        raise
+
+
+def _extract_zip_recursive(
+    zip_path: Path,
+    dest_root: Path,
+    current_dir: Path,
+    depth: int,
+    state: Dict[str, int],
+    extracted: List[Path],
+    *,
+    max_depth: int,
+    max_files: int,
+    max_total_bytes: int,
+    max_ratio: float,
+) -> None:
+    if depth > max_depth:
+        raise ArchiveSecurityError(f"Archive nesting depth {depth} exceeds max_depth={max_depth}.")
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for info in zf.infolist():
+            if _is_zip_symlink(info):
+                raise ArchiveSecurityError(f"Symlink entry forbidden in archive: {info.filename!r}")
+            target = _resolve_safe_dest(current_dir, info.filename)
+            if not target.is_relative_to(dest_root):
+                raise ArchiveSecurityError(f"Zip-Slip target escapes sandbox root: {info.filename!r}")
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            state["file_count"] += 1
+            if state["file_count"] > max_files:
+                raise ArchiveSecurityError(f"Archive file count exceeds max_files={max_files}.")
+            _stream_zip_entry(zf, info, target, state, max_total_bytes=max_total_bytes, max_ratio=max_ratio)
+            if target.suffix.lower() == ".zip":
+                if depth + 1 > max_depth:
+                    target.unlink(missing_ok=True)
+                    raise ArchiveSecurityError(f"Nested archive depth {depth + 1} exceeds max_depth={max_depth}.")
+                nested_dir = (target.parent / f"{target.stem}_nested_{state['file_count']}").resolve()
+                if not nested_dir.is_relative_to(dest_root):
+                    raise ArchiveSecurityError("Nested extraction directory escapes sandbox root.")
+                nested_dir.mkdir(parents=True, exist_ok=True)
+                _extract_zip_recursive(
+                    target, dest_root, nested_dir, depth + 1, state, extracted,
+                    max_depth=max_depth, max_files=max_files, max_total_bytes=max_total_bytes, max_ratio=max_ratio,
+                )
+            else:
+                extracted.append(target)
+
+
+def safe_extract_archive(
+    archive_path: Union[str, Path],
+    dest_dir: Union[str, Path],
+    *,
+    max_depth: int = 3,
+    max_files: int = 500,
+    max_total_bytes: int = 100 * 1024 * 1024,
+    max_ratio: float = 100.0,
+) -> List[Path]:
+    """Recursively extract a `.zip` archive inside a sandbox with Zip-Slip, symlink, Zip-Bomb & depth guards."""
+    src = Path(archive_path).expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Archive not found: {src}")
+    dest_root = Path(dest_dir).expanduser().resolve()
+    dest_root.mkdir(parents=True, exist_ok=True)
+    state: Dict[str, int] = {"file_count": 0, "total_bytes": 0}
+    extracted: List[Path] = []
+    _extract_zip_recursive(
+        src, dest_root, dest_root, 0, state, extracted,
+        max_depth=max_depth, max_files=max_files, max_total_bytes=max_total_bytes, max_ratio=max_ratio,
+    )
+    return extracted
+
+
+def _ingest_archive_file_bytes(label: str, raw: bytes, blocks: List[DocBlock]) -> None:
+    ext = Path(label).suffix.lower()
+    blocks.append(DocBlock(BlockType.HEADING_2, text=label))
+    if ext in {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml", ".yaml", ".yml", ".toml", ".log"} or ext in CODE_EXTENSIONS:
+        txt = raw.decode("utf-8", errors="replace").strip()
+        if ext in CODE_EXTENSIONS or ext in {".json", ".xml", ".yaml", ".yml", ".toml"}:
+            blocks.append(DocBlock(BlockType.CODE, text=txt, language=ext.lstrip(".")))
+        else:
+            blocks.extend(DocBlock(BlockType.PARAGRAPH, text=p.strip()) for p in re.split(r"\r?\n\s*\r?\n", txt) if p.strip())
+    elif ext in {".html", ".htm"}:
+        blocks.extend(extract_web_content(raw.decode("utf-8", errors="replace"), strip_chrome=True)[0].blocks)
+    elif ext == ".rtf" and (rtf_txt := extract_rtf_text(raw.decode("latin-1", errors="replace"))):
+        blocks.append(DocBlock(BlockType.PARAGRAPH, text=rtf_txt))
+    else:
+        blocks.append(DocBlock(BlockType.CALLOUT, callout_kind="note", text=f"Tệp nhị phân trong kho nén: `{label}` ({len(raw)} bytes)."))
+
+
+def extract_zip_archive_to_document(
+    zip_path: Path,
+    *,
+    title: str = "",
+    max_entries: int = 50,
+    max_total_bytes: int = 25 * 1024 * 1024,
+    max_depth: int = 3,
+    max_ratio: float = 100.0,
+) -> Tuple[CanonicalDocument, List[str]]:
+    """Safely inspect `.zip` archives (including nested `.zip` via `safe_extract_archive`) with zip-slip & zip-bomb guards."""
     blocks: List[DocBlock] = []
     warnings: List[str] = []
     processed: List[str] = []
@@ -269,32 +442,48 @@ def extract_zip_archive_to_document(zip_path: Path, *, title: str = "", max_entr
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            if not _is_safe_zip_member(info.filename):
+            if not _is_safe_zip_member(info.filename) or _is_zip_symlink(info):
                 warnings.append(f"Bỏ qua mục không an toàn (zip-slip): {info.filename}")
                 continue
             if len(processed) >= max_entries:
                 warnings.append(f"Đạt ngưỡng tối đa {max_entries} tệp đọc từ kho nén.")
                 break
+            if info.file_size > 0 and (info.file_size / float(max(info.compress_size, 1))) > max_ratio:
+                warnings.append(f"Bỏ qua `{info.filename}` do tỷ lệ nén bất thường (zip-bomb).")
+                continue
             if total_read + info.file_size > max_total_bytes:
                 warnings.append(f"Bỏ qua `{info.filename}` do vượt giới hạn dung lượng đọc ({max_total_bytes} bytes).")
                 continue
-            ext, raw = Path(info.filename).suffix.lower(), zf.read(info)
+            raw = zf.read(info)
             total_read += len(raw)
+            if Path(info.filename).suffix.lower() == ".zip":
+                with tempfile.TemporaryDirectory(prefix="kas_nested_zip_") as tmp_s:
+                    nested_zip = Path(tmp_s) / "nested.zip"
+                    nested_zip.write_bytes(raw)
+                    try:
+                        nested_files = safe_extract_archive(
+                            nested_zip, Path(tmp_s) / "out",
+                            max_depth=max(0, max_depth - 1), max_files=max(1, max_entries - len(processed)),
+                            max_total_bytes=max(1, max_total_bytes - total_read), max_ratio=max_ratio,
+                        )
+                    except ArchiveSecurityError as exc:
+                        warnings.append(f"Từ chối kho nén lồng `{info.filename}`: {exc}")
+                        continue
+                    for nf in nested_files:
+                        rel_lbl = f"{info.filename}!/{nf.relative_to(Path(tmp_s) / 'out').as_posix()}"
+                        processed.append(rel_lbl)
+                        _ingest_archive_file_bytes(rel_lbl, nf.read_bytes(), blocks)
+                continue
             processed.append(info.filename)
-            blocks.append(DocBlock(BlockType.HEADING_2, text=info.filename))
-            if ext in {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml", ".yaml", ".yml", ".toml", ".log"} or ext in CODE_EXTENSIONS:
-                txt = raw.decode("utf-8", errors="replace").strip()
-                if ext in CODE_EXTENSIONS or ext in {".json", ".xml", ".yaml", ".yml", ".toml"}:
-                    blocks.append(DocBlock(BlockType.CODE, text=txt, language=ext.lstrip(".")))
-                else:
-                    blocks.extend(DocBlock(BlockType.PARAGRAPH, text=p.strip()) for p in re.split(r"\r?\n\s*\r?\n", txt) if p.strip())
-            elif ext in {".html", ".htm"}:
-                blocks.extend(extract_web_content(raw.decode("utf-8", errors="replace"), strip_chrome=True)[0].blocks)
-            elif ext == ".rtf" and (rtf_txt := extract_rtf_text(raw.decode("latin-1", errors="replace"))):
-                blocks.append(DocBlock(BlockType.PARAGRAPH, text=rtf_txt))
-            else:
-                blocks.append(DocBlock(BlockType.CALLOUT, callout_kind="note", text=f"Tệp nhị phân trong kho nén: `{info.filename}` ({len(raw)} bytes)."))
-    doc = CanonicalDocument(metadata=DocumentMetadata(title=title or f"Kho nén: {zip_path.stem}", source_path=str(zip_path), source_type="zip_archive", pipeline_used="ingestors:zip_archive", extra={"archive_entries": processed, "archive_entry_count": len(processed)}), blocks=blocks)
+            _ingest_archive_file_bytes(info.filename, raw, blocks)
+    doc = CanonicalDocument(
+        metadata=DocumentMetadata(
+            title=title or f"Kho nén: {zip_path.stem}", source_path=str(zip_path),
+            source_type="zip_archive", pipeline_used="ingestors:zip_archive",
+            extra={"archive_entries": processed, "archive_entry_count": len(processed)},
+        ),
+        blocks=blocks,
+    )
     return doc, warnings
 
 
@@ -369,8 +558,8 @@ def process_universal_content(
 
 
 __all__ = [
-    "CODE_EXTENSIONS", "STRUCTURED_TEXT_EXTENSIONS", "TimeROI", "UniversalProcessResult",
+    "ArchiveSecurityError", "CODE_EXTENSIONS", "STRUCTURED_TEXT_EXTENSIONS", "TimeROI", "UniversalProcessResult",
     "WEB_FILE_EXTENSIONS", "detect_universal_kind", "extract_eml_to_document",
     "extract_rtf_text", "extract_svg_text", "extract_zip_archive_to_document",
-    "load_checkpoint_json", "process_universal_content",
+    "load_checkpoint_json", "process_universal_content", "safe_extract_archive",
 ]

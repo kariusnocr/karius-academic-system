@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import csv
+import importlib
+import io
 import json
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system.studio.builders import get_optional_publisher_verifier
 from karius_academic_system.studio.builders.docx_builder import verify_docx
@@ -21,6 +25,10 @@ _HTML_VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "inpu
 _HTML_SEMANTIC = frozenset({"header", "nav", "main", "article", "section", "aside", "footer", "figure", "figcaption", "h1", "h2", "h3", "h4", "h5", "h6"})
 _YAML_LINE_RE = re.compile(r"^(?:#.*|[A-Za-z0-9_.-]+\s*:.*|-\s+.*|\s+.*)$")
 _SUB_TS_RE = re.compile(r"^(\d{1,2}:\d{2}:\d{2}[.,]\d{3}|\d{2}:\d{2}[.,]\d{3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[.,]\d{3}|\d{2}:\d{2}[.,]\d{3})(?:\s+.*)?$")
+_BIB_ENTRY_RE = re.compile(r"@([A-Za-z]+)\s*\{\s*([^,\s{}]+)\s*,")
+_RIS_LINE_RE = re.compile(r"^[A-Z0-9]{2}  -(?: |$)")
+_ODT_MIMETYPE = "application/vnd.oasis.opendocument.text"
+_EPUB_MIMETYPE = "application/epub+zip"
 
 
 def _read_utf8_nonempty(path: Path, label: str) -> Tuple[Optional[str], int, Optional[Dict[str, Any]]]:
@@ -217,17 +225,291 @@ def verify_svg(path: Path) -> Dict[str, Any]:
     return res if not errors else {**res, "error": "; ".join(errors)}
 
 
-def verify_output_artifact(path: Path, *, fmt: str = "auto") -> Dict[str, Any]:
-    """Unified dispatcher verifying any exported KAS output artifact by format or extension."""
+def _verify_sub_variant(path: Path, expected: str) -> Dict[str, Any]:
+    res = verify_subtitles(path)
+    if not res.get("ok"):
+        return res
+    raw = Path(path).read_bytes().decode("utf-8", errors="replace")
+    is_nfc = unicodedata.is_normalized("NFC", raw)
+    errors = list(res.get("errors") or [])
+    if expected == "srt" and res.get("format") == "vtt":
+        errors.append("Expected SRT format, got WebVTT header.")
+    if expected == "vtt" and not raw.lstrip("\ufeff").lstrip().upper().startswith("WEBVTT"):
+        errors.append("Missing WEBVTT header.")
+    if not is_nfc:
+        errors.append(f"{expected.upper()} file is not Unicode NFC normalized.")
+    out = {**res, "format": expected, "is_nfc": is_nfc, "ok": not errors, "errors": errors}
+    return out if not errors else {**out, "error": "; ".join(errors)}
+
+
+def verify_srt(path: Path) -> Dict[str, Any]:
+    """Verify `.srt` subtitle structure, timestamps, and Unicode NFC normalization."""
+    return _verify_sub_variant(path, "srt")
+
+
+def verify_vtt(path: Path) -> Dict[str, Any]:
+    """Verify `.vtt` WebVTT header, timestamps, and Unicode NFC normalization."""
+    return _verify_sub_variant(path, "vtt")
+
+
+def verify_pdf_a(path: Path) -> Dict[str, Any]:
+    """Verify PDF/A structural validity plus embedded XMP PDF/A identification (`pdfaid:part` & `pdfaid:conformance`)."""
+    base = verify_pdf(path)
+    if not base.get("ok"):
+        return {**base, "is_pdf_a": False, "error": base.get("error") or "Invalid base PDF structure."}
+    raw = Path(path).read_bytes()
+    has_meta = b"/Type /Metadata" in raw or b"xpacket" in raw
+    has_part = bool(re.search(rb"pdfaid:part\s*>\s*[1-4]\s*<", raw))
+    has_conf = bool(re.search(rb"pdfaid:conformance\s*>\s*[ABU]\s*<", raw, re.IGNORECASE))
+    errors = [m for bad, m in ((not has_meta, "Missing XMP /Metadata stream."), (not has_part, "Missing pdfaid:part."), (not has_conf, "Missing pdfaid:conformance.")) if bad]
+    res: Dict[str, Any] = {**base, "ok": not errors, "is_pdf_a": not errors, "has_xmp_metadata": has_meta, "has_pdfaid_part": has_part, "has_pdfaid_conformance": has_conf, "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+def _verify_zip_xml(
+    path: Path,
+    label: str,
+    required_xml: Sequence[str],
+    *,
+    mimetype: str = "",
+    pattern_xml: str = "",
+    nfc_parts: Sequence[str] = (),
+) -> Dict[str, Any]:
     p = Path(path)
+    if not p.is_file() or p.stat().st_size == 0:
+        return {"ok": False, "error": f"Missing or empty {label} file: {p}"}
+    errors: List[str] = []
+    matched_count = 0
+    try:
+        with zipfile.ZipFile(p, "r") as zf:
+            infos = zf.infolist()
+            names = {i.filename for i in infos}
+            if mimetype:
+                if not infos or infos[0].filename != "mimetype" or infos[0].compress_type != zipfile.ZIP_STORED:
+                    errors.append(f"First ZIP entry in {label} must be uncompressed 'mimetype'.")
+                elif zf.read("mimetype").decode("ascii", errors="replace").strip() != mimetype:
+                    errors.append(f"Invalid {label} mimetype.")
+            for req in required_xml:
+                if req not in names:
+                    errors.append(f"Missing required {label} entry: {req}")
+                    continue
+                txt = zf.read(req).decode("utf-8")
+                ET.fromstring(txt.encode("utf-8"))
+                if req in nfc_parts and not unicodedata.is_normalized("NFC", txt):
+                    errors.append(f"{label} entry {req} is not Unicode NFC normalized.")
+            if pattern_xml:
+                matched = sorted(n for n in names if re.fullmatch(pattern_xml, n))
+                matched_count = len(matched)
+                if not matched:
+                    errors.append(f"No matching XML entries ({pattern_xml}) in {label}.")
+                for mname in matched:
+                    txt = zf.read(mname).decode("utf-8")
+                    ET.fromstring(txt.encode("utf-8"))
+                    if "*" in nfc_parts and not unicodedata.is_normalized("NFC", txt):
+                        errors.append(f"{label} entry {mname} is not Unicode NFC normalized.")
+    except (zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError) as exc:
+        return {"ok": False, "error": f"Invalid {label} archive: {exc}"}
+    res: Dict[str, Any] = {"ok": not errors, "size_bytes": p.stat().st_size, "matched_parts": matched_count, "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+def verify_odt(path: Path) -> Dict[str, Any]:
+    """Verify `.odt` OpenDocument ZIP structure, uncompressed mimetype, XML well-formedness, and NFC safety."""
+    try:
+        fn = getattr(importlib.import_module("kas_plugin_publishers.odt_builder"), "verify_odt", None)
+        if callable(fn):
+            return dict(fn(path))
+    except ImportError:
+        pass
+    return _verify_zip_xml(path, "ODT", ("META-INF/manifest.xml", "content.xml", "styles.xml"), mimetype=_ODT_MIMETYPE, nfc_parts=("content.xml",))
+
+
+def verify_pptx(path: Path) -> Dict[str, Any]:
+    """Verify `.pptx` OOXML structure via `kas-plugin-publishers` or stdlib ZIP/XML fallback."""
+    if (opt := get_optional_publisher_verifier("pptx")) is not None:
+        return opt(path)
+    return _verify_zip_xml(path, "PPTX", ("[Content_Types].xml", "ppt/presentation.xml"), pattern_xml=r"ppt/slides/slide\d+\.xml")
+
+
+def verify_epub(path: Path) -> Dict[str, Any]:
+    """Verify `.epub` OCF structure via `kas-plugin-publishers` or stdlib ZIP/XML fallback."""
+    if (opt := get_optional_publisher_verifier("epub")) is not None:
+        return opt(path)
+    return _verify_zip_xml(path, "EPUB", ("META-INF/container.xml",), mimetype=_EPUB_MIMETYPE)
+
+
+def verify_latex(path: Path) -> Dict[str, Any]:
+    """Verify `.tex` LaTeX syntax, balanced environments, and NFC safety."""
+    if (opt := get_optional_publisher_verifier("latex")) is not None:
+        return opt(path)
+    raw, size, err = _read_utf8_nonempty(path, "LaTeX")
+    if err is not None or raw is None:
+        return err or {"ok": False, "error": "Failed to read LaTeX file."}
+    begins, ends = re.findall(r"\\begin\{([^}]+)\}", raw), re.findall(r"\\end\{([^}]+)\}", raw)
+    ok = r"\documentclass" in raw and r"\begin{document}" in raw and r"\end{document}" in raw and len(begins) == len(ends) and unicodedata.is_normalized("NFC", raw)
+    return {"ok": ok, "size_bytes": size, "environments": len(begins), "balanced": len(begins) == len(ends)}
+
+
+def verify_xlsx(path: Path) -> Dict[str, Any]:
+    """Verify `.xlsx` OOXML ZIP structure, XML well-formedness, worksheet presence, and NFC safety."""
+    res = _verify_zip_xml(path, "XLSX", ("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml"), pattern_xml=r"xl/worksheets/sheet\d+\.xml", nfc_parts=("*",))
+    return {**res, "sheet_count": res.get("matched_parts", 0)}
+
+
+def _verify_delimited(path: Path, *, delimiter: str, label: str) -> Dict[str, Any]:
+    p = Path(path)
+    if not p.is_file() or p.stat().st_size == 0:
+        return {"ok": False, "error": f"Missing or empty {label} file: {p}"}
+    raw_bytes = p.read_bytes()
+    has_bom = raw_bytes.startswith(b"\xef\xbb\xbf")
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        return {"ok": False, "size_bytes": len(raw_bytes), "error": f"Invalid UTF-8 in {label}: {exc}"}
+    is_nfc = unicodedata.is_normalized("NFC", text)
+    rows = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if any(c.strip() for c in r)]
+    errors = [m for bad, m in ((not has_bom, f"Missing UTF-8 BOM in {label}."), (not is_nfc, f"{label} is not NFC."), (not rows, f"{label} has no rows.")) if bad]
+    res: Dict[str, Any] = {"ok": not errors, "size_bytes": len(raw_bytes), "has_utf8_bom": has_bom, "is_nfc": is_nfc, "row_count": len(rows), "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+def verify_csv(path: Path) -> Dict[str, Any]:
+    """Verify UTF-8 BOM `.csv` syntax, non-empty rows, and Unicode NFC normalization."""
+    return _verify_delimited(path, delimiter=",", label="CSV")
+
+
+def verify_tsv(path: Path) -> Dict[str, Any]:
+    """Verify UTF-8 BOM `.tsv` syntax, non-empty rows, and Unicode NFC normalization."""
+    return _verify_delimited(path, delimiter="\t", label="TSV")
+
+
+def verify_bibtex(path: Path) -> Dict[str, Any]:
+    """Verify `.bib` BibTeX syntax (`@type{key, ...}`), balanced braces, and NFC safety."""
+    raw, size, err = _read_utf8_nonempty(path, "BibTeX")
+    if err is not None or raw is None:
+        return err or {"ok": False, "error": "Failed to read BibTeX file."}
+    entries = _BIB_ENTRY_RE.findall(raw)
+    depth, unbalanced, i, n = 0, False, 0, len(raw)
+    while i < n:
+        if raw[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        depth += 1 if raw[i] == "{" else (-1 if raw[i] == "}" else 0)
+        if depth < 0:
+            unbalanced = True
+            break
+        i += 1
+    balanced, is_nfc = (not unbalanced and depth == 0), unicodedata.is_normalized("NFC", raw)
+    errors = [m for bad, m in ((not entries, "No valid BibTeX entry."), (not balanced, "Unbalanced braces."), (not is_nfc, "BibTeX is not NFC.")) if bad]
+    res: Dict[str, Any] = {"ok": not errors, "size_bytes": size, "entry_count": len(entries), "balanced_braces": balanced, "is_nfc": is_nfc, "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+def verify_ris(path: Path) -> Dict[str, Any]:
+    """Verify `.ris` record tags (`TY  - ...` / `ER  - `) and Unicode NFC safety."""
+    raw, size, err = _read_utf8_nonempty(path, "RIS")
+    if err is not None or raw is None:
+        return err or {"ok": False, "error": "Failed to read RIS file."}
+    lines = [ln for ln in raw.splitlines() if ln.strip()]
+    bad = [ln for ln in lines if not _RIS_LINE_RE.match(ln)]
+    ty_cnt, er_cnt = sum(1 for ln in lines if ln.startswith("TY  - ")), sum(1 for ln in lines if ln.startswith("ER  -"))
+    is_nfc = unicodedata.is_normalized("NFC", raw)
+    errors = [m for cond, m in ((ty_cnt == 0, "Missing TY  - tag."), (ty_cnt != er_cnt, "Mismatched TY/ER count."), (bool(bad), f"Malformed RIS line: {bad[0][:50]}" if bad else ""), (not is_nfc, "RIS is not NFC.")) if cond]
+    res: Dict[str, Any] = {"ok": not errors, "size_bytes": size, "record_count": ty_cnt, "is_nfc": is_nfc, "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+def verify_csl_json(path: Path) -> Dict[str, Any]:
+    """Verify `.csl.json` array structure (`id`, `type`) and Unicode NFC safety."""
+    raw, size, err = _read_utf8_nonempty(path, "CSL-JSON")
+    if err is not None or raw is None:
+        return err or {"ok": False, "error": "Failed to read CSL-JSON file."}
+    is_nfc = unicodedata.is_normalized("NFC", raw)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "size_bytes": size, "error": f"Invalid JSON: {exc}"}
+    errors: List[str] = []
+    if not isinstance(data, list) or not data:
+        errors.append("CSL-JSON root must be a non-empty array.")
+    elif any(not isinstance(it, dict) or not it.get("id") or not it.get("type") for it in data):
+        errors.append("CSL-JSON item missing required 'id' or 'type'.")
+    if not is_nfc:
+        errors.append("CSL-JSON is not NFC.")
+    res: Dict[str, Any] = {"ok": not errors, "size_bytes": size, "item_count": len(data) if isinstance(data, list) else 0, "is_nfc": is_nfc, "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+def verify_kasdoc(path: Path) -> Dict[str, Any]:
+    """Verify `.kasdoc.json` Canonical Document IR structure and Unicode NFC safety."""
+    raw, size, err = _read_utf8_nonempty(path, "KASDoc IR JSON")
+    if err is not None or raw is None:
+        return err or {"ok": False, "error": "Failed to read KASDoc JSON."}
+    is_nfc = unicodedata.is_normalized("NFC", raw)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "size_bytes": size, "error": f"Invalid JSON: {exc}"}
+    errors: List[str] = []
+    if not isinstance(data, dict) or not ({"doc_id", "metadata", "blocks"} <= set(data.keys()) or {"ir_version", "document_id", "content"} <= set(data.keys())):
+        errors.append("Missing required KASDoc IR fields.")
+    if not is_nfc:
+        errors.append("KASDoc JSON is not NFC.")
+    res: Dict[str, Any] = {"ok": not errors, "size_bytes": size, "is_nfc": is_nfc, "errors": errors}
+    return res if not errors else {**res, "error": "; ".join(errors)}
+
+
+OUTPUT_VERIFIERS: Dict[str, Callable[[Path], Dict[str, Any]]] = {
+    "docx": verify_docx,
+    "pdf": verify_pdf,
+    "pdf_a": verify_pdf_a,
+    "pptx": verify_pptx,
+    "odt": verify_odt,
+    "md": verify_markdown,
+    "html": verify_html,
+    "latex": verify_latex,
+    "epub": verify_epub,
+    "srt": verify_srt,
+    "vtt": verify_vtt,
+    "xlsx": verify_xlsx,
+    "csv": verify_csv,
+    "tsv": verify_tsv,
+    "bib": verify_bibtex,
+    "ris": verify_ris,
+    "csl_json": verify_csl_json,
+    "kasdoc": verify_kasdoc,
+    "svg": verify_svg,
+}
+
+_FORMAT_ALIASES: Dict[str, str] = {
+    "markdown": "md", "htm": "html", "xhtml": "html", "tex": "latex",
+    "bibtex": "bib", "csl": "csl_json", "pdfa": "pdf_a", "kasdoc.json": "kasdoc",
+}
+
+
+def _detect_verifier_format(p: Path, fmt: str) -> str:
     resolved = (fmt or "auto").strip().lower().lstrip(".")
-    if resolved in {"", "auto"}:
-        resolved = "second_brain" if p.is_dir() else p.suffix.lower().lstrip(".")
-    direct = {"docx": verify_docx, "pdf": verify_pdf, "html": verify_html, "htm": verify_html, "xhtml": verify_html, "md": verify_markdown, "markdown": verify_markdown, "srt": verify_subtitles, "vtt": verify_subtitles, "svg": verify_svg}
-    if resolved in direct:
-        return direct[resolved](p)
-    if resolved in {"pptx", "epub", "tex", "latex"} and (opt := get_optional_publisher_verifier(".tex" if resolved == "latex" else f".{resolved}")) is not None:
-        return opt(p)
+    if resolved not in {"", "auto"}:
+        return _FORMAT_ALIASES.get(resolved, resolved)
+    if p.is_dir():
+        return "second_brain"
+    lower_name = p.name.lower()
+    if lower_name.endswith((".pdfa.pdf", "_pdfa.pdf")):
+        return "pdf_a"
+    if lower_name.endswith(".csl.json"):
+        return "csl_json"
+    if lower_name.endswith(".kasdoc.json"):
+        return "kasdoc"
+    ext = p.suffix.lower().lstrip(".")
+    return _FORMAT_ALIASES.get(ext, ext)
+
+
+def verify_output_artifact(path: Path, *, fmt: str = "auto") -> Dict[str, Any]:
+    """Unified dispatcher verifying any exported KAS output artifact across all 16+ canonical formats."""
+    p = Path(path)
+    resolved = _detect_verifier_format(p, fmt)
+    if resolved in OUTPUT_VERIFIERS:
+        return OUTPUT_VERIFIERS[resolved](p)
     if resolved == "json":
         raw, size, err = _read_utf8_nonempty(p, "JSON")
         if err is not None or raw is None:
@@ -337,6 +619,9 @@ def audit_canonical_document(
 
 
 __all__ = [
-    "audit_canonical_document", "verify_html", "verify_markdown",
-    "verify_output_artifact", "verify_subtitles", "verify_svg",
+    "OUTPUT_VERIFIERS", "audit_canonical_document", "verify_bibtex", "verify_csv",
+    "verify_csl_json", "verify_docx", "verify_epub", "verify_html", "verify_kasdoc",
+    "verify_latex", "verify_markdown", "verify_odt", "verify_output_artifact",
+    "verify_pdf", "verify_pdf_a", "verify_pptx", "verify_ris", "verify_srt",
+    "verify_subtitles", "verify_svg", "verify_tsv", "verify_vtt", "verify_xlsx",
 ]

@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List, Optional
 
 from karius_academic_system import core as sc
 from karius_academic_system.cli.commands import parse_rule_value
@@ -13,6 +13,8 @@ from karius_academic_system.cli.pipelines import invoke_module_in_process
 
 
 def cmd_studio(argv: List[str]) -> int:
+    if argv and argv[0] in {"translate", "dich"}:
+        return cmd_translate(argv[1:])
     from karius_academic_system.studio.cli import main as studio_main
 
     return studio_main(argv)
@@ -154,6 +156,42 @@ def _rules_test(args: argparse.Namespace) -> int:
     return 0
 
 
+def _rules_show(args: argparse.Namespace) -> int:
+    rules, source = sc.get_active_naming_rules()
+    if args.as_json:
+        print(json.dumps({"source": source, "rules": rules.to_dict()}, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"Quy tắc đặt tên | preset={rules.preset} | nguồn={source}")
+        for k, v in rules.to_dict().items():
+            sc.log(f"  - {k:28s}: {v}")
+    return 0
+
+
+def _rules_set(args: argparse.Namespace) -> int:
+    scope = "global" if args.is_global else "vault"
+    d = sc.get_active_naming_rules()[0].to_dict()
+    if args.key not in d:
+        sc.log(f"Tham số không hợp lệ: `{args.key}`.")
+        return 1
+    d[args.key] = parse_rule_value(args.key, args.value, d[args.key])
+    if args.key != "preset":
+        d["preset"] = "custom"
+    path = sc.save_naming_rules(sc.NamingRuleSet.from_dict(d), scope=scope)
+    sc.log(f"Đã cập nhật `{args.key}` = {d[args.key]!r} ({scope}) tại {path}.")
+    return 0
+
+
+def _rules_import(args: argparse.Namespace) -> int:
+    src = Path(args.path).expanduser()
+    if not src.exists():
+        sc.log(f"Không tìm thấy tệp {src}.")
+        return 1
+    rules = sc.NamingRuleSet.from_dict(json.loads(src.read_text(encoding="utf-8")))
+    saved = sc.save_naming_rules(rules, scope="global" if args.is_global else "vault")
+    sc.log(f"Đã nhập bộ quy tắc `{rules.preset}` vào {saved}.")
+    return 0
+
+
 def cmd_rules(argv: List[str]) -> int:
     args = _build_rules_parser().parse_args(argv)
     if args.action == "presets":
@@ -165,14 +203,7 @@ def cmd_rules(argv: List[str]) -> int:
             sc.log(f"- {key:22s} -- {meta['name']} [{meta['standard']}] | {meta['example']}")
         return 0
     if args.action == "show":
-        rules, source = sc.get_active_naming_rules()
-        if args.as_json:
-            print(json.dumps({"source": source, "rules": rules.to_dict()}, ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"Quy tắc đặt tên | preset={rules.preset} | nguồn={source}")
-            for k, v in rules.to_dict().items():
-                sc.log(f"  - {k:28s}: {v}")
-        return 0
+        return _rules_show(args)
     if args.action == "test":
         return _rules_test(args)
     if args.action == "apply-preset":
@@ -181,17 +212,7 @@ def cmd_rules(argv: List[str]) -> int:
         sc.log(f"Đã áp dụng preset `{rules.preset}` ({scope}) tại {path}.")
         return 0
     if args.action == "set":
-        scope = "global" if args.is_global else "vault"
-        d = sc.get_active_naming_rules()[0].to_dict()
-        if args.key not in d:
-            sc.log(f"Tham số không hợp lệ: `{args.key}`.")
-            return 1
-        d[args.key] = parse_rule_value(args.key, args.value, d[args.key])
-        if args.key != "preset":
-            d["preset"] = "custom"
-        path = sc.save_naming_rules(sc.NamingRuleSet.from_dict(d), scope=scope)
-        sc.log(f"Đã cập nhật `{args.key}` = {d[args.key]!r} ({scope}) tại {path}.")
-        return 0
+        return _rules_set(args)
     if args.action == "export":
         out = Path(args.path).expanduser()
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -199,14 +220,7 @@ def cmd_rules(argv: List[str]) -> int:
         sc.log(f"Đã xuất bộ quy tắc ra {out}.")
         return 0
     if args.action == "import":
-        src = Path(args.path).expanduser()
-        if not src.exists():
-            sc.log(f"Không tìm thấy tệp {src}.")
-            return 1
-        rules = sc.NamingRuleSet.from_dict(json.loads(src.read_text(encoding="utf-8")))
-        saved = sc.save_naming_rules(rules, scope="global" if args.is_global else "vault")
-        sc.log(f"Đã nhập bộ quy tắc `{rules.preset}` vào {saved}.")
-        return 0
+        return _rules_import(args)
     removed = sc.reset_naming_rules(scope="global" if args.is_global else "vault")
     sc.log("Đã khôi phục quy tắc mặc định." if removed else "Chưa có cấu hình tùy chỉnh để xóa.")
     return 0
@@ -296,6 +310,149 @@ def cmd_dat_ten(argv: List[str]) -> int:
     return 0
 
 
+def _build_translate_parser() -> argparse.ArgumentParser:
+    from karius_academic_system.studio.builders import SUPPORTED_EXPORT_FORMATS
+
+    ap = argparse.ArgumentParser(
+        prog="kas studio translate",
+        description="Dich thuat hoc thuat bao toan cau truc Canonical IR, thuat ngu va SQLite Translation Memory.",
+    )
+    ap.add_argument("input", nargs="?", default="")
+    ap.add_argument("--text", default="")
+    ap.add_argument("--title", default="")
+    ap.add_argument("--source-lang", dest="source_lang", default="en")
+    ap.add_argument("--target-lang", dest="target_lang", default="vi")
+    ap.add_argument("--backend", choices=["host_ai", "ollama", "argos", "openai_compat"], default="host_ai")
+    ap.add_argument("--mode", choices=["translated_only", "bilingual_interlinear", "bilingual_side_by_side"], default="translated_only")
+    ap.add_argument("--glossary", default="")
+    ap.add_argument("--apply-packet", dest="apply_packet", default="")
+    ap.add_argument("--model", default="")
+    ap.add_argument("--host", default="http://127.0.0.1:11434")
+    ap.add_argument("--api-key", dest="api_key", default="")
+    ap.add_argument("--base-url", dest="base_url", default="https://api.openai.com/v1")
+    ap.add_argument("--allow-cloud-egress", dest="allow_cloud_egress", action="store_true")
+    ap.add_argument("--use-tm", dest="use_tm", action="store_true", default=True)
+    ap.add_argument("--no-tm", dest="use_tm", action="store_false")
+    ap.add_argument("--verify-tm", dest="verify_tm", action="store_true", default=False)
+    ap.add_argument("--tm-db", dest="tm_db", default="")
+    ap.add_argument("-o", "--output", default="")
+    ap.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
+    return ap
+
+
+def _resolve_tm_db_path(args: argparse.Namespace) -> Optional[Path]:
+    if not getattr(args, "use_tm", True):
+        return None
+    explicit = str(getattr(args, "tm_db", "") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    try:
+        from karius_academic_system.core.context import VaultContext
+
+        ctx = VaultContext.active()
+        return ctx.db_path if ctx and ctx.db_path else None
+    except Exception:
+        return None
+
+
+def _persist_packet_to_tm(
+    pkt: Dict[str, Any], tm_db_path: Optional[Path], *, glossary_hash: str, verify_tm: bool
+) -> int:
+    if tm_db_path is None:
+        return 0
+    from karius_academic_system.store.tm_repo import upsert_translation
+
+    src_lang = str(pkt.get("source_lang") or "en")
+    dst_lang = str(pkt.get("target_lang") or "vi")
+    saved = 0
+    for item in pkt.get("items") or []:
+        locked = str(item.get("locked_text") or "").strip()
+        tr_text = str(item.get("translated_text") or "").strip()
+        if locked and tr_text:
+            upsert_translation(
+                tm_db_path, locked, tr_text, src_lang, dst_lang, glossary_hash, engine="host_ai", verified=verify_tm
+            )
+            saved += 1
+    return saved
+
+
+def cmd_translate(argv: List[str]) -> int:
+    """Translate an academic document or text snippet with optional SQLite O(1) Translation Memory."""
+    from karius_academic_system.store.tm_repo import batch_lookup_translations, compute_glossary_hash
+    from karius_academic_system.studio.builders import export_document
+    from karius_academic_system.studio.core.ir import CanonicalDocument
+    from karius_academic_system.studio.core.translator import (
+        AcademicGlossary,
+        apply_translated_packet,
+        build_host_ai_packet,
+        create_translation_backend,
+        translate_document,
+    )
+    from karius_academic_system.studio.pipelines.studio import ingest_to_canonical
+
+    args = _build_translate_parser().parse_args(argv)
+    glossary = AcademicGlossary.load(Path(args.glossary).expanduser().resolve()) if args.glossary else None
+    if args.input:
+        src_p = Path(args.input).expanduser().resolve()
+        doc = CanonicalDocument.load(src_p) if src_p.suffix.lower() == ".json" else ingest_to_canonical(src_p, title=args.title)[0]
+    elif args.text:
+        doc = CanonicalDocument.from_markdown(args.text, title=args.title or "Translation")
+    else:
+        print(json.dumps({"ok": False, "error": "Can cung cap tep nguon hoac `--text`."}, ensure_ascii=False, indent=2))
+        return 1
+
+    tm_db_path = _resolve_tm_db_path(args)
+    g_hash = compute_glossary_hash(glossary.terms if glossary else None)
+
+    if args.apply_packet:
+        pkt = json.loads(Path(args.apply_packet).expanduser().resolve().read_text(encoding="utf-8"))
+        out_doc, qa = apply_translated_packet(doc, pkt, mode=args.mode, glossary=glossary)
+        if args.use_tm and tm_db_path is not None:
+            _persist_packet_to_tm(pkt, tm_db_path, glossary_hash=g_hash, verify_tm=args.verify_tm)
+    elif args.backend == "host_ai":
+        pkt = build_host_ai_packet(doc, source_lang=args.source_lang, target_lang=args.target_lang, glossary=glossary)
+        tm_hits = 0
+        if args.use_tm and tm_db_path is not None and pkt["items"]:
+            cached = batch_lookup_translations(
+                tm_db_path, [it["locked_text"] for it in pkt["items"]], args.source_lang, args.target_lang, g_hash
+            )
+            for it in pkt["items"]:
+                if it["locked_text"] in cached:
+                    it["translated_text"] = cached[it["locked_text"]]
+                    it["tm_hit"] = True
+                    tm_hits += 1
+        total_items = len(pkt["items"])
+        tm_misses = max(0, total_items - tm_hits)
+        hit_rate = round(tm_hits / total_items, 6) if total_items > 0 else 0.0
+        if args.output:
+            Path(args.output).expanduser().resolve().write_text(json.dumps(pkt, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps({
+            "ok": True, "backend": "host_ai", "stage": "packet_ready", "item_count": total_items,
+            "use_tm": bool(args.use_tm), "tm_hits": tm_hits, "tm_misses": tm_misses, "tm_hit_rate": hit_rate,
+            "packet": pkt,
+        }, ensure_ascii=False, indent=2))
+        return 0
+    else:
+        kw: Dict[str, Any] = {}
+        if args.backend == "ollama":
+            kw = {"model": args.model or "qwen2.5:7b", "host": args.host}
+        elif args.backend == "openai_compat":
+            kw = {"api_key": args.api_key, "base_url": args.base_url, "model": args.model or "gpt-4o-mini", "allow_cloud_egress": args.allow_cloud_egress}
+        out_doc, qa = translate_document(
+            doc, source_lang=args.source_lang, target_lang=args.target_lang,
+            backend=create_translation_backend(args.backend, **kw), mode=args.mode, glossary=glossary,
+            tm_db_path=tm_db_path, use_tm=args.use_tm, verify_tm=args.verify_tm,
+        )
+
+    out_path = str(export_document(out_doc, Path(args.output).expanduser().resolve(), fmt=args.format)) if args.output else ""
+    print(json.dumps({
+        "ok": True, "backend": args.backend, "mode": args.mode, "use_tm": bool(args.use_tm),
+        "verify_tm": bool(args.verify_tm), "output_path": out_path,
+        "translated_text": out_doc.plain_text(), "qa": qa.to_dict(),
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
 __all__ = [
     "cmd_chuan_hoa",
     "cmd_dat_ten",
@@ -306,5 +463,6 @@ __all__ = [
     "cmd_smart_rules",
     "cmd_studio",
     "cmd_transcribe",
+    "cmd_translate",
     "cmd_trung_lap",
 ]

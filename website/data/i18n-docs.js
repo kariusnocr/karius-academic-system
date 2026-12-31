@@ -1,11 +1,11 @@
 /**
- * Karius Academic System (KAS v1.1.0) — Docs Hub Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v1.2.0) — Docs Hub Bilingual Dictionary (VI / EN)
  */
 
 export const PAGE_DICT = {
   vi: {
     "meta.docs.title":
-      "Tài liệu KAS v1.1.0 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28 & Plugin API v2.1",
+      "Tài liệu KAS v1.2.0 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP 2026-07-28 & Plugin API v2.1",
     "meta.docs.description":
       "Hướng dẫn kết nối nhanh 2 phút cho 7 nền tảng AI, trình khám phá lệnh CLI kas, quy ước Chuẩn V6/V7, cấu hình JSON/TOML cho MCP 2026-07-28, Kho Kinh nghiệm Zero-Leak và Plugin API v2.1 (8 hooks).",
 
@@ -17,8 +17,8 @@ export const PAGE_DICT = {
     "docs.tocPlugins": "5. Plugin API v2.1 (8 Hooks)",
     "docs.tocFaq": "6. Giấy phép & FAQ",
 
-    "docs.kicker": "TÀI LIỆU KỸ THUẬT · KAS v1.1.0",
-    "docs.h1": "Tài liệu Vận hành KAS v1.1.0",
+    "docs.kicker": "TÀI LIỆU KỸ THUẬT · KAS v1.2.0",
+    "docs.h1": "Tài liệu Vận hành KAS v1.2.0",
     "docs.lead":
       "Tra cứu nhanh lệnh CLI, quy ước Chuẩn V6/V7, cấu hình MCP 2026-07-28 kèm Kho Kinh nghiệm Tích lũy (kas://experience/lessons) và Plugin API v2.1 (8 hooks, 2 plugin chính thức).",
 
@@ -53,20 +53,20 @@ export const PAGE_DICT = {
       "Mở rộng KAS qua Python entry_points (group = \"kas.plugins\") hoặc tệp thả vào ~/.config/kas/plugins/*.py. Hỗ trợ 8 hooks: parsers, smart rules, MCP tools, storage backends, ingestors, RAG rerankers, translators và visual renderers — kèm 2 plugin chính thức: kas-plugin-cloud-backends và kas-plugin-publishers.",
 
     "docs.faqTitle": "6. Giấy phép Dual-Track & Câu hỏi thường gặp",
-    "docs.faq1Q": "Giấy phép Dual-Track của KAS v1.1.0 áp dụng ra sao?",
+    "docs.faq1Q": "Giấy phép Dual-Track của KAS v1.2.0 áp dụng ra sao?",
     "docs.faq1A":
-      "Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v1.0.0 (Canonical IR 1.0.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.",
+      "Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v1.2.0 (Canonical IR 1.1.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.",
     "docs.faq2Q": "Tác tử AI gọi MCP có thể làm hỏng tài liệu gốc hoặc lộ bí mật không?",
     "docs.faq2A":
       "Không. Cổng MCP mặc định chạy ở chế độ read_only, chặn thoát thư mục bằng VaultRootJail, bọc dữ liệu bằng <untrusted_vault_data> chống IPI 10 ngôn ngữ + BiDi, ghi mcp_audit_log, bảo vệ ghi bằng .kas_quarantine/ + SHA-256 + Undo SQLite, và lọc Kho Kinh nghiệm qua ExperienceSanitizer Zero-Leak.",
-    "docs.faq3Q": "KAS v1.1.0 chạy trên môi trường nào?",
+    "docs.faq3Q": "KAS v1.2.0 chạy trên môi trường nào?",
     "docs.faq3A":
       "100% thuần Python 3.11+ trên Windows 10/11, macOS và Linux; kết nối trực tiếp vào Antigravity, OpenAI Codex, Claude Code/Desktop, Cursor, Gemini CLI và Windsurf.",
   },
 
   en: {
     "meta.docs.title":
-      "KAS v1.1.0 Docs — Quickstart, CLI Explorer, V6/V7, MCP 2026-07-28 & Plugin API v2.1",
+      "KAS v1.2.0 Docs — Quickstart, CLI Explorer, V6/V7, MCP 2026-07-28 & Plugin API v2.1",
     "meta.docs.description":
       "2-minute setup for 7 AI platforms, searchable CLI explorer, Chuẩn V6/V7 naming rules, MCP 2026-07-28 JSON/TOML configs, Zero-Leak Experience Vault, and Plugin API v2.1 (8 hooks).",
 
@@ -78,8 +78,8 @@ export const PAGE_DICT = {
     "docs.tocPlugins": "5. Plugin API v2.1 (8 Hooks)",
     "docs.tocFaq": "6. License & FAQ",
 
-    "docs.kicker": "TECHNICAL DOCUMENTATION · KAS v1.1.0",
-    "docs.h1": "KAS v1.1.0 Operator Documentation",
+    "docs.kicker": "TECHNICAL DOCUMENTATION · KAS v1.2.0",
+    "docs.h1": "KAS v1.2.0 Operator Documentation",
     "docs.lead":
       "Search CLI commands, Chuẩn V6/V7 rules, MCP 2026-07-28 configs with the Accumulated Experience Vault (kas://experience/lessons), and Plugin API v2.1 (8 hooks, 2 official plugins).",
 
@@ -114,9 +114,9 @@ export const PAGE_DICT = {
       "Extend KAS via Python entry_points (group = \"kas.plugins\") or drop-in files in ~/.config/kas/plugins/*.py. Supports 8 hooks: parsers, smart rules, MCP tools, storage backends, ingestors, RAG rerankers, translators, and visual renderers — plus 2 official plugins: kas-plugin-cloud-backends and kas-plugin-publishers.",
 
     "docs.faqTitle": "6. Dual-Track License & FAQ",
-    "docs.faq1Q": "How does KAS v1.1.0 Dual-Track Licensing work?",
+    "docs.faq1Q": "How does KAS v1.2.0 Dual-Track Licensing work?",
     "docs.faq1A":
-      "Track 1 (Proprietary — LICENSE) covers core runtime code in src/, python_mcp_hub/, plugins/ (2 official plugins), scripts/, and website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) open-sources Digitizer SSOT v1.0.0 (Canonical IR 1.0.0, 100% stdlib) with zero AGPL/GPL dependencies.",
+      "Track 1 (Proprietary — LICENSE) covers core runtime code in src/, python_mcp_hub/, plugins/ (2 official plugins), scripts/, and website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) open-sources Digitizer SSOT v1.2.0 (Canonical IR 1.1.0, 100% stdlib) with zero AGPL/GPL dependencies.",
     "docs.faq2Q": "Can an AI agent calling MCP tools corrupt vault files or leak secrets?",
     "docs.faq2A":
       "No. The MCP gateway defaults to read_only, enforces VaultRootJail path boundaries, wraps vault data in <untrusted_vault_data> with 10-language + BiDi IPI detection, logs to mcp_audit_log, guards writes with .kas_quarantine/, SHA-256 checks, and SQLite Undo, and filters Experience Vault writes through the Zero-Leak ExperienceSanitizer.",

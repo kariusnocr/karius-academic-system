@@ -32,7 +32,9 @@ _UNICODE_MATH_TO_LATEX: Dict[str, str] = {
     "∀": r"\forall", "∃": r"\exists", "→": r"\to", "←": r"\leftarrow", "↔": r"\leftrightarrow",
     "⇒": r"\Rightarrow", "⇔": r"\Leftrightarrow", "⇌": r"\rightleftharpoons", "∅": r"\emptyset",
     "ℝ": r"\mathbb{R}", "ℕ": r"\mathbb{N}", "ℤ": r"\mathbb{Z}", "ℚ": r"\mathbb{Q}", "ℂ": r"\mathbb{C}",
-    "ℏ": r"\hbar", "−": "-",
+    "ℍ": r"\mathbb{H}", "ℙ": r"\mathbb{P}", "𝔼": r"\mathbb{E}", "¬": r"\neg", "°": r"^\circ",
+    "ℏ": r"\hbar", "ℓ": r"\ell", "†": r"\dagger", "⊕": r"\oplus", "⊗": r"\otimes",
+    "∝": r"\propto", "∼": r"\sim", "↦": r"\mapsto", "⟨": r"\langle", "⟩": r"\rangle", "−": "-",
 }
 _NARY_MAP: Dict[str, str] = {
     "∑": r"\sum", "∏": r"\prod", "∫": r"\int", "∬": r"\iint", "∭": r"\iiint", "∮": r"\oint", "⋃": r"\bigcup", "⋂": r"\bigcap",
@@ -44,6 +46,7 @@ _ACCENT_MAP: Dict[str, str] = {
 _MATH_FUNCS = frozenset({
     "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
     "sinh", "cosh", "tanh", "log", "ln", "exp", "lim", "sup", "inf", "max", "min", "det",
+    "dim", "ker", "arg", "gcd", "deg",
 })
 
 
@@ -54,7 +57,10 @@ def _omml_child(el: ET.Element, name: str) -> Optional[ET.Element]:
 def _omml_val(el: Optional[ET.Element], default: str = "") -> str:
     if el is None:
         return default
-    return el.attrib.get(f"{{{OMML_NS}}}val") or el.attrib.get("val") or default
+    val = el.attrib.get(f"{{{OMML_NS}}}val")
+    if val is None:
+        val = el.attrib.get("val")
+    return default if val is None else val
 
 
 def _unicode_math_to_latex(raw: str) -> str:
@@ -92,44 +98,88 @@ def _omml_nary_to_latex(el: ET.Element) -> str:
     return f"{op}{s_sub}{s_sup}{s_body}"
 
 
+def _omml_has_aln(el: ET.Element, prop_tag: str) -> bool:
+    pr = _omml_child(el, prop_tag)
+    return pr is not None and _omml_child(pr, "aln") is not None
+
+
+def _omml_eqarr_rows(el: ET.Element) -> List[str]:
+    rows: List[str] = []
+    for row_e in el:
+        if _xml_local_name(row_e.tag) != "e":
+            continue
+        parts: List[str] = []
+        for child in row_e:
+            ctag = _xml_local_name(child.tag)
+            if ctag == "r" and _omml_has_aln(child, "rPr"):
+                txt = "".join(_unicode_math_to_latex(c.text or "") for c in child if _xml_local_name(c.tag) == "t")
+                parts.append(f" & {txt}" if txt else " & ")
+            elif ctag == "box" and _omml_has_aln(child, "boxPr"):
+                parts.append(f" & {_omml_children(_omml_child(child, 'e'))}")
+            else:
+                parts.append(omml_element_to_latex(child))
+        row_s = re.sub(r"[ \t]{2,}", " ", "".join(parts)).strip()
+        if row_s:
+            rows.append(row_s)
+    return rows
+
+
+def _omml_script_to_latex(tag: str, el: ET.Element) -> str:
+    base = _omml_children(_omml_child(el, "e")).strip()
+    sub = _omml_children(_omml_child(el, "sub")).strip()
+    sup = _omml_children(_omml_child(el, "sup")).strip()
+    if tag == "sSup":
+        return f"{base}^{_wrap_script(sup)}"
+    if tag == "sSub":
+        return f"{base}_{_wrap_script(sub)}"
+    if tag == "sSubSup":
+        return f"{base}_{_wrap_script(sub)}^{_wrap_script(sup)}"
+    return f"{{}}{f'_{_wrap_script(sub)}' if sub else ''}{f'^{_wrap_script(sup)}' if sup else ''}{base}"
+
+
 def _omml_delim_or_matrix(tag: str, el: ET.Element) -> str:
     if tag == "m":
         rows = [" & ".join(_omml_children(e).strip() for e in mr if _xml_local_name(e.tag) == "e") for mr in el if _xml_local_name(mr.tag) == "mr"]
         return r"\begin{matrix} " + r" \\ ".join(rows) + r" \end{matrix}"
+    if tag == "eqArr":
+        return r"\begin{aligned} " + r" \\ ".join(_omml_eqarr_rows(el)) + r" \end{aligned}"
     pr = _omml_child(el, "dPr")
     beg = _omml_val(_omml_child(pr, "begChr") if pr is not None else None, "(")
     end = _omml_val(_omml_child(pr, "endChr") if pr is not None else None, ")")
     sep = _omml_val(_omml_child(pr, "sepChr") if pr is not None else None, ",")
-    inner = f"{sep} ".join(_omml_children(e).strip() for e in el if _xml_local_name(e.tag) == "e")
-    return rf"\left{beg}{inner}\right{end}"
+    e_elems = [e for e in el if _xml_local_name(e.tag) == "e"]
+    if beg == "{" and end == "" and len(e_elems) == 1:
+        eq_arr = _omml_child(e_elems[0], "eqArr")
+        if eq_arr is not None:
+            return r"\begin{cases} " + r" \\ ".join(_omml_eqarr_rows(eq_arr)) + r" \end{cases}"
+    lb = _unicode_math_to_latex(beg) if beg else "."
+    rb = _unicode_math_to_latex(end) if end else "."
+    joiner = f" {sep} " if sep == "|" else f"{sep} "
+    inner = joiner.join(_omml_children(e).strip() for e in e_elems)
+    return rf"\left{lb}{inner}\right{rb}"
 
 
 def omml_element_to_latex(el: ET.Element) -> str:
-    """Pure-Python L2 converter for Word OOXML OMML nodes (`<m:oMath>`, `<m:oMathPara>`, etc.) to LaTeX."""
+    """Pure-Python L2 converter for Word OOXML OMML nodes (`<m:oMath>`, `<m:oMathPara>`, `<m:eqArr>`, etc.) to LaTeX."""
     tag = _xml_local_name(el.tag)
     if tag == "oMathPara":
         return " ".join(p for c in el if (p := omml_element_to_latex(c).strip()))
-    if tag in {"oMath", "e", "num", "den", "sub", "sup", "deg", "fName", "lim"}:
-        return _omml_children(el)
+    if tag in {"oMath", "e", "num", "den", "sub", "sup", "deg", "fName", "lim", "box"}:
+        return _omml_children(_omml_child(el, "e") if tag == "box" else el)
     if tag == "r":
         return "".join(_unicode_math_to_latex(c.text or "") for c in el if _xml_local_name(c.tag) == "t")
     if tag == "t":
         return _unicode_math_to_latex(el.text or "")
     if tag == "f":
         return rf"\frac{{{_omml_children(_omml_child(el, 'num')).strip()}}}{{{_omml_children(_omml_child(el, 'den')).strip()}}}"
-    if tag == "sSup":
-        return f"{_omml_children(_omml_child(el, 'e')).strip()}^{_wrap_script(_omml_children(_omml_child(el, 'sup')))}"
-    if tag == "sSub":
-        return f"{_omml_children(_omml_child(el, 'e')).strip()}_{_wrap_script(_omml_children(_omml_child(el, 'sub')))}"
-    if tag == "sSubSup":
-        base = _omml_children(_omml_child(el, "e")).strip()
-        return f"{base}_{_wrap_script(_omml_children(_omml_child(el, 'sub')))}^{_wrap_script(_omml_children(_omml_child(el, 'sup')))}"
+    if tag in {"sSup", "sSub", "sSubSup", "sPre"}:
+        return _omml_script_to_latex(tag, el)
     if tag == "rad":
         deg, body = _omml_children(_omml_child(el, "deg")).strip(), _omml_children(_omml_child(el, "e")).strip()
         return rf"\sqrt[{deg}]{{{body}}}" if deg else rf"\sqrt{{{body}}}"
     if tag == "nary":
         return _omml_nary_to_latex(el)
-    if tag in {"m", "d"}:
+    if tag in {"m", "d", "eqArr"}:
         return _omml_delim_or_matrix(tag, el)
     if tag == "acc":
         pr = _omml_child(el, "accPr")

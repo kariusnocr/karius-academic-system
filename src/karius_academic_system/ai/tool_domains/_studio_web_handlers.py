@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import contextlib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from karius_academic_system.ai.mcp_security import fence_untrusted_content
 from karius_academic_system.ai.token_budget import TokenBudgetPolicy, compress_tool_payload
-from karius_academic_system.ai.tool_domains._shared import _resolve_tool_path, open_active_db
+from karius_academic_system.ai.tool_domains._shared import _resolve_tool_path, active_vault_context, open_active_db
+from karius_academic_system.foundation.multilingual import detect_multilingual_ipi
+from karius_academic_system.foundation.token_utils import estimate_tokens, truncate_to_token_budget
+
+_VALID_WEB_TIERS = frozenset({"w0", "w1", "w2", "auto"})
 
 
 def apply_token_budget_if_requested(
@@ -52,15 +57,209 @@ def maybe_handle_preflight(source: Any, args: Dict[str, Any]) -> Tuple[Optional[
     return None, compile_answers_to_pipeline_options(q, parsed_ans)
 
 
-def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
-    """Tiered W0/W1 academic web browsing and structured scholar API search with token budgeting & IPI fencing."""
-    from karius_academic_system.studio.ingestors.web.scholar_search import (
-        WebBrowseOptions,
-        browse_web_page,
-        search_academic_web,
+def _parse_domain_list(raw: Any) -> Tuple[str, ...]:
+    if isinstance(raw, (list, tuple)):
+        return tuple(str(d).strip() for d in raw if str(d).strip())
+    return tuple(d.strip() for d in str(raw or "").split(",") if d.strip())
+
+
+def _resolve_snapshot_dir(args: Dict[str, Any], *, save_snapshot: bool) -> Optional[Path]:
+    raw_dir = str(args.get("snapshot_dir") or "").strip()
+    if raw_dir:
+        return _resolve_tool_path(raw_dir)
+    if save_snapshot:
+        ctx = active_vault_context()
+        base = Path(ctx.root) if (ctx.source_kind == "local" and ctx.root) else Path(ctx.data_dir)
+        return _resolve_tool_path(str(base / "web_snapshots"))
+    return None
+
+
+def _format_w2_action_result(
+    w2_res: Dict[str, Any],
+    *,
+    action: str,
+    section_id: str,
+    focus_query: str,
+    max_tokens: int,
+    save_path: Optional[Path],
+) -> Dict[str, Any]:
+    from karius_academic_system.studio.ingestors.web.parser import (
+        _split_doc_sections,
+        build_web_outline,
+        extract_focused_markdown,
+        extract_web_content,
     )
 
+    final_url = str(w2_res.get("final_url") or w2_res.get("requested_url") or "")
+    doc, ext = extract_web_content(str(w2_res.get("html") or ""), base_url=final_url, content_type=str(w2_res.get("content_type") or "text/html"))
+    outline = build_web_outline(doc, ext, fetched_via="playwright_w2")
+    ipi = detect_multilingual_ipi(ext.plain_text or doc.plain_text())
+    common: Dict[str, Any] = {
+        "tier_used": "w2",
+        "accessibility_tree": w2_res.get("accessibility_tree") or [],
+        "table_screenshots": w2_res.get("table_screenshots") or [],
+        "snapshot": w2_res.get("snapshot"),
+        "ipi_check": ipi,
+    }
+    if action == "outline":
+        return {"ok": True, "action": action, "outline": outline, **common}
+    if action == "read_section":
+        secs, wanted = _split_doc_sections(doc), str(section_id or "").strip().lower()
+        picked = next((s for i, s in enumerate(secs, 1) if (not wanted and i == 1) or str(s.get("section_id") or "").lower() == wanted or str(i) == wanted), None)
+        if picked is None:
+            return {"ok": False, "action": action, "error": f"Không tìm thấy mục `{section_id}`.", "available_sections": [s["section_id"] for s in secs], **common}
+        md = truncate_to_token_budget(str(picked.get("markdown") or ""), max_tokens, suffix="\n[... truncated]")
+        return {"ok": True, "action": action, "url": final_url, "section_id": picked["section_id"], "heading": picked["heading"], "token_count": estimate_tokens(md), "markdown": md, **common}
+    if action == "search_in_page":
+        focused = extract_focused_markdown(doc, focus_query=focus_query, max_tokens=max_tokens)
+        return {"ok": True, "action": action, "url": final_url, "focus_query": focus_query, "token_count": estimate_tokens(focused), "markdown": focused, **common}
+    if action == "save_to_vault":
+        focused = extract_focused_markdown(doc, focus_query=focus_query, max_tokens=max_tokens)
+        title = str(outline.get("title") or ext.title).replace('"', "'")
+        content = f'---\ntitle: "{title}"\nsource_url: "{final_url}"\nfetched_via: "playwright_w2"\nfetched_at: "{datetime.now(UTC).isoformat()}"\n---\n\n{focused}\n'
+        saved = ""
+        if save_path is not None:
+            dest = Path(save_path).expanduser().resolve()
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(content, encoding="utf-8")
+            saved = str(dest)
+        return {"ok": True, "action": action, "saved_path": saved, "token_count": estimate_tokens(content), "outline": outline, **common}
+    return {"ok": True, "action": action, "outline": outline, **common}
+
+
+def _maybe_save_w1_snapshot(
+    res: Dict[str, Any],
+    *,
+    url: str,
+    tier_used: str,
+    snapshot_dir: Optional[Path],
+    transport: Any,
+    opts: Any,
+) -> None:
+    if snapshot_dir is None or not res.get("ok") or res.get("snapshot"):
+        return
+    from karius_academic_system.studio.ingestors.web.browser import save_archival_snapshot
+    from karius_academic_system.studio.ingestors.web.fetch import fetch_web_url
+
+    title = str((res.get("outline") or {}).get("title") or res.get("heading") or "")
+    if opts.allow_web_egress or transport is not None:
+        with contextlib.suppress(Exception):
+            fetched = fetch_web_url(
+                url,
+                tier="w1",
+                allow_private_hosts=opts.allow_private_hosts,
+                allowed_domains=opts.allowed_domains or None,
+                denied_domains=opts.denied_domains or None,
+                respect_robots=opts.respect_robots,
+                transport=transport,
+                snapshot_dir=snapshot_dir,
+            )
+            if fetched.snapshot_info:
+                res["snapshot"] = fetched.snapshot_info
+                return
+    body_text = str(res.get("markdown") or (res.get("outline") or {}).get("description") or title)
+    res["snapshot"] = save_archival_snapshot(
+        snapshot_dir,
+        url=url,
+        content=f"<html><head><title>{title}</title></head><body><pre>{body_text}</pre></body></html>",
+        title=title,
+        tier=tier_used,
+        content_type="text/html; charset=utf-8",
+        is_mhtml=False,
+    )
+
+
+def _run_web_tier_dispatch(
+    url: str,
+    opts: Any,
+    args: Dict[str, Any],
+    *,
+    action: str,
+    tier: str,
+    save_snapshot: bool,
+    save_path: Optional[Path],
+    max_tokens: int,
+) -> Dict[str, Any]:
+    from karius_academic_system.studio.ingestors.web.browser import fetch_url_w2
+    from karius_academic_system.studio.ingestors.web.scholar_search import browse_web_page
+
+    transport = args.get("_transport")
+    browser_runner = args.get("_browser_runner")
+    guided_actions = args.get("guided_actions")
+    snapshot_dir = _resolve_snapshot_dir(args, save_snapshot=save_snapshot)
+    focus_query = str(args.get("focus_query") or args.get("query") or "")
+    section_id = str(args.get("section_id") or "")
+
+    w2_fallback_meta: Dict[str, Any] = {}
+    if tier == "w2":
+        w2_res = fetch_url_w2(
+            url,
+            allow_network=opts.allow_web_egress,
+            snapshot_dir=snapshot_dir,
+            capture_mhtml=bool(args.get("capture_mhtml", True)),
+            guided_actions=guided_actions,
+            browser_runner=browser_runner,
+            allow_private_hosts=opts.allow_private_hosts,
+            allowed_domains=opts.allowed_domains or None,
+            denied_domains=opts.denied_domains or None,
+            respect_robots=opts.respect_robots,
+        )
+        if w2_res.get("ok"):
+            out = _format_w2_action_result(
+                w2_res,
+                action=action,
+                section_id=section_id,
+                focus_query=focus_query,
+                max_tokens=max_tokens,
+                save_path=save_path,
+            )
+            out["tier_requested"] = "w2"
+            return out
+        if not opts.allow_web_egress and transport is None:
+            return {**w2_res, "tier_requested": "w2"}
+        w2_fallback_meta = {
+            "w2_fallback": True,
+            "w2_reason": str(w2_res.get("reason") or ""),
+            "w2_install_hint": str(w2_res.get("install_hint") or ""),
+        }
+
+    db = None
+    with contextlib.suppress(Exception):
+        db = open_active_db()
+    try:
+        res = browse_web_page(
+            url,
+            opts,
+            action=action,
+            section_id=section_id,
+            link_id=str(args.get("link_id") or ""),
+            focus_query=focus_query,
+            save_path=save_path,
+            db=db,
+            transport=transport,
+        )
+    finally:
+        if db is not None:
+            with contextlib.suppress(Exception):
+                db.close()
+
+    res["tier_requested"] = tier
+    res.setdefault("tier_used", "w0" if "w0" in str((res.get("outline") or {}).get("fetched_via") or "") else "w1")
+    if w2_fallback_meta:
+        res.update(w2_fallback_meta)
+    _maybe_save_w1_snapshot(res, url=url, tier_used=str(res["tier_used"]), snapshot_dir=snapshot_dir, transport=transport, opts=opts)
+    return res
+
+
+def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
+    """Tiered W0/W1/W2 academic web browsing and structured scholar API search with token budgeting & IPI fencing."""
+    from karius_academic_system.studio.ingestors.web.scholar_search import WebBrowseOptions, search_academic_web
+
     action = str(args.get("action") or ("search_academic" if args.get("query") and not args.get("url") else "outline")).strip().lower()
+    tier = str(args.get("tier") or "auto").strip().lower()
+    if tier not in _VALID_WEB_TIERS:
+        return {"ok": False, "error": f"Invalid `tier`: `{tier}`. Expected one of: {sorted(_VALID_WEB_TIERS)}."}
+
     policy = TokenBudgetPolicy.from_args(args)
     allow_egress = bool(args.get("allow_web_egress", False)) and not policy.offline_only
     max_tokens = min(policy.max_context_tokens, max(120, int(args.get("max_tokens") or policy.max_context_tokens)))
@@ -73,18 +272,17 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
         raw_provs = args.get("providers") or ["openalex", "arxiv"]
         providers = [str(p).strip() for p in raw_provs] if isinstance(raw_provs, (list, tuple)) else [p.strip() for p in str(raw_provs).split(",") if p.strip()]
         res = search_academic_web(
-            query, providers=providers, limit=max(1, min(25, int(args.get("limit") or 10))),
-            allow_web_egress=allow_egress, transport=transport,
+            query,
+            providers=providers,
+            limit=max(1, min(25, int(args.get("limit") or 10))),
+            allow_web_egress=allow_egress,
+            transport=transport,
         )
         return apply_token_budget_if_requested(res, args, uri_prefix="kas://web/search_academic", force=True)
 
     url = str(args.get("url") or "").strip()
     if not url:
         return {"ok": False, "error": "Cần cung cấp `url` cho `kas_web_research`."}
-    raw_allow = args.get("allowed_domains") or []
-    raw_deny = args.get("denied_domains") or []
-    allowed_domains = tuple(str(d).strip() for d in raw_allow if str(d).strip()) if isinstance(raw_allow, (list, tuple)) else tuple(d.strip() for d in str(raw_allow).split(",") if d.strip())
-    denied_domains = tuple(str(d).strip() for d in raw_deny if str(d).strip()) if isinstance(raw_deny, (list, tuple)) else tuple(d.strip() for d in str(raw_deny).split(",") if d.strip())
 
     opts = WebBrowseOptions(
         allow_web_egress=allow_egress,
@@ -93,8 +291,8 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
         prefer_llms_txt=bool(args.get("prefer_llms_txt", True)),
         use_cache=bool(args.get("use_cache", True)),
         max_tokens=max_tokens,
-        allowed_domains=allowed_domains,
-        denied_domains=denied_domains,
+        allowed_domains=_parse_domain_list(args.get("allowed_domains")),
+        denied_domains=_parse_domain_list(args.get("denied_domains")),
     )
     save_path: Optional[Path] = None
     if action == "save_to_vault":
@@ -103,20 +301,16 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
             return {"ok": False, "error": "Cần cung cấp `output_path` trong kho cho hành động `save_to_vault`."}
         save_path = _resolve_tool_path(raw_out)
 
-    db = None
-    with contextlib.suppress(Exception):
-        db = open_active_db()
-    try:
-        res = browse_web_page(
-            url, opts, action=action, section_id=str(args.get("section_id") or ""),
-            link_id=str(args.get("link_id") or ""), focus_query=str(args.get("focus_query") or args.get("query") or ""),
-            save_path=save_path, db=db, transport=transport,
-        )
-    finally:
-        if db is not None:
-            with contextlib.suppress(Exception):
-                db.close()
-
+    res = _run_web_tier_dispatch(
+        url,
+        opts,
+        args,
+        action=action,
+        tier=tier,
+        save_snapshot=bool(args.get("save_snapshot", False)),
+        save_path=save_path,
+        max_tokens=max_tokens,
+    )
     if isinstance(res.get("markdown"), str) and res["markdown"]:
         fenced, sec = fence_untrusted_content(res["markdown"], source=f"kas://web/{action}")
         res["security"] = sec

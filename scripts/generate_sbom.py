@@ -48,6 +48,8 @@ KNOWN_SPDX_LICENSES: Dict[str, str] = {
     "mathml2omml": "MIT",
     "sympy": "BSD-3-Clause",
     "argostranslate": "MIT",
+    "playwright": "Apache-2.0",
+    "hypothesis": "MPL-2.0",
     "pytest": "MIT",
     "pytest-cov": "MIT",
     "ruff": "MIT",
@@ -284,20 +286,8 @@ def build_sbom(repo_root: Path) -> Tuple[Dict[str, Any], List[str]]:
     return sbom, verify_sbom_compliance(sbom, repo_root=repo_root)
 
 
-def verify_sbom_compliance(sbom: Dict[str, Any], *, repo_root: Path | None = None) -> List[str]:
-    """Validate CycloneDX 1.5 structure and enforce zero strong-copyleft (AGPL/GPL/pymupdf) policy."""
+def _check_sbom_components(components: List[Any]) -> List[str]:
     errors: List[str] = []
-    if sbom.get("bomFormat") != "CycloneDX":
-        errors.append("[SBOM] bomFormat must be 'CycloneDX'")
-    if sbom.get("specVersion") != CYCLONEDX_SPEC_VERSION:
-        errors.append(f"[SBOM] specVersion must be '{CYCLONEDX_SPEC_VERSION}'")
-    if not isinstance(sbom.get("metadata", {}).get("component"), dict):
-        errors.append("[SBOM] metadata.component is missing")
-    components = sbom.get("components")
-    if not isinstance(components, list) or not components:
-        errors.append("[SBOM] components list is empty")
-        return errors
-
     for comp in components:
         cname = normalize_pkg_name(str(comp.get("name") or ""))
         if cname in BANNED_PACKAGES or "pymupdf" in cname:
@@ -312,25 +302,47 @@ def verify_sbom_compliance(sbom: Dict[str, Any], *, repo_root: Path | None = Non
                     errors.append(
                         f"[LICENSE] Strong copyleft license '{val}' detected on component '{comp.get('name')}'"
                     )
+    return errors
 
+
+def _check_repo_manifests(repo_root: Path) -> List[str]:
+    errors: List[str] = []
+    toml_files = [repo_root / "pyproject.toml"]
+    plugins_dir = repo_root / "plugins"
+    if plugins_dir.is_dir():
+        toml_files.extend(sorted(plugins_dir.glob("*/pyproject.toml")))
+    for tf in toml_files:
+        if not tf.is_file():
+            continue
+        rel = tf.relative_to(repo_root).as_posix()
+        raw = tf.read_text(encoding="utf-8")
+        if m_ban := BANNED_PACKAGES_RE.search(raw):
+            errors.append(f"[LICENSE] Banned package '{m_ban.group(0)}' referenced in {rel}")
+        data = tomllib.loads(raw)
+        lic_field = data.get("project", {}).get("license")
+        lic_text = lic_field.get("text", "") if isinstance(lic_field, dict) else str(lic_field or "")
+        if lic_text and STRONG_COPYLEFT_RE.search(lic_text):
+            errors.append(f"[LICENSE] Strong copyleft license '{lic_text}' declared in {rel}")
+    return errors
+
+
+def verify_sbom_compliance(sbom: Dict[str, Any], *, repo_root: Path | None = None) -> List[str]:
+    """Validate CycloneDX 1.5 structure and enforce zero strong-copyleft (AGPL/GPL/pymupdf) policy."""
+    errors: List[str] = []
+    if sbom.get("bomFormat") != "CycloneDX":
+        errors.append("[SBOM] bomFormat must be 'CycloneDX'")
+    if sbom.get("specVersion") != CYCLONEDX_SPEC_VERSION:
+        errors.append(f"[SBOM] specVersion must be '{CYCLONEDX_SPEC_VERSION}'")
+    if not isinstance(sbom.get("metadata", {}).get("component"), dict):
+        errors.append("[SBOM] metadata.component is missing")
+    components = sbom.get("components")
+    if not isinstance(components, list) or not components:
+        errors.append("[SBOM] components list is empty")
+        return errors
+
+    errors.extend(_check_sbom_components(components))
     if repo_root is not None:
-        toml_files = [repo_root / "pyproject.toml"]
-        plugins_dir = repo_root / "plugins"
-        if plugins_dir.is_dir():
-            toml_files.extend(sorted(plugins_dir.glob("*/pyproject.toml")))
-        for tf in toml_files:
-            if not tf.is_file():
-                continue
-            rel = tf.relative_to(repo_root).as_posix()
-            raw = tf.read_text(encoding="utf-8")
-            if m_ban := BANNED_PACKAGES_RE.search(raw):
-                errors.append(f"[LICENSE] Banned package '{m_ban.group(0)}' referenced in {rel}")
-            data = tomllib.loads(raw)
-            lic_field = data.get("project", {}).get("license")
-            lic_text = lic_field.get("text", "") if isinstance(lic_field, dict) else str(lic_field or "")
-            if lic_text and STRONG_COPYLEFT_RE.search(lic_text):
-                errors.append(f"[LICENSE] Strong copyleft license '{lic_text}' declared in {rel}")
-
+        errors.extend(_check_repo_manifests(repo_root))
     return errors
 
 

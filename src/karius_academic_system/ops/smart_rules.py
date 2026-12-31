@@ -321,6 +321,63 @@ def evaluate_file(
     }
 
 
+def _apply_smart_rule_metadata(
+    current_rel: str,
+    plan: Dict[str, Any],
+    cit_data: Optional[Dict[str, Any]],
+    executed_actions: List[Dict[str, Any]],
+) -> None:
+    with AcademicStore() as astore:
+        if plan["tags"]:
+            executed_actions.append({"step": "add_tags", "result": astore.set_document_tags(f"loc:{current_rel}", plan["tags"])})
+        if plan["star"]:
+            executed_actions.append({"step": "star", "result": astore.set_starred(f"loc:{current_rel}", True)})
+        if cit_data:
+            executed_actions.append({"step": "save_citation", "result": astore.upsert_citation(f"loc:{current_rel}", cit_data)})
+
+
+def _execute_smart_rule_plan(
+    root: Path,
+    full: Path,
+    norm_rel: str,
+    rel_folder: str,
+    text: str,
+    plan: Dict[str, Any],
+    *,
+    lookup_online: bool,
+    run_ocr: bool,
+    executed_actions: List[Dict[str, Any]],
+) -> str:
+    current_rel = norm_rel
+    if run_ocr and plan["ocr_pdfa"]:
+        executed_actions.append({"step": "ocr_pdfa", "result": make_searchable_pdfa(full)})
+
+    cit_data: Optional[Dict[str, Any]] = None
+    if lookup_online and plan["lookup_citation"]:
+        lk = resolve_citation(text=f"{full.name}\n{text}")
+        if lk.get("ok"):
+            cit_data = lk["citation"]
+            executed_actions.append({"step": "lookup_citation", "citation": cit_data})
+            rendered = render_citation_filename(cit_data, template=plan["citation_template"], ext=full.suffix)
+            plan["suggested_name"] = rendered["suggested"]
+
+    if plan["suggested_name"] and plan["suggested_name"] != full.name:
+        rn = rename_entry(f"loc:{current_rel}", plan["suggested_name"])
+        executed_actions.append({"step": "normalize_name", "result": rn})
+        if rn.get("ok"):
+            current_rel = rn["path"]
+
+    dest_folder = plan.get("route_folder") or ""
+    if dest_folder and (root / dest_folder).is_dir() and rel_folder != dest_folder:
+        mv = move_entries([f"loc:{current_rel}"], dest_folder)
+        executed_actions.append({"step": "route_folder", "result": mv})
+        if mv.get("ok") and mv.get("moved"):
+            current_rel = mv["moved"][0]["to"]
+
+    _apply_smart_rule_metadata(current_rel, plan, cit_data, executed_actions)
+    return current_rel
+
+
 def run_smart_rules_on_file(
     rel_path_or_id: str,
     *,
@@ -342,7 +399,6 @@ def run_smart_rules_on_file(
     if not full.is_file() or root.resolve() not in full.parents:
         return {"ok": False, "error": f"Không tìm thấy tệp trong kho: `{rel_path_or_id}`"}
 
-    # Tự đọc văn bản từ SQLite chunks nếu caller không truyền `text`
     if not text:
         with sc.StorageDB() as db:
             chunks = db.get_doc_chunks(f"loc:{norm_rel}", limit=6)
@@ -352,53 +408,19 @@ def run_smart_rules_on_file(
     if rel_folder == ".":
         rel_folder = ""
     ev = evaluate_file(full.name, text=text, size_bytes=full.stat().st_size, rel_folder=rel_folder)
-    plan = ev["plan"]
     out: Dict[str, Any] = {"ok": True, "execute": execute, "evaluation": ev, "executed_actions": []}
     if not execute:
         return out
 
-    current_rel = norm_rel
-    # 1. OCRmyPDF (chỉ chạy khi bật `run_ocr=True`)
-    if run_ocr and plan["ocr_pdfa"]:
-        ocr_res = make_searchable_pdfa(full)
-        out["executed_actions"].append({"step": "ocr_pdfa", "result": ocr_res})
-
-    # 2. Tra cứu trích dẫn DOI/ISBN/arXiv (nếu bật `lookup_online=True`)
-    cit_data: Optional[Dict[str, Any]] = None
-    if lookup_online and plan["lookup_citation"]:
-        lk = resolve_citation(text=f"{full.name}\n{text}")
-        if lk.get("ok"):
-            cit_data = lk["citation"]
-            out["executed_actions"].append({"step": "lookup_citation", "citation": cit_data})
-            rendered = render_citation_filename(cit_data, template=plan["citation_template"], ext=full.suffix)
-            plan["suggested_name"] = rendered["suggested"]
-
-    # 3. Chuẩn hóa tên tệp (ghi Undo Journal)
-    if plan["suggested_name"] and plan["suggested_name"] != full.name:
-        rn = rename_entry(f"loc:{current_rel}", plan["suggested_name"])
-        out["executed_actions"].append({"step": "normalize_name", "result": rn})
-        if rn.get("ok"):
-            current_rel = rn["path"]
-
-    # 4. Di chuyển sang thư mục đích nếu thư mục đó đã tồn tại trong kho (ghi Undo Journal)
-    dest_folder = plan.get("route_folder") or ""
-    if dest_folder and (root / dest_folder).is_dir() and rel_folder != dest_folder:
-        mv = move_entries([f"loc:{current_rel}"], dest_folder)
-        out["executed_actions"].append({"step": "route_folder", "result": mv})
-        if mv.get("ok") and mv.get("moved"):
-            current_rel = mv["moved"][0]["to"]
-
-    # 5. Gắn thẻ, sao & lưu trích dẫn vào SQLite Schema v4
-    with AcademicStore() as astore:
-        if plan["tags"]:
-            t_res = astore.set_document_tags(f"loc:{current_rel}", plan["tags"])
-            out["executed_actions"].append({"step": "add_tags", "result": t_res})
-        if plan["star"]:
-            s_res = astore.set_starred(f"loc:{current_rel}", True)
-            out["executed_actions"].append({"step": "star", "result": s_res})
-        if cit_data:
-            c_res = astore.upsert_citation(f"loc:{current_rel}", cit_data)
-            out["executed_actions"].append({"step": "save_citation", "result": c_res})
-
-    out["final_path"] = current_rel
+    out["final_path"] = _execute_smart_rule_plan(
+        root,
+        full,
+        norm_rel,
+        rel_folder,
+        text,
+        ev["plan"],
+        lookup_online=lookup_online,
+        run_ocr=run_ocr,
+        executed_actions=out["executed_actions"],
+    )
     return out

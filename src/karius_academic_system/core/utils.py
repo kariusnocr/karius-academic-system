@@ -74,44 +74,51 @@ def summarize_owners(meta: Optional[dict]) -> str:
     return ", ".join(names)
 
 
+_EDITOR_ROLES = frozenset({"writer", "organizer", "fileOrganizer"})
+
+
+def _public_role_label(role: str) -> str:
+    if role in _EDITOR_ROLES:
+        return "Công khai qua link (sửa)"
+    if role == "commenter":
+        return "Công khai qua link (nhận xét)"
+    return "Công khai qua link (xem)"
+
+
+def _format_internal_counts(viewers: int, commenters: int, editors: int) -> List[str]:
+    parts: List[str] = []
+    if viewers:
+        parts.append(f"{viewers} xem")
+    if commenters:
+        parts.append(f"{commenters} nhận xét")
+    if editors:
+        parts.append(f"{editors} sửa")
+    return parts
+
+
 def summarize_sharing(meta: Optional[dict]) -> str:
     if not meta:
         return ""
     if "permissions" not in meta:
         return "Đã chia sẻ" if meta.get("shared") is True else ""
-    perms = meta.get("permissions") or []
     public_part = ""
-    viewers = 0
-    commenters = 0
-    editors = 0
-    for p in perms:
+    viewers = commenters = editors = 0
+    for p in meta.get("permissions") or []:
         if not isinstance(p, dict):
             continue
         role = (p.get("role") or "").strip()
-        ptype = (p.get("type") or "").strip()
         if role == "owner":
             continue
+        ptype = (p.get("type") or "").strip()
         if ptype == "anyone" or p.get("id") == "anyoneWithLink":
-            if role in ("writer", "organizer", "fileOrganizer"):
-                public_part = "Công khai qua link (sửa)"
-            elif role == "commenter":
-                public_part = "Công khai qua link (nhận xét)"
-            else:
-                public_part = "Công khai qua link (xem)"
+            public_part = _public_role_label(role)
+        elif role in _EDITOR_ROLES:
+            editors += 1
+        elif role == "commenter":
+            commenters += 1
         else:
-            if role in ("writer", "organizer", "fileOrganizer"):
-                editors += 1
-            elif role == "commenter":
-                commenters += 1
-            else:
-                viewers += 1
-    internal_parts: List[str] = []
-    if viewers:
-        internal_parts.append(f"{viewers} xem")
-    if commenters:
-        internal_parts.append(f"{commenters} nhận xét")
-    if editors:
-        internal_parts.append(f"{editors} sửa")
+            viewers += 1
+    internal_parts = _format_internal_counts(viewers, commenters, editors)
     total_int = viewers + commenters + editors
     if public_part and total_int:
         return f"{public_part} + {total_int} nội bộ ({', '.join(internal_parts)})"

@@ -15,6 +15,8 @@ DiarizeMode = Literal["single_lock", "neural_or_heuristic", "interviewer_informa
 
 RECOMMENDED_WHISPER_MODEL: str = "large-v3-turbo"
 OPTIONAL_VI_MODEL: str = "vinai/PhoWhisper-medium"
+OPTIONAL_SENSEVOICE_MODEL: str = "iic/SenseVoiceSmall"
+CJK_ROUTING_LANGUAGES = frozenset({"zh", "ja", "ko", "yue"})
 ARCHIVAL_RESTORE_FFMPEG_FILTER: str = "highpass=f=80,lowpass=f=7600,afftdn,loudnorm"
 
 SUPPORTED_ASR_PRESETS: Mapping[str, Mapping[str, Any]] = MappingProxyType({
@@ -23,6 +25,7 @@ SUPPORTED_ASR_PRESETS: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "medium": MappingProxyType({"engine": "faster_whisper", "model_id": "medium", "multilingual": True, "languages": "99+", "license": "MIT", "recommended": False}),
     "large-v3": MappingProxyType({"engine": "faster_whisper", "model_id": "large-v3", "multilingual": True, "languages": "99+", "license": "MIT", "recommended": False}),
     "phowhisper-medium": MappingProxyType({"engine": "phowhisper", "model_id": OPTIONAL_VI_MODEL, "multilingual": False, "languages": "vi", "license": "MIT", "recommended": False}),
+    "sensevoice-small": MappingProxyType({"engine": "sensevoice", "model_id": OPTIONAL_SENSEVOICE_MODEL, "multilingual": True, "languages": "zh,yue,en,ja,ko", "license": "MIT", "recommended": False}),
 })
 
 
@@ -202,10 +205,22 @@ def apply_profile_postprocess(
     return work, seg_meta, pii_count
 
 
+def suggest_asr_engine_hint(language: str = "auto", engine: str = "auto") -> Dict[str, Any]:
+    """Return CJK/multilingual ASR routing hint favoring optional SenseVoice/FunASR for zh/ja/ko/yue."""
+    eng = str(engine or "auto").strip().lower()
+    lang_base = str(language or "auto").strip().lower().split("-")[0].split("_")[0]
+    if eng in {"sensevoice", "funasr"}:
+        return {"engine": "sensevoice", "fallback_engine": "faster_whisper", "model_id": OPTIONAL_SENSEVOICE_MODEL, "reason": "explicit_sensevoice", "cjk_optimized": True}
+    if lang_base in CJK_ROUTING_LANGUAGES:
+        return {"engine": "sensevoice", "fallback_engine": "faster_whisper", "model_id": OPTIONAL_SENSEVOICE_MODEL, "reason": f"cjk_language:{lang_base}", "cjk_optimized": True}
+    return {"engine": "faster_whisper", "fallback_engine": "whisper_cli", "model_id": RECOMMENDED_WHISPER_MODEL, "reason": "default_multilingual", "cjk_optimized": False}
+
+
 __all__ = [
     "ARCHIVAL_RESTORE_FFMPEG_FILTER", "AUDIO_GENRE_PROFILES", "AudioGenre", "AudioGenreProfile",
-    "DiarizeMode", "OPTIONAL_VI_MODEL", "RECOMMENDED_WHISPER_MODEL", "SUPPORTED_ASR_PRESETS",
-    "apply_profile_postprocess", "build_multilingual_chapter_regex", "detect_segment_language",
-    "format_hms_plain", "merge_prose_segments", "normalize_confidence_01", "redact_fieldwork_pii",
-    "resolve_audio_genre_profile",
+    "CJK_ROUTING_LANGUAGES", "DiarizeMode", "OPTIONAL_SENSEVOICE_MODEL", "OPTIONAL_VI_MODEL",
+    "RECOMMENDED_WHISPER_MODEL", "SUPPORTED_ASR_PRESETS", "apply_profile_postprocess",
+    "build_multilingual_chapter_regex", "detect_segment_language", "format_hms_plain",
+    "merge_prose_segments", "normalize_confidence_01", "redact_fieldwork_pii",
+    "resolve_audio_genre_profile", "suggest_asr_engine_hint",
 ]

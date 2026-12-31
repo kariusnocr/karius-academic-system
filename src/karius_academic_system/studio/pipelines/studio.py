@@ -26,6 +26,18 @@ from karius_academic_system.media.readers.ooxml import (
 )
 from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
 from karius_academic_system.studio.builders import export_document
+from karius_academic_system.studio.builders.data_biblio_builder import (
+    build_bibtex,
+    build_csl_json,
+    build_csv,
+    build_odt,
+    build_pdf_a,
+    build_ris,
+    build_subtitles_for_document,
+    build_svg,
+    build_tsv,
+    build_xlsx,
+)
 from karius_academic_system.studio.core.genres import resolve_content_genre_profile
 from karius_academic_system.studio.core.ir import (
     BlockType,
@@ -39,12 +51,14 @@ from karius_academic_system.studio.core.ir import (
 from karius_academic_system.studio.core.normalizer import normalize_document, normalize_v6_filename
 from karius_academic_system.studio.ingestors.structured_parsers import (
     parse_bibtex_file,
+    parse_jats_xml,
     parse_jupyter_ipynb,
     parse_latex_source,
     parse_legacy_ebook_or_ole,
     parse_opendocument_odp,
     parse_opendocument_ods,
     parse_opendocument_odt,
+    parse_tei_xml,
     split_multipage_tiff_frames,
 )
 from karius_academic_system.studio.ingestors.universal_ingestor import (
@@ -81,6 +95,42 @@ _ODF_MIME_MAP: Dict[str, str] = {
     "application/vnd.oasis.opendocument.text": "odt",
     "application/vnd.oasis.opendocument.spreadsheet": "ods",
     "application/vnd.oasis.opendocument.presentation": "odp",
+}
+
+SUPPORTED_OUTPUT_FORMATS: Tuple[str, ...] = (
+    "docx",
+    "pdf",
+    "pdf_a",
+    "pptx",
+    "odt",
+    "md",
+    "html",
+    "latex",
+    "epub",
+    "srt",
+    "vtt",
+    "xlsx",
+    "csv",
+    "tsv",
+    "bib",
+    "ris",
+    "csl_json",
+    "kasdoc",
+    "svg",
+)
+
+_FORMAT_EXT_MAP: Dict[str, str] = {
+    "pdf_a": ".pdfa.pdf",
+    "pdfa": ".pdfa.pdf",
+    "latex": ".tex",
+    "tex": ".tex",
+    "csl_json": ".csl.json",
+    "csl": ".csl.json",
+    "kasdoc": ".kasdoc.json",
+    "kasdoc.json": ".kasdoc.json",
+    "bibtex": ".bib",
+    "markdown": ".md",
+    "htm": ".html",
 }
 
 
@@ -227,6 +277,8 @@ _STRUCTURED_PARSERS: Dict[str, Callable[..., CanonicalDocument]] = {
     "ipynb": parse_jupyter_ipynb,
     "latex": parse_latex_source,
     "bibtex": parse_bibtex_file,
+    "jats_xml": parse_jats_xml,
+    "tei_xml": parse_tei_xml,
     "pptx": _ingest_pptx,
     "epub": _ingest_epub,
     "xlsx": _ingest_xlsx,
@@ -358,6 +410,51 @@ def _register_pipeline_outputs_in_vault(
         return {"ok": False, "error": str(exc)}
 
 
+def _resolve_output_dest(out_dir: Path, base_name: str, fmt: str) -> Tuple[str, Path]:
+    f_clean = fmt.strip().lower().lstrip(".")
+    if f_clean in {"second_brain", "brain", "obsidian"}:
+        return f_clean, out_dir / f"{base_name}_SecondBrain"
+    ext = _FORMAT_EXT_MAP.get(f_clean, f".{f_clean}")
+    return f_clean, out_dir / f"{base_name}{ext}"
+
+
+def export_canonical_format(doc: CanonicalDocument, output_path: Path, fmt: str, **options: Any) -> Path:
+    """Export `CanonicalDocument` into any of the 16+ canonical KAS output formats (plus Second Brain)."""
+    f_clean = fmt.strip().lower().lstrip(".")
+    dest = Path(output_path)
+    if f_clean == "xlsx":
+        return build_xlsx(doc, dest)
+    if f_clean == "csv":
+        return build_csv(doc, dest, escape_formulas=bool(options.get("escape_formulas", True)))
+    if f_clean == "tsv":
+        return build_tsv(doc, dest, escape_formulas=bool(options.get("escape_formulas", True)))
+    if f_clean in {"bib", "bibtex"}:
+        return build_bibtex(doc, dest, citations=options.get("citations"))
+    if f_clean == "ris":
+        return build_ris(doc, dest, citations=options.get("citations"))
+    if f_clean in {"csl_json", "csl"}:
+        return build_csl_json(doc, dest, citations=options.get("citations"))
+    if f_clean in {"pdf_a", "pdfa"}:
+        return build_pdf_a(
+            doc, dest, conformance=str(options.get("conformance", "2b")),
+            include_cover=bool(options.get("include_cover", True)),
+            include_toc=bool(options.get("include_toc", True)),
+            header_text=str(options.get("header_text", "")),
+            footer_text=str(options.get("footer_text", "")),
+            watermark=str(options.get("watermark", "")),
+            citations=options.get("citations"),
+        )
+    if f_clean == "odt":
+        return build_odt(doc, dest, citations=options.get("citations"))
+    if f_clean == "svg":
+        return build_svg(doc, dest)
+    if f_clean in {"srt", "vtt"}:
+        return build_subtitles_for_document(doc, dest, fmt=f_clean)
+    if f_clean in {"kasdoc", "kasdoc.json", "json"}:
+        return doc.save(dest)
+    return export_document(doc, dest, fmt=f_clean, **options)
+
+
 def run_studio_pipeline(
     source_path: Path | str,
     output_dir: Path,
@@ -422,8 +519,7 @@ def run_studio_pipeline(
     outputs: Dict[str, str] = {}
     artifact_paths: List[Path] = []
     for fmt in formats:
-        f_clean = fmt.lower().lstrip(".")
-        dest = (out_dir / f"{base_name}_SecondBrain") if f_clean in {"second_brain", "brain", "obsidian"} else (out_dir / f"{base_name}.{f_clean}")
+        f_clean, dest = _resolve_output_dest(out_dir, base_name, fmt)
         opts: Dict[str, Any] = {"header_text": header_text, "footer_text": footer_text, "watermark": watermark, "citations": citations}
         if f_clean == "docx":
             opts["preset"] = docx_preset
@@ -431,7 +527,7 @@ def run_studio_pipeline(
             opts["theme"] = pptx_theme
         elif f_clean in {"tex", "latex"}:
             opts["latex_template"] = latex_template
-        built = export_document(doc, dest, fmt=f_clean, **opts)
+        built = export_canonical_format(doc, dest, fmt=f_clean, **opts)
         outputs[f_clean] = str(built)
         artifact_paths.append(built)
 

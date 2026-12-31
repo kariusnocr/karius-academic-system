@@ -21,7 +21,8 @@ import shutil
 import unicodedata
 from typing import Any, Dict, List, Sequence, Tuple
 
-SSOT_VERSION = "1.1.0"
+SSOT_VERSION = "1.2.0"
+CANONICAL_IR_VERSION = "1.1.0"
 
 # Mandatory redaction patterns aligned with AGENTS.md Section 5 & Rule 04.
 _REDACTION_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (

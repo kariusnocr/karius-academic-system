@@ -84,10 +84,11 @@ def test_deterministic_zip_reproducibility_and_10_asset_contract(tmp_path: Path)
 
     assert errs_a == []
     assert errs_b == []
+    expected_ssot_ver = (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip()
     assert manifest_a["asset_count"] == 10
     assert manifest_a["schema_version"] == "1.0.0"
-    assert manifest_a["ssot_version"] == "1.1.0"
-    assert manifest_a["ir_version"] == "1.0.0"
+    assert manifest_a["ssot_version"] == expected_ssot_ver
+    assert manifest_a["ir_version"] in {"1.0.0", "1.1.0"}
     assert manifest_a["rqi_scorecard"]["grade"] == "S"
     det_assets_a = [a for a in manifest_a["assets"] if a["role"] != "sbom_cyclonedx"]
     det_assets_b = [a for a in manifest_b["assets"] if a["role"] != "sbom_cyclonedx"]

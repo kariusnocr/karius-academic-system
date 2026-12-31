@@ -198,56 +198,70 @@ def _build_vault_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _vault_list(args: argparse.Namespace) -> int:
+    reg = sc.get_vault_registry()
+    vaults, act = reg.list_vaults(), sc.active_vault()
+    act_slug = act.slug if act else reg.active_slug
+    if args.as_json:
+        print(json.dumps({"active": act_slug, "registry": str(reg.path), "vaults": [v.to_dict() for v in vaults]}, ensure_ascii=False, indent=2))
+        return 0
+    if not vaults:
+        sc.log(f"Chưa có kho nào trong {reg.path}. Dùng `kas vault init <thư_mục>` hoặc `kas vault add`.")
+        return 0
+    for v in vaults:
+        sc.log(f" {'*' if v.slug == act_slug else ' '} {v.slug:20s} | {v.name} | {v.source_kind}:{v.root} | backend={v.effective_backend()} | chế độ={v.effective_mode()}")
+    return 0
+
+
+def _vault_use(args: argparse.Namespace) -> int:
+    try:
+        vc = sc.activate_vault(args.slug, persist=True)
+    except KeyError as exc:
+        sc.log(str(exc))
+        return 1
+    sc.log(f"Đã chuyển sang kho mặc định: `{vc.slug}` ('{vc.name}' | {vc.source_kind}:{vc.root})")
+    return 0
+
+
+def _vault_info(args: argparse.Namespace) -> int:
+    reg = sc.get_vault_registry()
+    opt_vc = reg.get_vault(args.slug) if args.slug else sc.active_vault()
+    if not opt_vc:
+        sc.log("Không tìm thấy kho tương ứng. Dùng `kas vault list` để xem danh sách.")
+        return 1
+    if args.as_json:
+        print(json.dumps(opt_vc.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"Kho: {opt_vc.slug} ({opt_vc.name}) | Nguồn: {opt_vc.source_kind} -> {opt_vc.root} | DB: {VaultContext.from_vault(opt_vc).db_path}")
+    return 0
+
+
+def _vault_remove(args: argparse.Namespace) -> int:
+    reg = sc.get_vault_registry()
+    if not reg.remove_vault(args.slug):
+        sc.log(f"Không tìm thấy kho `{args.slug}`.")
+        return 1
+    sc.reload_config()
+    sc.log(f"Đã gỡ kho `{args.slug}` khỏi danh sách quản lý KAS.")
+    return 0
+
+
+_VAULT_HANDLERS = {
+    "init": _vault_init,
+    "add": _vault_add,
+    "init-structure": _vault_init_structure,
+    "import-zotero": _vault_import_zotero,
+    "list": _vault_list,
+    "use": _vault_use,
+    "info": _vault_info,
+    "remove": _vault_remove,
+}
+
+
 def cmd_vault(argv: List[str]) -> int:
     args = _build_vault_parser().parse_args(argv)
-    if args.action == "init":
-        return _vault_init(args)
-    if args.action == "add":
-        return _vault_add(args)
-    if args.action == "init-structure":
-        return _vault_init_structure(args)
-    if args.action == "import-zotero":
-        return _vault_import_zotero(args)
-
-    reg = sc.get_vault_registry()
-    if args.action == "list":
-        vaults, act = reg.list_vaults(), sc.active_vault()
-        act_slug = act.slug if act else reg.active_slug
-        if args.as_json:
-            print(json.dumps({"active": act_slug, "registry": str(reg.path), "vaults": [v.to_dict() for v in vaults]}, ensure_ascii=False, indent=2))
-            return 0
-        if not vaults:
-            sc.log(f"Chưa có kho nào trong {reg.path}. Dùng `kas vault init <thư_mục>` hoặc `kas vault add`.")
-            return 0
-        for v in vaults:
-            sc.log(f" {'*' if v.slug == act_slug else ' '} {v.slug:20s} | {v.name} | {v.source_kind}:{v.root} | backend={v.effective_backend()} | chế độ={v.effective_mode()}")
-        return 0
-    if args.action == "use":
-        try:
-            vc = sc.activate_vault(args.slug, persist=True)
-        except KeyError as exc:
-            sc.log(str(exc))
-            return 1
-        sc.log(f"Đã chuyển sang kho mặc định: `{vc.slug}` ('{vc.name}' | {vc.source_kind}:{vc.root})")
-        return 0
-    if args.action == "info":
-        opt_vc = reg.get_vault(args.slug) if args.slug else sc.active_vault()
-        if not opt_vc:
-            sc.log("Không tìm thấy kho tương ứng. Dùng `kas vault list` để xem danh sách.")
-            return 1
-        if args.as_json:
-            print(json.dumps(opt_vc.to_dict(), ensure_ascii=False, indent=2))
-        else:
-            sc.log(f"Kho: {opt_vc.slug} ({opt_vc.name}) | Nguồn: {opt_vc.source_kind} -> {opt_vc.root} | DB: {VaultContext.from_vault(opt_vc).db_path}")
-        return 0
-    if args.action == "remove":
-        if not reg.remove_vault(args.slug):
-            sc.log(f"Không tìm thấy kho `{args.slug}`.")
-            return 1
-        sc.reload_config()
-        sc.log(f"Đã gỡ kho `{args.slug}` khỏi danh sách quản lý KAS.")
-        return 0
-    return 1
+    handler = _VAULT_HANDLERS.get(args.action)
+    return handler(args) if handler is not None else 1
 
 
 def cmd_auth(argv: List[str]) -> int:

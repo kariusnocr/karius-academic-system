@@ -1,8 +1,8 @@
 {
   "name": "KAS Digitizer Studio Advanced",
   "display_name": "KAS Digitizer Studio Advanced",
-  "version": "1.1.0",
-  "description": "KAS v1.1.0 modular academic & Vietnamese document digitization skill ecosystem (23 specialist skills) with Faithful Preservation (FPR >= 0.99), Canonical IR 1.0.0 (backward compatible with legacy 2.3.0/2.2.0), Preflight Multiple-Choice Protocol, 8 Content Genres & 6 Multilingual Audio Genres, 8-Layer Token FinOps, Tiered W0/W1 Web-to-Markdown Distillation, bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, CJK/Han-Nom forensics, adaptive obstacle diagnostics, IPLCP preservation, and invariant-aware security governance.",
+  "version": "1.2.0",
+  "description": "KAS v1.2.0 modular academic & Vietnamese document digitization skill ecosystem (23 specialist skills) with Faithful Preservation (FPR >= 0.99), Canonical IR 1.1.0 (100% backward compatible with 1.0.0/2.3.0/2.2.0), OMML v2 <m:eqArr> + 1x3 equation numbering, 16+ canonical output formats & 16/16 QA verifiers, JATS/TEI ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, Web W2 archival snapshots, Preflight Multiple-Choice Protocol, 8 Content Genres & 6 Multilingual Audio Genres, 8-Layer Token FinOps, APA 7th/Mermaid/SVG academic visuals, CJK/Han-Nom forensics, adaptive obstacle diagnostics, IPLCP preservation, and invariant-aware security governance.",
   "license": "Apache-2.0",
   "entrypoint": "SKILL.md",
   "specialist_skills": [
@@ -100,8 +100,8 @@
     }
   ],
   "schema": {
-    "version": "1.0.0",
-    "path": "schemas/digitizer-ir-v1.0.schema.json",
+    "version": "1.1.0",
+    "path": "schemas/digitizer-ir-v1.1.schema.json",
     "draft": "2020-12"
   },
   "platform_dependencies": [],
@@ -114,29 +114,35 @@
     "bibtex_export",
     "bilingual_ir_translation",
     "checksum_generation",
+    "csl_json_export",
     "document_export",
     "document_semantic_segmentation",
     "docx_export",
+    "dual_subtitle_export",
     "ebook_parsing",
     "epub_export",
     "evaluation_reporting",
     "file_read",
     "file_write",
     "formula_omml_mathml",
+    "formula_omml_v2_eqarr",
     "formula_recognition",
     "graphml_export",
     "html_export",
     "htr",
     "idempotent_execution",
     "image_understanding",
+    "jats_xml_ingest",
     "knowledge_graph_export",
     "language_identification",
     "markdown_export",
     "mermaid_svg_diagrams",
     "metadata_inspection",
     "ocr",
+    "odt_export",
     "office_document_parsing",
     "output_validation",
+    "pdf_a_export",
     "pdf_export",
     "pdf_render",
     "pptx_export",
@@ -144,11 +150,16 @@
     "reproducibility_bundle",
     "ris_export",
     "secure_redaction",
+    "si_dimension_audit",
+    "slide_transcript_alignment",
     "source_fingerprinting",
     "spreadsheet_inspection",
     "subtitle_extraction",
     "table_structure_recognition",
+    "tei_xml_ingest",
+    "translation_memory",
     "video_keyframe_extraction",
+    "web_w2_archival",
     "workflow_checkpointing",
     "xlsx_export"
   ],
@@ -158,19 +169,20 @@
   "notes": "KAS Digitizer Studio is platform-independent. The KAS name is the product identity only; the skill pack does not require a KAS runtime, backend, repository, model provider or specific AI platform.",
   "slug": "kas-digitizer-studio-advanced",
   "versioning": {
-    "package_version": "1.1.0",
-    "release_line": "KAS Digitizer Studio v1.1",
-    "reset_note": "KAS v1.0.0 Genesis clean semantic version reset. Legacy Canonical IR 2.3.0 and 2.2.0 schemas remain bundled for backward compatibility.",
+    "package_version": "1.2.0",
+    "release_line": "KAS Digitizer Studio v1.2",
+    "reset_note": "KAS v1.2.0 additive upgrade over v1.1.0/v1.0.0 Genesis. Canonical IR 1.1.0 is 100% backward compatible with IR 1.0.0, 2.3.0, and 2.2.0 schemas (all retained in schemas/).",
     "retained_compatibility_schemas": {
-      "canonical_ir": "1.0.0",
+      "canonical_ir": "1.1.0",
+      "canonical_ir_compat_10": "1.0.0",
       "canonical_ir_compat_23": "2.3.0",
       "canonical_ir_compat_22": "2.2.0",
       "knowledge_graph": "1.0"
     },
-    "major_release_note": "Genesis v1.0.0 Advanced edition (23 specialist skills) with Canonical IR 1.0.0, bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, SSRF-safe web archive ingest, adaptive obstacle diagnostics, IPLCP snapshots, and invariant-aware security governance."
+    "major_release_note": "KAS v1.2.0 Advanced edition (23 specialist skills) with Canonical IR 1.1.0, OMML v2 <m:eqArr> + 1x3 equation numbering, 16+ canonical output formats & 16/16 QA verifiers, JATS/TEI ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, and Web W2 archival snapshots."
   },
   "architecture": {
-    "release": "1.1.0",
+    "release": "1.2.0",
     "layers": [
       "source_intake_and_media",
       "multimodal_extraction_and_forensics",
@@ -183,7 +195,7 @@
     "dependency_resolution": "explicit",
     "state_strategy": "checkpointed_when_host_supports_persistence",
     "runtime_strategy": "host-adapter-contract",
-    "compatibility": "preserve core digitization skill IDs and Canonical IR 1.0.0 (backward compatible with legacy 2.3.0 and 2.2.0)",
+    "compatibility": "preserve core digitization skill IDs and Canonical IR 1.1.0 (100% backward compatible with 1.0.0, 2.3.0, and 2.2.0)",
     "adaptive_max_attempts": 3
   },
   "validation": {
@@ -200,6 +212,12 @@
   "distribution": "advanced",
   "upstream_baseline": "KAS Digitizer Studio Genesis 1.0.0",
   "release_notes": {
+    "1.2.0": [
+      "Upgraded SSOT to v1.2.0 and Canonical IR to 1.1.0 (`digitizer-ir-v1.1.schema.json`, 100% additive & backward compatible with IR 1.0.0, 2.3.0, and 2.2.0).",
+      "Documented OMML v2 `<m:eqArr>` + 1x3 right-aligned equation numbering, `\\label`/`\\eqref` cross-reference resolution, Dirac/tensor notation, and SI dimensional consistency auditing.",
+      "Documented 16+ canonical output formats (`docx`, `pdf`, `pdf_a`, `pptx`, `odt`, `md`, `html`, `latex`, `epub`, `srt`, `vtt`, `xlsx`, `csv`, `tsv`, `bib`, `ris`, `csl_json`, `svg`) with 100% QA verifier parity.",
+      "Added additive IR 1.1.0 contracts for JATS/TEI structured XML ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, and Web W2 archival snapshots."
+    ],
     "1.1.0": [
       "Synchronized SSOT v1.1.0 while keeping Canonical IR 1.0.0 backward-compatible (zero breaking changes).",
       "Added Preflight Multiple-Choice Protocol (2-5 enum-locked questions in 1 turn, Recommended-first, 4 auto-skip rules, Anti-IPI Enum Lock).",

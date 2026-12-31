@@ -25,7 +25,7 @@ from karius_academic_system.studio.ingestors import TimeROI, load_checkpoint_jso
 
 
 def test_kas_v1_brand_and_multilingual_engine() -> None:
-    assert __version__ == "1.1.0"
+    assert __version__ == "1.2.0"
     assert APP_NAME == BRAND_NAME == "Karius Academic System"
     assert APP_SHORT == BRAND_SHORT == "KAS"
 

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xml:lang="vi">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt>
+        <title>Bản thảo Khảo cứu Toán học và Thiên văn học Cổ điển</title>
+        <author>Lê Văn An</author>
+      </titleStmt>
+      <publicationStmt>
+        <publisher>Kho Tư liệu Học thuật KAS</publisher>
+        <date>2026</date>
+      </publicationStmt>
+    </fileDesc>
+    <profileDesc>
+      <langUsage>
+        <language ident="vi">Tiếng Việt</language>
+      </langUsage>
+    </profileDesc>
+  </teiHeader>
+  <text>
+    <body>
+      <div>
+        <head>Chương 1: Phương pháp tính chu kỳ thiên văn</head>
+        <p>Tư liệu cổ ghi nhận phương pháp tính chu kỳ quỹ đạo với sai số nhỏ hơn 0.5 ms.<note n="1">Đối chiếu bản khắc lưu trữ năm 1842, ký hiệu A.01.</note> Công thức quy đổi cơ bản là <formula>T = 2\pi \sqrt{\frac{a^{3}}{\mu}}</formula>.</p>
+        <table>
+          <row><cell>Ký hiệu</cell><cell>Ý nghĩa</cell><cell>Đơn vị</cell></row>
+          <row><cell>T</cell><cell>Chu kỳ quỹ đạo</cell><cell>s</cell></row>
+          <row><cell>a</cell><cell>Bán trục lớn</cell><cell>m</cell></row>
+        </table>
+      </div>
+    </body>
+    <back>
+      <listBibl>
+        <bibl xml:id="b1">Lê Văn An (2026). Khảo cứu lịch pháp và toán học cổ điển Việt Nam.</bibl>
+      </listBibl>
+    </back>
+  </text>
+</TEI>

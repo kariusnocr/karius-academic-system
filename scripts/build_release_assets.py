@@ -309,7 +309,7 @@ def render_release_notes(manifest: Mapping[str, Any], tag: str) -> str:
         "| Nhóm người dùng | Tệp khuyến nghị | Track bản quyền | Ghi chú sử dụng |",
         "| --- | --- | --- | --- |",
         f"| **1. Người dùng CLI / MCP / Python** | `karius_academic_system-{ver}-py3-none-any.whl` (+ `.tar.gz`) | Track 1 (Proprietary) | Cài 1 dòng qua `pip` / `uvx`; chạy lõi Pure-Python & MCP 2026-07-28 |",
-        f"| **2. Mở rộng Cloud & Xuất bản** | `kas_plugin_cloud_backends-{ver}-py3-none-any.whl`, `kas_plugin_publishers-{ver}-py3-none-any.whl` | Track 1 (Proprietary) | 2 plugin chính thức: WebDAV/S3/R2/rclone và PPTX/EPUB 3/LaTeX |",
+        f"| **2. Mở rộng Cloud & Xuất bản** | `kas_plugin_cloud_backends-{ver}-py3-none-any.whl`, `kas_plugin_publishers-{ver}-py3-none-any.whl` | Track 1 (Proprietary) | 2 plugin chính thức: WebDAV/S3/R2/rclone và PPTX/EPUB 3/LaTeX/ODT |",
         f"| **3. AI Web & Coding IDEs (SSOT)** | `kas-digitizer-compact-v{ver}.zip`, `kas-digitizer-advanced-v{ver}.zip`, `kas-agent-starter-v{ver}.zip` | Track 2 (Apache-2.0) / Dual-Track | Compact (8 skills + 4 prompts), Advanced (23 skills + IR `{ir_ver}`), Starter MCP configs |",
         f"| **4. Kiểm toán & Xác minh Toàn vẹn** | `kas-sbom-v{ver}.cdx.json`, `kas-release-manifest-v{ver}.json`, `SHA256SUMS-v{ver}.txt` | Metadata công khai | CycloneDX 1.5 SBOM (0 AGPL/GPL), manifest máy đọc & SHA-256 |",
         "",

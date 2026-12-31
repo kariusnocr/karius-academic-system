@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.1.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v1.2.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,33 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
-    tag: "v1.1.0",
-    date: "2026-12-29",
+    tag: "v1.2.0",
+    date: "2027-01-01",
     badge_vi: "Phát hành Hiện tại",
     badge_en: "Current Release",
+    summary_vi:
+      "Bản nâng cấp KAS v1.2.0 hoàn thiện WP-2.1..WP-2.8 & ADR-008: OMML v2 (<m:eqArr>, bảng đánh số 1x3, kiểm định SI), Granite-Docling-258M/UniMERNet nạp lười + bộ định tuyến PDF cấp trang, SQLite translation_memory, khớp Slide-Transcript + phụ đề kép .srt/.vtt + SenseVoice, đồ thị OpenAlex 50-DOI (citation_edges) + Literature Matrix + 7 sơ đồ/10 biểu đồ Okabe-Ito, 16+ định dạng xuất bản + ODT + JATS/TEI + ZIP chống Zip-Bomb + 16/16 QA, Tier W2 Playwright JS + snapshot MHTML/HTML, KAS-VN-DocBench Real + 100k int8 RAG, SSOT v1.2.0/IR 1.1.0 và siết CC <= 15.",
+    summary_en:
+      "KAS v1.2.0 delivers WP-2.1..WP-2.8 & ADR-008: OMML v2 (<m:eqArr>, 1x3 equation numbering, SI checks), lazy MIT/Apache Granite-Docling-258M/UniMERNet + page-level PDF hybrid router, SQLite translation_memory, slide-to-transcript alignment + dual .srt/.vtt + optional SenseVoice, OpenAlex 50-DOI citation_edges + Literature Matrix + 7 diagrams/10 Okabe-Ito charts, 16+ canonical outputs + ODT publisher + JATS/TEI + anti-zip-bomb ZIP + 16/16 QA verifiers, Tier W2 Playwright JS + MHTML/HTML snapshots, KAS-VN-DocBench Real + 100k int8 RAG, SSOT v1.2.0/IR 1.1.0, and one-way CC <= 15 ratchet.",
+    bullets_vi: [
+      "WP-2.1 & WP-2.2 — OMML v2 & OCR/VLM MIT/Apache: hỗ trợ <m:eqArr>, đánh số phương trình bảng 1x3 kèm <w:bookmarkStart>, Dirac/tensor, kiểm định thứ nguyên SI, adapter nạp lười Granite-Docling-258M/UniMERNet và định tuyến PDF cấp trang.",
+      "WP-2.3 & WP-2.4 — Bộ nhớ Dịch thuật & Âm thanh Khớp Slide: bảng SQLite translation_memory tra cứu O(1) kèm cửa sổ ngữ cảnh liên đoạn, khớp Slide PDF/PPTX vào mốc [HH:MM:SS], phụ đề song ngữ .srt/.vtt và tùy chọn SenseVoice/FunASR.",
+      "WP-2.5 & WP-2.7 — Đồ thị Trích dẫn OpenAlex, Trực quan+ & 16 Định dạng Xuất bản: truy vấn lô 50 DOI OpenAlex vào citation_edges, Literature Matrix, 7 sơ đồ + 10 biểu đồ bảng màu Okabe-Ito (WCAG 2.2 AA), đủ 16+ định dạng (+ODT, JATS/TEI XML, ZIP chống Zip-Bomb, 16/16 bộ verify_*).",
+      "WP-2.6 & WP-2.8 — Duyệt Web W2 Playwright, DocBench Real, 100k int8 RAG & CC <= 15: tầng W2 Playwright JS (tự phát hiện SPA, snapshot MHTML/HTML + SHA-256), KAS-VN-DocBench Real, benchmark 100k int8 RAG, Digitizer SSOT v1.2.0 (IR 1.1.0) và khóa trần CC <= 15.",
+    ],
+    bullets_en: [
+      "WP-2.1 & WP-2.2 — OMML v2 & Lazy MIT/Apache OCR/VLM: <m:eqArr> multi-line equations, 1x3 equation numbering tables with <w:bookmarkStart>, Dirac/tensor notation, SI dimensional checks, lazy Granite-Docling-258M/UniMERNet adapters, and page-level PDF hybrid routing.",
+      "WP-2.3 & WP-2.4 — Translation Memory & Slide-Aligned Audio: SQLite translation_memory with O(1) lookup and cross-paragraph context window, PDF/PPTX slide-to-transcript alignment, dual .srt/.vtt subtitles, and optional SenseVoice/FunASR.",
+      "WP-2.5 & WP-2.7 — OpenAlex Citation Graph, Visuals+ & 16 Output Formats: 50-DOI OpenAlex batching into citation_edges, Literature Review Matrix, 7 diagrams + 10 Okabe-Ito charts (WCAG 2.2 AA), 16+ canonical outputs (+ODT publisher, JATS/TEI XML, sandboxed anti-zip-bomb ZIP, 16/16 QA verifiers).",
+      "WP-2.6 & WP-2.8 — Tier W2 Playwright Browser, DocBench Real, 100k int8 RAG & CC <= 15: optional Playwright JS tier (SPA detection, MHTML/HTML archival snapshots + SHA-256), KAS-VN-DocBench Real, 100k int8 RAG benchmark, Digitizer SSOT v1.2.0 (IR 1.1.0), and one-way CC <= 15 ratchet.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v1.2.0",
+  },
+  {
+    tag: "v1.1.0",
+    date: "2026-12-31",
+    badge_vi: "Phát hành Gia cố",
+    badge_en: "Hardening Release",
     summary_vi:
       "Bản nâng cấp KAS v1.1.0 hoàn thiện WP-1.1..WP-1.8: 0 biến toàn cục sc.* khả biến, trần <= 700 LOC, cầu nối Zotero 7 EAV, âm thanh 99+ ngôn ngữ & 6 thể loại, 8 thể loại nội dung + 4 QA verifiers, Adaptive Pre-Flight + MCP Sampling/Elicitation/Progressive, bộ tối ưu Token 8 tầng + nghiên cứu Web W0/W1 (kas_web_research, 54 công cụ MCP), Experience Drafts, db-snapshot/restore, >= 2.000 fuzz cases và đóng gói xác định 10 tài nguyên.",
     summary_en:

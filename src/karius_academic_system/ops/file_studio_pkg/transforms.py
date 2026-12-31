@@ -39,6 +39,71 @@ from karius_academic_system.ops.file_studio_pkg.writers import (
 )
 
 
+def _validate_json_content(text: str, ext: str, act: str) -> Dict[str, Any]:
+    try:
+        parsed = json.loads(text)
+        out_txt = json.dumps(parsed, ensure_ascii=False, separators=(",", ":")) if act == "minify" else json.dumps(parsed, ensure_ascii=False, indent=2) + "\n"
+        extra = {}
+        if ext == ".canvas" and isinstance(parsed, dict):
+            extra["nodes"] = len(parsed.get("nodes") or [])
+            extra["edges"] = len(parsed.get("edges") or [])
+        return {"ok": True, "valid": True, "language": "json", "formatted": out_txt, "message": "JSON hợp lệ 100%.", "meta": extra}
+    except json.JSONDecodeError as exc:
+        return {"ok": True, "valid": False, "language": "json", "error": f"Dòng {exc.lineno}, cột {exc.colno}: {exc.msg}"}
+
+
+def _validate_xml_content(text: str, act: str) -> Dict[str, Any]:
+    try:
+        ET.fromstring(text.encode("utf-8"))
+        if act in {"format", "minify"}:
+            dom = xml.dom.minidom.parseString(text.encode("utf-8"))
+            if act == "minify":
+                out_txt = re.sub(r">\s+<", "><", dom.toxml())
+            else:
+                pretty = dom.toprettyxml(indent="  ")
+                out_txt = "\n".join(ln for ln in pretty.splitlines() if ln.strip()) + "\n"
+        else:
+            out_txt = text
+        return {"ok": True, "valid": True, "language": "xml", "formatted": out_txt, "message": "XML hợp lệ 100%."}
+    except Exception as exc:
+        return {"ok": True, "valid": False, "language": "xml", "error": f"Lỗi cú pháp XML: {exc}"}
+
+
+def _validate_python_content(text: str) -> Dict[str, Any]:
+    try:
+        tree = ast.parse(text)
+        funcs = sum(1 for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+        classes = sum(1 for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
+        return {
+            "ok": True,
+            "valid": True,
+            "language": "python",
+            "formatted": text,
+            "message": f"Python AST hợp lệ ({classes} lớp, {funcs} hàm).",
+        }
+    except SyntaxError as exc:
+        return {"ok": True, "valid": False, "language": "python", "error": f"Dòng {exc.lineno}: {exc.msg}"}
+
+
+def _validate_delimited_content(text: str, ext: str) -> Dict[str, Any]:
+    delim = "\t" if ext == ".tsv" else ","
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter=delim))
+        buf = io.StringIO()
+        w = csv.writer(buf, delimiter=delim, lineterminator="\n")
+        for r in rows:
+            w.writerow([c.strip() for c in r])
+        return {
+            "ok": True,
+            "valid": True,
+            "language": "tsv" if ext == ".tsv" else "csv",
+            "formatted": buf.getvalue(),
+            "message": f"Bảng hợp lệ ({len(rows)} dòng).",
+        }
+    except Exception as exc:
+        return {"ok": True, "valid": False, "language": "csv", "error": f"Lỗi bảng: {exc}"}
+
+
 def validate_and_format_content(content: str, *, ext: str = "", action: str = "validate") -> Dict[str, Any]:
     """Kiểm tra cú pháp & tự động định dạng / thu gọn nội dung tệp văn bản có cấu trúc."""
     e = (ext or "").lower()
@@ -48,48 +113,11 @@ def validate_and_format_content(content: str, *, ext: str = "", action: str = "v
     text = content or ""
 
     if e in {".json", ".canvas"}:
-        try:
-            parsed = json.loads(text)
-            out_txt = json.dumps(parsed, ensure_ascii=False, separators=(",", ":")) if act == "minify" else json.dumps(parsed, ensure_ascii=False, indent=2) + "\n"
-            extra = {}
-            if e == ".canvas" and isinstance(parsed, dict):
-                extra["nodes"] = len(parsed.get("nodes") or [])
-                extra["edges"] = len(parsed.get("edges") or [])
-            return {"ok": True, "valid": True, "language": "json", "formatted": out_txt, "message": "JSON hợp lệ 100%.", "meta": extra}
-        except json.JSONDecodeError as exc:
-            return {"ok": True, "valid": False, "language": "json", "error": f"Dòng {exc.lineno}, cột {exc.colno}: {exc.msg}"}
-
+        return _validate_json_content(text, e, act)
     if e in {".xml", ".svg"}:
-        try:
-            ET.fromstring(text.encode("utf-8"))
-            if act in {"format", "minify"}:
-                dom = xml.dom.minidom.parseString(text.encode("utf-8"))
-                if act == "minify":
-                    out_txt = re.sub(r">\s+<", "><", dom.toxml())
-                else:
-                    pretty = dom.toprettyxml(indent="  ")
-                    out_txt = "\n".join(ln for ln in pretty.splitlines() if ln.strip()) + "\n"
-            else:
-                out_txt = text
-            return {"ok": True, "valid": True, "language": "xml", "formatted": out_txt, "message": "XML hợp lệ 100%."}
-        except Exception as exc:
-            return {"ok": True, "valid": False, "language": "xml", "error": f"Lỗi cú pháp XML: {exc}"}
-
+        return _validate_xml_content(text, act)
     if e == ".py":
-        try:
-            tree = ast.parse(text)
-            funcs = sum(1 for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
-            classes = sum(1 for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
-            return {
-                "ok": True,
-                "valid": True,
-                "language": "python",
-                "formatted": text,
-                "message": f"Python AST hợp lệ ({classes} lớp, {funcs} hàm).",
-            }
-        except SyntaxError as exc:
-            return {"ok": True, "valid": False, "language": "python", "error": f"Dòng {exc.lineno}: {exc.msg}"}
-
+        return _validate_python_content(text)
     if e in {".ini", ".cfg"}:
         cp = configparser.ConfigParser()
         try:
@@ -97,25 +125,8 @@ def validate_and_format_content(content: str, *, ext: str = "", action: str = "v
             return {"ok": True, "valid": True, "language": "ini", "formatted": text, "message": f"INI hợp lệ ({len(cp.sections())} mục)."}
         except Exception as exc:
             return {"ok": True, "valid": False, "language": "ini", "error": f"Lỗi INI: {exc}"}
-
     if e in {".csv", ".tsv"}:
-        delim = "\t" if e == ".tsv" else ","
-        try:
-            rows = list(csv.reader(io.StringIO(text), delimiter=delim))
-            buf = io.StringIO()
-            w = csv.writer(buf, delimiter=delim, lineterminator="\n")
-            for r in rows:
-                w.writerow([c.strip() for c in r])
-            return {
-                "ok": True,
-                "valid": True,
-                "language": "tsv" if e == ".tsv" else "csv",
-                "formatted": buf.getvalue(),
-                "message": f"Bảng hợp lệ ({len(rows)} dòng).",
-            }
-        except Exception as exc:
-            return {"ok": True, "valid": False, "language": "csv", "error": f"Lỗi bảng: {exc}"}
-
+        return _validate_delimited_content(text, e)
     if e in {".yaml", ".yml"}:
         bad_tabs = [i + 1 for i, ln in enumerate(text.splitlines()) if "\t" in ln[: len(ln) - len(ln.lstrip())]]
         if bad_tabs:
@@ -123,7 +134,6 @@ def validate_and_format_content(content: str, *, ext: str = "", action: str = "v
         cleaned = "\n".join(ln.rstrip() for ln in text.splitlines()) + ("\n" if text else "")
         return {"ok": True, "valid": True, "language": "yaml", "formatted": cleaned, "message": "Cú pháp thụt lề YAML hợp lệ."}
 
-    # Markdown / văn bản thuần: chuẩn hóa khoảng trắng thừa cuối dòng
     cleaned = "\n".join(ln.rstrip() for ln in text.splitlines()) + ("\n" if text.strip() else "")
     return {"ok": True, "valid": True, "language": LANGUAGE_BY_EXT.get(e, "plaintext"), "formatted": cleaned, "message": "Đã chuẩn hóa khoảng trắng cuối dòng."}
 
@@ -376,6 +386,74 @@ def convert_file_format(
 # ============================================================================
 # CLI `kas file` / `kas tep`
 # ============================================================================
+def _cli_open(args: argparse.Namespace) -> int:
+    res = open_file_document(path=args.path, page=args.page, sheet=args.sheet)
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    print(f"=== {res['path']} ({res['mode']} · {res['size_human']} · sha256={res['sha256'][:12]}) ===")
+    if res.get("table"):
+        tb = res["table"]
+        print(" | ".join(tb["headers"]))
+        for r in tb["rows"][:40]:
+            print(" | ".join(r))
+    elif res.get("archive"):
+        for ent in res["archive"]["entries"][:50]:
+            print(f"  {'[D]' if ent['is_dir'] else '[F]'} {ent['name']} ({ent['size']} B)")
+    else:
+        print(res.get("content") or res.get("hex_dump") or "(Không có văn bản hiển thị)")
+    return 0
+
+
+def _cli_format(args: argparse.Namespace) -> int:
+    opened = open_file_document(path=args.path)
+    res = validate_and_format_content(str(opened.get("content") or ""), ext=str(opened.get("ext") or ""), action="minify" if args.minify else "format")
+    if args.apply and res.get("valid") and "formatted" in res:
+        res["saved"] = save_file_document(path=args.path, content=res["formatted"], summary="Định dạng tệp qua CLI", force=True)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res.get("valid") else 1
+
+
+def _dispatch_cli_action(args: argparse.Namespace) -> int:
+    if args.action == "open":
+        return _cli_open(args)
+    if args.action == "create":
+        txt = Path(args.from_file).read_text(encoding="utf-8") if args.from_file else args.content
+        print(json.dumps(create_file_document(args.path, content=txt, template=args.template, overwrite=args.overwrite), ensure_ascii=False, indent=2))
+        return 0
+    if args.action == "write":
+        txt = Path(args.from_file).read_text(encoding="utf-8") if args.from_file else args.content
+        res = save_file_document(path=args.path, content=txt, docx_preset=args.preset, summary=args.summary, force=args.force)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if args.action == "search":
+        res = search_in_file(path=args.path, query=args.query, regex=args.regex, case_sensitive=args.case)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if args.action == "replace":
+        res = replace_in_file(path=args.path, find=args.find, replace=args.replace, regex=args.regex, case_sensitive=args.case, dry_run=not args.apply, force=True)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if args.action == "diff":
+        res = diff_file_document(path=args.path, proposed_content=Path(args.from_file).read_text(encoding="utf-8"))
+        print(res["diff"] or "(Không có khác biệt)")
+        return 0
+    if args.action == "format":
+        return _cli_format(args)
+    if args.action == "history":
+        print(json.dumps(list_file_revisions(path=args.path), ensure_ascii=False, indent=2))
+        return 0
+    if args.action == "restore":
+        res = restore_file_revision(args.rev_id)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if args.action == "convert":
+        res = convert_file_format(path=args.path, target_format=args.to, output_path=args.out)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    return 0
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="kas file",
@@ -440,83 +518,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     args = ap.parse_args(list(argv) if argv is not None else None)
     try:
-        if args.action == "open":
-            res = open_file_document(path=args.path, page=args.page, sheet=args.sheet)
-            if args.as_json:
-                print(json.dumps(res, ensure_ascii=False, indent=2))
-            else:
-                print(f"=== {res['path']} ({res['mode']} · {res['size_human']} · sha256={res['sha256'][:12]}) ===")
-                if res.get("table"):
-                    tb = res["table"]
-                    print(" | ".join(tb["headers"]))
-                    for r in tb["rows"][:40]:
-                        print(" | ".join(r))
-                elif res.get("archive"):
-                    for ent in res["archive"]["entries"][:50]:
-                        print(f"  {'[D]' if ent['is_dir'] else '[F]'} {ent['name']} ({ent['size']} B)")
-                else:
-                    print(res.get("content") or res.get("hex_dump") or "(Không có văn bản hiển thị)")
-            return 0
-
-        if args.action == "create":
-            txt = Path(args.from_file).read_text(encoding="utf-8") if args.from_file else args.content
-            res = create_file_document(args.path, content=txt, template=args.template, overwrite=args.overwrite)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0
-
-        if args.action == "write":
-            txt = Path(args.from_file).read_text(encoding="utf-8") if args.from_file else args.content
-            res = save_file_document(path=args.path, content=txt, docx_preset=args.preset, summary=args.summary, force=args.force)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res.get("ok") else 1
-
-        if args.action == "search":
-            res = search_in_file(path=args.path, query=args.query, regex=args.regex, case_sensitive=args.case)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res.get("ok") else 1
-
-        if args.action == "replace":
-            res = replace_in_file(
-                path=args.path,
-                find=args.find,
-                replace=args.replace,
-                regex=args.regex,
-                case_sensitive=args.case,
-                dry_run=not args.apply,
-                force=True,
-            )
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res.get("ok") else 1
-
-        if args.action == "diff":
-            proposed = Path(args.from_file).read_text(encoding="utf-8")
-            res = diff_file_document(path=args.path, proposed_content=proposed)
-            print(res["diff"] or "(Không có khác biệt)")
-            return 0
-
-        if args.action == "format":
-            opened = open_file_document(path=args.path)
-            res = validate_and_format_content(str(opened.get("content") or ""), ext=str(opened.get("ext") or ""), action="minify" if args.minify else "format")
-            if args.apply and res.get("valid") and "formatted" in res:
-                res["saved"] = save_file_document(path=args.path, content=res["formatted"], summary="Định dạng tệp qua CLI", force=True)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res.get("valid") else 1
-
-        if args.action == "history":
-            res = list_file_revisions(path=args.path)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0
-
-        if args.action == "restore":
-            res = restore_file_revision(args.rev_id)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res.get("ok") else 1
-
-        if args.action == "convert":
-            res = convert_file_format(path=args.path, target_format=args.to, output_path=args.out)
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res.get("ok") else 1
+        return _dispatch_cli_action(args)
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
         return 1
-    return 0

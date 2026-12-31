@@ -1,0 +1,27 @@
+{
+  "suite": "KAS-VN-DocBench-RealCorpus-v1.2.0",
+  "license": "CC0-1.0",
+  "provenance": "100% self-authored realistic academic & scientific fixtures for KAS v1.2.0 regression and verification.",
+  "fixtures": [
+    {
+      "file": "vn_stem_thesis_excerpt.md",
+      "kind": "markdown_stem",
+      "features": ["align", "cases", "dirac_braket", "tensor_indices", "label_eqref", "chemistry_ce", "si_units", "table"]
+    },
+    {
+      "file": "jats_article_sample.xml",
+      "kind": "jats_xml",
+      "features": ["article_meta", "doi", "abstract", "disp_formula", "table_wrap", "ref_list"]
+    },
+    {
+      "file": "tei_manuscript_sample.xml",
+      "kind": "tei_xml",
+      "features": ["teiHeader", "footnotes", "inline_formula", "table", "listBibl"]
+    },
+    {
+      "file": "experimental_metrics.csv",
+      "kind": "csv",
+      "features": ["tabular_data", "utf8_nfc"]
+    }
+  ]
+}

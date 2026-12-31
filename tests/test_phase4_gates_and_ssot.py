@@ -268,12 +268,12 @@ def test_htr_review_prep_and_corrections(tmp_path: Path) -> None:
 
 
 def test_digitizer_ssot_v100_genesis_skills_compiler_and_validator(tmp_path: Path) -> None:
-    assert (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip() == "1.1.0"
+    assert (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip() == "1.2.0"
     boot = _load_module("digitizer_ssot/subprograms_core/kas_project_bootstrap.py", "kas_boot_phase4")
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_compiler_phase4")
-    assert boot.SSOT_VERSION in {"1.0.0", "1.1.0"}
-    assert compiler.SSOT_VERSION == "1.1.0"
-    assert compiler.CANONICAL_IR_VERSION == "1.0.0"
+    assert boot.SSOT_VERSION in {"1.0.0", "1.1.0", "1.2.0"}
+    assert compiler.SSOT_VERSION == "1.2.0"
+    assert compiler.CANONICAL_IR_VERSION == "1.1.0"
 
     tf_skill = (REPO_ROOT / "digitizer_ssot" / "skills" / "digitizer-tables-formulas" / "SKILL.md").read_text(encoding="utf-8")
     for needle in ("<m:oMath>", "MathML", r"\ce{", "NFC", "FormulaQA"):
@@ -288,8 +288,8 @@ def test_digitizer_ssot_v100_genesis_skills_compiler_and_validator(tmp_path: Pat
         assert needle in vis_skill
 
     summary = compiler.compile_all_channels(tmp_path, verify=True)
-    assert summary["ssot_version"] == "1.1.0"
-    assert summary["ir_version"] == "1.0.0"
+    assert summary["ssot_version"] == "1.2.0"
+    assert summary["ir_version"] == "1.1.0"
     assert summary["license"] == "Apache-2.0"
     assert summary["verified"] is True
 

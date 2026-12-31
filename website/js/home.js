@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.1.0) — Homepage i18n Registration
+ * Karius Academic System (KAS v1.2.0) — Homepage i18n Registration
  */
 
 import { registerDict } from "./i18n.js";

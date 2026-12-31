@@ -76,27 +76,21 @@ def _flatten_illumination(gray_img: Any, radius: int = 21) -> Any:
     return ImageOps.autocontrast(out, cutoff=1)
 
 
-def _clean_scan_edges_pil(gray_img: Any, border_frac: float = 0.04) -> Any:
-    Image, _, _, _, _ = _require_pil()
-    w, h = gray_img.size
-    pad_x, pad_y = max(2, int(w * border_frac)), max(2, int(h * (border_frac * 0.6)))
-    np = _try_numpy()
-    if np is not None:
-        arr = np.array(gray_img, dtype=np.uint8, copy=True)
-        for x in range(pad_x):
-            if int((arr[:, x] < 130).sum()) > h * 0.55:
-                arr[:, x] = 255
-            if int((arr[:, w - 1 - x] < 130).sum()) > h * 0.55:
-                arr[:, w - 1 - x] = 255
-        for y in range(pad_y):
-            if int((arr[y, :] < 130).sum()) > w * 0.55:
-                arr[y, :] = 255
-            if int((arr[h - 1 - y, :] < 130).sum()) > w * 0.55:
-                arr[h - 1 - y, :] = 255
-        return Image.fromarray(arr, mode="L")
+def _clean_scan_edges_numpy(arr: Any, w: int, h: int, pad_x: int, pad_y: int) -> Any:
+    for x in range(pad_x):
+        if int((arr[:, x] < 130).sum()) > h * 0.55:
+            arr[:, x] = 255
+        if int((arr[:, w - 1 - x] < 130).sum()) > h * 0.55:
+            arr[:, w - 1 - x] = 255
+    for y in range(pad_y):
+        if int((arr[y, :] < 130).sum()) > w * 0.55:
+            arr[y, :] = 255
+        if int((arr[h - 1 - y, :] < 130).sum()) > w * 0.55:
+            arr[h - 1 - y, :] = 255
+    return arr
 
-    out = gray_img.copy()
-    px = out.load()
+
+def _clean_scan_edges_py(px: Any, w: int, h: int, pad_x: int, pad_y: int) -> None:
     for x in range(pad_x):
         for cx in (x, w - 1 - x):
             if sum(1 for y in range(h) if px[cx, y] < 130) > h * 0.55:
@@ -107,6 +101,18 @@ def _clean_scan_edges_pil(gray_img: Any, border_frac: float = 0.04) -> Any:
             if sum(1 for x in range(w) if px[x, cy] < 130) > w * 0.55:
                 for x in range(w):
                     px[x, cy] = 255
+
+
+def _clean_scan_edges_pil(gray_img: Any, border_frac: float = 0.04) -> Any:
+    Image, _, _, _, _ = _require_pil()
+    w, h = gray_img.size
+    pad_x, pad_y = max(2, int(w * border_frac)), max(2, int(h * (border_frac * 0.6)))
+    np = _try_numpy()
+    if np is not None:
+        arr = _clean_scan_edges_numpy(np.array(gray_img, dtype=np.uint8, copy=True), w, h, pad_x, pad_y)
+        return Image.fromarray(arr, mode="L")
+    out = gray_img.copy()
+    _clean_scan_edges_py(out.load(), w, h, pad_x, pad_y)
     return out
 
 

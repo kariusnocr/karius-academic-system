@@ -231,6 +231,21 @@ def _safe_paragraph_pieces(content: str, eff_target: int) -> List[str]:
     return pieces
 
 
+def _format_heading_stack(heading_stack: Dict[int, str]) -> str:
+    return " > ".join(heading_stack[lvl] for lvl in sorted(heading_stack)) if heading_stack else ""
+
+
+def _push_heading_to_stack(content: str, heading_stack: Dict[int, str]) -> Optional[str]:
+    m = _MD_HEADING_RE.match(content)
+    if not m:
+        return None
+    lvl = len(m.group(1))
+    for old_lvl in [k for k in heading_stack if k >= lvl]:
+        del heading_stack[old_lvl]
+    heading_stack[lvl] = sc.nfc(m.group(2).strip())
+    return _format_heading_stack(heading_stack)
+
+
 def _chunk_page_blocks(
     blocks: List[Tuple[str, str]],
     pno: int,
@@ -240,11 +255,7 @@ def _chunk_page_blocks(
     out: List[Tuple[int, str, str]] = []
     buf: List[str] = []
     buf_len = 0
-
-    def cur_heading() -> str:
-        return " > ".join(heading_stack[lvl] for lvl in sorted(heading_stack)) if heading_stack else ""
-
-    buf_heading = cur_heading()
+    buf_heading = _format_heading_stack(heading_stack)
 
     def flush() -> None:
         nonlocal buf, buf_len
@@ -258,28 +269,24 @@ def _chunk_page_blocks(
         is_only_heading = len(buf) == 1 and bool(_MD_HEADING_RE.match(buf[0]))
         if buf and buf_len + len(piece) + 2 > eff_target and not is_only_heading:
             flush()
-            buf_heading = cur_heading()
+            buf_heading = _format_heading_stack(heading_stack)
         buf.append(piece)
         buf_len += len(piece) + 2
         if buf_len >= eff_target:
             flush()
-            buf_heading = cur_heading()
+            buf_heading = _format_heading_stack(heading_stack)
 
     for kind, content in blocks:
         if kind == "heading":
             flush()
-            m = _MD_HEADING_RE.match(content)
-            if m:
-                lvl = len(m.group(1))
-                for old_lvl in [k for k in heading_stack if k >= lvl]:
-                    del heading_stack[old_lvl]
-                heading_stack[lvl] = sc.nfc(m.group(2).strip())
-                buf_heading = cur_heading()
+            updated_heading = _push_heading_to_stack(content, heading_stack)
+            if updated_heading is not None:
+                buf_heading = updated_heading
             buf.append(content)
             buf_len += len(content)
         elif kind == "scene":
             flush()
-            buf_heading = cur_heading()
+            buf_heading = _format_heading_stack(heading_stack)
             out.append((pno, buf_heading, content))
         elif kind == "table":
             for tp in _split_oversized_table(content.splitlines(), eff_target):

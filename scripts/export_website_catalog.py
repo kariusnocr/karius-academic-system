@@ -417,12 +417,14 @@ def build_cli_commands_catalog(repo_root: Path) -> Dict[str, Any]:
             sub_csv = ",".join(studio_subcommands)
             item["syntax"] = f"kas studio {{{sub_csv}}} <input> [options]"
             item["desc_vi"] = (
-                "KAS Digitizer Studio: Web/HTML/RSS/Atom (`web`), bộ nạp đa nguồn tài liệu (`universal`), "
-                "OCR/HTR/Whisper, dự án Batch/Book và xuất bản DOCX/PDF/MD/Second Brain."
+                "KAS Digitizer Studio: Web/HTML/RSS/Atom & Playwright W2 (`web`), bộ nạp đa nguồn (`universal`), "
+                "OCR/VLM/HTR/Whisper & khớp slide, OMML v2 + SI, dịch IR kèm Translation Memory (`translate --use-tm`), "
+                "dự án Batch/Book và xuất bản 16+ định dạng chuẩn hóa."
             )
             item["desc_en"] = (
-                "KAS Digitizer Studio: Web/HTML/RSS/Atom (`web`), universal document ingestor (`universal`), "
-                "OCR/HTR/Whisper, Batch/Book checkpoints, and DOCX/PDF/MD/Second Brain export."
+                "KAS Digitizer Studio: Web/HTML/RSS/Atom & Tier W2 Playwright (`web`), universal ingestor (`universal`), "
+                "OCR/VLM/HTR/Whisper & slide alignment, OMML v2 + SI checks, IR translation with Translation Memory (`translate --use-tm`), "
+                "Batch/Book checkpoints, and 16+ canonical output formats."
             )
         elif cmd_name == "plugins":
             subs = list(item.get("subcommands") or [])
