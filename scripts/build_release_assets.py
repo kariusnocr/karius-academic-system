@@ -182,7 +182,9 @@ def _build_python_dists(repo_root: Path, out_dir: Path, version: str, *, dry_run
         return
     if not has_build:
         raise RuntimeError("Python `build` package is required (install with `pip install build`).")
-    flags = ["--no-isolation"] if dry_run or os.environ.get("KAS_BUILD_NO_ISOLATION") == "1" else []
+    has_setuptools = importlib.util.find_spec("setuptools") is not None
+    use_no_iso = has_setuptools and (dry_run or os.environ.get("KAS_BUILD_NO_ISOLATION") == "1")
+    flags = ["--no-isolation"] if use_no_iso else []
     cmds = [
         [sys.executable, "-m", "build", *flags, "--outdir", str(out_dir), str(repo_root)],
         [sys.executable, "-m", "build", *flags, "--wheel", "--outdir", str(out_dir), str(repo_root / "plugins" / "kas-plugin-cloud-backends")],
