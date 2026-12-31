@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from karius_academic_system.foundation.token_utils import estimate_tokens, truncate_to_token_budget
 from karius_academic_system.studio.core.formulas import (
     detect_formula_domain,
     extract_si_units,
@@ -42,6 +43,21 @@ _NOISE_ID_CLASS_RE = re.compile(
 _DISPLAY_MATH_RE = re.compile(r"\$\$(.+?)\$\$|\\\[(.+?)\\\]", re.DOTALL)
 _INLINE_MATH_RE = re.compile(r"\\\((.+?)\\\)", re.DOTALL)
 _CODE_LANG_RE = re.compile(r"(?:^|\s)(?:language|lang)-([A-Za-z0-9_+#.-]+)", re.IGNORECASE)
+_HIDDEN_STYLE_RE = re.compile(
+    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$|\s)|font-size\s*:\s*0(?:px|pt|em|rem|%)?(?:\s*;|\s*$|\s))",
+    re.IGNORECASE,
+)
+_VOID_HTML_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
+
+
+def _is_hidden_dom_element(amap: Dict[str, str]) -> bool:
+    """Detect hidden DOM nodes commonly abused for Indirect Prompt Injection."""
+    if amap.get("aria-hidden", "").strip().lower() == "true":
+        return True
+    if "hidden" in amap and amap.get("hidden", "").strip().lower() != "false":
+        return True
+    style = amap.get("style", "")
+    return bool(style and _HIDDEN_STYLE_RE.search(style))
 
 
 def _build_formula_block(expr: str, raw: str = "") -> DocBlock:
@@ -85,6 +101,7 @@ class WebExtractionResult:
     equations: List[str] = field(default_factory=list)
     word_count: int = 0
     plain_text: str = ""
+    hidden_nodes_stripped: int = 0
     warnings: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -112,6 +129,7 @@ class _RichWebHTMLParser(HTMLParser):
         self.code_blocks: List[Dict[str, str]] = []
         self.equations: List[str] = []
         self.blocks: List[DocBlock] = []
+        self.hidden_nodes_stripped = 0
 
         self._skip_stack: List[str] = []
         self._in_title = self._in_json_ld = self._in_mathjax_script = False
@@ -265,13 +283,18 @@ class _RichWebHTMLParser(HTMLParser):
         if t == "meta":
             self._handle_meta_tag(amap)
             return
+        if _is_hidden_dom_element(amap):
+            self.hidden_nodes_stripped += 1
+            if t not in _VOID_HTML_TAGS:
+                self._skip_stack.append(t)
+            return
         if t in self._SKIP_ALWAYS or (self.strip_chrome and t in self._SKIP_CHROME) or (
             self.strip_chrome and t in {"div", "section"} and _NOISE_ID_CLASS_RE.search(f"{amap.get('id', '')} {amap.get('class', '')}")
         ):
             self._skip_stack.append(t)
             return
         if self._skip_stack:
-            if t == self._skip_stack[-1]:
+            if t == self._skip_stack[-1] and t not in _VOID_HTML_TAGS:
                 self._skip_stack.append(t)
             return
         self._handle_start_body_tag(t, amap)
@@ -511,18 +534,103 @@ def extract_web_content(raw_content: str, *, base_url: str = "", content_type: s
         eff_base or kind, kind, parser.title or (urllib.parse.urlparse(eff_base).netloc if eff_base else "Trang Web"),
         parser.canonical_url or eff_base, parser.description, parser.author, parser.published_at, parser.language,
         parser.opengraph, parser.twitter_card, parser.json_ld, parser.links, parser.images, parser.media_embeds,
-        [], parser.code_blocks, parser.equations, len(plain.split()), plain,
+        [], parser.code_blocks, parser.equations, len(plain.split()), plain, parser.hidden_nodes_stripped,
     )
     doc_blocks = ([DocBlock(BlockType.CALLOUT, callout_kind="note", text=res.description)] if res.description else []) + blocks
     doc = CanonicalDocument(
         metadata=DocumentMetadata(
             title=res.title, authors=[res.author] if res.author else [], language=res.language or "vi",
             source_path=eff_base, source_type=kind, pipeline_used="ingestors:web_ingestor",
-            extra={"canonical_url": res.canonical_url, "published_at": res.published_at, "opengraph": res.opengraph, "link_count": len(res.links), "image_count": len(res.images), "media_embed_count": len(res.media_embeds), "code_block_count": len(res.code_blocks), "equation_count": len(res.equations)},
+            extra={
+                "canonical_url": res.canonical_url, "published_at": res.published_at, "opengraph": res.opengraph,
+                "link_count": len(res.links), "image_count": len(res.images), "media_embed_count": len(res.media_embeds),
+                "code_block_count": len(res.code_blocks), "equation_count": len(res.equations),
+                "hidden_nodes_stripped": res.hidden_nodes_stripped,
+            },
         ),
         blocks=doc_blocks,
     )
     return doc, res
+
+
+def _render_block_markdown(block: DocBlock) -> str:
+    txt = block.plain_text().strip()
+    if block.block_type in BlockType.HEADING_TYPES:
+        return f"{'#' * int(block.block_type.split('_')[-1])} {txt}" if txt else ""
+    if block.block_type == BlockType.CODE:
+        return f"```{block.language}\n{block.text}\n```" if block.text.strip() else ""
+    if block.block_type == BlockType.EQUATION:
+        expr = (block.formula_data.latex if block.formula_data else block.text).strip()
+        return f"$$\n{expr}\n$$" if expr else ""
+    if block.block_type == BlockType.TABLE and block.table_data and block.table_data.rows:
+        rows = block.table_data.rows
+        return "\n".join(["| " + " | ".join(rows[0]) + " |", "| " + " | ".join("---" for _ in rows[0]) + " |", *("| " + " | ".join(r) + " |" for r in rows[1:])])
+    if block.block_type == BlockType.LIST_ITEM:
+        return f"- {txt}" if txt else ""
+    return f"> {txt}" if (block.block_type in {BlockType.BLOCKQUOTE, BlockType.CALLOUT} and txt) else txt
+
+
+def _split_doc_sections(doc: CanonicalDocument) -> List[Dict[str, Any]]:
+    hlvls = {BlockType.HEADING_1: 1, BlockType.HEADING_2: 2, BlockType.HEADING_3: 3, BlockType.HEADING_4: 4}
+    sections: List[Dict[str, Any]] = []
+    cur_b: List[DocBlock] = []
+    cur_h, cur_lvl, cur_s = doc.metadata.title or "Overview", 1, 0
+
+    def _flush(end_i: int) -> None:
+        if not cur_b and sections:
+            return
+        md = "\n\n".join(m for b in cur_b if (m := _render_block_markdown(b))).strip()
+        prev = next((b.plain_text().strip() for b in cur_b if b.block_type not in hlvls and b.plain_text().strip()), cur_h)
+        sections.append({"section_id": f"sec_{len(sections) + 1}", "level": cur_lvl, "heading": cur_h, "block_start": cur_s, "block_end": end_i, "token_count": estimate_tokens(md), "preview": truncate_to_token_budget(prev, 30, suffix="..."), "markdown": md})
+
+    for idx, blk in enumerate(doc.blocks):
+        if blk.block_type in hlvls and blk.plain_text().strip():
+            if cur_b:
+                _flush(idx)
+            cur_h, cur_lvl, cur_s, cur_b = blk.plain_text().strip(), hlvls[blk.block_type], idx, [blk]
+        else:
+            cur_b.append(blk)
+    if cur_b or not sections:
+        _flush(len(doc.blocks))
+    return sections
+
+
+def build_web_outline(doc: CanonicalDocument, res: WebExtractionResult, *, fetched_via: str = "static_w0") -> Dict[str, Any]:
+    """Build a compact token-efficient outline (sections, numbered links & counts) for W0/W1 browsing."""
+    sections = [{k: v for k, v in s.items() if k != "markdown"} for s in _split_doc_sections(doc)]
+    links = [{"link_id": f"lnk_{i}", "text": str(lk.get("text") or "").strip()[:120], "href": str(lk.get("href") or "").strip()} for i, lk in enumerate(res.links[:50], start=1) if lk.get("href")]
+    return {
+        "title": res.title or doc.metadata.title, "canonical_url": res.canonical_url or res.source,
+        "description": res.description, "language": res.language or doc.metadata.language, "fetched_via": fetched_via,
+        "word_count": res.word_count, "estimated_tokens": estimate_tokens(res.plain_text or doc.plain_text()),
+        "hidden_nodes_stripped": res.hidden_nodes_stripped, "sections": sections, "links": links,
+        "equation_count": len(res.equations), "table_count": sum(1 for b in doc.blocks if b.block_type == BlockType.TABLE),
+        "code_block_count": len(res.code_blocks), "image_count": len(res.images),
+    }
+
+
+def extract_focused_markdown(doc: CanonicalDocument, *, focus_query: str = "", max_tokens: int = 2000) -> str:
+    """Extract Markdown focused on `focus_query` (or ordered full page) capped to `max_tokens`."""
+    budget, sections = max(80, int(max_tokens)), _split_doc_sections(doc)
+    terms = [t for t in re.findall(r"[\wÀ-ỹ]+", str(focus_query or "").lower()) if len(t) >= 2]
+    if terms:
+        scored = sorted(((sum(f"{s['heading']} {s['markdown']}".lower().count(t) for t in terms), -i, s) for i, s in enumerate(sections)), key=lambda x: (x[0], x[1]), reverse=True)
+        ordered = [s for hits, _, s in scored if hits > 0] or sections
+    else:
+        ordered = sections
+    out_parts, used = [], 0
+    for sec in ordered:
+        if not (md := str(sec.get("markdown") or "").strip()):
+            continue
+        cost = estimate_tokens(md)
+        if used + cost <= budget:
+            out_parts.append(md)
+            used += cost
+        else:
+            if (rem := budget - used) >= 32:
+                out_parts.append(truncate_to_token_budget(md, rem, suffix="\n[... truncated]"))
+            break
+    return "\n\n".join(out_parts).strip()
 
 
 def ingest_web_to_canonical(

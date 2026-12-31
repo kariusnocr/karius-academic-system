@@ -48,6 +48,60 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_estimate(args: argparse.Namespace) -> int:
+    from karius_academic_system.foundation.token_utils import estimate_tokens
+    from karius_academic_system.studio.core.preflight import build_preflight_questionnaire, probe_source_fast
+
+    raw_in = str(args.input or "").strip()
+    target: Any = raw_in if raw_in.lower().startswith(("http://", "https://")) else Path(raw_in).expanduser().resolve()
+    probe = probe_source_fast(target)
+    if isinstance(target, Path) and target.is_file() and target.suffix.lower() in {".md", ".txt", ".csv", ".tsv", ".json", ".py", ".tex", ".html", ".htm", ".srt", ".vtt"}:
+        sample = target.read_text(encoding="utf-8", errors="replace")[:200_000]
+        probe["estimated_tokens"] = estimate_tokens(sample)
+    q = build_preflight_questionnaire(target, non_interactive=True)
+    budget = max(100, int(getattr(args, "max_tokens", 4000) or 4000))
+    est_tok = int(probe.get("estimated_tokens") or q.estimated_tokens)
+    _print_json({
+        "ok": True,
+        "input": str(target),
+        "detected_kind": q.detected_kind,
+        "predicted_genre": q.predicted_genre,
+        "confidence": q.confidence,
+        "estimated_duration_sec": q.estimated_duration_sec,
+        "estimated_tokens": est_tok,
+        "max_tokens_budget": budget,
+        "fits_budget": est_tok <= budget,
+        "probe": probe,
+    })
+    return 0
+
+
+def _resolve_cli_preflight(source: Path, args: argparse.Namespace) -> tuple[bool, Dict[str, Any]]:
+    from karius_academic_system.studio.core.preflight import (
+        build_preflight_questionnaire,
+        load_preflight_profile,
+        questionnaire_to_host_payload,
+        run_cli_interactive_preflight,
+        save_preflight_profile,
+    )
+
+    explicit = {"genre": getattr(args, "genre", ""), "formats": getattr(args, "formats", "")}
+    prof_name = str(getattr(args, "profile", "") or "").strip()
+    q = build_preflight_questionnaire(
+        source, explicit_args=explicit, saved_profile=prof_name,
+        non_interactive=not bool(getattr(args, "interactive", False)), yes=bool(getattr(args, "yes", False)),
+    )
+    if getattr(args, "preflight_json", False):
+        _print_json({"ok": True, "stage": "preflight", "questionnaire": questionnaire_to_host_payload(q)})
+        return True, {}
+    opts: Dict[str, Any] = load_preflight_profile(prof_name) if prof_name else {}
+    if getattr(args, "interactive", False) and not getattr(args, "yes", False):
+        opts.update(run_cli_interactive_preflight(q))
+    if save_name := str(getattr(args, "save_profile", "") or "").strip():
+        save_preflight_profile(save_name, {**opts, "genre": getattr(args, "genre", "") or q.predicted_genre})
+    return False, opts
+
+
 def _cmd_ocr(args: argparse.Namespace) -> int:
     src = Path(args.input).expanduser().resolve()
     if src.suffix.lower() == ".pdf":
@@ -70,11 +124,25 @@ def _cmd_htr(args: argparse.Namespace) -> int:
 
 
 def _cmd_transcribe(args: argparse.Namespace) -> int:
+    from karius_academic_system.studio.audio.profiles import resolve_audio_genre_profile
+    from karius_academic_system.studio.audio.transcriber import transcribe_audio_with_profile
+
     src = Path(args.input).expanduser().resolve()
-    doc, tr = transcribe_audio_file(
-        src, title=args.title, engine=args.engine, language=args.language, model_size=args.model,
-        diarize=not args.no_diarize, num_speakers=args.speakers, denoise=args.denoise, remove_fillers=args.remove_fillers,
-    )
+    stopped, pf_opts = _resolve_cli_preflight(src, args)
+    if stopped:
+        return 0
+    genre = str(getattr(args, "genre", "") or pf_opts.get("audio_genre") or "").strip()
+    verbatim = bool(getattr(args, "verbatim", False))
+    allow_cloud = not bool(getattr(args, "offline_only", False))
+    if genre or verbatim:
+        prof = resolve_audio_genre_profile(genre or "lecture", language=args.language, verbatim=True if verbatim else None)
+        doc, tr = transcribe_audio_with_profile(src, prof, engine=args.engine, title=args.title, model_size=args.model, num_speakers=args.speakers, allow_cloud_egress=False if not allow_cloud else False)
+    else:
+        doc, tr = transcribe_audio_file(
+            src, title=args.title, engine=args.engine, language=args.language, model_size=args.model,
+            diarize=not args.no_diarize, num_speakers=args.speakers, denoise=args.denoise, remove_fillers=args.remove_fillers,
+            allow_cloud_egress=False,
+        )
     built = export_document(doc, Path(args.output).expanduser().resolve(), fmt=args.format, preset="transcript")
     qa = audit_canonical_document(doc, artifact_paths=[built])
     _print_json({"ok": True, "output": str(built), "transcription": tr.to_dict(), "qa": qa.to_dict()})
@@ -82,8 +150,34 @@ def _cmd_transcribe(args: argparse.Namespace) -> int:
 
 
 def _cmd_web(args: argparse.Namespace) -> int:
-    doc, res = ingest_web_to_canonical(args.input, title=args.title, strip_chrome=not args.keep_chrome, allow_private_hosts=args.allow_private)
-    out_obj: Dict[str, Any] = {"ok": True, "doc_id": doc.doc_id, "web": res.to_dict()}
+    from karius_academic_system.studio.ingestors.web.scholar_search import (
+        WebBrowseOptions,
+        browse_web_page,
+        search_academic_web,
+    )
+
+    if getattr(args, "search_academic", False):
+        provs = [p.strip() for p in str(getattr(args, "providers", "openalex,arxiv") or "").split(",") if p.strip()]
+        res = search_academic_web(args.input, providers=provs, allow_web_egress=bool(getattr(args, "allow_web_egress", False)))
+        _print_json(res)
+        return 0
+    tiered = any(bool(getattr(args, k, False)) for k in ("outline_only", "focus", "save_vault", "section", "follow_link"))
+    if tiered:
+        allow_doms = tuple(d.strip() for d in str(getattr(args, "allow_domains", "") or "").split(",") if d.strip())
+        opts = WebBrowseOptions(
+            allow_web_egress=bool(getattr(args, "allow_web_egress", False)),
+            allow_private_hosts=bool(args.allow_private),
+            max_tokens=max(120, int(getattr(args, "max_tokens", 2000) or 2000)),
+            allowed_domains=allow_doms,
+            strip_chrome=not args.keep_chrome,
+        )
+        act = "save_to_vault" if getattr(args, "save_vault", "") else ("follow_link" if getattr(args, "follow_link", "") else ("read_section" if getattr(args, "section", "") else ("search_in_page" if getattr(args, "focus", "") else "outline")))
+        save_p = Path(args.save_vault).expanduser().resolve() if getattr(args, "save_vault", "") else None
+        out = browse_web_page(args.input, opts, action=act, section_id=str(getattr(args, "section", "") or ""), link_id=str(getattr(args, "follow_link", "") or ""), focus_query=str(getattr(args, "focus", "") or ""), save_path=save_p)
+        _print_json(out)
+        return 0 if out.get("ok") else 1
+    doc, web_res = ingest_web_to_canonical(args.input, title=args.title, strip_chrome=not args.keep_chrome, allow_private_hosts=args.allow_private)
+    out_obj: Dict[str, Any] = {"ok": True, "doc_id": doc.doc_id, "web": web_res.to_dict()}
     if args.output:
         out_obj["output"] = str(export_document(doc, Path(args.output).expanduser().resolve(), fmt=args.format))
     _print_json(out_obj)
@@ -144,9 +238,13 @@ def _cmd_qa(args: argparse.Namespace) -> int:
 
 
 def _cmd_pipeline(args: argparse.Namespace) -> int:
-    fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+    src = Path(args.input).expanduser().resolve()
+    stopped, pf_opts = _resolve_cli_preflight(src, args)
+    if stopped:
+        return 0
+    fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()] or list(pf_opts.get("formats") or ["docx", "pdf", "md"])
     res = run_studio_pipeline(
-        Path(args.input).expanduser().resolve(), Path(args.out_dir).expanduser().resolve(), formats=fmts,
+        src, Path(args.out_dir).expanduser().resolve(), formats=fmts,
         title=args.title, authors=[a.strip() for a in args.authors.split(",") if a.strip()] if args.authors else None,
         force_mode=args.mode, engine=args.engine, docx_preset=args.preset, pptx_theme=args.theme,
         latex_template=args.latex_template, header_text=args.header, footer_text=args.footer, watermark=args.watermark,

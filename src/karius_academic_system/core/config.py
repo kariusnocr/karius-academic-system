@@ -9,23 +9,37 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from karius_academic_system import APP_NAME, APP_SHORT, __version__
+from karius_academic_system.core.constants import (
+    DANH_SACH_FOLDER as _DEFAULT_DANH_SACH_FOLDER,
+)
+from karius_academic_system.core.constants import (
+    FOLDER_MIME as FOLDER_MIME,
+)
+from karius_academic_system.core.constants import (
+    GOOGLE_NATIVE_MIMES as GOOGLE_NATIVE_MIMES,
+)
+from karius_academic_system.core.constants import (
+    KIEM_TRA_FOLDER as _DEFAULT_KIEM_TRA_FOLDER,
+)
+from karius_academic_system.core.constants import (
+    QUARANTINE_FOLDER as _DEFAULT_QUARANTINE_FOLDER,
+)
+from karius_academic_system.core.constants import (
+    QUARANTINE_MARKERS as _DEFAULT_QUARANTINE_MARKERS,
+)
+from karius_academic_system.core.constants import (
+    SEVERITY_ORDER as SEVERITY_ORDER,
+)
+from karius_academic_system.core.constants import (
+    SHEET_MIME as SHEET_MIME,
+)
+from karius_academic_system.core.constants import (
+    SHORTCUT_MIME as SHORTCUT_MIME,
+)
+from karius_academic_system.core.constants import (
+    TONG_QUAN_FOLDER as _DEFAULT_TONG_QUAN_FOLDER,
+)
 from karius_academic_system.core.vaults import VaultConfig, VaultRegistry, detect_source_kind
-
-FOLDER_MIME = "application/vnd.google-apps.folder"
-SHORTCUT_MIME = "application/vnd.google-apps.shortcut"
-SHEET_MIME = "application/vnd.google-apps.spreadsheet"
-GOOGLE_NATIVE_MIMES = {
-    "application/vnd.google-apps.document",
-    SHEET_MIME,
-    "application/vnd.google-apps.presentation",
-    "application/vnd.google-apps.form",
-    "application/vnd.google-apps.drawing",
-    "application/vnd.google-apps.jam",
-    "application/vnd.google-apps.site",
-    "application/vnd.google-apps.map",
-    "application/vnd.google-apps.colaboratory",
-    SHORTCUT_MIME,
-}
 
 _BUNDLED_CONFIG_PATH = Path(__file__).resolve().parent.parent / "data" / "kas_config.json"
 
@@ -155,12 +169,12 @@ VAULT_MODE: str = "auto"
 KNOWN_IDS: Dict[str, str] = {}
 MASTER_SHEET_ID: str = ""
 MASTER_SHEET_LIST_ID: str = ""
-TONG_QUAN_FOLDER: str = "[00] TỔNG QUAN"
-DANH_SACH_FOLDER: str = "[01] DANH SÁCH"
+TONG_QUAN_FOLDER: str = _DEFAULT_TONG_QUAN_FOLDER
+DANH_SACH_FOLDER: str = _DEFAULT_DANH_SACH_FOLDER
 DANH_SACH_PATH: str = ""
-QUARANTINE_FOLDER: str = "[07] KIỂM TRA"
-KIEM_TRA_FOLDER: str = "[07] KIỂM TRA"
-QUARANTINE_MARKERS: tuple[str, ...] = ("[07] KIỂM TRA", "[99] KIỂM TRA")
+QUARANTINE_FOLDER: str = _DEFAULT_QUARANTINE_FOLDER
+KIEM_TRA_FOLDER: str = _DEFAULT_KIEM_TRA_FOLDER
+QUARANTINE_MARKERS: tuple[str, ...] = _DEFAULT_QUARANTINE_MARKERS
 
 
 def _sync_core_facade() -> None:

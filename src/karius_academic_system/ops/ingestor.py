@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 from karius_academic_system.core.naming import (
     infer_category_taxonomy,
     is_tech_exception,
@@ -89,10 +90,11 @@ def _dup_rec(src_id: str, src_name: str, size: Optional[int], match: Tuple[str, 
     }
 
 
-def _vault_root_for_index(index: dict) -> str:
-    if sc.ROOT_NAME and sc.ROOT_NAME in index:
-        return sc.ROOT_NAME
-    return next((k for k, m in index.items() if isinstance(m, dict) and m.get("depth", k.count("/")) == 0), sc.ROOT_NAME or "KAS VAULT")
+def _vault_root_for_index(index: dict, *, ctx: Optional[VaultContext] = None) -> str:
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
+    if root_name and root_name in index:
+        return root_name
+    return next((k for k, m in index.items() if isinstance(m, dict) and m.get("depth", k.count("/")) == 0), root_name or "KAS VAULT")
 
 
 def _match_route_in_index(route: str, rname: str, index: dict) -> str:
@@ -118,7 +120,7 @@ def auto_classify_destination(name: str, context_hint: str, mime: str, index: di
         return f"{rname}/[05] SƯU TẦM/[04] ÂM NHẠC"
 
     combined = sc.strip_accents(sc.nfc(f"{context_hint} {name}")).lower()
-    for kw, targets in (sc.CONFIG.get("topic_routes") or {}).items():
+    for kw, targets in (sc.load_config().get("topic_routes") or {}).items():
         if sc.strip_accents(kw).lower() in combined and targets:
             fulls = [r if r.startswith(rname) else f"{rname}/{r.lstrip('/')}" for r in targets]
             return next((f for f in fulls if f in index), fulls[0])
@@ -141,11 +143,12 @@ def auto_classify_destination(name: str, context_hint: str, mime: str, index: di
     return cand if (cand in index or sc.effective_vault_mode() != "general") else rname
 
 
-def _folder_context_label(dest_path: str) -> str:
-    if not dest_path or dest_path == sc.ROOT_NAME:
-        return normalize_catalog_segment(sc.ROOT_NAME) or "Kho Dữ Liệu"
+def _folder_context_label(dest_path: str, *, ctx: Optional[VaultContext] = None) -> str:
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
+    if not dest_path or dest_path == root_name:
+        return normalize_catalog_segment(root_name) or "Kho Dữ Liệu"
     segs = [s for s in dest_path.split("/") if s and s != sc.TONG_QUAN_FOLDER]
-    clean = re.sub(r"^\[\d{2,3}\]\s*", "", segs[-1] if segs else (sc.ROOT_NAME or "Kho Dữ Liệu"))
+    clean = re.sub(r"^\[\d{2,3}\]\s*", "", segs[-1] if segs else (root_name or "Kho Dữ Liệu"))
     clean = re.sub(r"^\[([^\]]+)\]\s*(.+)$", lambda m: f"{m.group(1).strip()} - {m.group(2).strip()}", clean)
     clean = re.sub(r"^\[([^\]]+)\]$", r"\1", clean)
     return title_case_vn(re.sub(r"\s*_+\s*", " ", clean).strip())
@@ -335,13 +338,16 @@ def plan_ingest_from_local(local_source: Path, index: dict, explicit_dest: Optio
     return {"source_mode": "local", "local_source": str(src), "shortcuts_resolved": [], "planned_ops": ops, "duplicates_skipped": dups}
 
 
-def _ensure_branch_path_on_drive(drive: sc.DriveProtocol, index: dict, branch_path: str) -> str:
+def _ensure_branch_path_on_drive(
+    drive: sc.DriveProtocol, index: dict, branch_path: str, *, ctx: Optional[VaultContext] = None
+) -> str:
     if branch_path in index and index[branch_path].get("id"):
         return index[branch_path]["id"]
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
     parts = [p for p in branch_path.split("/") if p]
-    if not parts or parts[0] != sc.ROOT_NAME:
-        raise ValueError(f"Đường dẫn đích phải bắt đầu bằng {sc.ROOT_NAME}: {branch_path}")
-    cur_path, cur_id = sc.ROOT_NAME, sc.ROOT_ID
+    if not parts or parts[0] != eff_ctx.name:
+        raise ValueError(f"Đường dẫn đích phải bắt đầu bằng {eff_ctx.name}: {branch_path}")
+    cur_path, cur_id = eff_ctx.name, eff_ctx.root_id
     for seg in parts[1:]:
         nxt = f"{cur_path}/{seg}"
         cur_id = index[nxt]["id"] if (nxt in index and index[nxt].get("id")) else drive.ensure_folder(seg, cur_id)
@@ -357,7 +363,7 @@ def execute_ingest_plan(plan_bundle: Dict[str, Any], index: dict, drive: Optiona
     executed: List[dict] = []
     failed: List[dict] = []
     created_branches: Set[str] = set()
-    q_sub = sc.CONFIG.get("quarantine_subfolders", {})
+    q_sub = sc.load_config().get("quarantine_subfolders", {})
     sc_dir_id: Optional[str] = None
     dup_dir_id: Optional[str] = None
 
@@ -423,7 +429,10 @@ def execute_ingest_plan(plan_bundle: Dict[str, Any], index: dict, drive: Optiona
     return {"batch_id": batch_id, "executed": executed, "failed": failed}
 
 
-def build_ingest_report(plan_bundle: Dict[str, Any], exec_result: Optional[Dict[str, Any]] = None) -> str:
+def build_ingest_report(
+    plan_bundle: Dict[str, Any], exec_result: Optional[Dict[str, Any]] = None, *, ctx: Optional[VaultContext] = None
+) -> str:
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
     scs, ops, dups = plan_bundle.get("shortcuts_resolved", []), plan_bundle.get("planned_ops", []), plan_bundle.get("duplicates_skipped", [])
     copy_ops = [o for o in ops if o["op"] in ("copy_remote_file", "move_staging_file", "upload_local_file")]
     lines = [
@@ -435,7 +444,7 @@ def build_ingest_report(plan_bundle: Dict[str, Any], exec_result: Optional[Dict[
     if exec_result:
         lines.append(f"- **Thực thi (`{exec_result['batch_id']}`):** `{len(exec_result['executed'])}` ok, `{len(exec_result['failed'])}` lỗi")
     if copy_ops:
-        lines.extend(["", "## Tệp mới nhập (tối đa 100)", "", sc.md_table(["Gốc", "Chuẩn V6", "Nhánh đích", "Dung lượng"], [(f"`{o['source_name']}`", f"`{o['target_name']}`", f"`{o['dest_parent_path'].replace(sc.ROOT_NAME + '/', '')}`", sc.human_size(o.get("size"))) for o in copy_ops[:100]], ["l", "l", "l", "r"])])
+        lines.extend(["", "## Tệp mới nhập (tối đa 100)", "", sc.md_table(["Gốc", "Chuẩn V6", "Nhánh đích", "Dung lượng"], [(f"`{o['source_name']}`", f"`{o['target_name']}`", f"`{o['dest_parent_path'].replace(root_name + '/', '')}`", sc.human_size(o.get("size"))) for o in copy_ops[:100]], ["l", "l", "l", "r"])])
     if dups:
         lines.extend(["", "## Tệp trùng bỏ qua (tối đa 100)", "", sc.md_table(["Nguồn", "Dung lượng", "Bản đã có"], [(f"`{d['source_name']}`", sc.human_size(d.get("size")), f"`{d['existing_path']}/{d['existing_name']}`") for d in dups[:100]], ["l", "r", "l"])])
     return "\n".join(lines)

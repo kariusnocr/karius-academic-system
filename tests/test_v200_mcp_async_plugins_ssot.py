@@ -31,7 +31,7 @@ from python_mcp_hub import server as hub_server
 
 from karius_academic_system import core as sc
 from karius_academic_system.ai import mcp_server as kas_mcp
-from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
+from karius_academic_system.ai.tools import assemble_core_tools, execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.core.plugins import (
     KasPlugin,
     PluginRegistry,
@@ -314,8 +314,9 @@ def test_resumable_local_job_runner_and_studio_async_wiring(
     sc.get_vault_registry().add_vault(str(vault_dir), slug="v200-async", name="Vault Async", activate=True)
     sc.reload_config("v200-async")
 
-    # 1. Core invariant: EXACTLY 53 core tools, 7 resources (incl. kas://experience/lessons), 6 prompts
-    assert len(get_agent_tool_schemas()) == 53
+    # 1. Core invariant: EXACTLY 54 core tools, 7 resources (incl. kas://experience/lessons), 6 prompts
+    assert len(assemble_core_tools()) == 54
+    assert len(get_agent_tool_schemas()) >= 54
     assert len(kas_mcp._mcp_resources()) == 7
     assert len(kas_mcp._mcp_prompts()) == 6
 
@@ -478,8 +479,8 @@ def test_connect_doctor_all_installed_detects_healthy_and_broken_configs(tmp_pat
 # ============================================================================
 def test_digitizer_ssot_v150_ir_v230_and_compiler(tmp_path: Path) -> None:
     ssot_root = REPO_ROOT / "digitizer_ssot"
-    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "1.0.0"
-    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "1.0.0"
+    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "1.1.0"
+    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "1.1.0"
 
     ir10 = json.loads((ssot_root / "schemas" / "digitizer-ir-v1.0.schema.json").read_text(encoding="utf-8"))
     assert ir10["$id"] == "urn:kas:digitizer-studio:canonical-ir:1.0.0"
@@ -491,9 +492,9 @@ def test_digitizer_ssot_v150_ir_v230_and_compiler(tmp_path: Path) -> None:
 
     adv_manifest = json.loads((ssot_root / "editions" / "advanced" / "manifest.json").read_text(encoding="utf-8"))
     compact_manifest = json.loads((ssot_root / "editions" / "compact" / "manifest.json").read_text(encoding="utf-8"))
-    assert adv_manifest["version"] == "1.0.0"
+    assert adv_manifest["version"] == "1.1.0"
     assert adv_manifest["schema"]["version"] == "1.0.0"
-    assert compact_manifest["version"] == "1.0.0"
+    assert compact_manifest["version"] == "1.1.0"
     assert len(compact_manifest["specialist_skills"]) == 8
     assert len(adv_manifest["specialist_skills"]) == 23
 
@@ -503,7 +504,7 @@ def test_digitizer_ssot_v150_ir_v230_and_compiler(tmp_path: Path) -> None:
 
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_dist_compiler_v200_test")
     summary = compiler.compile_all_channels(tmp_path, verify=True)
-    assert summary["ssot_version"] == "1.0.0"
+    assert summary["ssot_version"] == "1.1.0"
     assert summary["ir_version"] == "1.0.0"
     assert summary["channels_compiled"] == 4
     assert summary["verified"] is True

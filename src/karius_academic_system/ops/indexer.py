@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 from karius_academic_system.core.local_fs import local_path_from_id
 from karius_academic_system.foundation.multilingual import decode_bytes_smart, detect_languages
 from karius_academic_system.store.fts import count_formulas, new_doc_uid
@@ -29,13 +30,14 @@ _FATAL_ROOT_TOKENS = (
 )
 
 
-def resolve_branch_id(drive: Any, index: dict, branch_path: str) -> str:
+def resolve_branch_id(drive: Any, index: dict, branch_path: str, *, ctx: Optional[VaultContext] = None) -> str:
     if branch_path in index and index[branch_path].get("id"):
         return index[branch_path]["id"]
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
     parts = branch_path.split("/")
-    if parts[0] != sc.ROOT_NAME:
-        raise SystemExit(f"Đường dẫn phải bắt đầu bằng {sc.ROOT_NAME}")
-    cur_id = sc.ROOT_ID
+    if parts[0] != eff_ctx.name:
+        raise SystemExit(f"Đường dẫn phải bắt đầu bằng {eff_ctx.name}")
+    cur_id = eff_ctx.root_id
     for name in parts[1:]:
         found = drive.find_child(cur_id, name, folder_only=True)
         if not found:
@@ -275,9 +277,12 @@ def _fetch_changes(
     return changed, True, over_cap
 
 
-def _resolve_affected_paths(drive: Any, old_index: dict, changed: List[dict], workers: int) -> List[str]:
+def _resolve_affected_paths(
+    drive: Any, old_index: dict, changed: List[dict], workers: int, *, ctx: Optional[VaultContext] = None
+) -> List[str]:
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
     folder_paths, items_by_id = sc.build_id_map(old_index)
-    folder_paths[sc.ROOT_ID] = sc.ROOT_NAME
+    folder_paths[eff_ctx.root_id] = eff_ctx.name
     affected: Set[str] = set()
     info_cache: Dict[str, dict] = _batch_info(drive, [c["id"] for c in changed if c.get("id")], workers=workers)
 
@@ -351,28 +356,31 @@ def incremental_crawl(
     threshold_folders: int = 200,
     overlap_sec: int = 90,
     state: Optional[Dict[str, str]] = None,
+    *,
+    ctx: Optional[VaultContext] = None,
 ) -> Tuple[dict, dict, int, bool]:
     """Quét tăng cường những thư mục bị thay đổi sau lần quét trước."""
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
     since_iso = _infer_since_iso(old_index, old_meta, overlap_sec)
     token = str((old_meta or {}).get("drive_change_token") or "")
     if state is not None and hasattr(drive, "get_start_page_token") and not token:
         state["change_token"] = _safe_start_token(drive)
     if not old_index or (not since_iso and not token):
-        fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
+        fresh, errs = crawl(drive, eff_ctx.name, eff_ctx.root_id, 0, workers=workers)
         return fresh, errs, len(fresh), True
 
     changed, _, force_full = _fetch_changes(drive, since_iso, token, state, cap=500)
     if force_full:
-        fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
+        fresh, errs = crawl(drive, eff_ctx.name, eff_ctx.root_id, 0, workers=workers)
         return fresh, errs, len(fresh), True
     if not changed:
         return dict(old_index), {}, 0, False
 
-    valid_affected = _resolve_affected_paths(drive, old_index, changed, workers=workers)
+    valid_affected = _resolve_affected_paths(drive, old_index, changed, workers=workers, ctx=eff_ctx)
     if not valid_affected:
         return dict(old_index), {}, 0, False
     if len(valid_affected) > threshold_folders:
-        fresh, errs = crawl(drive, sc.ROOT_NAME, sc.ROOT_ID, 0, workers=workers)
+        fresh, errs = crawl(drive, eff_ctx.name, eff_ctx.root_id, 0, workers=workers)
         return fresh, errs, len(fresh), True
 
     new_index, errors, scanned_count = _apply_incremental_updates(drive, old_index, valid_affected, workers=workers)
@@ -452,8 +460,16 @@ def summarize(index: dict, branch: Optional[str] = None):
 
 
 def _execute_scan(
-    drive: Any, args: argparse.Namespace, old_index: dict, old_meta: dict, scan_state: Dict[str, str]
+    drive: Any,
+    args: argparse.Namespace,
+    old_index: dict,
+    old_meta: dict,
+    scan_state: Dict[str, str],
+    *,
+    ctx: Optional[VaultContext] = None,
 ) -> Tuple[dict, dict, int, str, str]:
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
+    inc_cfg = sc.load_config().get("incremental_scan", {})
     branch = sc.normalize_branch(args.nhanh)
     if args.tang_cuong and not args.toan_bo and not branch and args.do_sau == 0:
         new_index, errors, scanned_cnt, fell_back = incremental_crawl(
@@ -462,15 +478,16 @@ def _execute_scan(
             old_meta,
             workers=args.luong,
             threshold_folders=args.nguong_tang_cuong,
-            overlap_sec=sc.CONFIG["incremental_scan"]["lookback_overlap_seconds"],
+            overlap_sec=int(inc_cfg.get("lookback_overlap_seconds", 90)),
             state=scan_state,
+            ctx=eff_ctx,
         )
-        return new_index, errors, scanned_cnt, ("full" if fell_back else "incremental"), (branch or sc.ROOT_NAME)
+        return new_index, errors, scanned_cnt, ("full" if fell_back else "incremental"), (branch or eff_ctx.name)
 
-    if branch and branch != sc.ROOT_NAME:
-        start_id, start_depth, scan_mode = resolve_branch_id(drive, old_index, branch), branch.count("/"), "branch"
+    if branch and branch != eff_ctx.name:
+        start_id, start_depth, scan_mode = resolve_branch_id(drive, old_index, branch, ctx=eff_ctx), branch.count("/"), "branch"
     else:
-        branch, start_id, start_depth, scan_mode = sc.ROOT_NAME, sc.ROOT_ID, 0, "full"
+        branch, start_id, start_depth, scan_mode = eff_ctx.name, eff_ctx.root_id, 0, "full"
 
     fresh, errors = crawl(drive, branch, start_id, start_depth, workers=args.luong, max_depth=args.do_sau)
     if errors:
@@ -478,7 +495,7 @@ def _execute_scan(
         if not (not fresh and any(tok in root_err for tok in _FATAL_ROOT_TOKENS)):
             more, errors = retry_errors(drive, errors, args.luong)
             fresh.update(more)
-    if branch == sc.ROOT_NAME and args.do_sau == 0:
+    if branch == eff_ctx.name and args.do_sau == 0:
         new_index = fresh
     else:
         prefix = branch + "/"
@@ -488,13 +505,14 @@ def _execute_scan(
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
+    inc_cfg = sc.load_config().get("incremental_scan", {})
     ap = argparse.ArgumentParser(description="Quét chỉ mục toàn kho dữ liệu (KAS v1.0).")
     ap.add_argument("--nhanh", help="Chỉ quét lại một nhánh con trong kho")
     ap.add_argument("--tang-cuong", action="store_true", help="Quét tăng cường chỉ các thư mục thay đổi")
     ap.add_argument("--toan-bo", action="store_true", help="Ép quét lại toàn bộ kho")
     ap.add_argument("--kem-shortcut", action="store_true", help="Làm mới bộ đệm đích shortcut")
-    ap.add_argument("--nguong-tang-cuong", type=int, default=sc.CONFIG["incremental_scan"]["full_scan_threshold_folders"])
-    ap.add_argument("--luong", type=int, default=sc.CONFIG["incremental_scan"].get("stream_concurrency", 32))
+    ap.add_argument("--nguong-tang-cuong", type=int, default=int(inc_cfg.get("full_scan_threshold_folders", 200)))
+    ap.add_argument("--luong", type=int, default=int(inc_cfg.get("stream_concurrency", 32)))
     ap.add_argument("--do-sau", type=int, default=0)
     ap.add_argument("--khong-chup", action="store_true")
     ap.add_argument("--dau-ra")
@@ -503,7 +521,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> None:
     args = _build_arg_parser().parse_args(argv)
-    if not sc.ROOT_ID:
+    eff_ctx = VaultContext.active()
+    if not eff_ctx.root_id:
         raise SystemExit("Chưa chọn kho dữ liệu. Hãy dùng `kas vault add <tên_kho> --nguon <đường_dẫn>`.")
 
     drive = sc.create_drive()
@@ -519,7 +538,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         if hasattr(drive, "get_start_page_token") and not (args.tang_cuong and not args.toan_bo and not args.nhanh and args.do_sau == 0):
             scan_state["change_token"] = _safe_start_token(drive)
 
-        new_index, errors, scanned_cnt, scan_mode, eff_branch = _execute_scan(drive, args, old_index, old_meta, scan_state)
+        new_index, errors, scanned_cnt, scan_mode, eff_branch = _execute_scan(
+            drive, args, old_index, old_meta, scan_state, ctx=eff_ctx
+        )
         elapsed = time.time() - t0
         sc.save_index(new_index, out_path)
         sc.sync_known_ids_from_index(new_index)
@@ -534,7 +555,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 sc.get_vault_registry().update_vault(vc.slug, last_scan_utc=sc.now_utc_iso())
         nf, nfl, total, by_root = summarize(new_index)
         meta: Dict[str, Any] = {
-            "root_name": sc.ROOT_NAME, "root_id": sc.ROOT_ID, "vault_slug": sc.VAULT_SLUG,
+            "root_name": eff_ctx.name, "root_id": eff_ctx.root_id, "vault_slug": eff_ctx.slug,
             "vault_mode": sc.effective_vault_mode(), "branch": eff_branch, "mode": scan_mode,
             "scanned_at": sc.now_stamp(), "scanned_iso": sc.now_utc_iso(), "folders_scanned": scanned_cnt,
             "errors": errors, "elapsed_sec": round(elapsed, 1),

@@ -6,6 +6,7 @@ Strict 7-Layer DAG compliant (L1 `core` never imports L2 `store` at module top l
 
 from __future__ import annotations
 
+import os
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,6 +34,13 @@ class VaultContext:
     policy_mode: str = "read_only"
     layout: str = "general"
     config: Optional[VaultConfig] = field(default=None, compare=False, repr=False)
+
+    @property
+    def root_id(self) -> str:
+        """Canonical root identifier (`loc:.` for local vaults with a root path, otherwise `self.root`)."""
+        if self.source_kind == "local" and self.root:
+            return "loc:."
+        return self.root
 
     @classmethod
     def from_vault(cls, vc: VaultConfig, *, policy_mode: str = "read_only") -> "VaultContext":
@@ -95,22 +103,45 @@ class VaultContext:
 
     @classmethod
     def default(cls, *, policy_mode: str = "read_only") -> "VaultContext":
-        """Default context when no vault is registered."""
+        """Default context when no vault is registered (respecting env overrides from `load_config()`)."""
+        cfg = _cfg.load_config()
+        root_name = str(cfg.get("root_name") or "").strip() or "KAS VAULT"
+        source_kind = str(cfg.get("vault_source_kind") or "local").strip() or "local"
+        root = str(cfg.get("vault_root") or cfg.get("root_id") or "").strip()
+        slug = str(cfg.get("vault_slug") or "").strip()
+        layout = str(cfg.get("vault_mode") or "general").strip() or "general"
         return cls(
-            slug="",
-            name="default",
-            source_kind="local",
-            root="",
-            data_dir=_cfg.data_dir_for("", create=False),
-            db_path=_cfg.db_path_for(""),
+            slug=slug,
+            name=root_name,
+            source_kind=source_kind,
+            root=root,
+            data_dir=_cfg.data_dir_for(slug, create=False),
+            db_path=_cfg.db_path_for(slug),
             policy_mode=policy_mode,
-            layout="general",
+            layout=layout,
         )
 
     @classmethod
     def active(cls, *, policy_mode: str = "read_only") -> "VaultContext":
         vc = _cfg.active_vault()
-        return cls.from_vault(vc, policy_mode=policy_mode) if vc else cls.default(policy_mode=policy_mode)
+        if vc is None:
+            return cls.default(policy_mode=policy_mode)
+        env_name = os.environ.get("KAS_ROOT_NAME", "").strip()
+        env_root = os.environ.get("KAS_ROOT_ID", "").strip()
+        if not env_name and not env_root:
+            return cls.from_vault(vc, policy_mode=policy_mode)
+        cfg = _cfg.load_config(vc.slug)
+        return cls(
+            slug=vc.slug,
+            name=str(cfg.get("root_name") or vc.name or vc.slug),
+            source_kind=str(cfg.get("vault_source_kind") or vc.source_kind),
+            root=str(cfg.get("vault_root") or vc.root),
+            data_dir=_cfg.data_dir_for(vc.slug, create=False),
+            db_path=_cfg.db_path_for(vc.slug),
+            policy_mode=policy_mode,
+            layout=vc.effective_mode(),
+            config=vc,
+        )
 
     @classmethod
     def get(cls, slug: str, *, policy_mode: str = "read_only") -> Optional["VaultContext"]:

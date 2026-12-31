@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import hmac
 import json
 import os
+import secrets
+import shutil
 import sqlite3
 import threading
 from pathlib import Path
@@ -475,4 +479,166 @@ class SQLiteCore:
         return {"ok": not errors, "batch_id": batch_id, "execute": execute, "reverted": reverted, "total": len(batch["actions"]), "errors": errors}
 
 
-__all__ = ["SQLiteCore"]
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _verify_sqlite_integrity(db_file: Path) -> str:
+    conn = sqlite3.connect(str(db_file), timeout=15.0)
+    try:
+        rows = conn.execute("PRAGMA integrity_check").fetchall()
+    finally:
+        conn.close()
+    results = [str(r[0]) for r in rows if r]
+    if results != ["ok"]:
+        raise ValueError(f"SQLite PRAGMA integrity_check failed for `{db_file}`: {results}")
+    return "ok"
+
+
+def _sqlite_backup_file(src_file: Path, dst_file: Path) -> None:
+    src_conn = sqlite3.connect(str(src_file), timeout=15.0)
+    try:
+        dst_conn = sqlite3.connect(str(dst_file), timeout=15.0)
+        try:
+            src_conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+    finally:
+        src_conn.close()
+
+
+def _atomic_write_json(path: Path, payload: Dict[str, Any]) -> None:
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    try:
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+
+
+def snapshot_database(src_db: Path, out_path: Path) -> Dict[str, Any]:
+    """Create an online SQLite snapshot via `sqlite3.Connection.backup()`, verify integrity, and write `.sha256.json`."""
+    src = Path(src_db).expanduser().resolve()
+    dest = Path(out_path).expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Source SQLite database not found: `{src}`")
+    if src == dest:
+        raise ValueError("Snapshot output path must differ from source database path.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_db = dest.parent / f".{dest.name}.{os.getpid()}.{secrets.token_hex(4)}.snap.tmp"
+    try:
+        _sqlite_backup_file(src, tmp_db)
+        integrity = _verify_sqlite_integrity(tmp_db)
+        digest = _sha256_file(tmp_db)
+        size_bytes = int(tmp_db.stat().st_size)
+        os.replace(tmp_db, dest)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp_db.unlink(missing_ok=True)
+
+    created_at = now_utc_iso()
+    sidecar_path = dest.with_name(f"{dest.name}.sha256.json")
+    sidecar_payload: Dict[str, Any] = {
+        "snapshot_file": dest.name,
+        "snapshot_path": str(dest),
+        "source_db": str(src),
+        "sha256": digest,
+        "size_bytes": size_bytes,
+        "integrity_check": integrity,
+        "created_at": created_at,
+    }
+    _atomic_write_json(sidecar_path, sidecar_payload)
+    return {
+        "ok": True,
+        "source_db": str(src),
+        "snapshot_path": str(dest),
+        "sidecar_path": str(sidecar_path),
+        "sha256": digest,
+        "size_bytes": size_bytes,
+        "integrity_check": integrity,
+        "created_at": created_at,
+    }
+
+
+def _resolve_expected_sha256(snap: Path, expected_sha256: str) -> str:
+    explicit = str(expected_sha256 or "").strip().lower()
+    if explicit:
+        return explicit
+    sidecar = snap.with_name(f"{snap.name}.sha256.json")
+    if not sidecar.is_file():
+        return ""
+    try:
+        data = json.loads(sidecar.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError(f"Corrupt snapshot checksum sidecar `{sidecar}`: {exc}") from exc
+    digest = str((data if isinstance(data, dict) else {}).get("sha256") or "").strip().lower()
+    if not digest:
+        raise ValueError(f"Missing `sha256` field in snapshot sidecar `{sidecar}`.")
+    return digest
+
+
+def _backup_existing_target(target: Path) -> str:
+    if not target.is_file():
+        return ""
+    bak = target.with_name(f"{target.name}.pre_restore.bak")
+    tmp_bak = target.parent / f".{bak.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    try:
+        try:
+            _sqlite_backup_file(target, tmp_bak)
+        except sqlite3.DatabaseError:
+            shutil.copy2(target, tmp_bak)
+        os.replace(tmp_bak, bak)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp_bak.unlink(missing_ok=True)
+    return str(bak)
+
+
+def restore_database(snapshot_path: Path, target_db: Path, *, expected_sha256: str = "") -> Dict[str, Any]:
+    """Verify snapshot SHA-256 + integrity, back up target to `.pre_restore.bak`, and restore atomically."""
+    snap = Path(snapshot_path).expanduser().resolve()
+    target = Path(target_db).expanduser().resolve()
+    if not snap.is_file():
+        raise FileNotFoundError(f"Snapshot database not found: `{snap}`")
+    if snap == target:
+        raise ValueError("Restore target path must differ from snapshot path.")
+
+    actual_sha256 = _sha256_file(snap)
+    eff_expected = _resolve_expected_sha256(snap, expected_sha256)
+    if eff_expected and not hmac.compare_digest(actual_sha256, eff_expected):
+        raise ValueError(f"Snapshot SHA-256 mismatch: expected {eff_expected}, got {actual_sha256}")
+
+    integrity = _verify_sqlite_integrity(snap)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    backup_path = _backup_existing_target(target)
+
+    tmp_restore = target.parent / f".{target.name}.{os.getpid()}.{secrets.token_hex(4)}.restore.tmp"
+    try:
+        _sqlite_backup_file(snap, tmp_restore)
+        _verify_sqlite_integrity(tmp_restore)
+        for suffix in ("-wal", "-shm"):
+            with contextlib.suppress(OSError):
+                Path(f"{target}{suffix}").unlink(missing_ok=True)
+        os.replace(tmp_restore, target)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp_restore.unlink(missing_ok=True)
+
+    return {
+        "ok": True,
+        "snapshot_path": str(snap),
+        "target_db": str(target),
+        "backup_path": backup_path,
+        "sha256": actual_sha256,
+        "sha256_verified": bool(eff_expected),
+        "integrity_check": integrity,
+        "restored_at": now_utc_iso(),
+    }
+
+
+__all__ = ["SQLiteCore", "restore_database", "snapshot_database"]

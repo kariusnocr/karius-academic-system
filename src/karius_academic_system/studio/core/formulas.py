@@ -376,6 +376,8 @@ def _omml_run(text: str) -> str:
 
 
 def _omml_script(base: str, sub_n: Any, sup_n: Any) -> str:
+    if not sub_n and not sup_n:
+        return base
     if sub_n and sup_n:
         return f"<m:sSubSup><m:e>{base}</m:e><m:sub>{_ast_to_omml(sub_n)}</m:sub><m:sup>{_ast_to_omml(sup_n)}</m:sup></m:sSubSup>"
     return f"<m:sSup><m:e>{base}</m:e><m:sup>{_ast_to_omml(sup_n)}</m:sup></m:sSup>" if sup_n else f"<m:sSub><m:e>{base}</m:e><m:sub>{_ast_to_omml(sub_n)}</m:sub></m:sSub>"

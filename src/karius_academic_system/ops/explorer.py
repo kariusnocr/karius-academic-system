@@ -46,7 +46,7 @@ def normalize_rel_path(raw_path: str, root_name: str = "") -> str:
     txt = sc.nfc(str(raw_path or "")).replace("\\", "/").strip("/")
     if not txt or txt == ".":
         return ""
-    rname = sc.nfc(root_name or sc.ROOT_NAME or "").strip("/")
+    rname = sc.nfc(root_name or VaultContext.active().name or "").strip("/")
     if rname:
         if txt == rname:
             return ""
@@ -76,16 +76,9 @@ def _resolve_context(ctx: Optional[VaultContext] = None) -> Optional[VaultContex
 
 
 def _is_active_local_vault(ctx: Optional[VaultContext] = None) -> Tuple[bool, Optional[Path]]:
-    if ctx is not None:
-        if ctx.source_kind == "local" and ctx.root:
-            p = Path(ctx.root).expanduser()
-            if p.is_dir():
-                return True, p.resolve()
-        return False, None
-    vc = sc.active_vault()
-    raw = vc.root if (vc is not None and vc.source_kind == "local") else (sc.VAULT_ROOT if sc.VAULT_SOURCE_KIND == "local" else "")
-    if raw:
-        p = Path(raw).expanduser()
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
+    if eff_ctx.source_kind == "local" and eff_ctx.root:
+        p = Path(eff_ctx.root).expanduser()
         if p.is_dir():
             return True, p.resolve()
     return False, None
@@ -210,10 +203,11 @@ def _enrich_entries_with_sqlite(
 
 def resolve_local_target(*, item_id: str = "", path: str = "", ctx: Optional[VaultContext] = None) -> Tuple[Path, Path]:
     """Giải mã đường dẫn mục cục bộ an toàn (chặn tuyệt đối path traversal & symlink escape)."""
-    is_local, local_root = _is_active_local_vault(ctx=ctx)
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
+    is_local, local_root = _is_active_local_vault(ctx=eff_ctx)
     if not is_local or local_root is None:
         raise PermissionError("Kho hiện tại không phải kho cục bộ.")
-    root_name = (ctx.name if ctx is not None else sc.ROOT_NAME) or ""
+    root_name = eff_ctx.name or ""
     if item_id:
         resolved = local_path_from_id(local_root, item_id)
     else:
@@ -380,7 +374,7 @@ def browse_folder(
     if eff_ctx is None:
         return _browse_response(has_vault=False)
 
-    root_name = eff_ctx.name or sc.ROOT_NAME or "Kho gốc"
+    root_name = eff_ctx.name or "Kho gốc"
     rel_path = normalize_rel_path(path, root_name=root_name)
     is_local, local_root = _is_active_local_vault(ctx=eff_ctx)
 
@@ -389,8 +383,8 @@ def browse_folder(
             local_root, eff_ctx, root_name, rel_path, sort_by=sort_by, order=order, filter_q=filter_q
         )
 
-    source_kind = eff_ctx.source_kind or sc.VAULT_SOURCE_KIND or "gdrive"
-    fallback_root_id = eff_ctx.root if ctx is not None else sc.ROOT_ID
+    source_kind = eff_ctx.source_kind or "gdrive"
+    fallback_root_id = eff_ctx.root_id
     with eff_ctx.open_db() as db:
         if not _ensure_db_populated(db):
             return _browse_response(

@@ -1,4 +1,4 @@
-"""Comprehensive Wave 3A tests: 53 MCP Tools, `kas://experience/lessons` Resource, Thin CLI & Studio Subcommands."""
+"""Comprehensive Wave 3A tests: 54 MCP Tools, `kas://experience/lessons` Resource, Thin CLI & Studio Subcommands."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from python_mcp_hub import connect as hub_connect
 
 from karius_academic_system import core as sc
 from karius_academic_system.ai import mcp_server as kas_mcp
-from karius_academic_system.ai.tools import get_agent_tool_schemas
+from karius_academic_system.ai.tools import assemble_core_tools, get_agent_tool_schemas
 from karius_academic_system.cli import main as cli_main
 from karius_academic_system.core.context import VaultContext
 from karius_academic_system.studio import cli as studio_cli
@@ -93,12 +93,14 @@ def test_mcp_tool_count_list_folder_vault_browse_and_hybrid_filters(
 
     schemas = get_agent_tool_schemas()
     names = {t["name"] for t in schemas}
-    assert len(schemas) == 53
+    assert len(assemble_core_tools()) == 54
+    assert len(schemas) >= 54
     expected_new = {
         "kas_vault_browse",
         "kas_studio_formula",
         "kas_studio_translate",
         "kas_studio_visuals",
+        "kas_web_research",
         "kas_citations_manage",
         "kas_collections_manage",
         "kas_brain_systematize",
@@ -554,6 +556,7 @@ def test_cli_vault_init_db_maintain_experience_studio_and_connect_doctor(
     # 5. python_mcp_hub/connect.py doctor
     doc = hub_connect.run_doctor()
     assert doc["ok"] is True, doc
-    assert doc["tools_count"] == 53
+    assert doc["tools_count"] == len(get_agent_tool_schemas())
+    assert doc["tools_count"] >= 54
     assert doc["resources_count"] == 7
     assert doc["has_experience_lessons_resource"] is True

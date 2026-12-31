@@ -1,8 +1,8 @@
 {
   "name": "KAS Digitizer Studio Advanced",
   "display_name": "KAS Digitizer Studio Advanced",
-  "version": "1.0.0",
-  "description": "KAS v1.0.0 Genesis modular academic & Vietnamese document digitization skill ecosystem (23 specialist skills) with Faithful Preservation (FPR >= 0.99), Canonical IR 1.0.0 (backward compatible with legacy 2.3.0/2.2.0), bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, SSRF-safe multimodal web archive ingestion, CJK/Han-Nom forensics, adaptive obstacle diagnostics, IPLCP preservation, and invariant-aware security governance.",
+  "version": "1.1.0",
+  "description": "KAS v1.1.0 modular academic & Vietnamese document digitization skill ecosystem (23 specialist skills) with Faithful Preservation (FPR >= 0.99), Canonical IR 1.0.0 (backward compatible with legacy 2.3.0/2.2.0), Preflight Multiple-Choice Protocol, 8 Content Genres & 6 Multilingual Audio Genres, 8-Layer Token FinOps, Tiered W0/W1 Web-to-Markdown Distillation, bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, CJK/Han-Nom forensics, adaptive obstacle diagnostics, IPLCP preservation, and invariant-aware security governance.",
   "license": "Apache-2.0",
   "entrypoint": "SKILL.md",
   "specialist_skills": [
@@ -158,8 +158,8 @@
   "notes": "KAS Digitizer Studio is platform-independent. The KAS name is the product identity only; the skill pack does not require a KAS runtime, backend, repository, model provider or specific AI platform.",
   "slug": "kas-digitizer-studio-advanced",
   "versioning": {
-    "package_version": "1.0.0",
-    "release_line": "KAS Digitizer Studio Genesis",
+    "package_version": "1.1.0",
+    "release_line": "KAS Digitizer Studio v1.1",
     "reset_note": "KAS v1.0.0 Genesis clean semantic version reset. Legacy Canonical IR 2.3.0 and 2.2.0 schemas remain bundled for backward compatibility.",
     "retained_compatibility_schemas": {
       "canonical_ir": "1.0.0",
@@ -170,7 +170,7 @@
     "major_release_note": "Genesis v1.0.0 Advanced edition (23 specialist skills) with Canonical IR 1.0.0, bidirectional Word OMML/LaTeX/MathML scientific formulas, structure-preserving multilingual IR translation, APA 7th/Mermaid/SVG academic visuals, SSRF-safe web archive ingest, adaptive obstacle diagnostics, IPLCP snapshots, and invariant-aware security governance."
   },
   "architecture": {
-    "release": "1.0.0",
+    "release": "1.1.0",
     "layers": [
       "source_intake_and_media",
       "multimodal_extraction_and_forensics",
@@ -200,6 +200,12 @@
   "distribution": "advanced",
   "upstream_baseline": "KAS Digitizer Studio Genesis 1.0.0",
   "release_notes": {
+    "1.1.0": [
+      "Synchronized SSOT v1.1.0 while keeping Canonical IR 1.0.0 backward-compatible (zero breaking changes).",
+      "Added Preflight Multiple-Choice Protocol (2-5 enum-locked questions in 1 turn, Recommended-first, 4 auto-skip rules, Anti-IPI Enum Lock).",
+      "Documented 8 Content Genres (`ContentGenreProfile`), 6 Multilingual Audio Genres (`AudioGenreProfile`, 99+ languages & code-switching), Tiered W0/W1 Web-to-Markdown Distillation, and 8-Layer Token Budget guidelines.",
+      "Enabled deterministic bit-for-bit ZIP packaging with bundled Apache-2.0 LICENSE in both Compact and Advanced editions."
+    ],
     "1.0.0": [
       "Genesis v1.0.0 release with Canonical IR 1.0.0 (`digitizer-ir-v1.0.schema.json`, 100% backward compatible with legacy 2.3.0 and 2.2.0 schemas).",
       "Upgraded `digitizer-tables-formulas` for bidirectional Word OMML (`<m:oMath>`), HTML5 MathML, chemistry `\\ce{...}`, SI units, NFC-safe preservation (no global NFKC), and FormulaQA.",

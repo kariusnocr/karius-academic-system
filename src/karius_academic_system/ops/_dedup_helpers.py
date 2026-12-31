@@ -226,7 +226,7 @@ def build_dedup_report(
     lines = [
         "# BÁO CÁO RÀ SOÁT TRÙNG LẶP VÀ SHORTCUT — STORAGE",
         "",
-        f"- **Thời gian:** {sc.today_vn()} | **Phạm vi:** `{branch or sc.ROOT_NAME}`",
+        f"- **Thời gian:** {sc.today_vn()} | **Phạm vi:** `{branch or VaultContext.active().name}`",
         f"- **Trùng chắc chắn:** `{sc.fmt_int(len(certain))}` nhóm — `{sc.fmt_int(n_certain)}` bản thừa (≈ **{sc.human_size(wasted_certain)}**)",
         f"- **Trùng phiên bản:** `{sc.fmt_int(len(version_dups))}` nhóm — `{sc.fmt_int(n_ver)}` bản thừa (≈ **{sc.human_size(wasted_ver)}**)",
         f"- **`TongQuan.md` trùng:** `{sc.fmt_int(len(dup_tongquan))}` cặp ({sc.fmt_int(n_tq)} bản dư)",

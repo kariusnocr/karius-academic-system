@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "karius-academic-system"
-version = "1.0.0"
+version = "1.1.0"
 description = "Karius Academic System (KAS) — Lean Pure-Python AI-Agent Knowledge, MCP 2026-07-28, Multi-Vault, Hybrid RAG v2, 16-Script Multilingual & Digitizer Studio Platform"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -89,9 +89,13 @@ formula = [
 translate = [
   "argostranslate>=1.9.0",
 ]
+web-js = [
+  "playwright>=1.45.0",
+]
 dev = [
   "pytest>=8.0.0",
   "pytest-cov>=5.0.0",
+  "hypothesis>=6.100.0",
   "ruff>=0.6.0",
   "mypy>=1.10.0",
   "build>=1.2.0",
@@ -153,4 +157,5 @@ max-complexity = 18
 python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
+exclude = ["(^|[\\\\/])build([\\\\/]|$)"]
 # 100% mô-đun trong `src/` và `python_mcp_hub/` bắt buộc đạt 0 lỗi `mypy` trong CI.

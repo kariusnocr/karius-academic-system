@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.0.0) — Genesis Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v1.1.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,33 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
+    tag: "v1.1.0",
+    date: "2026-12-29",
+    badge_vi: "Phát hành Hiện tại",
+    badge_en: "Current Release",
+    summary_vi:
+      "Bản nâng cấp KAS v1.1.0 hoàn thiện WP-1.1..WP-1.8: 0 biến toàn cục sc.* khả biến, trần <= 700 LOC, cầu nối Zotero 7 EAV, âm thanh 99+ ngôn ngữ & 6 thể loại, 8 thể loại nội dung + 4 QA verifiers, Adaptive Pre-Flight + MCP Sampling/Elicitation/Progressive, bộ tối ưu Token 8 tầng + nghiên cứu Web W0/W1 (kas_web_research, 54 công cụ MCP), Experience Drafts, db-snapshot/restore, >= 2.000 fuzz cases và đóng gói xác định 10 tài nguyên.",
+    summary_en:
+      "KAS v1.1.0 delivers WP-1.1..WP-1.8: zero mutable sc.* globals, <= 700 LOC file ceiling, Zotero 7 EAV bridge, 99+ multilingual audio & 6 genre profiles, 8 content genres + 4 QA verifiers, Adaptive Pre-Flight + MCP Sampling/Elicitation/Progressive, 8-Layer Token Optimizer + W0/W1 tiered web research (kas_web_research, 54 MCP tools), Experience Drafts, db-snapshot/restore, >= 2,000 fuzz cases, and 10-asset deterministic release packaging.",
+    bullets_vi: [
+      "WP-1.1 & WP-1.2 — Thuần khiết Kiến trúc & Zotero 7 EAV: 0 biến sc.* khả biến, trần CI <= 700 LOC, cùng cầu nối Zotero 7 SQLite read-only (`kas vault import-zotero` và `kas_vault_browse` dry_run=True mặc định).",
+      "WP-1.3 & WP-1.4 — Âm thanh 99+ ngôn ngữ & Bộ đọc Đa thể loại: 6 hồ sơ thể loại âm thanh + cột cộng thêm `media_segments`, 8 thể loại nội dung (Video/ODT/ODS/ODP/IPYNB/TeX/Bib/Ebook/TIFF) và 4 trình kiểm định QA.",
+      "WP-1.5 & WP-1.6 — Pre-Flight Thích ứng, Token 8 tầng & Nghiên cứu Web W0/W1: MCP Sampling/Elicitation/Progressive, 8-Layer Token Optimizer, nghiên cứu Web phân tầng (W0 stdlib / W1 Playwright opt-in), chặn Redirect-SSRF & Hidden-DOM IPI, `web_cache` SQLite và công cụ MCP thứ 54 `kas_web_research`.",
+      "WP-1.7 & WP-1.8 — Tin cậy Kho & Đóng gói 10 Tài nguyên: Experience Drafts, `kas db snapshot`/`restore`, >= 2.000 Hypothesis fuzz cases, RQI Evaluator, đóng gói xác định 10 tài nguyên kèm `SHA256SUMS-v1.1.0.txt` và PyPI OIDC Trusted Publishing.",
+    ],
+    bullets_en: [
+      "WP-1.1 & WP-1.2 — Architectural Purity & Zotero 7 EAV Bridge: zero mutable sc.* globals, <= 700 LOC CI ceiling, and read-only Zotero 7 SQLite bridge (`kas vault import-zotero` and `kas_vault_browse` with dry_run=True default).",
+      "WP-1.3 & WP-1.4 — 99+ Multilingual Audio & Multimodal Readers: 6 audio genre profiles with additive `media_segments` columns, 8 content genres (Video/ODT/ODS/ODP/IPYNB/TeX/Bib/Ebook/TIFF), and 4 QA verifiers.",
+      "WP-1.5 & WP-1.6 — Adaptive Pre-Flight, 8-Layer Token Optimizer & Tiered Web Research: MCP Sampling/Elicitation/Progressive, 8-Layer Token Optimizer, W0/W1 tiered web research (optional `[web-js]` Playwright), Redirect-SSRF & Hidden-DOM IPI defenses, SQLite `web_cache`, and the 54th core MCP tool `kas_web_research`.",
+      "WP-1.7 & WP-1.8 — Vault Reliability & 10-Asset Deterministic Packaging: Experience Drafts, atomic `kas db snapshot`/`restore`, >= 2,000 Hypothesis fuzz cases, RQI Evaluator, 10 standardized release assets with `SHA256SUMS-v1.1.0.txt`, and PyPI OIDC Trusted Publishing.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v1.1.0",
+  },
+  {
     tag: "v1.0.0",
     date: "2026-12-29",
-    badge_vi: "Phát hành Genesis · Hiện tại",
-    badge_en: "Genesis Release · Current",
+    badge_vi: "Phát hành Genesis",
+    badge_en: "Genesis Release",
     summary_vi:
       "Phiên bản Genesis 100% Pure-Python AI-Platform-First (ADR-001..ADR-006) trên kiến trúc 7-Layer DAG một chiều, 3 Trụ cột cốt lõi, Kho Kinh nghiệm Tích lũy (Zero-Leak), MCP 2026-07-28, Digitizer SSOT v1.0.0 (IR 1.0.0, Apache-2.0) và 2 Plugin chính thức.",
     summary_en:
@@ -60,10 +83,10 @@ function renderTimeline() {
       summary_vi: liveRelease.name || liveRelease.tag_name,
       summary_en: liveRelease.name || liveRelease.tag_name,
       bullets_vi: [
-        "Bản phát hành mới hơn đã có trên GitHub Releases kèm tệp kiểm chứng SHA256SUMS.txt.",
+        "Bản phát hành mới hơn đã có trên GitHub Releases kèm tệp kiểm chứng SHA256SUMS.",
       ],
       bullets_en: [
-        "A newer release is available on GitHub Releases with verified SHA256SUMS.txt checksums.",
+        "A newer release is available on GitHub Releases with verified SHA256SUMS checksums.",
       ],
       url: liveRelease.html_url || "https://github.com/kariusnocr/karius-academic-system/releases",
     });

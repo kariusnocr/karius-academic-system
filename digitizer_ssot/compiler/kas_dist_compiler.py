@@ -29,7 +29,7 @@ import xml.sax.saxutils as saxutils
 import zipfile
 from typing import Any, Dict, List, Sequence
 
-SSOT_VERSION = "1.0.0"
+SSOT_VERSION = "1.1.0"
 CANONICAL_IR_VERSION = "1.0.0"
 SSOT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = SSOT_ROOT.parent
@@ -54,10 +54,18 @@ def read_ssot_version() -> str:
 
 def _zip_directory(src_dir: pathlib.Path, out_zip: pathlib.Path) -> int:
     out_zip.parent.mkdir(parents=True, exist_ok=True)
-    files = sorted(p for p in src_dir.rglob("*") if p.is_file())
+    files = sorted(
+        (p for p in src_dir.rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store"),
+        key=lambda p: p.relative_to(src_dir).as_posix(),
+    )
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for f in files:
-            zf.write(f, f.relative_to(src_dir).as_posix())
+            arcname = f.relative_to(src_dir).as_posix()
+            zinfo = zipfile.ZipInfo(filename=arcname, date_time=(1980, 1, 1, 0, 0, 0))
+            zinfo.compress_type = zipfile.ZIP_DEFLATED
+            zinfo.create_system = 3
+            zinfo.external_attr = 0o100644 << 16
+            zf.writestr(zinfo, f.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     with zipfile.ZipFile(out_zip, "r") as zf:
         bad = zf.testzip()
         if bad:
@@ -78,6 +86,8 @@ def _assemble_edition_tree(edition: str, stage_dir: pathlib.Path, version: str) 
     if edition == "compact":
         shutil.copytree(SSOT_ROOT / "editions" / "compact", pkg_dir, dirs_exist_ok=True, ignore=_COPY_IGNORE)
         (pkg_dir / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+        if (SSOT_ROOT / "LICENSE").is_file():
+            shutil.copy2(SSOT_ROOT / "LICENSE", pkg_dir / "LICENSE")
         shutil.copy2(SSOT_ROOT / "LICENSE-NOTICE.md", pkg_dir / "LICENSE-NOTICE.md")
         shutil.copytree(SSOT_ROOT / "integrations", pkg_dir / "integrations", dirs_exist_ok=True, ignore=_COPY_IGNORE)
         (pkg_dir / "references").mkdir(parents=True, exist_ok=True)
@@ -94,6 +104,8 @@ def _assemble_edition_tree(edition: str, stage_dir: pathlib.Path, version: str) 
     for fname in ("CHANGELOG.md", "MIGRATION.md", "README.md", "SKILL.md", "manifest.json"):
         shutil.copy2(overlay / fname, pkg_dir / fname)
     (pkg_dir / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+    if (SSOT_ROOT / "LICENSE").is_file():
+        shutil.copy2(SSOT_ROOT / "LICENSE", pkg_dir / "LICENSE")
     shutil.copy2(SSOT_ROOT / "LICENSE-NOTICE.md", pkg_dir / "LICENSE-NOTICE.md")
 
     for shared_dir in ("schemas", "references", "templates", "tests", "examples", "integrations", "prompts"):

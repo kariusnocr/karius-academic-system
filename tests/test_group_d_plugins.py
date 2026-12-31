@@ -60,9 +60,10 @@ PLUGIN_PKG_PREFIXES = (
 
 @contextlib.contextmanager
 def _with_plugin_paths(enabled: bool) -> Iterator[None]:
-    """Temporarily add or hide `plugins/kas-plugin-*` from `sys.path` & `sys.modules`."""
+    """Temporarily add or hide `plugins/kas-plugin-*` from `sys.path`, `sys.modules` & `PluginRegistry`."""
     saved_path = list(sys.path)
     saved_mods: Dict[str, Any] = {}
+    reg = get_plugin_registry()
     for mod_name in list(sys.modules):
         if any(mod_name == p or mod_name.startswith(p + ".") for p in PLUGIN_PKG_PREFIXES):
             saved_mods[mod_name] = sys.modules.pop(mod_name)
@@ -77,6 +78,7 @@ def _with_plugin_paths(enabled: bool) -> Iterator[None]:
             sys.path = [p for p in sys.path if not any(str(pd) == p for pd in PLUGIN_DIRS)]
             for pkg in PLUGIN_PKG_PREFIXES:
                 sys.modules[pkg] = None  # type: ignore[assignment]
+        reg.discover(force=True)
         yield
     finally:
         for mod_name in list(sys.modules):
@@ -84,6 +86,7 @@ def _with_plugin_paths(enabled: bool) -> Iterator[None]:
                 sys.modules.pop(mod_name, None)
         sys.modules.update(saved_mods)
         sys.path[:] = saved_path
+        reg.discover(force=True)
 
 
 def _sample_canonical_doc() -> CanonicalDocument:
@@ -222,11 +225,11 @@ class TestCoreWithoutOptionalPlugins(unittest.TestCase):
                 export_academic_3a_bundle(_sample_ir_v22(), self.root / "pptx_3a", formats=("pptx",))
             self.assertIn("pip install -e plugins/kas-plugin-publishers", str(ctx_3a.exception))
 
-            # 3. Core MCP tools preserve exact Genesis 53-tool contract
+            # 3. Core MCP tools preserve exact 54-tool contract
             core_tool_names = {t["name"] for t in get_agent_tool_schemas()}
             self.assertNotIn("kas_studio_analyze_media", core_tool_names)
             self.assertNotIn("kas_publishers_info", core_tool_names)
-            self.assertEqual(len(core_tool_names), 53)
+            self.assertEqual(len(core_tool_names), 54)
 
 
 class TestOfficialPluginsLoaded(unittest.TestCase):
@@ -257,6 +260,7 @@ class TestOfficialPluginsLoaded(unittest.TestCase):
         reg = get_plugin_registry()
         for nm in self._registered_names:
             reg.unregister_plugin(nm)
+        reg.discover(force=True)
         for k, v in self._env_backup.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -287,10 +291,10 @@ class TestOfficialPluginsLoaded(unittest.TestCase):
                 {"kas-cloud-backends", "kas-publishers"},
             )
 
-            # 53 core + 2 publisher plugin tools = 55
+            # 54 core + 2 publisher plugin tools = 56
             all_tool_names = {t["name"] for t in get_agent_tool_schemas()}
             self.assertTrue({"kas_publishers_info", "kas_publishers_verify"}.issubset(all_tool_names))
-            self.assertEqual(len(all_tool_names), 55)
+            self.assertEqual(len(all_tool_names), 56)
 
             # --- 1. kas-plugin-cloud-backends: PluginRegistry + drive_factory dynamic wiring ---
             reg = get_plugin_registry()

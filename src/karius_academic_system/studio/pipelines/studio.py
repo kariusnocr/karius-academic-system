@@ -26,6 +26,7 @@ from karius_academic_system.media.readers.ooxml import (
 )
 from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
 from karius_academic_system.studio.builders import export_document
+from karius_academic_system.studio.core.genres import resolve_content_genre_profile
 from karius_academic_system.studio.core.ir import (
     BlockType,
     CanonicalDocument,
@@ -36,15 +37,27 @@ from karius_academic_system.studio.core.ir import (
     TableData,
 )
 from karius_academic_system.studio.core.normalizer import normalize_document, normalize_v6_filename
+from karius_academic_system.studio.ingestors.structured_parsers import (
+    parse_bibtex_file,
+    parse_jupyter_ipynb,
+    parse_latex_source,
+    parse_legacy_ebook_or_ole,
+    parse_opendocument_odp,
+    parse_opendocument_ods,
+    parse_opendocument_odt,
+    split_multipage_tiff_frames,
+)
 from karius_academic_system.studio.ingestors.universal_ingestor import (
     CODE_EXTENSIONS,
     STRUCTURED_TEXT_EXTENSIONS,
+    TimeROI,
     detect_universal_kind,
     extract_eml_to_document,
     extract_rtf_text,
     extract_svg_text,
     extract_zip_archive_to_document,
 )
+from karius_academic_system.studio.ingestors.video_ingestor import VIDEO_EXTENSIONS, ingest_video_to_canonical
 from karius_academic_system.studio.ingestors.web_ingestor import ingest_web_to_canonical, is_web_url
 from karius_academic_system.studio.pipelines.qa import audit_canonical_document
 from karius_academic_system.studio.vision.htr import estimate_handwriting_probability, recognize_handwriting
@@ -58,6 +71,16 @@ _EXT_KIND_MAP: Dict[str, str] = {
     ".mhtml": "web_mhtml", ".mht": "web_mhtml",
     ".rss": "web_feed", ".atom": "web_feed",
     ".rtf": "rtf", ".eml": "eml", ".csv": "csv", ".tsv": "csv", ".pdf": "pdf",
+    ".odt": "odt", ".ods": "ods", ".odp": "odp",
+    ".ipynb": "ipynb", ".tex": "latex", ".bib": "bibtex",
+    ".djvu": "djvu", ".mobi": "mobi", ".azw3": "mobi", ".fb2": "fb2",
+    ".doc": "doc", ".ppt": "ppt", ".xls": "xls",
+}
+_LEGACY_EBOOK_OLE_KINDS = frozenset({"djvu", "mobi", "fb2", "doc", "ppt", "xls"})
+_ODF_MIME_MAP: Dict[str, str] = {
+    "application/vnd.oasis.opendocument.text": "odt",
+    "application/vnd.oasis.opendocument.spreadsheet": "ods",
+    "application/vnd.oasis.opendocument.presentation": "odp",
 }
 
 
@@ -84,6 +107,10 @@ def _detect_zip_kind(p: Path) -> str:
     try:
         with zipfile.ZipFile(p, "r") as zf:
             names = set(zf.namelist())
+            if "mimetype" in names:
+                mt = zf.read("mimetype").decode("ascii", errors="ignore").strip().lower()
+                if mt in _ODF_MIME_MAP:
+                    return _ODF_MIME_MAP[mt]
             for marker, kind in (
                 ("word/document.xml", "docx"),
                 ("ppt/presentation.xml", "pptx"),
@@ -111,6 +138,8 @@ def detect_input_kind(path: Path | str) -> str:
         return _EXT_KIND_MAP[ext]
     if ext in AUDIO_EXTENSIONS:
         return "audio"
+    if ext in VIDEO_EXTENSIONS:
+        return "video"
     if ext in IMAGE_EXTENSIONS:
         return "image"
     if ext in {".xml", ".json"}:
@@ -191,12 +220,31 @@ def _ingest_xlsx(path: Path, title: str) -> CanonicalDocument:
     return CanonicalDocument(metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="xlsx"), blocks=blocks)
 
 
+_STRUCTURED_PARSERS: Dict[str, Callable[..., CanonicalDocument]] = {
+    "odt": parse_opendocument_odt,
+    "ods": parse_opendocument_ods,
+    "odp": parse_opendocument_odp,
+    "ipynb": parse_jupyter_ipynb,
+    "latex": parse_latex_source,
+    "bibtex": parse_bibtex_file,
+    "pptx": _ingest_pptx,
+    "epub": _ingest_epub,
+    "xlsx": _ingest_xlsx,
+}
+
+
 def _ingest_office_or_text(path: Path, kind: str, title: str, work_dir: Optional[Path] = None) -> CanonicalDocument:
     if kind == "kas_ir_json":
         doc = CanonicalDocument.load(path)
         if title:
             doc.metadata.title = title
         return doc
+    if kind == "docx":
+        return _ingest_docx(path, title, work_dir)
+    if kind in _STRUCTURED_PARSERS:
+        return _STRUCTURED_PARSERS[kind](path, title=title) if kind not in {"pptx", "epub", "xlsx"} else _STRUCTURED_PARSERS[kind](path, title)
+    if kind in _LEGACY_EBOOK_OLE_KINDS:
+        return parse_legacy_ebook_or_ole(path, kind, title=title)
     if kind == "markdown":
         return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title, source_path=str(path))
     if kind in {"html", "web_mhtml", "web_feed"}:
@@ -217,15 +265,15 @@ def _ingest_office_or_text(path: Path, kind: str, title: str, work_dir: Optional
         rows = [r for r in csv.reader(path.read_text(encoding="utf-8", errors="replace").splitlines(), delimiter="\t" if path.suffix.lower() == ".tsv" else ",") if any(c.strip() for c in r)]
         blocks = [DocBlock(BlockType.TABLE, table_data=TableData("csv_1", rows, caption=path.stem))] if rows else []
         return CanonicalDocument(metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="csv"), blocks=blocks)
-    if kind == "docx":
-        return _ingest_docx(path, title, work_dir)
-    if kind == "pptx":
-        return _ingest_pptx(path, title)
-    if kind == "epub":
-        return _ingest_epub(path, title)
-    if kind == "xlsx":
-        return _ingest_xlsx(path, title)
     return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title or path.stem, source_path=str(path))
+
+
+def _attach_genre_metadata(doc: CanonicalDocument, *, content_genre: str, source_kind: str, time_roi: Optional[TimeROI]) -> CanonicalDocument:
+    profile = resolve_content_genre_profile(content_genre, doc=doc, source_kind=source_kind)
+    doc.metadata.extra["content_genre"] = profile.genre
+    if time_roi is not None and time_roi.is_active:
+        doc.metadata.extra["time_roi"] = time_roi.to_dict()
+    return doc
 
 
 def ingest_to_canonical(
@@ -245,12 +293,14 @@ def ingest_to_canonical(
     progress_callback: Optional[Callable[[int, int, str], None]] = None,
     vision_client: Optional[VisionLLMClient] = None,
     allow_private_hosts: bool = False,
+    content_genre: str = "auto",
+    time_roi: Optional[TimeROI] = None,
 ) -> Tuple[CanonicalDocument, str]:
     """Ingest any file or web URL into `(CanonicalDocument, detected_kind)`."""
     _ = subtitle_path
     if isinstance(source_path, str) and is_web_url(source_path):
         doc_web, web_res = ingest_web_to_canonical(source_path, title=title, allow_private_hosts=allow_private_hosts)
-        return doc_web, web_res.kind
+        return _attach_genre_metadata(doc_web, content_genre=content_genre, source_kind=web_res.kind, time_roi=time_roi), web_res.kind
 
     p = Path(source_path).resolve()
     kind = detect_input_kind(p)
@@ -258,14 +308,23 @@ def ingest_to_canonical(
     ocr_kw: Dict[str, Any] = dict(title=title, engine=engine, auto_deskew=auto_deskew, extract_figures_dir=figs_dir, hybrid_verify=hybrid_verify, max_workers=max_workers, progress_callback=progress_callback, vision_client=vision_client)
 
     if force_mode == "htr" or (force_mode == "auto" and kind == "image" and estimate_handwriting_probability(p) >= 0.72):
-        return recognize_handwriting(p, title=title, engine=engine, work_dir=work_dir, vision_client=vision_client)[0], "handwriting"
-    if force_mode == "asr" or (force_mode == "auto" and kind in {"audio", "subtitle"}):
-        return transcribe_audio_file(p, title=title, engine=engine, vision_client=vision_client)[0], ("audio" if force_mode == "asr" else kind)
-    if force_mode == "ocr" or kind in {"pdf", "image", "image_folder"}:
+        doc, det_kind = recognize_handwriting(p, title=title, engine=engine, work_dir=work_dir, vision_client=vision_client)[0], "handwriting"
+    elif kind == "video" and force_mode in {"auto", "asr"}:
+        doc, det_kind = ingest_video_to_canonical(p, time_roi=time_roi, title=title, engine=engine, work_dir=work_dir)[0], "video"
+    elif force_mode == "asr" or (force_mode == "auto" and kind in {"audio", "subtitle"}):
+        doc, det_kind = transcribe_audio_file(p, title=title, engine=engine, vision_client=vision_client)[0], ("audio" if force_mode == "asr" else kind)
+    elif force_mode == "ocr" or kind in {"pdf", "image", "image_folder"}:
         if kind == "pdf":
-            return ocr_pdf_to_document(p, page_from=page_from, page_to=page_to, **ocr_kw)[0], kind
-        return ocr_image_to_document(p, **ocr_kw)[0], kind
-    return _ingest_office_or_text(p, kind, title, work_dir=work_dir), kind
+            doc, det_kind = ocr_pdf_to_document(p, page_from=page_from, page_to=page_to, **ocr_kw)[0], kind
+        elif kind == "image" and p.suffix.lower() in {".tif", ".tiff"} and work_dir is not None:
+            frames = split_multipage_tiff_frames(p, Path(work_dir) / "tiff_frames")
+            target = frames[0].parent if len(frames) > 1 else p
+            doc, det_kind = ocr_image_to_document(target, **ocr_kw)[0], kind
+        else:
+            doc, det_kind = ocr_image_to_document(p, **ocr_kw)[0], kind
+    else:
+        doc, det_kind = _ingest_office_or_text(p, kind, title, work_dir=work_dir), kind
+    return _attach_genre_metadata(doc, content_genre=content_genre, source_kind=det_kind, time_roi=time_roi), det_kind
 
 
 def _register_pipeline_outputs_in_vault(
@@ -328,6 +387,8 @@ def run_studio_pipeline(
     register_in_vault: bool = False,
     vault_db: Any = None,
     vault_parent_path: str = "KAS_Studio",
+    content_genre: str = "auto",
+    time_roi: Optional[TimeROI] = None,
 ) -> StudioPipelineResult:
     """Execute end-to-end digitization -> normalization -> export -> QA -> optional vault SQLite registration."""
     is_url = isinstance(source_path, str) and is_web_url(source_path)
@@ -343,6 +404,7 @@ def run_studio_pipeline(
         work_dir=out_dir / "_work", page_from=page_from, page_to=page_to, auto_deskew=auto_deskew,
         hybrid_verify=hybrid_verify, extract_figures=extract_figures, max_workers=max_workers,
         progress_callback=progress_callback, vision_client=vision_client, allow_private_hosts=allow_private_hosts,
+        content_genre=content_genre, time_roi=time_roi,
     )
     if authors:
         doc.metadata.authors = list(authors)

@@ -8,7 +8,7 @@
   "server_info": {
     "name": "karius-academic-system",
     "title": "Karius Academic System",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "policy_note": {
     "default_policy": "read_only",
@@ -404,6 +404,41 @@
           "offset": {
             "type": "integer",
             "default": 0
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "browse",
+              "import_zotero"
+            ],
+            "default": "browse",
+            "description": "Chế độ: duyệt/lọc kho (`browse`) hoặc cầu nối Zotero 7 (`import_zotero`)"
+          },
+          "zotero_db_path": {
+            "type": "string",
+            "default": "",
+            "description": "Đường dẫn tệp `zotero.sqlite` khi `action=import_zotero`"
+          },
+          "collection_filter": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lọc tên bộ sưu tập Zotero"
+          },
+          "attachment_mode": {
+            "type": "string",
+            "enum": [
+              "link_metadata",
+              "copy_into_vault"
+            ],
+            "default": "link_metadata",
+            "description": "Chế độ tệp đính kèm Zotero"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": true,
+            "description": "Chạy thử chỉ-đọc mặc định (`true`) khi nhập Zotero"
           }
         }
       },
@@ -1545,6 +1580,31 @@
           "diarize": {
             "type": "boolean",
             "default": true
+          },
+          "genre": {
+            "type": "string",
+            "default": ""
+          },
+          "verbatim": {
+            "type": "boolean"
+          },
+          "preflight_only": {
+            "type": "boolean",
+            "default": false
+          },
+          "preflight_answers": {
+            "description": "Dict hoặc chuỗi rút gọn (VD 'OK', '1A 2B')"
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "standard",
+              "full"
+            ]
+          },
+          "max_context_tokens": {
+            "type": "integer"
           }
         },
         "required": [
@@ -1674,6 +1734,31 @@
           "cancel_job_id": {
             "type": "string",
             "default": ""
+          },
+          "genre": {
+            "type": "string",
+            "default": ""
+          },
+          "verbatim": {
+            "type": "boolean"
+          },
+          "preflight_only": {
+            "type": "boolean",
+            "default": false
+          },
+          "preflight_answers": {
+            "description": "Dict hoặc chuỗi rút gọn (VD 'OK', '1A 2D 3A,B')"
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "standard",
+              "full"
+            ]
+          },
+          "max_context_tokens": {
+            "type": "integer"
           }
         }
       },
@@ -2028,6 +2113,31 @@
           "allow_cloud_egress": {
             "type": "boolean",
             "default": false
+          },
+          "genre": {
+            "type": "string",
+            "default": ""
+          },
+          "verbatim": {
+            "type": "boolean"
+          },
+          "preflight_only": {
+            "type": "boolean",
+            "default": false
+          },
+          "preflight_answers": {
+            "description": "Dict hoặc chuỗi rút gọn"
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "standard",
+              "full"
+            ]
+          },
+          "max_context_tokens": {
+            "type": "integer"
           }
         }
       },
@@ -2088,6 +2198,129 @@
         ]
       },
       "read_only": false
+    },
+    {
+      "name": "kas_web_research",
+      "title_vi": "Nghiên cứu Web & Học thuật phân tầng (W0/W1)",
+      "title_en": "Nghiên cứu Web & Học thuật phân tầng (W0/W1)",
+      "desc_vi": "Duyệt web học thuật phân tầng W0/W1 (/llms.txt, outline -> read_section -> follow_link -> search_in_page -> save_to_vault) và tìm kiếm API OpenAlex/arXiv/Crossref/Europe PMC/Wikipedia kèm chống Redirect-SSRF, lọc Hidden-DOM IPI, cache SQLite & tối ưu token.",
+      "desc_en": "Duyệt web học thuật phân tầng W0/W1 (/llms.txt, outline -> read_section -> follow_link -> search_in_page -> save_to_vault) và tìm kiếm API OpenAlex/arXiv/Crossref/Europe PMC/Wikipedia kèm chống Redirect-SSRF, lọc Hidden-DOM IPI, cache SQLite & tối ưu token.",
+      "annotations": {
+        "title": "Nghiên cứu Web & Học thuật phân tầng (W0/W1)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "outline",
+              "read_section",
+              "follow_link",
+              "search_in_page",
+              "save_to_vault",
+              "search_academic"
+            ],
+            "default": "outline"
+          },
+          "url": {
+            "type": "string",
+            "default": ""
+          },
+          "query": {
+            "type": "string",
+            "default": ""
+          },
+          "focus_query": {
+            "type": "string",
+            "default": ""
+          },
+          "section_id": {
+            "type": "string",
+            "default": ""
+          },
+          "link_id": {
+            "type": "string",
+            "default": ""
+          },
+          "output_path": {
+            "type": "string",
+            "default": ""
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "openalex",
+              "arxiv"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "default": 10
+          },
+          "allow_web_egress": {
+            "type": "boolean",
+            "default": false
+          },
+          "allow_private_hosts": {
+            "type": "boolean",
+            "default": false
+          },
+          "respect_robots": {
+            "type": "boolean",
+            "default": true
+          },
+          "prefer_llms_txt": {
+            "type": "boolean",
+            "default": true
+          },
+          "use_cache": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowed_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "denied_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_tokens": {
+            "type": "integer",
+            "default": 2000
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "standard",
+              "full"
+            ],
+            "default": "compact"
+          },
+          "max_context_tokens": {
+            "type": "integer",
+            "default": 4000
+          },
+          "offline_only": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "read_only": true
     },
     {
       "name": "kas_file_read",
@@ -2492,7 +2725,11 @@
               "list",
               "search",
               "sync",
-              "export"
+              "export",
+              "propose_draft",
+              "list_drafts",
+              "approve_draft",
+              "reject_draft"
             ],
             "default": "list"
           },
@@ -2508,6 +2745,14 @@
             "default": "decisions"
           },
           "record_id": {
+            "type": "string",
+            "default": ""
+          },
+          "draft_id": {
+            "type": "string",
+            "default": ""
+          },
+          "source": {
             "type": "string",
             "default": ""
           },

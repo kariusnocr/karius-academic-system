@@ -4,6 +4,42 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ---
 
+## [1.1.0] - 2026-12-31 (Hardening, Multimodal Audio/Content, Adaptive Pre-Flight, Token & Web Research Release)
+
+### WP-1.1 — Architectural Purity: 0 Mutable `sc.*` Globals & `<= 700 LOC` Ceiling
+- Loại bỏ hoàn toàn mọi lệnh đọc biến toàn cục khả biến `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` ngoài `core/config.py`, thống nhất truyền ngữ cảnh kho qua `VaultContext` bất biến và thêm kiểm tra AST tự động (`check_zero_mutable_sc_globals`) vào `scripts/verify_security_gate.py`.
+- Siết trần kích thước tệp CI từ `<= 850 LOC` xuống `<= 700 LOC` (`0` tệp vượt ngưỡng trong toàn bộ `src/karius_academic_system/`, độ phức tạp `CC <= 18`, đồ thị phụ thuộc 7 tầng DAG một chiều).
+
+### WP-1.2 — Zotero 7 EAV SQLite Bridge
+- Bổ sung cầu nối nhập trực tiếp thư viện Zotero 7 (`ops/zotero_bridge.py`) đọc an toàn từ lược đồ EAV SQLite (URI `mode=ro&immutable=1`), ánh xạ đầy đủ metadata học thuật, DOI, thẻ, bộ sưu tập và tệp đính kèm PDF mà không khóa CSDL Zotero đang mở.
+- Tích hợp lệnh `kas vault import-zotero` và hành động `import_zotero` trên công cụ MCP `kas_vault_browse` với chế độ `dry_run=True` mặc định.
+
+### WP-1.3 — 99+ Multilingual Audio, 6 Audio Genres & Additive `media_segments`
+- Mở rộng `studio/audio/transcriber.py` hỗ trợ nhận dạng ngôn ngữ mở rộng 99+ ngôn ngữ Whisper cùng 6 hồ sơ thể loại âm thanh (`lecture`, `interview`, `meeting`, `podcast`, `dictation`, `field_recording`) với cấu hình Silero VAD và `initial_prompt` tối ưu.
+- Nâng cấp không phá hủy bảng `media_segments` trong `store/schema_v1.py` bổ sung cột cộng thêm (speaker/language/genre/confidence) vẫn tương thích hoàn toàn với dữ liệu `v1.0.0` hiện có.
+
+### WP-1.4 — 8 Content Genres, Universal Readers & 4 QA Verifiers
+- Hỗ trợ nhận diện và chuẩn hóa 8 thể loại nội dung học thuật cùng bộ đọc mở rộng cho Video, OpenDocument (`ODT`/`ODS`/`ODP`), Jupyter Notebook (`IPYNB`), LaTeX/BibTeX (`TeX`/`Bib`), Ebook và ảnh `TIFF` đa trang.
+- Bổ sung bộ 4 trình kiểm định chất lượng (QA verifiers) cho công thức khoa học, dịch thuật bảo toàn IR, cấu trúc tài liệu và tính toàn vẹn phương tiện.
+
+### WP-1.5 — Adaptive Pre-Flight Multiple-Choice Engine & MCP `2026-07-28` Extensions
+- Triển khai **Adaptive Pre-Flight Multiple-Choice Engine** phân tích độ mơ hồ yêu cầu và sinh bộ câu hỏi trắc nghiệm thích ứng trước khi chạy tác vụ số hóa/xử lý dài.
+- Nâng cấp máy chủ MCP `2026-07-28` hỗ trợ đầy đủ **MCP Sampling**, **Elicitation** và chế độ **Progressive Disclosure** (`--progressive` chỉ nạp 4 meta-tool khởi động gọn nhẹ trước khi mở rộng theo nhu cầu).
+
+### WP-1.6 — 8-Layer Token Optimizer, Tiered Web Research (`W0`/`W1`), SSRF/Hidden-DOM IPI & `kas_web_research`
+- Xây dựng **8-Layer Token Optimizer** theo dõi ngân sách token theo phiên và tự động nén/cắt gọn ngữ cảnh truy hồi không mất trích dẫn nguồn.
+- Bổ sung động cơ nghiên cứu Web phân tầng (`W0` HTTP thuần stdlib + `W1` Playwright opt-in qua extra `web-js = ["playwright>=1.45.0"]` Apache-2.0), tích hợp chặn **Redirect-SSRF** trên từng bước chuyển hướng, phát hiện **Hidden-DOM Indirect Prompt Injection**, bảng đệm `web_cache` trong SQLite và công cụ MCP mới `kas_web_research` (nâng tổng lõi lên đúng `54` công cụ MCP).
+
+### WP-1.7 — Experience Drafts, `db-snapshot`/`db-restore` & `>= 2,000` Fuzz Cases
+- Nâng cấp Kho Kinh nghiệm Tích lũy với quy trình **Experience Drafts** (nháp đề xuất tách biệt trước khi phê duyệt qua cổng Zero-Leak Redaction Gate).
+- Bổ sung lệnh sao lưu/khôi phục nguyên tử `kas db snapshot` / `kas db restore` cho SQLite WAL cùng bộ kiểm thử Hypothesis fuzzing `>= 2,000` ca kiểm chứng biên bảo mật, đường dẫn, Unicode NFC-Safe và bộ phân tích công thức.
+
+### WP-1.8 — RQI Release Evaluator, 10-Asset Deterministic Packaging & PyPI OIDC
+- Triển khai trình đánh giá chất lượng phát hành **RQI Evaluator** (`scripts/evaluate_release.py`), bộ đóng gói phát hành xác định **10 tài nguyên chuẩn hóa** (`scripts/build_release_assets.py` gồm 2 core dist, 2 plugin wheel, 3 zip SSOT/starter, CycloneDX SBOM, release manifest JSON và `SHA256SUMS-v1.1.0.txt`), cùng quy trình xuất bản **PyPI OIDC Trusted Publishing**.
+- Bổ sung tài liệu cộng đồng và nhà phát triển: `CONTRIBUTING.md`, `SECURITY.md`, `docs/PLUGIN_SDK_TEMPLATE.md` và thư mục `examples/`.
+
+---
+
 ## [1.0.0] — 2026-12-29 (Genesis Clean-Slate Release)
 
 ### Kiến Trúc Khởi Nguyên 7 Tầng & 3 Trụ Cột (`ADR-001`, `ADR-002`)

@@ -318,10 +318,15 @@ CREATE TABLE IF NOT EXISTS media_segments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT NOT NULL, segment_idx INTEGER NOT NULL,
     start_sec REAL NOT NULL, end_sec REAL NOT NULL, transcript TEXT NOT NULL DEFAULT '',
     visual_summary TEXT NOT NULL DEFAULT '', anatomy_json TEXT NOT NULL DEFAULT '{}',
-    keyframe_relpath TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT ''
+    keyframe_relpath TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '',
+    detected_language TEXT NOT NULL DEFAULT '', genre_profile TEXT NOT NULL DEFAULT 'lecture',
+    speaker_role TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL DEFAULT 1.0,
+    needs_review INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_media_segments_file_idx ON media_segments(file_id, segment_idx);
 CREATE INDEX IF NOT EXISTS idx_media_segments_file_start ON media_segments(file_id, start_sec);
+CREATE INDEX IF NOT EXISTS idx_media_segments_lang_genre ON media_segments(detected_language, genre_profile);
+CREATE INDEX IF NOT EXISTS idx_media_segments_review ON media_segments(file_id, needs_review);
 
 CREATE TABLE IF NOT EXISTS embedding_spaces (
     space_id TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL,
@@ -336,6 +341,17 @@ CREATE TABLE IF NOT EXISTS chunk_vectors_v2 (
 );
 CREATE INDEX IF NOT EXISTS idx_chunk_vectors_v2_space ON chunk_vectors_v2(space_id);
 CREATE INDEX IF NOT EXISTS idx_chunk_vectors_v2_sha ON chunk_vectors_v2(space_id, chunk_sha256);
+
+CREATE TABLE IF NOT EXISTS web_cache (
+    url_hash TEXT PRIMARY KEY, canonical_url TEXT NOT NULL, domain TEXT NOT NULL DEFAULT '',
+    etag TEXT NOT NULL DEFAULT '', last_modified TEXT NOT NULL DEFAULT '',
+    content_type TEXT NOT NULL DEFAULT '', fetched_via TEXT NOT NULL DEFAULT 'static_w0',
+    title TEXT NOT NULL DEFAULT '', outline_json TEXT NOT NULL DEFAULT '{}',
+    markdown_text TEXT NOT NULL DEFAULT '', token_count INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_web_cache_expires ON web_cache(expires_at);
+CREATE INDEX IF NOT EXISTS idx_web_cache_domain ON web_cache(domain, fetched_at DESC);
 """
 
 _ITEMS_FTS5_SQL = """
@@ -405,6 +421,16 @@ _GENESIS_BTREE_INDEX_SPECS: Tuple[Tuple[str, Tuple[str, ...], str], ...] = (
         "CREATE INDEX IF NOT EXISTS idx_documents_facets ON documents(reading_status, is_starred, content_status)",
     ),
     ("doc_chunks", ("chunk_sha256",), "CREATE INDEX IF NOT EXISTS idx_doc_chunks_sha ON doc_chunks(chunk_sha256)"),
+    (
+        "media_segments",
+        ("detected_language", "genre_profile"),
+        "CREATE INDEX IF NOT EXISTS idx_media_segments_lang_genre ON media_segments(detected_language, genre_profile)",
+    ),
+    (
+        "media_segments",
+        ("file_id", "needs_review"),
+        "CREATE INDEX IF NOT EXISTS idx_media_segments_review ON media_segments(file_id, needs_review)",
+    ),
 )
 
 
@@ -447,10 +473,35 @@ def apply_genesis_additions(conn: sqlite3.Connection) -> bool:
             conn.execute("ALTER TABLE doc_chunks ADD COLUMN formula_tokens TEXT NOT NULL DEFAULT ''")
         if "chunk_sha256" not in chunk_cols:
             conn.execute("ALTER TABLE doc_chunks ADD COLUMN chunk_sha256 TEXT NOT NULL DEFAULT ''")
+    media_cols = _table_columns(conn, "media_segments")
+    if media_cols:
+        for col_name, col_ddl in (
+            ("detected_language", "TEXT NOT NULL DEFAULT ''"),
+            ("genre_profile", "TEXT NOT NULL DEFAULT 'lecture'"),
+            ("speaker_role", "TEXT NOT NULL DEFAULT ''"),
+            ("confidence", "REAL NOT NULL DEFAULT 1.0"),
+            ("needs_review", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if col_name not in media_cols:
+                conn.execute(f"ALTER TABLE media_segments ADD COLUMN {col_name} {col_ddl}")
     for table_name, required_cols, index_sql in _GENESIS_BTREE_INDEX_SPECS:
         cols = _table_columns(conn, table_name)
         if cols and all(col in cols for col in required_cols):
             conn.execute(index_sql)
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS web_cache (
+            url_hash TEXT PRIMARY KEY, canonical_url TEXT NOT NULL, domain TEXT NOT NULL DEFAULT '',
+            etag TEXT NOT NULL DEFAULT '', last_modified TEXT NOT NULL DEFAULT '',
+            content_type TEXT NOT NULL DEFAULT '', fetched_via TEXT NOT NULL DEFAULT 'static_w0',
+            title TEXT NOT NULL DEFAULT '', outline_json TEXT NOT NULL DEFAULT '{}',
+            markdown_text TEXT NOT NULL DEFAULT '', token_count INTEGER NOT NULL DEFAULT 0,
+            fetched_at TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_web_cache_expires ON web_cache(expires_at);
+        CREATE INDEX IF NOT EXISTS idx_web_cache_domain ON web_cache(domain, fetched_at DESC);
+        """
+    )
     return _upgrade_chunks_fts_formula_column(conn)
 
 

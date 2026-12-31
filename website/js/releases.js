@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.0.0) — Connect Hub, Live GitHub Releases & Unified SHA-256 Asset Table
+ * Karius Academic System (KAS v1.1.0) — Connect Hub, Live GitHub Releases & Unified SHA-256 Asset Table
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -120,7 +120,7 @@ function renderOsBanner(os, release) {
   const banner = document.getElementById("osDetectBanner");
   if (!banner) return;
   const lang = getLang();
-  const tag = release?.tag_name || "v1.0.0";
+  const tag = release?.tag_name || "v1.1.0";
 
   const osLabel = {
     windows: "Windows (PowerShell · Python 3.11+)",
@@ -224,7 +224,7 @@ function renderReleaseBindings(release) {
       tdSha.append(code, copyBtn);
     } else {
       tdSha.className = "mono";
-      tdSha.textContent = "SHA256SUMS.txt";
+      tdSha.textContent = "SHA256SUMS-v1.1.0.txt";
     }
 
     const tdAct = document.createElement("td");

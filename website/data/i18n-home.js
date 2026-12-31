@@ -1,15 +1,15 @@
 /**
- * Karius Academic System (KAS v1.0.0) — Homepage Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v1.1.0) — Homepage Bilingual Dictionary (VI / EN)
  */
 
 export const PAGE_DICT = {
   vi: {
     "meta.home.title":
-      "Karius Academic System (KAS v1.0.0) — Nền tảng Tri thức Học thuật AI-Platform-First 100% Python",
+      "Karius Academic System (KAS v1.1.0) — Nền tảng Tri thức Học thuật AI-Platform-First 100% Python",
     "meta.home.description":
       "Nền tảng tri thức học thuật 100% Python xây trên 3 Trụ cột cốt lõi (SQLite Vault Explorer v2, Số hóa/Âm thanh bài giảng/Công thức OMML/Dịch IR đa ngôn ngữ/Trực quan học thuật, Mạng Tri thức & GraphRAG v2), Kho Kinh nghiệm Zero-Leak, MCP 2026-07-28, 2 Plugin chính thức và Digitizer SSOT v1.0.0 (Apache-2.0).",
 
-    "home.eyebrow": "KAS v1.0.0 GENESIS · 100% PURE PYTHON · MCP 2026-07-28",
+    "home.eyebrow": "KAS v1.1.0 · 100% PURE PYTHON · MCP 2026-07-28 · 54 TOOLS",
     "home.h1": "Nền tảng tri thức học thuật 100% Python — kết nối trực tiếp mọi AI Agent.",
     "home.lead":
       "Clone một kho Python thuần khiết xây trên kiến trúc 7-Layer DAG và 3 Trụ cột cốt lõi: SQLite Vault Explorer v2, Số hóa tài liệu kèm Công thức khoa học OMML / Dịch IR đa ngôn ngữ / Trực quan học thuật, và Mạng Tri thức Unified GraphRAG v2 — đi kèm Kho Kinh nghiệm Tích lũy (Zero-Leak) và 2 Plugin chính thức cho Antigravity, OpenAI Codex, Claude, Cursor, Gemini CLI và Windsurf.",
@@ -54,11 +54,11 @@ export const PAGE_DICT = {
 
   en: {
     "meta.home.title":
-      "Karius Academic System (KAS v1.0.0) — 100% Pure-Python AI-Platform-First Academic Knowledge Platform",
+      "Karius Academic System (KAS v1.1.0) — 100% Pure-Python AI-Platform-First Academic Knowledge Platform",
     "meta.home.description":
       "100% pure-Python academic knowledge platform built on 3 Core Pillars (SQLite Vault Explorer v2, Digitization/Lecture Audio/OMML Formulas/Multilingual IR Translation/Academic Visuals, Knowledge Network & GraphRAG v2), Zero-Leak Experience Vault, MCP 2026-07-28, 2 Official Plugins, and Apache-2.0 Digitizer SSOT v1.0.0.",
 
-    "home.eyebrow": "KAS v1.0.0 GENESIS · 100% PURE PYTHON · MCP 2026-07-28",
+    "home.eyebrow": "KAS v1.1.0 · 100% PURE PYTHON · MCP 2026-07-28 · 54 TOOLS",
     "home.h1": "100% pure-Python academic knowledge — wired directly into every AI agent.",
     "home.lead":
       "Clone one lean Python repository built on a strict 7-Layer DAG and 3 Core Pillars: SQLite Vault Explorer v2, Document Digitization with Scientific OMML Formulas, Multilingual IR Translation and Academic Visuals, and Knowledge Network with Unified GraphRAG v2 — backed by an Accumulated Experience Vault (Zero-Leak) and 2 Official Plugins for Antigravity, OpenAI Codex, Claude, Cursor, Gemini CLI, and Windsurf.",

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 from karius_academic_system.core.models import UndoAction
 from karius_academic_system.core.utils import now_stamp, now_utc_iso
 from karius_academic_system.media import file_reader as fr
@@ -195,7 +196,7 @@ def _atomic_write_target(target: _ResolvedTarget, new_bytes: bytes) -> str:
     if target.item_id:
         drv.update(target.item_id, target.local_path, mime_type=target.mime_type)
         return target.item_id
-    new_id = drv.upload(target.local_path, target.parent_id or sc.ROOT_ID, mime_type=target.mime_type)
+    new_id = drv.upload(target.local_path, target.parent_id or VaultContext.active().root_id, mime_type=target.mime_type)
     target.item_id = new_id
     return new_id
 
@@ -242,7 +243,7 @@ def _sync_markdown_note_to_kg(db: StorageDB, target: _ResolvedTarget, doc_uid: s
 def _post_write_index_sync(target: _ResolvedTarget, new_bytes: bytes, extracted_text: str = "") -> str:
     """Cập nhật tức thì bản ghi `items`, `documents`, `doc_chunks`/FTS5 & Second Brain `.md` sau khi lưu tệp."""
     now = now_utc_iso()
-    root_name = sc.ROOT_NAME or (target.vault_root.name if target.vault_root else "Kho")
+    root_name = VaultContext.active().name or (target.vault_root.name if target.vault_root else "Kho")
     rel_parent = target.rel_path.rsplit("/", 1)[0] if "/" in target.rel_path else ""
     full_parent = f"{root_name}/{rel_parent}" if rel_parent else root_name
     sha = _sha256_bytes(new_bytes)

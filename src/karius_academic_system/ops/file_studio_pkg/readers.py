@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 from karius_academic_system.core.utils import now_utc_iso
 from karius_academic_system.media import file_reader as fr
 from karius_academic_system.media.readers.ooxml import _cell_ref_to_col, _col_index_to_letters
@@ -438,7 +439,7 @@ def list_recent_files(limit: int = 25) -> Dict[str, Any]:
                 recent.append({"item_id": r["item_id"], "path": rp, "name": Path(rp).name, "ext": Path(rp).suffix.lower(), "last_edit": r["last_edit"], "revisions_count": int(r["rev_cnt"]), "source": "edited"})
         if len(recent) < cap:
             root_row = db._conn.execute("SELECT path FROM folders WHERE depth = 0 LIMIT 1").fetchone()
-            db_root = root_row["path"] if root_row else (sc.ROOT_NAME or "")
+            db_root = root_row["path"] if root_row else (VaultContext.active().name or "")
             item_rows = db._conn.execute(
                 "SELECT id, name, parent_path, mime_type, size, modified_time FROM items WHERE mime_type != ? ORDER BY modified_time DESC LIMIT ?",
                 (sc.FOLDER_MIME, cap * 2),

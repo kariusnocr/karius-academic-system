@@ -1,4 +1,4 @@
-name: Karius Academic System CI (KAS v1.0.0 Genesis)
+name: Karius Academic System CI (KAS v1.1.0)
 
 on:
   push:
@@ -52,11 +52,11 @@ jobs:
 
       - name: Syntax, Lint (ruff) & Strict Type-Check (mypy core + 2 official plugins)
         run: |
-          python3 -m py_compile $(find src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench -name '*.py')
-          ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench
+          python3 -m py_compile $(find src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench examples -name '*.py')
+          ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench examples
           mypy src python_mcp_hub plugins
 
-      - name: Verify Digitizer SSOT v1.0.0, KAS-VN-DocBench & RAG Scale Benchmark
+      - name: Verify Digitizer SSOT v1.1.0, KAS-VN-DocBench & RAG Scale Benchmark
         run: |
           python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
           python3 digitizer_ssot/tests/validate_package.py
@@ -134,6 +134,9 @@ jobs:
           python3 -m build --wheel --outdir dist plugins/kas-plugin-publishers
           ls -lh dist/
 
+      - name: Verify Deterministic 10-Asset Release Pipeline (--dry-run)
+        run: python3 scripts/build_release_assets.py --dry-run
+
   verify-windows:
     name: Windows Cross-OS Verification (Python 3.12)
     runs-on: windows-latest
@@ -168,7 +171,7 @@ jobs:
           mypy src python_mcp_hub plugins
           python python_mcp_hub/connect.py doctor
 
-      - name: Verify Digitizer SSOT v1.0.0, KAS-VN-DocBench & RAG Scale Benchmark on Windows
+      - name: Verify Digitizer SSOT v1.1.0, KAS-VN-DocBench & RAG Scale Benchmark on Windows
         env:
           PYTHONPATH: src
         run: |

@@ -14,6 +14,8 @@ from karius_academic_system import __version__
 from karius_academic_system import core as sc
 from karius_academic_system.cli.commands import parse_rule_value
 from karius_academic_system.cli.pipelines import invoke_module_in_process
+from karius_academic_system.core.context import VaultContext
+from karius_academic_system.store.sqlite_core import restore_database, snapshot_database
 
 
 def cmd_connect(argv: List[str]) -> int:
@@ -35,7 +37,56 @@ def cmd_mcp(argv: List[str]) -> int:
     return mcp_main(argv)
 
 
+def cmd_db_snapshot(argv: List[str]) -> int:
+    ap = argparse.ArgumentParser(prog="kas doctor db-snapshot", description="Tạo bản chụp SQLite trực tuyến kèm SHA-256 và kiểm tra toàn vẹn.")
+    ap.add_argument("output", help="Đường dẫn tệp SQLite snapshot đích (.db)")
+    ap.add_argument("--db", dest="db_path", default="", help="Đường dẫn tệp kas.db nguồn (mặc định dùng kho đang hoạt động)")
+    ap.add_argument("--json", action="store_true", dest="as_json")
+    args = ap.parse_args(argv)
+    src_db = Path(args.db_path).expanduser().resolve() if args.db_path else VaultContext.active().db_path
+    try:
+        res = snapshot_database(src_db, Path(args.output))
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        if args.as_json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            sc.log(f"[DB SNAPSHOT] Lỗi: {exc}")
+        return 1
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[DB SNAPSHOT] Đã chụp {res['snapshot_path']} (sha256={res['sha256'][:16]}..., integrity={res['integrity_check']}).")
+    return 0
+
+
+def cmd_db_restore(argv: List[str]) -> int:
+    ap = argparse.ArgumentParser(prog="kas doctor db-restore", description="Khôi phục cơ sở dữ liệu SQLite từ bản chụp sau khi xác minh SHA-256 và toàn vẹn.")
+    ap.add_argument("snapshot", help="Đường dẫn tệp SQLite snapshot nguồn (.db)")
+    ap.add_argument("--db", dest="db_path", default="", help="Đường dẫn tệp kas.db đích (mặc định dùng kho đang hoạt động)")
+    ap.add_argument("--sha256", dest="expected_sha256", default="", help="Mã SHA-256 kỳ vọng (tự đọc sidecar .sha256.json nếu bỏ trống)")
+    ap.add_argument("--json", action="store_true", dest="as_json")
+    args = ap.parse_args(argv)
+    target_db = Path(args.db_path).expanduser().resolve() if args.db_path else VaultContext.active().db_path
+    try:
+        res = restore_database(Path(args.snapshot), target_db, expected_sha256=args.expected_sha256)
+    except Exception as exc:
+        if args.as_json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            sc.log(f"[DB RESTORE] Lỗi: {exc}")
+        return 1
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[DB RESTORE] Đã khôi phục {res['target_db']} (backup={res['backup_path'] or 'none'}, sha256_verified={res['sha256_verified']}).")
+    return 0
+
+
 def cmd_doctor(argv: List[str]) -> int:
+    if argv and argv[0] == "db-snapshot":
+        return cmd_db_snapshot(argv[1:])
+    if argv and argv[0] == "db-restore":
+        return cmd_db_restore(argv[1:])
     return invoke_module_in_process("doctor", argv)
 
 
@@ -55,6 +106,10 @@ def cmd_doc_tep(argv: List[str]) -> int:
 
 
 def cmd_settings(argv: List[str]) -> int:
+    if argv and argv[0] == "db-snapshot":
+        return cmd_db_snapshot(argv[1:])
+    if argv and argv[0] == "db-restore":
+        return cmd_db_restore(argv[1:])
     ap = argparse.ArgumentParser(prog="kas settings", description="Quản lý Cài đặt ứng dụng Karius Academic System (KAS).")
     sub = ap.add_subparsers(dest="action", required=True)
     sub.add_parser("show").add_argument("--json", action="store_true", dest="as_json")
@@ -63,6 +118,8 @@ def cmd_settings(argv: List[str]) -> int:
     p_set.add_argument("value")
     sub.add_parser("reset")
     sub.add_parser("check-update")
+    sub.add_parser("db-snapshot", help="Tạo bản chụp SQLite trực tuyến kèm SHA-256")
+    sub.add_parser("db-restore", help="Khôi phục SQLite từ bản chụp sau khi xác minh SHA-256")
     args = ap.parse_args(argv)
 
     if args.action == "show":
@@ -149,6 +206,8 @@ def cmd_tests(_argv: List[str]) -> int:
 
 __all__ = [
     "cmd_connect",
+    "cmd_db_restore",
+    "cmd_db_snapshot",
     "cmd_doc_tep",
     "cmd_doctor",
     "cmd_logs",

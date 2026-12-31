@@ -25,6 +25,8 @@ from pathlib import Path
 from python_mcp_hub import connect as hub_connect
 from python_mcp_hub import server as hub_server
 
+from karius_academic_system.ai.tools import assemble_core_tools, get_agent_tool_schemas
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SERVER_SCRIPT = REPO_ROOT / "python_mcp_hub" / "server.py"
 
@@ -90,7 +92,9 @@ def test_python_mcp_hub_stdio_ndjson_and_lsp_framing() -> None:
     by_id = {m.get("id"): m for m in parsed}
     assert by_id[1]["result"]["protocolVersion"] == "2026-07-28"
     tool_names = {t["name"] for t in by_id[2]["result"]["tools"]}
-    assert len(tool_names) == 53
+    assert len(assemble_core_tools()) == 54
+    assert len(tool_names) == len(get_agent_tool_schemas())
+    assert len(tool_names) >= 54
     assert {"kas_hybrid_search", "kas_studio_ocr", "kas_brain_graph"} <= tool_names
     assert by_id[3]["result"]["isError"] is True
 
@@ -272,7 +276,8 @@ def test_python_mcp_hub_connect_install_status_uninstall_and_doctor(tmp_path: Pa
     # 2. Status reports installed across ALL 9 targets (user + project)
     st = hub_connect.inspect_status(home_dir=fake_home, project_dir=fake_project)
     assert st["ok"] is True
-    assert st["tools_count"] == 53
+    assert st["tools_count"] == len(get_agent_tool_schemas())
+    assert st["tools_count"] >= 54
     for plat in (
         "antigravity",
         "codex",
@@ -309,11 +314,12 @@ def test_python_mcp_hub_connect_install_status_uninstall_and_doctor(tmp_path: Pa
     assert "other_tool" in after_codex["mcp_servers"]
     assert "karius-academic-system" not in after_codex["mcp_servers"]
 
-    # 5. Live doctor verifies full 53-tool core MCP 2026-07-28 stdio handshake!
+    # 5. Live doctor verifies full 54-tool core MCP 2026-07-28 stdio handshake!
     doc = hub_connect.run_doctor()
     assert doc["ok"] is True, doc
     assert doc["protocol_version"] == "2026-07-28"
-    assert doc["tools_count"] == 53
+    assert doc["tools_count"] == len(get_agent_tool_schemas())
+    assert doc["tools_count"] >= 54
     assert doc["resources_count"] == 7
     assert doc["prompts_count"] == 6
     assert doc["sample_call_ok"] is True

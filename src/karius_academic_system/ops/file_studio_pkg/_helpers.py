@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 from karius_academic_system.core.local_fs import make_local_id
 from karius_academic_system.ops.explorer import _is_active_local_vault, normalize_rel_path
 from karius_academic_system.ops.explorer_ops import _resolve_local_target, _validate_entry_name
@@ -212,7 +213,7 @@ def _resolve_local_vault_target(root: Path, raw_id: str, raw_path: str, *, must_
         with StorageDB() as db:
             row = db._conn.execute("SELECT parent_path, name FROM items WHERE id = ?", (raw_id,)).fetchone()
         if row:
-            root_name = sc.ROOT_NAME or root.name
+            root_name = VaultContext.active().name or root.name
             rel_parent = normalize_rel_path(row["parent_path"], root_name=root_name)
             rel = f"{rel_parent}/{row['name']}" if rel_parent else row["name"]
     if not rel:
@@ -239,9 +240,10 @@ def _resolve_local_vault_target(root: Path, raw_id: str, raw_path: str, *, must_
 
 
 def _lookup_cloud_row(raw_id: str, raw_path: str) -> Tuple[Any, str, str]:
+    eff_ctx = VaultContext.active()
     with StorageDB() as db:
         root_row = db._conn.execute("SELECT path FROM folders WHERE depth = 0 LIMIT 1").fetchone()
-        db_root = root_row["path"] if root_row else (sc.ROOT_NAME or "")
+        db_root = root_row["path"] if root_row else (eff_ctx.name or "")
         row = None
         if raw_id:
             row = db._conn.execute("SELECT id, parent_path, name, mime_type FROM items WHERE id = ?", (raw_id,)).fetchone()
@@ -254,7 +256,7 @@ def _lookup_cloud_row(raw_id: str, raw_path: str) -> Tuple[Any, str, str]:
                 "SELECT id, parent_path, name, mime_type FROM items WHERE parent_path = ? AND name = ?",
                 (parent_p, nm),
             ).fetchone()
-        parent_folder_id = sc.ROOT_ID or ""
+        parent_folder_id = eff_ctx.root_id or ""
         if row:
             pf = db._conn.execute("SELECT id FROM folders WHERE path = ?", (row["parent_path"],)).fetchone()
             if pf:
@@ -286,7 +288,7 @@ def _resolve_cloud_vault_target(raw_id: str, raw_path: str, *, must_exist: bool)
             ext=Path(nm).suffix.lower(),
             mime_type=mime or "application/octet-stream",
             local_path=work,
-            parent_id=sc.ROOT_ID or "",
+            parent_id=VaultContext.active().root_id or "",
             cloud_working_copy=True,
         )
 

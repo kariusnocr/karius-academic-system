@@ -14,6 +14,7 @@ from karius_academic_system.studio._cli_handlers import (
     _cmd_chart,
     _cmd_diagram,
     _cmd_engines,
+    _cmd_estimate,
     _cmd_formula,
     _cmd_htr,
     _cmd_inspect,
@@ -45,6 +46,12 @@ def _add_ingest_subparsers(sub: Any) -> None:
     sp = sub.add_parser("inspect", aliases=["phan-tich"], help="Nhận diện định dạng và loại nguồn đầu vào")
     sp.add_argument("input")
     sp.set_defaults(func=_cmd_inspect)
+
+    sp = sub.add_parser("estimate", aliases=["uoc-tinh"], help="Ước tính nhanh thể loại, thời lượng và ngân sách token (0 AI call)")
+    sp.add_argument("input")
+    sp.add_argument("--max-tokens", dest="max_tokens", type=int, default=4000)
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_estimate)
 
     sp = sub.add_parser("ocr", help="Số hóa OCR ảnh / thư mục ảnh / PDF sang Word, PDF, PPTX, EPUB, LaTeX, Markdown")
     sp.add_argument("input")
@@ -79,15 +86,34 @@ def _add_ingest_subparsers(sub: Any) -> None:
     sp.add_argument("--denoise", action="store_true")
     sp.add_argument("--remove-fillers", action="store_true")
     sp.add_argument("--title", default="")
+    sp.add_argument("--genre", default="")
+    sp.add_argument("--verbatim", action="store_true")
+    sp.add_argument("--interactive", action="store_true")
+    sp.add_argument("--preflight-json", dest="preflight_json", action="store_true")
+    sp.add_argument("--profile", default="")
+    sp.add_argument("--save-profile", dest="save_profile", default="")
+    sp.add_argument("--yes", action="store_true")
+    sp.add_argument("--max-tokens", dest="max_tokens", type=int, default=0)
+    sp.add_argument("--offline-only", dest="offline_only", action="store_true")
     sp.set_defaults(func=_cmd_transcribe)
 
-    sp = sub.add_parser("web", aliases=["trang-web"], help="Nạp & trích xuất trang web (URL/HTML/MHTML/RSS/Atom)")
+    sp = sub.add_parser("web", aliases=["trang-web"], help="Nạp & trích xuất trang web (URL/HTML/MHTML/RSS/Atom/W0/W1)")
     sp.add_argument("input")
     sp.add_argument("-o", "--output", default="")
     sp.add_argument("--format", default="auto", choices=["auto", *SUPPORTED_EXPORT_FORMATS])
     sp.add_argument("--title", default="")
     sp.add_argument("--keep-chrome", action="store_true")
     sp.add_argument("--allow-private", action="store_true")
+    sp.add_argument("--outline-only", dest="outline_only", action="store_true")
+    sp.add_argument("--focus", default="")
+    sp.add_argument("--search-academic", dest="search_academic", action="store_true")
+    sp.add_argument("--providers", default="openalex,arxiv")
+    sp.add_argument("--max-tokens", dest="max_tokens", type=int, default=2000)
+    sp.add_argument("--save-vault", dest="save_vault", default="")
+    sp.add_argument("--allow-domains", dest="allow_domains", default="")
+    sp.add_argument("--allow-web-egress", dest="allow_web_egress", action="store_true")
+    sp.add_argument("--section", default="")
+    sp.add_argument("--follow-link", dest="follow_link", default="")
     sp.set_defaults(func=_cmd_web)
 
     sp = sub.add_parser("universal", aliases=["da-phuong-thuc"], help="Bộ xử lý đa nguồn tài liệu (Web/Ảnh/Âm thanh/RTF/EML/Code/ZIP)")
@@ -159,6 +185,15 @@ def _add_build_and_project_subparsers(sub: Any) -> None:
     sp.add_argument("--title", default="")
     sp.add_argument("--authors", default="")
     sp.add_argument("--subtitle", default="")
+    sp.add_argument("--genre", default="")
+    sp.add_argument("--verbatim", action="store_true")
+    sp.add_argument("--interactive", action="store_true")
+    sp.add_argument("--preflight-json", dest="preflight_json", action="store_true")
+    sp.add_argument("--profile", default="")
+    sp.add_argument("--save-profile", dest="save_profile", default="")
+    sp.add_argument("--yes", action="store_true")
+    sp.add_argument("--max-tokens", dest="max_tokens", type=int, default=0)
+    sp.add_argument("--offline-only", dest="offline_only", action="store_true")
     sp.set_defaults(func=_cmd_pipeline)
 
     sp = sub.add_parser("batch", aliases=["hang-loat", "project"], help="Quản lý & chạy dự án số hóa hàng loạt có checkpoint/resume")

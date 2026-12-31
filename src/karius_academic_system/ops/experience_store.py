@@ -385,6 +385,30 @@ class ExperienceStore:
         )
         return self._persist_record(rec, target, red)
 
+    record = add_record
+
+    def propose_draft(
+        self, *, title: str, category: str, body: str, tags: Sequence[str] = (), source: str = "", confidence: float = 0.75
+    ) -> dict[str, Any]:
+        from karius_academic_system.ops.experience_drafts import propose_experience_draft
+
+        return propose_experience_draft(self, title=title, category=category, body=body, tags=tags, source=source, confidence=confidence)
+
+    def list_drafts(self) -> list[dict[str, Any]]:
+        from karius_academic_system.ops.experience_drafts import list_experience_drafts
+
+        return list_experience_drafts(self)
+
+    def approve_draft(self, draft_id: str) -> dict[str, Any]:
+        from karius_academic_system.ops.experience_drafts import approve_experience_draft
+
+        return approve_experience_draft(self, draft_id)
+
+    def reject_draft(self, draft_id: str) -> dict[str, Any]:
+        from karius_academic_system.ops.experience_drafts import reject_experience_draft
+
+        return reject_experience_draft(self, draft_id)
+
     def update_record(
         self, record_id: str, *, title: str | None = None, body: str | None = None, tags: Sequence[str] | None = None,
         applies_to: Sequence[str] | None = None, confidence: float | None = None, status: str | None = None,

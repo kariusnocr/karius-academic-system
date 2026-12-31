@@ -67,7 +67,7 @@ class TestWebsiteIntegrityV100(unittest.TestCase):
     def test_json_data_files_match_v1_ai_platform_hub(self) -> None:
         mcp = json.loads((WEBSITE_DIR / "data" / "mcp-tools.json").read_text(encoding="utf-8"))
         self.assertEqual(mcp["server_info"]["version"], __version__)
-        self.assertEqual(len(mcp["tools"]), 53)
+        self.assertEqual(len(mcp["tools"]), 54)
         for client in ("antigravity", "codex", "claude_code", "claude_desktop", "cursor", "gemini_cli", "windsurf"):
             self.assertIn(client, mcp["client_configs"], f"Thiếu client config {client}")
         self.assertIn("[mcp_servers.karius-academic-system]", mcp["client_configs"]["codex"]["raw"])
@@ -86,22 +86,24 @@ class TestWebsiteIntegrityV100(unittest.TestCase):
         self.assertNotIn("archived_apps", rel)
 
         assets = rel.get("assets", [])
-        self.assertGreaterEqual(len(assets), 9, "release-fallback.json phải có >= 9 tài nguyên phát hành")
+        self.assertGreaterEqual(len(assets), 10, "release-fallback.json phải có >= 10 tài nguyên phát hành")
         asset_names = {a.get("name") for a in assets}
+        pub_whl = f"kas_plugin_publishers-{__version__}-py3-none-any.whl"
+        cloud_whl = f"kas_plugin_cloud_backends-{__version__}-py3-none-any.whl"
         self.assertIn(
-            "kas_plugin_publishers-1.0.0-py3-none-any.whl",
+            pub_whl,
             asset_names,
-            "Thiếu wheel kas_plugin_publishers-1.0.0-py3-none-any.whl trong release-fallback.json",
+            f"Thiếu wheel {pub_whl} trong release-fallback.json",
         )
         self.assertIn(
-            "kas_plugin_cloud_backends-1.0.0-py3-none-any.whl",
+            cloud_whl,
             asset_names,
-            "Thiếu wheel kas_plugin_cloud_backends-1.0.0-py3-none-any.whl trong release-fallback.json",
+            f"Thiếu wheel {cloud_whl} trong release-fallback.json",
         )
         for asset in assets:
             name = str(asset.get("name") or "")
             digest = str(asset.get("sha256") or "")
-            if name == "SHA256SUMS.txt":
+            if name == "SHA256SUMS.txt" or name.startswith("SHA256SUMS-"):
                 if digest:
                     self.assertRegex(digest, SHA256_HEX_RE, f"SHA-256 không hợp lệ cho {name}")
                 continue

@@ -15,7 +15,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
+from karius_academic_system.ai.tools import assemble_core_tools, execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
 from karius_academic_system.studio.cli import main as studio_cli_main
 from karius_academic_system.studio.ingestors.universal_ingestor import (
@@ -248,7 +248,8 @@ class TestUniversalAndMcpIntegration(unittest.TestCase):
 
     def test_mcp_45_core_tools_preserved_and_cli_universal_works(self) -> None:
         schemas = get_agent_tool_schemas()
-        self.assertEqual(len(schemas), 53)
+        self.assertEqual(len(assemble_core_tools()), 54)
+        self.assertGreaterEqual(len(schemas), 54)
 
         eng = execute_agent_tool("kas_studio_engines", {})
         self.assertTrue(eng["ok"])

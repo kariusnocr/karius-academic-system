@@ -1,4 +1,4 @@
-name: Release KAS v1.0.0 Genesis AI-Platform Hub & Digitizer SSOT
+name: Release KAS v1.1.0 AI-Platform Hub & Digitizer SSOT
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v1.1.0)"
         required: true
-        default: "v1.0.0"
+        default: "v1.1.0"
       prerelease:
         description: "Mark as Pre-Release"
         type: boolean
@@ -17,10 +17,12 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-and-release:
-    name: Build Pure-Python Core, 2 Official Plugins, Digitizer SSOT & Agent Starter Bundle
+    name: Evaluate RQI, Build 10 Deterministic Release Assets, Attest & Publish
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -41,6 +43,7 @@ jobs:
             fi
           fi
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${TAG#v}" >> "${GITHUB_OUTPUT}"
           echo "prerelease=${PRE}" >> "${GITHUB_OUTPUT}"
 
       - name: Setup Python 3.12
@@ -63,141 +66,53 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -e ".[media,dev]"
 
-      - name: Run Mandatory Genesis Release Quality Gates
+      - name: Run Mandatory Static & Website Release Checks
         run: |
-          python3 scripts/verify_security_gate.py
-          python3 scripts/generate_sbom.py --verify-only
-          python3 scripts/export_website_catalog.py --check
-          ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench
+          ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench examples
           mypy src python_mcp_hub plugins
-          python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
-          python3 digitizer_ssot/tests/validate_package.py
-          PYTHONPATH=src python3 benchmarks/kas_vn_docbench/run_benchmark.py
-          PYTHONPATH=src python3 benchmarks/rag_scale_bench.py --scales 1000,10000
           python3 python_mcp_hub/connect.py doctor
           for f in website/js/*.js website/data/*.js; do
             node --check "$f"
           done
           python3 -c 'import json, glob; [json.load(open(f, encoding="utf-8")) for f in glob.glob("website/data/*.json")]'
-          python3 -m pytest -v -m "not e2e"
 
-      - name: Build Core Wheel/Sdist, 2 Official Plugin Wheels, SBOM (sbom.cdx.json), SSOT Bundles & Agent Starter Bundle
+      - name: Run KAS Release Quality Index (RQI) & Delta Regression Evaluator
         run: |
-          mkdir -p release_assets
-          python3 -m build --outdir release_assets
-          for plug in plugins/kas-plugin-cloud-backends plugins/kas-plugin-publishers; do
-            if [ ! -f "${plug}/pyproject.toml" ]; then
-              echo "Missing official plugin manifest: ${plug}/pyproject.toml" >&2
-              exit 1
-            fi
-            python3 -m build --wheel --outdir release_assets "${plug}"
-          done
-          python3 scripts/generate_sbom.py --output release_assets/sbom.cdx.json
+          PRE_ARGS=""
+          if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
+            PRE_ARGS="--allow-prerelease"
+          fi
+          python3 scripts/evaluate_release.py \
+            --baseline benchmarks/baselines/v1.0.0.json \
+            --output release_rqi.json \
+            ${PRE_ARGS}
 
-          SSOT_VER=$(cat digitizer_ssot/VERSION | tr -d '[:space:]')
-          python3 - <<PY
-          import zipfile
-          from pathlib import Path
-
-          out = Path("release_assets")
-          ssot_ver = "${SSOT_VER}"
-          tag = "${{ steps.meta.outputs.tag }}"
-
-          def zip_dir(src_dir: Path, zip_path: Path, extra_files=None):
-              with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                  for f in sorted(src_dir.rglob("*")):
-                      if f.is_file() and "__pycache__" not in f.parts:
-                          zf.write(f, f.relative_to(src_dir.parent))
-                  for src_f, arcname in (extra_files or []):
-                      if Path(src_f).is_file():
-                          zf.write(src_f, arcname)
-
-          zip_dir(
-              Path("digitizer_ssot/editions/compact"),
-              out / f"KAS_Digitizer_Compact_v{ssot_ver}.zip",
-              extra_files=[
-                  ("digitizer_ssot/LICENSE", "LICENSE"),
-                  ("digitizer_ssot/LICENSE-NOTICE.md", "LICENSE-NOTICE.md"),
-              ],
-          )
-          zip_dir(
-              Path("digitizer_ssot/editions/advanced"),
-              out / f"KAS_Digitizer_Advanced_v{ssot_ver}.zip",
-              extra_files=[
-                  ("digitizer_ssot/LICENSE", "LICENSE"),
-                  ("digitizer_ssot/LICENSE-NOTICE.md", "LICENSE-NOTICE.md"),
-              ],
-          )
-          with zipfile.ZipFile(out / f"KAS_Agent_Starter_Bundle_{tag}.zip", "w", compression=zipfile.ZIP_DEFLATED) as zf:
-              for rel in [
-                  ".mcp.json",
-                  ".codex/config.toml.example",
-                  "CLAUDE.md",
-                  "LICENSE",
-                  "THIRD_PARTY_NOTICES.md",
-                  "digitizer_ssot/LICENSE",
-                  "digitizer_ssot/LICENSE-NOTICE.md",
-                  "python_mcp_hub/README.md",
-              ]:
-                  p = Path(rel)
-                  if p.is_file():
-                      zf.write(p, rel)
-              for cfg in sorted(Path("python_mcp_hub/configs").glob("*")):
-                  if cfg.is_file():
-                      zf.write(cfg, str(cfg))
-          PY
-
-          (cd release_assets && sha256sum * > ../SHA256SUMS.txt)
-          mv SHA256SUMS.txt release_assets/SHA256SUMS.txt
+      - name: Build & Verify Exact 10 Deterministic Release Assets
+        run: |
+          python3 scripts/build_release_assets.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --out-dir release_assets \
+            --rqi-json release_rqi.json \
+            --notes-out release_notes.md \
+            --verify
           ls -lh release_assets/
-          cat release_assets/SHA256SUMS.txt
+          cat "release_assets/SHA256SUMS-v${{ steps.meta.outputs.version }}.txt"
+
+      - name: Attest Build Provenance (SLSA / GitHub Artifact Attestations)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "release_assets/*"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
-          PKG_VER="${TAG#v}"
-          SSOT_VER=$(cat digitizer_ssot/VERSION | tr -d '[:space:]')
           PRE_FLAG=""
           if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
             PRE_FLAG="--prerelease"
           fi
-          cat <<EOF > release_notes.md
-          # Karius Academic System (KAS ${TAG}) — Genesis Pure-Python Academic Knowledge Platform
-
-          **100% Pure-Python AI-Platform-First Academic Knowledge Platform** built on a strict **7-Layer DAG**, **3 Core Pillars**, **Accumulated Experience Vault (Zero-Leak)**, **MCP \`2026-07-28\`** (3-layer defense), **Digitizer SSOT \`v${SSOT_VER}\`** (Canonical IR \`1.0.0\`, Apache-2.0), and **2 Official Plugins** — ready for **Antigravity**, **OpenAI Codex (TOML)**, **Claude Code/Desktop**, **Cursor**, **Gemini CLI / Gems**, **ChatGPT**, and **Windsurf**.
-
-          ## Quick Connect (1 Command)
-          \`\`\`bash
-          git clone https://github.com/kariusnocr/karius-academic-system.git
-          cd karius-academic-system && python3 -m pip install -e .
-          python3 python_mcp_hub/connect.py install --client all
-          python3 python_mcp_hub/connect.py doctor --all-installed
-          \`\`\`
-
-          ## Highlights in ${TAG} Genesis
-          - **Pillar 1 — SQLite-First Vault Setup & Explorer v2:** Standardized \`kas vault init\`, unified SQLite WAL (\`schema_v1.py\` + non-destructive \`auto_upgrade_legacy_db\`), \`O(1)\` incremental deltas, pure-SQL \`faceted_search()\`, Multi-Vault (Local FS + Google Drive API v3), and SHA-256 guarded File Studio.
-          - **Pillar 2 — Digitization, Lecture Audio, OMML Formulas, Multilingual IR Translation & Academic Visuals:** Unified readers, Faster-Whisper Silero VAD lecture audio, bidirectional Word OOXML OMML / HTML5 MathML / LaTeX / \`\\ce{}\` / SI / NFC-Safe formulas with \`FormulaQA\` and dual FTS5, 16-script IR translation with \`AcademicGlossary\`, plus APA 7th tables, SVG/Mermaid diagrams, and 5 Unicode charts.
-          - **Pillar 3 — Knowledge Network & Unified GraphRAG v2:** 5-gap Auto-Linking across documents, annotations, citations, and collections; Unified GraphRAG v2 (BM25 + \`chunk_vectors_v2\` + SQLite PPR); 2-tier systematization audit and KG SVG/Mermaid export.
-          - **Accumulated Experience Vault (Zero-Leak):** Local / Cloud sync-safe Markdown+YAML categories, device-local FTS cache outside cloud folders, \`ExperienceSanitizer\` Zero-Leak redaction gate, and MCP resource \`kas://experience/lessons\`.
-          - **2 Official Plugins (Plugin API v2.1 · 8 Hooks):** \`kas-plugin-cloud-backends\` (WebDAV, S3, Cloudflare R2, rclone) and \`kas-plugin-publishers\` (EPUB 3.3, PPTX, LaTeX/BibTeX).
-
-          ## Included Packages (Verified by \`SHA256SUMS.txt\` & \`sbom.cdx.json\`)
-          - \`karius_academic_system-${PKG_VER}-py3-none-any.whl\` & \`.tar.gz\` — 100% Pure-Python Genesis core + canonical \`kas*\` entrypoints
-          - \`kas_plugin_cloud_backends-${PKG_VER}-py3-none-any.whl\` — Official cloud storage backends plugin (WebDAV/S3/R2/rclone)
-          - \`kas_plugin_publishers-${PKG_VER}-py3-none-any.whl\` — Official academic publishers plugin (EPUB 3.3/PPTX/LaTeX-BibTeX)
-          - \`KAS_Digitizer_Compact_v${SSOT_VER}.zip\` — Compact open skills (**Apache-2.0**) optimized for Gemini Gems / ChatGPT / Claude Projects
-          - \`KAS_Digitizer_Advanced_v${SSOT_VER}.zip\` — Advanced open skills (**Apache-2.0**, Canonical IR \`1.0.0\`) for Coding IDEs & MCP agents
-          - \`KAS_Agent_Starter_Bundle_${TAG}.zip\` — \`.mcp.json\`, \`.codex/config.toml.example\`, \`CLAUDE.md\`, client configs & Dual-Track License notices
-          - \`sbom.cdx.json\` — CycloneDX 1.5 SBOM verifying 0 strong-copyleft (AGPL/GPL) dependencies
-          - \`SHA256SUMS.txt\` — Verified SHA-256 checksums for all release assets
-
-          ## Dual-Track Licensing
-          - **Track 1 (Core, Hub & 2 Official Plugins):** Proprietary — All Rights Reserved (\`LICENSE\`)
-          - **Track 2 (Digitizer SSOT):** Apache License 2.0 (\`digitizer_ssot/LICENSE\`, zero AGPL/GPL dependencies)
-          EOF
           gh release create "${TAG}" release_assets/* \
-            --title "Karius Academic System (KAS ${TAG}) — Genesis Pure-Python Academic Knowledge Platform" \
+            --title "Karius Academic System (KAS ${TAG})" \
             --notes-file release_notes.md \
             ${PRE_FLAG} || gh release upload "${TAG}" release_assets/* --clobber

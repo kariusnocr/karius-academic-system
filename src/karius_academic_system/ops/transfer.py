@@ -12,16 +12,18 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 
 _OP_ALIASES = {"sao-chep": "copy", "cp": "copy", "copy": "copy", "di-chuyen": "move", "mv": "move", "move": "move", "tao-shortcut": "shortcut", "shortcut": "shortcut", "ln": "shortcut"}
 
 
-def _folder_context_title(dest_path: str) -> str:
-    if not dest_path or dest_path == sc.ROOT_NAME:
+def _folder_context_title(dest_path: str, *, root_name: str = "") -> str:
+    rname = root_name or VaultContext.active().name
+    if not dest_path or dest_path == rname:
         return "Storage"
     segs = [s for s in dest_path.split("/") if s and s != sc.TONG_QUAN_FOLDER]
     last = segs[-1] if segs else "Storage"
-    if last == sc.ROOT_NAME:
+    if last == rname:
         return "Storage"
     clean = re.sub(r"^\[\d{2,3}\]\s*", "", last)
     clean = re.sub(r"^\[([^\]]+)\]\s*(.+)$", lambda m: f"{m.group(1).strip()} - {m.group(2).strip()}", clean)
@@ -68,13 +70,16 @@ def _target_rec(fid: str, name: str, path: str, mime: str, size: Optional[int], 
     return {"id": fid, "name": name, "path": path, "mimeType": mime, "size": size, "parent_path": parent_path, "parent_id": parent_id}
 
 
-def resolve_repo_target(spec: str, index: dict, drive: Optional[sc.DriveProtocol] = None) -> Dict[str, Any]:
+def resolve_repo_target(
+    spec: str, index: dict, drive: Optional[sc.DriveProtocol] = None, *, ctx: Optional[VaultContext] = None
+) -> Dict[str, Any]:
     """Phân giải `spec` (đường dẫn kho, URL Drive, hoặc ID) thành bản ghi mục tiêu."""
     raw = (spec or "").strip()
     if not raw:
         raise ValueError("Đầu vào nguồn/đích trống.")
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
     folder_paths, items_by_id = sc.build_id_map(index)
-    folder_paths[sc.ROOT_ID] = sc.ROOT_NAME
+    folder_paths[eff_ctx.root_id] = eff_ctx.name
 
     norm_p = sc.normalize_branch(raw)
     if norm_p and norm_p in index:
@@ -308,7 +313,7 @@ def undo_transfer_batch(batch_id: Optional[str] = None, drive: Optional[sc.Drive
     if not sc.confirm(f"Hoàn tác lô `{batch['batch_id']}` ({len(ops)} thao tác)?", assume_yes):
         return 0
     drive = drive or sc.create_drive()
-    q_dup_id = drive.ensure_folder(sc.CONFIG.get("quarantine_subfolders", {}).get("duplicate", "[03] TỆP TRÙNG LẶP"), sc.quarantine_root_id())
+    q_dup_id = drive.ensure_folder(sc.load_config().get("quarantine_subfolders", {}).get("duplicate", "[03] TỆP TRÙNG LẶP"), sc.quarantine_root_id())
     reverted = 0
     for op in ops:
         try:

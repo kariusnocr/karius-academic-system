@@ -1,8 +1,8 @@
-# Karius Academic System (`KAS v1.0.0`)
+# Karius Academic System (`KAS v1.1.0`)
 
-100% Pure-Python AI-Platform-First Academic Knowledge Platform, MCP `2026-07-28` Hub, Scientific Formula & Multilingual Digitizer Studio, Unified GraphRAG v2, and Accumulated Experience Vault for **Antigravity**, **OpenAI Codex**, **Claude Code / Desktop**, **Cursor**, **Gemini CLI**, **ChatGPT**, and **Windsurf**.
+100% Pure-Python AI-Platform-First Academic Knowledge Platform, MCP `2026-07-28` Hub (`54` Core Tools), Scientific Formula & Multilingual Digitizer Studio, Tiered Web Research (`W0`/`W1`), Unified GraphRAG v2, and Accumulated Experience Vault for **Antigravity**, **OpenAI Codex**, **Claude Code / Desktop**, **Cursor**, **Gemini CLI**, **ChatGPT**, and **Windsurf**.
 
-[Website](https://kariusnocr.github.io/karius-academic-system/) · [Releases](https://github.com/kariusnocr/karius-academic-system/releases) · [Architecture](docs/architecture/KAS_ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [ADRs](docs/adr/README.md) · [Docs](docs/README.md) · [Governance](AGENTS.md)
+[Website](https://kariusnocr.github.io/karius-academic-system/) · [Releases](https://github.com/kariusnocr/karius-academic-system/releases) · [Architecture](docs/architecture/KAS_ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [ADRs](docs/adr/README.md) · [Docs](docs/README.md) · [Governance](AGENTS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ---
 
@@ -28,14 +28,14 @@ kas doctor
 
 ## 2. Three Core Pillars & Experience Vault
 
-- **Pillar 1 — Vault Setup & SQLite Explorer:** `kas vault init` (`[00]..[07]` taxonomy + 4 quarantine dirs), unified SQLite WAL (`schema_v1.py` + `auto_upgrade_legacy_db`), `O(1)` delta sync, pure-SQL faceted search (no 1,000-row cap), Multi-Vault (Local FS + Google Drive API v3), and `VaultRootJail` File Studio.
-- **Pillar 2 — Digitization, Lecture Audio, Formulas OMML, Translation & Visuals:**
-  - Unified readers (`pypdfium2`, OOXML, EPUB, Web), V6-V8 naming + smart rules + cached SHA-256 dedup, and **Lecture Audio** (`Faster-Whisper` + Silero VAD + Vietnamese lexicon prompt + `[HH:MM:SS]` `media_segments`).
+- **Pillar 1 — Vault Setup & SQLite Explorer:** `kas vault init` (`[00]..[07]` taxonomy + 4 quarantine dirs), unified SQLite WAL (`schema_v1.py` + `auto_upgrade_legacy_db`), Zotero 7 EAV read-only bridge (`kas vault import-zotero`), `kas db snapshot`/`restore`, `O(1)` delta sync, pure-SQL faceted search (no 1,000-row cap), Multi-Vault (Local FS + Google Drive API v3), and `VaultRootJail` File Studio.
+- **Pillar 2 — Digitization, Lecture Audio, Formulas OMML, Translation, Web Research & Visuals:**
+  - Unified readers (`pypdfium2`, OOXML, ODT/ODS/ODP, IPYNB, TeX/Bib, Video, TIFF, EPUB, Web), 8 content genres + 4 QA verifiers, V6-V8 naming + smart rules + cached SHA-256 dedup, and **Multilingual Audio** (`Faster-Whisper` 99+ languages + 6 genre profiles + Silero VAD + Vietnamese lexicon prompt + `[HH:MM:SS]` additive `media_segments`).
   - **Scientific Formulas & Special Characters:** Bidirectional Word OOXML OMML (`<m:oMath>`) / HTML5 MathML / LaTeX, `\ce{}` chemistry, SI units, strict **NFC-Safe** handling, `FormulaQA`, and dual FTS5 indexing.
-  - **Multilingual Translation & Academic Visuals:** 16-script IR-preserving translator (`AcademicGlossary`, 4 backends, 3 bilingual layouts), **APA 7th** tables, dual **Mermaid + SVG** diagrams, and 5 Unicode **SVG/PNG** charts.
+  - **Multilingual Translation, Tiered Web Research & Academic Visuals:** 16-script IR-preserving translator (`AcademicGlossary`, 4 backends, 3 bilingual layouts), Tiered Web Research (`W0` stdlib / `W1` optional `playwright` via `[web-js]`, Redirect-SSRF & Hidden-DOM IPI defense, `web_cache`, `kas_web_research`), 8-Layer Token Optimizer, **APA 7th** tables, dual **Mermaid + SVG** diagrams, and 5 Unicode **SVG/PNG** charts.
 - **Pillar 3 — Knowledge Network & Systematization:** End-to-end Auto-Linking (docs, annotations, notes, `cites`, `part_of`), Unified GraphRAG v2 (BM25 + `chunk_vectors_v2` + SQLite PPR), 2-tier systematization audit, and KG SVG/Mermaid export.
-- **Accumulated Experience Vault (`KAS Experience Store`):** Portable Markdown+YAML lessons (`01_decisions`..`05_benchmarks`) with device-local FTS5 cache, `kas experience sync`, Zero-Leak redaction gate, and MCP Resource `kas://experience/lessons`.
-- **MCP `2026-07-28` Three-Layer Defense:** `~50` lean tools, `read_only` default, `VaultRootJail`, 10-language + BiDi IPI fencing, loopback HTTP `/mcp`, resumable `.kas_jobs/`, and `< 30 ms` cold import on a strict 7-layer DAG.
+- **Accumulated Experience Vault (`KAS Experience Store`):** Portable Markdown+YAML lessons (`01_decisions`..`05_benchmarks`) with Experience Drafts workflow, device-local FTS5 cache, `kas experience sync`, Zero-Leak redaction gate, and MCP Resource `kas://experience/lessons`.
+- **MCP `2026-07-28` Three-Layer Defense:** `54` core tools (with Sampling, Elicitation, Adaptive Pre-Flight Multiple-Choice Engine & Progressive Disclosure), `read_only` default, `VaultRootJail`, 10-language + BiDi + Hidden-DOM IPI fencing, loopback HTTP `/mcp`, resumable `.kas_jobs/`, `<= 700 LOC` file ceiling, 0 mutable `sc.*` globals, and `< 30 ms` cold import on a strict 7-layer DAG.
 
 ---
 
@@ -59,9 +59,10 @@ karius-academic-system/
 ├── plugins/                    # 2 official Plugin API v2.1 packages (cloud-backends, publishers)
 ├── digitizer_ssot/             # Apache-2.0 Digitizer SSOT v1.0.0 (Canonical IR 1.0.0 & compiler)
 ├── benchmarks/                 # KAS-VN-DocBench (incl. OMML/SI/NFC) & rag_scale_bench.py
-├── scripts/                    # AST DAG + LOC + Security gate, CycloneDX SBOM & catalog sync
+├── scripts/                    # AST DAG + <= 700 LOC + Security gate, RQI evaluator, 10-asset builder, SBOM & catalog sync
+├── examples/                   # Runnable KAS CLI, MCP, Studio & Plugin SDK examples
 ├── website/                    # Bilingual VI/EN GitHub Pages site
-└── docs/                       # Architecture Blueprint, Roadmap, ADR-001..006, User/Dev Guides & V7/V8 Specs
+└── docs/                       # Architecture Blueprint, Roadmap, ADR-001..006, User/Dev/Plugin SDK Guides & V7/V8 Specs
 ```
 
 ---
@@ -78,4 +79,4 @@ karius-academic-system/
 ## 6. Documentation & Quality Gates
 
 - **Architecture, Roadmap & ADRs:** [`docs/architecture/KAS_ARCHITECTURE.md`](docs/architecture/KAS_ARCHITECTURE.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/adr/README.md`](docs/adr/README.md) (`ADR-001`..`ADR-006`)
-- **Guides & Governance:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) · [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) · [`AGENTS.md`](AGENTS.md)
+- **Guides, SDK & Governance:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) · [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) · [`docs/PLUGIN_SDK_TEMPLATE.md`](docs/PLUGIN_SDK_TEMPLATE.md) · [`examples/`](examples/) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`AGENTS.md`](AGENTS.md)

@@ -1,8 +1,8 @@
-# AGENTS.md — Karius Academic System (`KAS v1.0.0`) Governance & Engineering Charter
+# AGENTS.md — Karius Academic System (`KAS v1.1.0`) Governance & Engineering Charter
 
 > **Repository:** `kariusnocr/karius-academic-system`  
-> **Architecture (`ADR-001`..`ADR-006`):** **100% Pure-Python AI-Platform-First Academic Knowledge Platform** — 3 Core Pillars, Accumulated Experience Vault, MCP `2026-07-28`, Unified SQLite WAL (`schema_v1.py`), Scientific Formulas OMML, Multilingual IR Translation, Academic Visuals, Unified GraphRAG v2, Digitizer SSOT `v1.0.0` (IR `1.0.0`), and 2 Official Plugins (`kas-plugin-cloud-backends`, `kas-plugin-publishers`).  
-> **Blueprint & ADRs:** [`docs/architecture/KAS_ARCHITECTURE.md`](docs/architecture/KAS_ARCHITECTURE.md) · [`docs/adr/README.md`](docs/adr/README.md) · **Dual-Track License:** [`LICENSE`](LICENSE) + [`digitizer_ssot/LICENSE`](digitizer_ssot/LICENSE)
+> **Architecture (`ADR-001`..`ADR-006`):** **100% Pure-Python AI-Platform-First Academic Knowledge Platform** — 3 Core Pillars, Accumulated Experience Vault, MCP `2026-07-28` (`54` Core Tools, Sampling/Elicitation/Progressive), Unified SQLite WAL (`schema_v1.py`), Zotero 7 EAV Bridge, Scientific Formulas OMML, Multilingual IR Translation, Tiered Web Research (`W0`/`W1`), Academic Visuals, Unified GraphRAG v2, Digitizer SSOT `v1.0.0` (IR `1.0.0`), and 2 Official Plugins (`kas-plugin-cloud-backends`, `kas-plugin-publishers`).  
+> **Blueprint, Guides & Policy:** [`docs/architecture/KAS_ARCHITECTURE.md`](docs/architecture/KAS_ARCHITECTURE.md) · [`docs/adr/README.md`](docs/adr/README.md) · [`docs/PLUGIN_SDK_TEMPLATE.md`](docs/PLUGIN_SDK_TEMPLATE.md) · [`examples/`](examples/) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · **Dual-Track License:** [`LICENSE`](LICENSE) + [`digitizer_ssot/LICENSE`](digitizer_ssot/LICENSE)
 
 ---
 
@@ -11,7 +11,7 @@
 1. **Analyze:** Đọc mã nguồn thực tế, tests và tài liệu liên quan; xác minh giả định bằng bằng chứng từ code.
 2. **Plan:** Chia nhỏ nhiệm vụ có phạm vi, ranh giới tệp và tiêu chí nghiệm thu rõ ràng.
 3. **Approve:** Trình bày kế hoạch hoặc ADR để chủ dự án phê duyệt trước khi thay đổi kiến trúc, hợp đồng công khai, schema hoặc xóa/di dời mã lõi.
-4. **Implement:** Chỉ sửa trong phạm vi đã duyệt; giữ repo gọn nhẹ, thuần Python, tuân thủ nghiêm 7-Layer DAG, `<= 850 LOC`/tệp và `CC <= 18`.
+4. **Implement:** Chỉ sửa trong phạm vi đã duyệt; giữ repo gọn nhẹ, thuần Python, tuân thủ nghiêm 7-Layer DAG, `<= 700 LOC`/tệp và `CC <= 18`.
 5. **Test:** Chạy đầy đủ bộ cổng kiểm định tại Mục 3 trước khi báo cáo hoàn thành.
 6. **Report:** Báo cáo rõ ràng mục tiêu, tệp thay đổi, lệnh và kết quả kiểm chứng thực tế.
 
@@ -25,7 +25,7 @@
    - Duy trì nạp lạnh `< 30 ms` bằng PEP 562 lazy imports.
 2. **Strict 7-Layer Acyclic Import DAG & Clean Code (`ADR-001`, `ADR-002`):**
    - Chỉ import một chiều từ tầng cao xuống tầng thấp (`L0 foundation` -> `L1 core` -> `L2 store/media` -> `L3 studio` -> `L4 ops/ai.rag` -> `L5 cli/ai.mcp` -> `L6 python_mcp_hub/plugins/digitizer_ssot/scripts`); `0` vòng lặp import.
-   - Trần kích thước tệp CI `<= 850 LOC` (mục tiêu `<= 650 LOC`, `0` tệp `>= 1,000 LOC`); độ phức tạp `CC <= 18`.
+   - Trần kích thước tệp CI `<= 700 LOC` (mục tiêu `<= 650 LOC`, `0` tệp `> 700 LOC`); độ phức tạp `CC <= 18`.
    - Tuyệt đối không dùng trạng thái toàn cục `sc.*`; mọi thao tác kho đi qua `VaultContext` bất biến (`core/context.py`).
 3. **SQLite WAL Single Source of Truth (`ADR-002`):**
    - `store/schema_v1.py` là nguồn chân lý duy nhất (có đủ 5 B-tree index, FTS5 16 hệ chữ + `formula_tokens`, `chunk_vectors_v2`, `media_segments`, `document_tags` hợp nhất, `knowledge_links`), kèm `auto_upgrade_legacy_db()` không phá hủy cho tệp `kas.db` cũ.
@@ -55,8 +55,8 @@
   - `python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify` -> **PASS (`v1.0.0` / IR `1.0.0`)**.
   - `PYTHONPATH=src python3 benchmarks/kas_vn_docbench/run_benchmark.py` -> **100% pass (gồm OMML/LaTeX/SI/NFC)**.
   - `PYTHONPATH=src python3 benchmarks/rag_scale_bench.py --scales 1000,10000` -> **PASS**.
-  - `python3 python_mcp_hub/connect.py doctor` -> **PASS (`~50` lean MCP tools + `kas://experience/lessons`)**.
-  - `python3 scripts/verify_security_gate.py` -> **PASS (AST 7-Layer DAG + `<= 850 LOC` ceiling + Zero-Leak + Zero-AGPL/GPL + MCP 3-layer)**.
+  - `python3 python_mcp_hub/connect.py doctor` -> **PASS (`54` core MCP tools + `kas://experience/lessons`)**.
+  - `python3 scripts/verify_security_gate.py` -> **PASS (AST 7-Layer DAG + `<= 700 LOC` ceiling + 0 mutable `sc.*` globals + Zero-Leak + Zero-AGPL/GPL + MCP 3-layer)**.
   - `python3 scripts/generate_sbom.py --verify-only` & `python3 scripts/export_website_catalog.py --check` -> **PASS**.
 - **Website (`website/`):** Mọi tệp JS đạt `node --check` và mọi JSON hợp lệ.
 - **Git:** Conventional Commits (`feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `chore`). Cấm `git push --force`.

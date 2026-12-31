@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from karius_academic_system import APP_NAME, APP_SHORT, BRAND_NAME, BRAND_SHORT, __version__
-from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
+from karius_academic_system.ai.tools import assemble_core_tools, execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.foundation.multilingual import (
     SUPPORTED_SCRIPTS,
     count_words_multilingual,
@@ -25,7 +25,7 @@ from karius_academic_system.studio.ingestors import TimeROI, load_checkpoint_jso
 
 
 def test_kas_v1_brand_and_multilingual_engine() -> None:
-    assert __version__ == "1.0.0"
+    assert __version__ == "1.1.0"
     assert APP_NAME == BRAND_NAME == "Karius Academic System"
     assert APP_SHORT == BRAND_SHORT == "KAS"
 
@@ -83,7 +83,8 @@ def test_timeroi_checkpoint_and_ffmpeg_encoders(tmp_path: Path) -> None:
 
 def test_core_mcp_45_invariant_and_studio_engines() -> None:
     schemas = get_agent_tool_schemas()
-    assert len(schemas) == 53
+    assert len(assemble_core_tools()) == 54
+    assert len(schemas) >= 54
     assert "kas_studio_analyze_media" not in {s["name"] for s in schemas}
 
     eng = execute_agent_tool("kas_studio_engines", {})

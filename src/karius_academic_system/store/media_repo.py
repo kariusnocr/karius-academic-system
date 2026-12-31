@@ -26,6 +26,18 @@ def normalize_tag_value(tag: str) -> str:
     return "/".join(p.strip() for p in raw.split("/") if p.strip())[:128]
 
 
+def _normalize_confidence_01(value: Any, default: float = 1.0) -> float:
+    if value is None:
+        return default
+    try:
+        raw = float(value)
+    except (TypeError, ValueError):
+        return default
+    if raw > 1.0:
+        raw = raw / 100.0
+    return round(max(0.0, min(1.0, raw)), 4)
+
+
 def _hydrate_segment_row(row: sqlite3.Row) -> Dict[str, Any]:
     d = dict(row)
     try:
@@ -36,6 +48,11 @@ def _hydrate_segment_row(row: sqlite3.Row) -> Dict[str, Any]:
     d["start_sec"] = float(d.get("start_sec") or 0.0)
     d["end_sec"] = float(d.get("end_sec") or 0.0)
     d["segment_idx"] = int(d.get("segment_idx") or 0)
+    d["detected_language"] = str(d.get("detected_language") or "")
+    d["genre_profile"] = str(d.get("genre_profile") or "lecture")
+    d["speaker_role"] = str(d.get("speaker_role") or "")
+    d["confidence"] = _normalize_confidence_01(d.get("confidence"), default=1.0)
+    d["needs_review"] = int(d.get("needs_review") or 0)
     d["timestamp_label"] = format_hms_timestamp(d["start_sec"])
     return d
 
@@ -48,22 +65,38 @@ def upsert_media_segments(
     if not fid:
         raise ValueError("`file_id` không được để trống khi lưu `media_segments`.")
     now = now_utc_iso()
-    rows_to_write: List[Tuple[str, int, float, float, str, str, str, str, str]] = []
+    rows_to_write: List[Tuple[str, int, float, float, str, str, str, str, str, str, str, str, float, int]] = []
     for default_idx, seg in enumerate(segments):
         seg_idx = int(seg.get("segment_idx", default_idx))
         start_sec = float(seg.get("start_sec", 0.0) or 0.0)
         end_sec = max(start_sec, float(seg.get("end_sec", start_sec) or start_sec))
         raw_anatomy = seg.get("anatomy_json") if seg.get("anatomy_json") is not None else seg.get("anatomy")
+        anatomy_dict: Dict[str, Any] = {}
         if isinstance(raw_anatomy, str):
             anatomy_json = raw_anatomy.strip() or "{}"
+            try:
+                parsed_a = json.loads(anatomy_json)
+                if isinstance(parsed_a, dict):
+                    anatomy_dict = parsed_a
+            except Exception:
+                pass
         elif raw_anatomy is not None:
             anatomy_json = json.dumps(raw_anatomy, ensure_ascii=False)
+            if isinstance(raw_anatomy, dict):
+                anatomy_dict = raw_anatomy
         else:
             anatomy_json = "{}"
+        det_lang = str(seg.get("detected_language") or anatomy_dict.get("detected_language") or anatomy_dict.get("language") or "").strip()
+        genre_prof = str(seg.get("genre_profile") or anatomy_dict.get("genre_profile") or "lecture").strip() or "lecture"
+        spk_role = nfc(str(seg.get("speaker_role") or anatomy_dict.get("speaker_role") or anatomy_dict.get("speaker") or "").strip())
+        conf_raw = seg.get("confidence") if seg.get("confidence") is not None else anatomy_dict.get("confidence")
+        confidence = _normalize_confidence_01(conf_raw, default=1.0)
+        needs_rev = 1 if (seg.get("needs_review") or anatomy_dict.get("needs_review")) else 0
         rows_to_write.append((
             fid, seg_idx, start_sec, end_sec, nfc(str(seg.get("transcript") or "")),
             nfc(str(seg.get("visual_summary") or "")), anatomy_json,
             str(seg.get("keyframe_relpath") or ""), str(seg.get("created_at") or now),
+            det_lang, genre_prof, spk_role, confidence, needs_rev,
         ))
 
     with lock:
@@ -75,10 +108,13 @@ def upsert_media_segments(
             for row in rows_to_write:
                 cur.execute(
                     "INSERT INTO media_segments(file_id, segment_idx, start_sec, end_sec, transcript, visual_summary, "
-                    "anatomy_json, keyframe_relpath, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "anatomy_json, keyframe_relpath, created_at, detected_language, genre_profile, speaker_role, "
+                    "confidence, needs_review) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(file_id, segment_idx) DO UPDATE SET start_sec=excluded.start_sec, end_sec=excluded.end_sec, "
                     "transcript=excluded.transcript, visual_summary=excluded.visual_summary, anatomy_json=excluded.anatomy_json, "
-                    "keyframe_relpath=excluded.keyframe_relpath, created_at=excluded.created_at",
+                    "keyframe_relpath=excluded.keyframe_relpath, created_at=excluded.created_at, "
+                    "detected_language=excluded.detected_language, genre_profile=excluded.genre_profile, "
+                    "speaker_role=excluded.speaker_role, confidence=excluded.confidence, needs_review=excluded.needs_review",
                     row,
                 )
             conn.commit()
@@ -89,14 +125,24 @@ def upsert_media_segments(
 
 
 def get_media_segments(
-    conn: sqlite3.Connection, lock: threading.RLock, file_id: str, *, start_sec: Optional[float] = None, end_sec: Optional[float] = None, limit: int = 500
+    conn: sqlite3.Connection,
+    lock: threading.RLock,
+    file_id: str,
+    *,
+    start_sec: Optional[float] = None,
+    end_sec: Optional[float] = None,
+    detected_language: Optional[str] = None,
+    genre_profile: Optional[str] = None,
+    needs_review: Optional[bool] = None,
+    limit: int = 500,
 ) -> List[Dict[str, Any]]:
     fid = str(file_id or "").strip()
     if not fid:
         return []
     sql = (
         "SELECT id, file_id, segment_idx, start_sec, end_sec, transcript, visual_summary, "
-        "anatomy_json, keyframe_relpath, created_at FROM media_segments WHERE file_id = ?"
+        "anatomy_json, keyframe_relpath, created_at, detected_language, genre_profile, "
+        "speaker_role, confidence, needs_review FROM media_segments WHERE file_id = ?"
     )
     params: List[Any] = [fid]
     if start_sec is not None:
@@ -105,6 +151,15 @@ def get_media_segments(
     if end_sec is not None:
         sql += " AND start_sec <= ?"
         params.append(float(end_sec))
+    if detected_language:
+        sql += " AND detected_language = ?"
+        params.append(str(detected_language).strip())
+    if genre_profile:
+        sql += " AND genre_profile = ?"
+        params.append(str(genre_profile).strip())
+    if needs_review is not None:
+        sql += " AND needs_review = ?"
+        params.append(1 if needs_review else 0)
     sql += " ORDER BY segment_idx ASC, start_sec ASC LIMIT ?"
     params.append(max(1, int(limit)))
     with lock:
@@ -113,7 +168,16 @@ def get_media_segments(
 
 
 def search_media_segments(
-    conn: sqlite3.Connection, lock: threading.RLock, query: str, *, file_id: Optional[str] = None, file_ids: Optional[Sequence[str]] = None, limit: int = 30
+    conn: sqlite3.Connection,
+    lock: threading.RLock,
+    query: str,
+    *,
+    file_id: Optional[str] = None,
+    file_ids: Optional[Sequence[str]] = None,
+    detected_language: Optional[str] = None,
+    genre_profile: Optional[str] = None,
+    needs_review: Optional[bool] = None,
+    limit: int = 30,
 ) -> List[Dict[str, Any]]:
     q_raw = nfc(str(query or "")).strip()
     if not q_raw:
@@ -127,7 +191,8 @@ def search_media_segments(
 
     sql = (
         "SELECT m.id, m.file_id, m.segment_idx, m.start_sec, m.end_sec, m.transcript, m.visual_summary, "
-        "m.anatomy_json, m.keyframe_relpath, m.created_at, COALESCE(i.name, m.file_id) AS name, "
+        "m.anatomy_json, m.keyframe_relpath, m.created_at, m.detected_language, m.genre_profile, "
+        "m.speaker_role, m.confidence, m.needs_review, COALESCE(i.name, m.file_id) AS name, "
         "COALESCE(i.parent_path, '') AS parent_path, COALESCE(i.mime_type, '') AS mime_type "
         "FROM media_segments m LEFT JOIN items i ON i.id = m.file_id WHERE 1=1"
     )
@@ -142,6 +207,15 @@ def search_media_segments(
         ph = ",".join("?" for _ in clean_fids)
         sql += f" AND m.file_id IN ({ph})"
         params.extend(clean_fids)
+    if detected_language:
+        sql += " AND m.detected_language = ?"
+        params.append(str(detected_language).strip())
+    if genre_profile:
+        sql += " AND m.genre_profile = ?"
+        params.append(str(genre_profile).strip())
+    if needs_review is not None:
+        sql += " AND m.needs_review = ?"
+        params.append(1 if needs_review else 0)
     with lock:
         rows = conn.execute(sql, params).fetchall()
 

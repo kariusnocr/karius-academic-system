@@ -13,8 +13,6 @@ if TYPE_CHECKING:
         CONFIG,
         DANH_SACH_FOLDER,
         DANH_SACH_PATH,
-        FOLDER_MIME,
-        GOOGLE_NATIVE_MIMES,
         KIEM_TRA_FOLDER,
         KNOWN_IDS,
         MASTER_SHEET_ID,
@@ -23,8 +21,6 @@ if TYPE_CHECKING:
         QUARANTINE_MARKERS,
         ROOT_ID,
         ROOT_NAME,
-        SHEET_MIME,
-        SHORTCUT_MIME,
         TONG_QUAN_FOLDER,
         VAULT_MODE,
         VAULT_ROOT,
@@ -74,6 +70,13 @@ if TYPE_CHECKING:
         user_config_dir,
         vaults_path,
     )
+    from karius_academic_system.core.constants import (
+        FOLDER_MIME,
+        GOOGLE_NATIVE_MIMES,
+        SEVERITY_ORDER,
+        SHEET_MIME,
+        SHORTCUT_MIME,
+    )
     from karius_academic_system.core.drive_api import (
         GoogleDriveAPIClient,
         auth_login,
@@ -118,7 +121,6 @@ if TYPE_CHECKING:
         RE_FOLDER_V6,
         RE_NUM_PREFIX,
         RE_STT_PREFIX,
-        SEVERITY_ORDER,
         SHEET_PREFIX,
         TECH_EXCEPTION_PATH_MARKERS,
         TECH_FILE_RE,
@@ -245,13 +247,18 @@ _DYNAMIC_CONFIG_GLOBALS: FrozenSet[str] = frozenset(
 )
 
 _SUBMODULE_EXPORTS: Dict[str, tuple[str, ...]] = {
+    "karius_academic_system.core.constants": (
+        "FOLDER_MIME",
+        "GOOGLE_NATIVE_MIMES",
+        "SEVERITY_ORDER",
+        "SHEET_MIME",
+        "SHORTCUT_MIME",
+    ),
     "karius_academic_system.core.config": (
         "ACTIVE_VAULT",
         "CONFIG",
         "DANH_SACH_FOLDER",
         "DANH_SACH_PATH",
-        "FOLDER_MIME",
-        "GOOGLE_NATIVE_MIMES",
         "KIEM_TRA_FOLDER",
         "KNOWN_IDS",
         "MASTER_SHEET_ID",
@@ -260,8 +267,6 @@ _SUBMODULE_EXPORTS: Dict[str, tuple[str, ...]] = {
         "QUARANTINE_MARKERS",
         "ROOT_ID",
         "ROOT_NAME",
-        "SHEET_MIME",
-        "SHORTCUT_MIME",
         "TONG_QUAN_FOLDER",
         "VAULT_MODE",
         "VAULT_ROOT",
@@ -355,7 +360,6 @@ _SUBMODULE_EXPORTS: Dict[str, tuple[str, ...]] = {
         "RE_FOLDER_V6",
         "RE_NUM_PREFIX",
         "RE_STT_PREFIX",
-        "SEVERITY_ORDER",
         "SHEET_PREFIX",
         "TECH_EXCEPTION_PATH_MARKERS",
         "TECH_FILE_RE",

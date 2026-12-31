@@ -60,7 +60,46 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ex = sub.add_parser("export", help="Xuất gói ZIP di động đã kiểm duyệt Zero-Leak (không chứa tệp SQLite)")
     p_ex.add_argument("output", help="Đường dẫn tệp .zip đích")
     p_ex.add_argument("--json", action="store_true", dest="as_json")
+
+    p_dr = sub.add_parser("drafts", help="Xem, phê duyệt hoặc từ chối bản nháp kinh nghiệm (_drafts)")
+    grp = p_dr.add_mutually_exclusive_group()
+    grp.add_argument("--approve", metavar="DRAFT_ID", default="", help="Phê duyệt và đưa bản nháp vào danh mục hoạt động")
+    grp.add_argument("--reject", metavar="DRAFT_ID", default="", help="Từ chối và xóa bản nháp")
+    p_dr.add_argument("--json", action="store_true", dest="as_json")
     return ap
+
+
+def _handle_drafts(store: ExperienceStore, args: argparse.Namespace) -> int:
+    try:
+        if args.approve:
+            res = store.approve_draft(args.approve)
+            if args.as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                sc.log(f"[EXPERIENCE] Đã phê duyệt bản nháp `{res['draft_id']}` -> `{res['record_id']}` ({res['rel_path']}).")
+            return 0
+        if args.reject:
+            res = store.reject_draft(args.reject)
+            if args.as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                sc.log(f"[EXPERIENCE] Đã từ chối và xóa bản nháp `{res['draft_id']}`.")
+            return 0
+    except (KeyError, ValueError) as exc:
+        if args.as_json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            sc.log(f"[LỖI] {exc}")
+        return 1
+
+    drafts = store.list_drafts()
+    if args.as_json:
+        print(json.dumps({"ok": True, "count": len(drafts), "drafts": drafts}, ensure_ascii=False, indent=2))
+    else:
+        sc.log(f"[EXPERIENCE] {len(drafts)} bản nháp đang chờ duyệt:")
+        for d in drafts:
+            sc.log(f"  - [{d['category']}] {d['draft_id']} | {d['title']} (confidence={d['confidence']})")
+    return 0
 
 
 def cmd_experience(argv: List[str]) -> int:
@@ -137,6 +176,9 @@ def cmd_experience(argv: List[str]) -> int:
         else:
             sc.log(f"[EXPERIENCE] Đã xuất {res['exported_count']} bản ghi ra {res['output_path']}.")
         return 0
+
+    if args.action == "drafts":
+        return _handle_drafts(store, args)
 
     return 1
 

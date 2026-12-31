@@ -69,12 +69,17 @@ def resolve_platform_config_paths(
     }
 
 
+def _resolve_progressive_flag(progressive: bool = False, discovery: str = "") -> bool:
+    return bool(progressive) or str(discovery or "").strip().lower() == "progressive"
+
+
 def build_server_entry(
-    *, transport: str = "stdio", policy: str = "read_only", progressive: bool = False,
+    *, transport: str = "stdio", policy: str = "read_only", progressive: bool = False, discovery: str = "",
     vault: str = "", http_port: int = 8765, http_token: str = "",
     python_executable: Optional[str] = None, platform: str = "antigravity",
 ) -> Dict[str, Any]:
     """Build a platform-compatible MCP server entry pointing to `python_mcp_hub/server.py`."""
+    use_progressive = _resolve_progressive_flag(progressive, discovery)
     if str(transport or "stdio").strip().lower() == "http":
         url = f"http://127.0.0.1:{int(http_port)}/mcp"
         headers: Dict[str, str] = {"MCP-Protocol-Version": kas_mcp.MCP_PROTOCOL_VERSION}
@@ -87,7 +92,7 @@ def build_server_entry(
         return {"type": "http", "url": url, "headers": headers}
 
     cmd_args: List[str] = [str(SERVER_SCRIPT), "serve", "--stdio", "--policy", policy]
-    if progressive:
+    if use_progressive:
         cmd_args.append("--progressive")
     if vault.strip():
         cmd_args.extend(["--vault", vault.strip()])
@@ -146,11 +151,11 @@ def _strip_codex_server_tables(raw_toml: str, server_name: str) -> Tuple[str, bo
 
 def build_claude_code_cli_command(
     *, server_name: str = DEFAULT_SERVER_NAME, scope: str = "user", policy: str = "read_only",
-    progressive: bool = False, vault: str = "", python_executable: Optional[str] = None,
+    progressive: bool = False, discovery: str = "", vault: str = "", python_executable: Optional[str] = None,
 ) -> str:
     py = str(python_executable or sys.executable or "python3")
     parts = ["claude", "mcp", "add", "--transport", "stdio", "--scope", scope, "-e", "PYTHONUTF8=1", "-e", f"PYTHONPATH={SRC_DIR}", server_name, "--", py, str(SERVER_SCRIPT), "serve", "--stdio", "--policy", policy]
-    if progressive:
+    if _resolve_progressive_flag(progressive, discovery):
         parts.append("--progressive")
     if vault.strip():
         parts.extend(["--vault", vault.strip()])
@@ -159,11 +164,11 @@ def build_claude_code_cli_command(
 
 def build_codex_cli_command(
     *, server_name: str = DEFAULT_SERVER_NAME, policy: str = "read_only",
-    progressive: bool = False, vault: str = "", python_executable: Optional[str] = None,
+    progressive: bool = False, discovery: str = "", vault: str = "", python_executable: Optional[str] = None,
 ) -> str:
     py = str(python_executable or sys.executable or "python3")
     parts = ["codex", "mcp", "add", server_name, "--env", "PYTHONUTF8=1", "--env", f"PYTHONPATH={SRC_DIR}", "--", py, str(SERVER_SCRIPT), "serve", "--stdio", "--policy", policy]
-    if progressive:
+    if _resolve_progressive_flag(progressive, discovery):
         parts.append("--progressive")
     if vault.strip():
         parts.extend(["--vault", vault.strip()])
@@ -245,16 +250,18 @@ def _merge_json_target(target: Path, server_name: str, entry: Dict[str, Any], *,
 
 
 def install_platform(
-    platform: str, *, transport: str = "stdio", policy: str = "read_only", progressive: bool = False,
+    platform: str, *, transport: str = "stdio", policy: str = "read_only", progressive: bool = False, discovery: str = "",
     vault: str = "", http_port: int = 8765, http_token: str = "", server_name: str = DEFAULT_SERVER_NAME,
     home_dir: Optional[Path] = None, project_dir: Optional[Path] = None, config_path: Optional[Path] = None,
     python_executable: Optional[str] = None, dry_run: bool = False, backup: bool = True,
 ) -> Dict[str, Any]:
     """Atomically install/merge KAS Python MCP Hub into target AI platform JSON or TOML configs."""
+    use_progressive = _resolve_progressive_flag(progressive, discovery)
+    eff_discovery = "progressive" if use_progressive else "flat"
     paths = resolve_platform_config_paths(home_dir=home_dir, project_dir=project_dir)
     written, backups, entries = [], [], {}
     for plat_key, target in _expand_targets(platform, paths, config_path=config_path):
-        entry = build_server_entry(transport=transport, policy=policy, progressive=progressive, vault=vault, http_port=http_port, http_token=http_token, python_executable=python_executable, platform=plat_key)
+        entry = build_server_entry(transport=transport, policy=policy, progressive=use_progressive, discovery=eff_discovery, vault=vault, http_port=http_port, http_token=http_token, python_executable=python_executable, platform=plat_key)
         err, bak = (_merge_toml_target if _is_toml_target(plat_key, target) else _merge_json_target)(target, server_name, entry, dry_run=dry_run, backup=backup)
         if err:
             return {"ok": False, "detail": err}
@@ -262,7 +269,7 @@ def install_platform(
             backups.append(str(bak))
         written.append(str(target))
         entries[plat_key] = entry
-    return {"ok": True, "platform": platform, "transport": transport, "policy": policy, "server_name": server_name, "dry_run": dry_run, "written_paths": written, "backups": backups, "entries": entries}
+    return {"ok": True, "platform": platform, "transport": transport, "policy": policy, "discovery": eff_discovery, "server_name": server_name, "dry_run": dry_run, "written_paths": written, "backups": backups, "entries": entries}
 
 
 def uninstall_platform(
@@ -437,20 +444,22 @@ def run_doctor_all_installed(
 
 
 def run_doctor(
-    *, timeout: float = 10.0, all_installed: bool = False, server_name: str = DEFAULT_SERVER_NAME,
+    *, timeout: float = 10.0, all_installed: bool = False, discovery: str = "flat", server_name: str = DEFAULT_SERVER_NAME,
     home_dir: Optional[Path] = None, project_dir: Optional[Path] = None, platform_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run a live subprocess MCP 2026-07-28 stdio handshake & tool/resource verification against `server.py`."""
+    eff_discovery = "progressive" if str(discovery or "").strip().lower() == "progressive" else "flat"
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(SRC_DIR)}
     requests = [
-        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": kas_mcp.MCP_PROTOCOL_VERSION}},
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": kas_mcp.MCP_PROTOCOL_VERSION, "capabilities": {"sampling": {}, "elicitation": {}}}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"include_all": True}},
         {"jsonrpc": "2.0", "id": 3, "method": "resources/list", "params": {}},
         {"jsonrpc": "2.0", "id": 4, "method": "prompts/list", "params": {}},
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "kas_list_vaults", "arguments": {}}},
     ]
+    cmd = [sys.executable, str(SERVER_SCRIPT), "serve", "--stdio", "--policy", "read_only", "--discovery", eff_discovery]
     proc = subprocess.run(
-        [sys.executable, str(SERVER_SCRIPT), "serve", "--stdio", "--policy", "read_only"],
+        cmd,
         input="\n".join(json.dumps(r) for r in requests) + "\n",
         capture_output=True, text=True, env=env, timeout=timeout, check=False,
     )
@@ -458,30 +467,32 @@ def run_doctor(
         return {"ok": False, "detail": f"server.py exited with {proc.returncode}: {proc.stderr.strip()}"}
 
     by_id = {r.get("id"): r for ln in proc.stdout.splitlines() if ln.strip() and isinstance((r := json.loads(ln.strip())), dict)}
-    init_proto = ((by_id.get(1) or {}).get("result") or {}).get("protocolVersion")
+    init_res = (by_id.get(1) or {}).get("result") or {}
+    init_proto = init_res.get("protocolVersion")
     tools = ((by_id.get(2) or {}).get("result") or {}).get("tools") or []
     resources = ((by_id.get(3) or {}).get("result") or {}).get("resources") or []
     prompts = ((by_id.get(4) or {}).get("result") or {}).get("prompts") or []
     call_res = (by_id.get(5) or {}).get("result") or {}
     call_ok = bool(call_res and not call_res.get("isError"))
 
-    expected_tools = len(kas_mcp.get_agent_tool_schemas())
+    expected_tools = len(kas_mcp.get_progressive_bootstrap_tools()) if eff_discovery == "progressive" else len(kas_mcp.get_agent_tool_schemas())
     expected_resources = len(kas_mcp._mcp_resources())
     expected_prompts = len(kas_mcp._mcp_prompts())
     has_exp_resource = any(str(r.get("uri") or "") == "kas://experience/lessons" for r in resources if isinstance(r, dict))
+    tools_ok = (len(tools) == expected_tools) if eff_discovery == "progressive" else (len(tools) == expected_tools and len(tools) >= 50)
     ok = (
         init_proto == kas_mcp.MCP_PROTOCOL_VERSION
-        and len(tools) == expected_tools
-        and len(tools) >= 50
+        and tools_ok
         and len(resources) == expected_resources
         and has_exp_resource
         and len(prompts) == expected_prompts
         and call_ok
     )
     result: Dict[str, Any] = {
-        "ok": ok, "protocol_version": init_proto, "tools_count": len(tools),
+        "ok": ok, "protocol_version": init_proto, "discovery_mode": eff_discovery, "tools_count": len(tools),
         "resources_count": len(resources), "prompts_count": len(prompts),
         "sample_call_ok": call_ok, "has_experience_lessons_resource": has_exp_resource,
+        "client_capabilities_negotiated": init_res.get("clientCapabilities") or {},
         "server_script": str(SERVER_SCRIPT),
     }
     if all_installed:
@@ -498,7 +509,8 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         p.add_argument("--platform", choices=list(SUPPORTED_PLATFORMS), default="antigravity")
         p.add_argument("--transport", choices=["stdio", "http"], default="stdio")
         p.add_argument("--policy", choices=list(kas_mcp.MCP_CAPABILITY_POLICIES), default="read_only")
-        p.add_argument("--progressive", action="store_true")
+        p.add_argument("--progressive", action="store_true", help="Alias for --discovery progressive (~92.5% startup token reduction).")
+        p.add_argument("--discovery", choices=["flat", "progressive"], default="", help="Tool discovery mode (`progressive` recommended to save ~92.5% startup tokens).")
         p.add_argument("--vault", "--kho", dest="vault", default="")
         p.add_argument("--http-port", type=int, default=8765)
         p.add_argument("--http-token", default="")
@@ -516,6 +528,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Inspect installation status across all supported AI platforms.").add_argument("--project-dir", default="")
     p_doc = sub.add_parser("doctor", help="Run live MCP 2026-07-28 stdio handshake & tool verification.")
     p_doc.add_argument("--all-installed", action="store_true")
+    p_doc.add_argument("--discovery", choices=["flat", "progressive"], default="flat", help="Verify handshake in `flat` or `progressive` discovery mode.")
     p_doc.add_argument("--project-dir", default="")
     p_doc.add_argument("--server-name", default=DEFAULT_SERVER_NAME)
     return ap
@@ -525,20 +538,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = _build_cli_parser().parse_args(argv)
     proj_dir = Path(args.project_dir) if getattr(args, "project_dir", "") else None
     if args.cmd == "install":
-        res = install_platform(args.platform, transport=args.transport, policy=args.policy, progressive=args.progressive, vault=args.vault, http_port=args.http_port, http_token=args.http_token, server_name=args.server_name, project_dir=proj_dir, config_path=Path(args.config_path) if args.config_path else None, dry_run=args.dry_run)
+        res = install_platform(args.platform, transport=args.transport, policy=args.policy, progressive=args.progressive, discovery=args.discovery, vault=args.vault, http_port=args.http_port, http_token=args.http_token, server_name=args.server_name, project_dir=proj_dir, config_path=Path(args.config_path) if args.config_path else None, dry_run=args.dry_run)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
     if args.cmd == "config":
         plat = "claude-code" if args.platform == "all" else args.platform
-        entry = build_server_entry(transport=args.transport, policy=args.policy, progressive=args.progressive, vault=args.vault, http_port=args.http_port, http_token=args.http_token, platform=plat)
+        entry = build_server_entry(transport=args.transport, policy=args.policy, progressive=args.progressive, discovery=args.discovery, vault=args.vault, http_port=args.http_port, http_token=args.http_token, platform=plat)
         if plat in TOML_PLATFORMS:
             payload: Dict[str, Any] = {"format": "toml", "toml": render_codex_toml_block(args.server_name, entry)}
             if args.transport == "stdio":
-                payload["codex_cli_command"] = build_codex_cli_command(server_name=args.server_name, policy=args.policy, progressive=args.progressive, vault=args.vault)
+                payload["codex_cli_command"] = build_codex_cli_command(server_name=args.server_name, policy=args.policy, progressive=args.progressive, discovery=args.discovery, vault=args.vault)
         else:
             payload = {"mcpServers": {args.server_name: entry}}
             if plat in {"claude-code", "claude-code-project"} and args.transport == "stdio":
-                payload["claude_cli_command"] = build_claude_code_cli_command(server_name=args.server_name, scope="project" if plat == "claude-code-project" else "user", policy=args.policy, progressive=args.progressive, vault=args.vault)
+                payload["claude_cli_command"] = build_claude_code_cli_command(server_name=args.server_name, scope="project" if plat == "claude-code-project" else "user", policy=args.policy, progressive=args.progressive, discovery=args.discovery, vault=args.vault)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
     if args.cmd == "uninstall":
@@ -548,7 +561,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "status":
         print(json.dumps(inspect_status(project_dir=proj_dir), ensure_ascii=False, indent=2))
         return 0
-    res = run_doctor(all_installed=bool(getattr(args, "all_installed", False)), server_name=getattr(args, "server_name", DEFAULT_SERVER_NAME), project_dir=proj_dir)
+    res = run_doctor(all_installed=bool(getattr(args, "all_installed", False)), discovery=str(getattr(args, "discovery", "flat") or "flat"), server_name=getattr(args, "server_name", DEFAULT_SERVER_NAME), project_dir=proj_dir)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res.get("ok") else 1
 

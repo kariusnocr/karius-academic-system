@@ -21,7 +21,8 @@ from karius_academic_system.ops._dedup_helpers import (
     persist_computed_sha256,
 )
 
-_Q_CFG = sc.CONFIG.get("quarantine_subfolders", {})
+_INIT_CFG = sc.load_config()
+_Q_CFG = _INIT_CFG.get("quarantine_subfolders", {})
 QUARANTINE = {
     "duplicate": _Q_CFG.get("duplicate", "[03] TỆP TRÙNG LẶP"),
     "duplicate_tongquan": _Q_CFG.get("duplicate_tongquan", "[01] TỔNG QUAN TRÙNG LẶP"),
@@ -30,7 +31,7 @@ QUARANTINE = {
     "system_junk": _Q_CFG.get("system_junk", "[06] RÁC HỆ THỐNG"),
 }
 
-_DEDUP_CFG = sc.CONFIG.get("dedup", {})
+_DEDUP_CFG = _INIT_CFG.get("dedup", {})
 EXCLUDE_MARKERS = tuple(_DEDUP_CFG.get("exclude_markers", (
     "[A] STORAGE/[99] KIỂM TRA", "/[00] TỔNG QUAN", ".obsidian", "MÃ NGUỒN PYTHON", "DỰ ÁN SỐ HÓA",
     "[00] TỔNG QUAN/[03] QUẢN LÝ",
@@ -302,12 +303,15 @@ def check_shortcuts(
     return [cached_results[it["id"]] if it["id"] in cached_results else fetched_results[it["id"]] for _, it in shortcuts]
 
 
-def find_empty_folders_detailed(index: dict, branch: Optional[str] = None) -> List[Tuple[str, str, bool]]:
+def find_empty_folders_detailed(
+    index: dict, branch: Optional[str] = None, *, ctx: Optional[VaultContext] = None
+) -> List[Tuple[str, str, bool]]:
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
     empty_set: Set[str] = set()
     results: List[Tuple[str, str, bool]] = []
     prefix = (branch.rstrip("/") + "/") if branch else ""
     for path in sorted(index.keys(), key=lambda p: (-p.count("/"), p)):
-        if path == sc.ROOT_NAME or excluded(path + "/"):
+        if path == root_name or excluded(path + "/"):
             continue
         data = index[path]
         items = [it for it in data.get("items", []) if it.get("name") != sc.TONG_QUAN_FOLDER]
@@ -373,8 +377,11 @@ def check_capabilities(moves: List[dict], drive: Optional[sc.DriveProtocol] = No
     return allowed, blocked
 
 
-def _resolve_quarantine_destinations(drive: sc.DriveProtocol, kinds_needed: Set[str]) -> Dict[str, str]:
-    kiem_tra = sc.quarantine_root_id() or (drive.ensure_folder(sc.QUARANTINE_FOLDER, sc.ROOT_ID) if sc.ROOT_ID else "")
+def _resolve_quarantine_destinations(
+    drive: sc.DriveProtocol, kinds_needed: Set[str], *, ctx: Optional[VaultContext] = None
+) -> Dict[str, str]:
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
+    kiem_tra = sc.quarantine_root_id() or (drive.ensure_folder(sc.QUARANTINE_FOLDER, eff_ctx.root_id) if eff_ctx.root_id else "")
     dest: Dict[str, str] = {}
     for k in ("duplicate", "broken_shortcut", "redundant_shortcut", "system_junk"):
         if k in kinds_needed or (k == "duplicate" and "duplicate_tongquan" in kinds_needed):
@@ -407,7 +414,7 @@ def execute_moves(
     if not allowed:
         return blocked
 
-    dest = _resolve_quarantine_destinations(drive, {m["kind"] for m in allowed})
+    dest = _resolve_quarantine_destinations(drive, {m["kind"] for m in allowed}, ctx=ctx)
     by_id = {m["id"]: m for m in allowed}
     moved_ids: Set[str] = set()
     undo_actions: List[sc.UndoAction] = []
@@ -462,8 +469,9 @@ def undo_moves(assume_yes: bool, drive: Optional[sc.DriveProtocol] = None) -> No
     sc.log(f"Đã hoàn tác {done}/{len(todo)} mục.")
 
 
-def short(p: str) -> str:
-    return p.replace(sc.ROOT_NAME + "/", "")
+def short(p: str, *, ctx: Optional[VaultContext] = None) -> str:
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
+    return p.replace(root_name + "/", "")
 
 
 def build_report(
@@ -517,8 +525,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         undo_moves(args.dong_y)
         return
     index = sc.load_index()
+    root_name = VaultContext.active().name
     branch = sc.normalize_branch(args.nhanh)
-    branch = None if branch == sc.ROOT_NAME else branch
+    branch = None if branch == root_name else branch
     certain, version_dups, suspect = find_duplicates(index, branch)
     dup_tongquan = find_duplicate_tongquan(index, branch)
     shortcuts = find_shortcuts(index, branch)

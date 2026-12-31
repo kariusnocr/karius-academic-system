@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 
 RE_STT = re.compile(r"^\[(\d{2,3})\]")
 _OS_JUNK_FILES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
@@ -97,12 +98,15 @@ def _audit_subfolder_stts(path: str, data: Dict[str, Any], items: List[Dict[str,
     return out
 
 
-def _audit_tong_quan(path: str, data: Dict[str, Any], items: List[Dict[str, Any]], index: Dict[str, Any]) -> List[Tuple[Any, ...]]:
+def _audit_tong_quan(
+    path: str, data: Dict[str, Any], items: List[Dict[str, Any]], index: Dict[str, Any], *, root_name: str = ""
+) -> List[Tuple[Any, ...]]:
+    rname = root_name or VaultContext.active().name
     is_tq = path.split("/")[-1] == sc.TONG_QUAN_FOLDER
     if sc.is_in_tong_quan(path) and not is_tq:
         return []
     if is_tq:
-        parent_path = path.rsplit("/", 1)[0] if "/" in path else sc.ROOT_NAME
+        parent_path = path.rsplit("/", 1)[0] if "/" in path else rname
         if sc.is_in_tong_quan(parent_path):
             return []
         expected_sheet = sc.normalize_sheet_title(parent_path)
@@ -115,7 +119,7 @@ def _audit_tong_quan(path: str, data: Dict[str, Any], items: List[Dict[str, Any]
         if not has_sheet and sc.should_have_catalog(parent_path, index).include:
             return [("CẢNH BÁO", "THIEU_DANH_MUC", path, "", data.get("id", ""), "Thư mục", f"Thiếu bảng `{expected_sheet}`", "")]
         return []
-    if items and path != sc.ROOT_NAME:
+    if items and path != rname:
         has_tq = any(it["name"] == sc.TONG_QUAN_FOLDER and it["mimeType"] == sc.FOLDER_MIME for it in items)
         if not has_tq and not sc.is_excluded_catalog_folder(path):
             return [("GỢI Ý", "THIEU_TONG_QUAN", path, "", data.get("id", ""), "Thư mục", "Thư mục chưa có `[00] TỔNG QUAN`", "")]
@@ -128,12 +132,15 @@ def audit(
     check_structure: bool = True,
     vault_mode: Optional[str] = None,
     rules: Any = None,
+    *,
+    ctx: Optional[VaultContext] = None,
 ) -> List[Tuple[Any, ...]]:
     """Rà soát toàn bộ chỉ mục và trả về danh sách phát hiện `(mức độ, mã, đường dẫn cha, tên, id, loại, mô tả, đề xuất)`."""
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
     issues: List[Tuple[Any, ...]] = []
     eff_mode = vault_mode or sc.effective_vault_mode()
     if eff_mode == "auto":
-        eff_mode, _ = sc.detect_vault_layout(index, root_name=sc.ROOT_NAME)
+        eff_mode, _ = sc.detect_vault_layout(index, root_name=root_name)
     academic_mode = eff_mode != "general"
     custom_rules = rules
     if custom_rules is None and sc.has_custom_naming_rules():
@@ -159,11 +166,12 @@ def audit(
         issues.extend(_audit_duplicate_names(path, items))
         if academic_mode:
             issues.extend(_audit_subfolder_stts(path, data, items))
-            issues.extend(_audit_tong_quan(path, data, items, index))
+            issues.extend(_audit_tong_quan(path, data, items, index, root_name=root_name))
     return issues
 
 
-def build_report(issues, index, branch, min_sev):
+def build_report(issues, index, branch, min_sev, *, ctx: Optional[VaultContext] = None):
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
     sev_rank = sc.SEVERITY_ORDER
     shown = [i for i in issues if sev_rank[i[0]] <= sev_rank[min_sev]]
     total_items = sum(
@@ -180,7 +188,7 @@ def build_report(issues, index, branch, min_sev):
     lines = [
         "# BÁO CÁO KIỂM TRA QUY ƯỚC ĐẶT TÊN — CHUẨN V6", "",
         f"- **Thời gian:** {sc.today_vn()}",
-        f"- **Phạm vi:** `{branch or sc.ROOT_NAME}`" + ("" if branch else f" *(không tính vùng cách ly `{sc.QUARANTINE_FOLDER}`)*"),
+        f"- **Phạm vi:** `{branch or root_name}`" + ("" if branch else f" *(không tính vùng cách ly `{sc.QUARANTINE_FOLDER}`)*"),
         f"- **Tổng số mục đã rà soát:** `{sc.fmt_int(total_items)}`",
         f"- **Số mục có LỖI:** `{sc.fmt_int(len(bad_ids))}` (tỷ lệ đạt chuẩn ≈ **{100 - 100 * len(bad_ids) / max(total_items, 1):.2f}%**)",
         f"- **Tổng số phát hiện (từ mức {min_sev} trở lên):** `{sc.fmt_int(len(shown))}`", "",
@@ -190,14 +198,14 @@ def build_report(issues, index, branch, min_sev):
         sc.md_table(["Nhánh", "Số phát hiện"], [(f"`{k}`", sc.fmt_int(v)) for k, v in by_root.most_common()], ["l", "r"]), "",
         "## 3. Ví dụ tiêu biểu (tối đa 15 mục mỗi mã)", "",
     ]
-    per_code = defaultdict(list)
+    per_code: Dict[str, List[Tuple[Any, ...]]] = defaultdict(list)
     for i in shown:
         if len(per_code[i[1]]) < 15:
             per_code[i[1]].append(i)
     for (sev, code), _ in sorted(by_code.items(), key=lambda x: (sev_rank[x[0][0]], -x[1])):
         lines += [
             f"### `{code}` ({sev})", "",
-            sc.md_table(["Tên hiện tại", "Thư mục cha", "Mô tả", "Đề xuất an toàn"], [(f"`{i[3]}`" if i[3] else "—", f"`{i[2].replace(sc.ROOT_NAME + '/', '')}`", i[6], f"`{i[7]}`" if i[7] else "—") for i in per_code[code]]),
+            sc.md_table(["Tên hiện tại", "Thư mục cha", "Mô tả", "Đề xuất an toàn"], [(f"`{i[3]}`" if i[3] else "—", f"`{i[2].replace(root_name + '/', '')}`", i[6], f"`{i[7]}`" if i[7] else "—") for i in per_code[code]]),
             "",
         ]
     lines += ["---", "", "> Lỗi cơ học sửa an toàn bằng `--sua-an-toan --thuc-thi`."]
@@ -280,8 +288,9 @@ def main():
     args = ap.parse_args()
 
     index = sc.load_index()
+    root_name = VaultContext.active().name
     branch = sc.normalize_branch(args.nhanh)
-    if branch == sc.ROOT_NAME:
+    if branch == root_name:
         branch = None
 
     sc.log("Đang rà soát chỉ mục...")

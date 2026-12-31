@@ -134,7 +134,7 @@ def test_export_website_catalog_detects_drift_and_syncs_cleanly(tmp_path: Path) 
     # Inspect synchronized mcp-tools.json
     mcp_data = json.loads((repo / "website" / "data" / "mcp-tools.json").read_text(encoding="utf-8"))
     assert mcp_data["server_info"]["version"] == expected_ver
-    assert len(mcp_data["tools"]) == 53
+    assert len(mcp_data["tools"]) == 54
     assert len(mcp_data["resources"]) == 7
     assert len(mcp_data["resource_templates"]) == 4
     assert len(mcp_data["prompts"]) == 6

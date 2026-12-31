@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -14,10 +13,27 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from karius_academic_system import APP_NAME, __version__
 from karius_academic_system import core as sc
+from karius_academic_system.ai.mcp_audit import (
+    _MCP_AUDIT_SQL,
+    _PROGRESSIVE_BOOTSTRAP_NAMES,
+    MCP_CAPABILITY_POLICIES,
+    MCP_DOMAINS,
+    MCP_PROTOCOL_VERSION,
+    SUPPORTED_PROTOCOL_VERSIONS,
+    _is_mutating_mcp_target,
+    _record_mcp_audit,
+    _resolve_discovery_mode,
+    _resolve_mcp_policy,
+    _tool_domain,
+    get_mcp_security_status,
+    get_progressive_bootstrap_tools,
+    list_mcp_audit_log,
+    negotiate_protocol_version,
+)
 from karius_academic_system.ai.mcp_jobs import (
     _JOB_ID_RE,
     _MCP_PROGRESS_CALLBACK,
@@ -33,6 +49,15 @@ from karius_academic_system.ai.mcp_jobs import (
     get_active_progress_token,
     get_job_runner,
 )
+from karius_academic_system.ai.mcp_protocol import (
+    McpClientCapabilities,
+    McpProtocolSession,
+    build_elicitation_request,
+    build_sampling_request,
+    invoke_client_elicitation,
+    invoke_client_sampling,
+    parse_client_capabilities,
+)
 from karius_academic_system.ai.mcp_security import (
     _IPI_INVISIBLE_RE,
     _IPI_PATTERNS,
@@ -40,15 +65,10 @@ from karius_academic_system.ai.mcp_security import (
     fence_untrusted_content,
     scan_untrusted_content_ipi,
 )
-from karius_academic_system.ai.tools import TOOL_DOMAINS, execute_agent_tool, get_agent_tool_schemas
+from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.core.naming_rules import get_active_naming_rules
 
-MCP_PROTOCOL_VERSION = "2026-07-28"
-SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2024-11-05")
 MCP_DEFAULT_SERVER_NAME = "karius-academic-system"
-MCP_CAPABILITY_POLICIES = ("read_only", "scoped_write", "full_local")
-MCP_DOMAINS = ("core_vault_rag", "second_brain", "digitizer_studio", "file_studio", "naming_v8", "experience")
-_PROGRESSIVE_BOOTSTRAP_NAMES = ("kas_list_vaults", "kas_hybrid_search", "kas_vault_stats")
 MULTI_AGENT_WORKFLOW_PRESETS: Dict[str, Dict[str, Any]] = {
     "orchestrator_workers": {"title": "Orchestrator-Workers Parallel Synthesis", "stages": ["planner", "parallel_retrieval_workers", "citation_verifier", "matrix_synthesizer"], "guardrails": ["read_only_workers", "untrusted_vault_fencing", "page_level_citations"]},
     "review_swarm": {"title": "Adversarial Citation & Contradiction Review Swarm", "stages": ["evidence_collector", "contradiction_checker", "coverage_auditor", "final_editor"], "guardrails": ["zero_hallucination", "provenance_lock"]},
@@ -58,104 +78,10 @@ MULTI_AGENT_WORKFLOW_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 _CONTENT_RETURNING_MCP_TOOLS = frozenset({"kas_read_document_chunks", "kas_file_read", "kas_hybrid_search", "kas_search", "kas_vault_browse", "kas_brain_graphrag", "kas_brain_node_context", "kas_annotations_manage", "kas_experience_manage"})
 _TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations|note)/(?P<doc_uid>.+)$")
-_MCP_AUDIT_SQL = (
-    "CREATE TABLE IF NOT EXISTS mcp_audit_log (audit_id INTEGER PRIMARY KEY AUTOINCREMENT, ts_utc TEXT NOT NULL, "
-    "method TEXT NOT NULL, target TEXT NOT NULL, args_sha256 TEXT NOT NULL DEFAULT '', policy TEXT NOT NULL DEFAULT '', "
-    "decision TEXT NOT NULL DEFAULT 'allowed', ipi_flagged INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '');"
-    "CREATE INDEX IF NOT EXISTS idx_mcp_audit_ts ON mcp_audit_log(ts_utc DESC);"
-)
 
 
 def _jdump(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, indent=2)
-
-
-def _tool_domain(tool_name: str) -> str:
-    return next((dom for dom, specs in TOOL_DOMAINS.items() if any(str(t.get("name") or "") == tool_name for t in specs)), classify_mcp_tool_domain(tool_name))
-
-
-def get_progressive_bootstrap_tools(active_domains: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
-    all_schemas = get_agent_tool_schemas()
-    by_name = {str(t["name"]): t for t in all_schemas}
-    meta: Dict[str, Any] = {
-        "name": "kas_discover_tools",
-        "description": f"Khám phá và nạp động nhóm công cụ KAS theo miền ({', '.join(MCP_DOMAINS)}).",
-        "inputSchema": {"type": "object", "properties": {"domain": {"type": "string", "enum": list(MCP_DOMAINS)}, "intent": {"type": "string"}}, "required": ["domain"]},
-        "annotations": {"title": "Khám phá công cụ theo miền", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
-    }
-    selected: List[Dict[str, Any]] = [meta, *(by_name[b] for b in _PROGRESSIVE_BOOTSTRAP_NAMES if b in by_name)]
-    seen: Set[str] = {str(t["name"]) for t in selected}
-    if wanted := {str(d).strip() for d in (active_domains or []) if str(d).strip() in MCP_DOMAINS}:
-        selected.extend(t for t in all_schemas if str(t["name"]) not in seen and _tool_domain(str(t["name"])) in wanted)
-    return selected
-
-
-def _resolve_mcp_policy(policy: Optional[str], *, default_policy: str = "full_local") -> str:
-    raw = str(policy or os.environ.get("KAS_MCP_POLICY") or default_policy).strip().lower()
-    return raw if raw in MCP_CAPABILITY_POLICIES else default_policy
-
-
-def _resolve_discovery_mode(mode: Optional[str]) -> str:
-    return "progressive" if str(mode or os.environ.get("KAS_MCP_DISCOVERY_MODE") or "flat").strip().lower() == "progressive" else "flat"
-
-
-def _is_mutating_mcp_target(method: str, target: str) -> bool:
-    if method != "tools/call" or not target or target == "kas_discover_tools":
-        return False
-    return next((not bool((ts.get("annotations") or {}).get("readOnlyHint", False)) for ts in get_agent_tool_schemas() if str(ts.get("name") or "") == target), False)
-
-
-def _record_mcp_audit(method: str, target: str, args_obj: Any, *, policy: str, decision: str, ipi_flagged: bool = False, detail: str = "", is_mutating: Optional[bool] = None) -> None:
-    mutating = _is_mutating_mcp_target(method, target) if is_mutating is None else bool(is_mutating)
-    try:
-        digest = hashlib.sha256(json.dumps(args_obj, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:24]
-        with sc.StorageDB() as db, db._lock:
-            db._conn.executescript(_MCP_AUDIT_SQL)
-            db._conn.execute("INSERT INTO mcp_audit_log(ts_utc, method, target, args_sha256, policy, decision, ipi_flagged, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (sc.now_utc_iso(), method, target[:240], digest, policy, decision, int(bool(ipi_flagged)), detail[:400]))
-            db._conn.commit()
-    except Exception as exc:
-        print(f"[kas-mcp-audit] Warning: audit write failed for {method}:{target}: {exc}", file=sys.stderr)
-        if os.environ.get("KAS_MCP_AUDIT_STRICT") == "1" and decision == "allowed" and mutating:
-            raise
-
-
-def list_mcp_audit_log(*, limit: int = 100, decision: str = "", ipi_only: bool = False, method: str = "", db: Optional[Any] = None) -> Dict[str, Any]:
-    owns, conn_db = db is None, db if db is not None else sc.StorageDB()
-    try:
-        clauses, params = ["1=1"], []
-        for cond, val in (("decision = ?", decision.strip()), ("method = ?", method.strip())):
-            if val:
-                clauses.append(cond)
-                params.append(val)
-        if ipi_only:
-            clauses.append("ipi_flagged = 1")
-        sql = f"SELECT audit_id, ts_utc, method, target, args_sha256, policy, decision, ipi_flagged, detail FROM mcp_audit_log WHERE {' AND '.join(clauses)} ORDER BY audit_id DESC LIMIT ?"
-        with conn_db._lock:
-            conn_db._conn.executescript(_MCP_AUDIT_SQL)
-            rows = conn_db._conn.execute(sql, [*params, max(1, min(1000, int(limit or 100)))]).fetchall()
-            tot, den, ipi = (int(conn_db._conn.execute(q).fetchone()[0] or 0) for q in ("SELECT COUNT(*) FROM mcp_audit_log", "SELECT COUNT(*) FROM mcp_audit_log WHERE decision = 'denied'", "SELECT COUNT(*) FROM mcp_audit_log WHERE ipi_flagged = 1"))
-        return {"ok": True, "total": tot, "denied_count": den, "ipi_flagged_count": ipi, "count": len(rows), "entries": [dict(r) for r in rows]}
-    finally:
-        if owns:
-            conn_db.close()
-
-
-def get_mcp_security_status(*, policy: Optional[str] = None, discovery_mode: Optional[str] = None, db: Optional[Any] = None) -> Dict[str, Any]:
-    full_t, boot_t = get_agent_tool_schemas(), get_progressive_bootstrap_tools()
-    full_c, boot_c, aud = len(json.dumps(full_t, ensure_ascii=False)), len(json.dumps(boot_t, ensure_ascii=False)), list_mcp_audit_log(limit=10, db=db)
-    return {
-        "ok": True, "protocol_version": MCP_PROTOCOL_VERSION, "active_http_policy": _resolve_mcp_policy(policy, default_policy="read_only"),
-        "supported_policies": list(MCP_CAPABILITY_POLICIES), "discovery_mode": _resolve_discovery_mode(discovery_mode),
-        "supported_discovery_modes": ["flat", "progressive"], "domains": list(MCP_DOMAINS),
-        "full_tool_count": len(full_t), "bootstrap_tool_count": len(boot_t),
-        "progressive_token_reduction_pct": round(100.0 * (1.0 - (boot_c / max(1, full_c))), 2),
-        "content_fencing_enabled": True, "ipi_scanner_enabled": True,
-        "audit": {"total": aud["total"], "denied_count": aud["denied_count"], "ipi_flagged_count": aud["ipi_flagged_count"]},
-    }
-
-
-def negotiate_protocol_version(requested: Optional[str]) -> str:
-    return req if (req := str(requested or "").strip()) in SUPPORTED_PROTOCOL_VERSIONS else MCP_PROTOCOL_VERSION
 
 
 def _mcp_resources() -> List[Dict[str, Any]]:
@@ -362,9 +288,12 @@ def _handle_tools_call(params: Dict[str, Any], eff_policy: str, progress_sink: O
     return {**res, "security": sec_meta} if sec_meta is not None else res
 
 
-def _dispatch_mcp_method(method: str, params: Dict[str, Any], *, eff_policy: str, eff_mode: str, active_domains: Optional[Sequence[str]], progress_sink: Optional[Callable[[Dict[str, Any]], None]]) -> Tuple[bool, Optional[Dict[str, Any]]]:
+def _dispatch_mcp_method(method: str, params: Dict[str, Any], *, eff_policy: str, eff_mode: str, active_domains: Optional[Sequence[str]], progress_sink: Optional[Callable[[Dict[str, Any]], None]], session: Optional[McpProtocolSession] = None, transport: str = "stdio") -> Tuple[bool, Optional[Dict[str, Any]]]:
     if method == "initialize":
-        return True, {"protocolVersion": negotiate_protocol_version(params.get("protocolVersion")), "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS), "capabilities": {"tools": {"listChanged": True}, "resources": {"subscribe": False, "listChanged": False}, "prompts": {"listChanged": False}}, "serverInfo": {"name": MCP_DEFAULT_SERVER_NAME, "title": APP_NAME, "version": __version__}, "securityPolicy": {"policy": eff_policy, "discoveryMode": eff_mode, "contentFencing": True, "ipiScanner": True, "auditLog": True}}
+        client_caps = parse_client_capabilities(params, transport=transport)
+        if session is not None:
+            session.update_capabilities(client_caps)
+        return True, {"protocolVersion": negotiate_protocol_version(params.get("protocolVersion")), "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS), "capabilities": {"tools": {"listChanged": True}, "resources": {"subscribe": False, "listChanged": False}, "prompts": {"listChanged": False}}, "clientCapabilities": client_caps.to_dict(), "serverInfo": {"name": MCP_DEFAULT_SERVER_NAME, "title": APP_NAME, "version": __version__}, "securityPolicy": {"policy": eff_policy, "discoveryMode": eff_mode, "contentFencing": True, "ipiScanner": True, "auditLog": True, "samplingNegotiated": client_caps.sampling and transport != "http", "elicitationNegotiated": client_caps.elicitation and transport != "http"}}
     if method in {"notifications/initialized", "notifications/cancelled"}:
         return True, None
     if method == "ping":
@@ -391,14 +320,15 @@ def _dispatch_mcp_method(method: str, params: Dict[str, Any], *, eff_policy: str
     return False, None
 
 
-def handle_mcp_jsonrpc(request: Dict[str, Any], *, policy: Optional[str] = None, discovery_mode: Optional[str] = None, active_domains: Optional[Sequence[str]] = None, default_policy: str = "full_local", progress_sink: Optional[Callable[[Dict[str, Any]], None]] = None) -> Optional[Dict[str, Any]]:
+def handle_mcp_jsonrpc(request: Dict[str, Any], *, policy: Optional[str] = None, discovery_mode: Optional[str] = None, active_domains: Optional[Sequence[str]] = None, default_policy: str = "full_local", progress_sink: Optional[Callable[[Dict[str, Any]], None]] = None, session: Optional[McpProtocolSession] = None, transport: str = "stdio") -> Optional[Dict[str, Any]]:
     if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
         return _rpc_error(None, -32600, "Invalid Request: expected JSON-RPC 2.0 object")
     method, params = str(request.get("method") or ""), (request["params"] if isinstance(request.get("params"), dict) else {})
     req_id, is_notif = request.get("id"), "id" not in request
     eff_policy, eff_mode = _resolve_mcp_policy(policy, default_policy=default_policy), _resolve_discovery_mode(discovery_mode or (str(params["mode"]) if params.get("mode") else None))
+    eff_tr = session.transport if session is not None else transport
     try:
-        handled, result = _dispatch_mcp_method(method, params, eff_policy=eff_policy, eff_mode=eff_mode, active_domains=active_domains, progress_sink=progress_sink)
+        handled, result = _dispatch_mcp_method(method, params, eff_policy=eff_policy, eff_mode=eff_mode, active_domains=active_domains, progress_sink=progress_sink, session=session, transport=eff_tr)
         if not handled:
             return None if is_notif else _rpc_error(req_id, -32601, f"Method not found: {method}")
         return None if (result is None or is_notif) else {"jsonrpc": "2.0", "id": req_id, "result": result}
@@ -414,10 +344,10 @@ def handle_mcp_http(payload: Any, protocol_header: str = "", *, policy: Optional
     if isinstance(payload, list):
         if not payload:
             return 400, _rpc_error(None, -32600, "Invalid Request: empty JSON-RPC batch"), headers
-        resps = [r for it in payload if (r := handle_mcp_jsonrpc(it, policy=eff_policy, discovery_mode=discovery_mode, default_policy="read_only")) is not None]
+        resps = [r for it in payload if (r := handle_mcp_jsonrpc(it, policy=eff_policy, discovery_mode=discovery_mode, default_policy="read_only", transport="http")) is not None]
         return (200, resps, headers) if resps else (204, None, headers)
     if isinstance(payload, dict):
-        if (resp := handle_mcp_jsonrpc(payload, policy=eff_policy, discovery_mode=discovery_mode, default_policy="read_only")) is None:
+        if (resp := handle_mcp_jsonrpc(payload, policy=eff_policy, discovery_mode=discovery_mode, default_policy="read_only", transport="http")) is None:
             return 204, None, headers
         if isinstance(resp.get("result"), dict) and resp["result"].get("protocolVersion"):
             headers["MCP-Protocol-Version"] = str(resp["result"]["protocolVersion"])
@@ -615,9 +545,10 @@ def _read_stdio_frame(stdin: Any) -> Optional[Tuple[bytes, bool]]:
     return None
 
 
-def serve_mcp_stdio(*, policy: Optional[str] = None, discovery_mode: Optional[str] = None) -> int:
+def serve_mcp_stdio(*, policy: Optional[str] = None, discovery_mode: Optional[str] = None, enable_sampling: bool = True, enable_elicitation: bool = True) -> int:
     stdin, stdout, lock = sys.stdin.buffer, sys.stdout.buffer, threading.Lock()
     sess_policy, sess_mode = _resolve_mcp_policy(policy, default_policy="read_only"), _resolve_discovery_mode(discovery_mode)
+    proto_session = McpProtocolSession(transport="stdio", enable_sampling=enable_sampling, enable_elicitation=enable_elicitation)
     unlocked: List[str] = []
 
     def _write(msg: Dict[str, Any], framed: bool) -> None:
@@ -637,7 +568,7 @@ def serve_mcp_stdio(*, policy: Optional[str] = None, discovery_mode: Optional[st
         def _emit_prog(notif: Dict[str, Any], _f: bool = framed) -> None:
             _write(notif, framed=_f)
 
-        if (resp := handle_mcp_jsonrpc(req, policy=sess_policy, discovery_mode=sess_mode, active_domains=unlocked, default_policy="read_only", progress_sink=_emit_prog)) is not None:
+        if (resp := handle_mcp_jsonrpc(req, policy=sess_policy, discovery_mode=sess_mode, active_domains=unlocked, default_policy="read_only", progress_sink=_emit_prog, session=proto_session, transport="stdio")) is not None:
             if isinstance(res_obj := resp.get("result"), dict):
                 if (isinstance(res_obj.get("security"), dict) and res_obj["security"].get("ipi_suspected")) or any(isinstance(it, dict) and (it.get("security") or {}).get("ipi_suspected") for it in (res_obj.get("contents") or [])):
                     sess_policy = "read_only"
@@ -652,7 +583,7 @@ def _build_mcp_cli_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Máy chủ MCP 2026-07-28 cho KAS.")
     sub = ap.add_subparsers(dest="sub", required=True)
     specs: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {
-        "serve": [("--policy", {"choices": list(MCP_CAPABILITY_POLICIES), "default": None}), ("--progressive", {"action": "store_true"})],
+        "serve": [("--policy", {"choices": list(MCP_CAPABILITY_POLICIES), "default": None}), ("--progressive", {"action": "store_true"}), ("--discovery", {"choices": ["flat", "progressive"], "default": None})],
         "config": [("--client", {"choices": ["generic", "claude", "cursor", "antigravity", "antigravity-http", "http"], "default": "antigravity"}), ("--transport", {"choices": ["auto", "stdio", "http"], "default": "auto"}), ("--port", {"type": int, "default": 8765}), ("--vault", {"default": ""})],
         "install": [("--client", {"choices": ["antigravity", "antigravity_legacy", "antigravity-http", "cursor", "claude"], "default": "antigravity"}), ("--transport", {"choices": ["stdio", "http"], "default": "stdio"}), ("--port", {"type": int, "default": 8765}), ("--vault", {"default": ""}), ("--path", {"default": ""}), *((fl, {"action": "store_true"}) for fl in ("--all-antigravity", "--no-sync-legacy", "--no-backup", "--dry-run", "--json"))],
         "uninstall": [("--client", {"choices": ["antigravity", "antigravity_legacy", "cursor", "claude"], "default": "antigravity"}), ("--path", {"default": ""}), *((fl, {"action": "store_true"}) for fl in ("--no-backup", "--dry-run", "--json"))],
@@ -677,7 +608,8 @@ def _emit_cli(data: Dict[str, Any], as_json: bool, msg: str) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     args = _build_mcp_cli_parser().parse_args(argv)
     if args.sub == "serve":
-        return serve_mcp_stdio(policy=args.policy, discovery_mode="progressive" if args.progressive else None)
+        eff_disc = "progressive" if (args.progressive or args.discovery == "progressive") else (args.discovery or None)
+        return serve_mcp_stdio(policy=args.policy, discovery_mode=eff_disc)
     if args.sub == "config":
         print(_jdump(generate_mcp_client_config(client=args.client, http_port=args.port, transport=args.transport, vault=args.vault)))
         return 0
@@ -703,12 +635,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 __all__ = [
     "JOB_STATUSES", "JobCancelledError", "JobContext", "MCP_CAPABILITY_POLICIES", "MCP_DEFAULT_SERVER_NAME",
-    "MCP_DOMAINS", "MCP_PROTOCOL_VERSION", "MULTI_AGENT_WORKFLOW_PRESETS", "ResumableLocalJobRunner",
-    "SUPPORTED_PROTOCOL_VERSIONS", "_IPI_INVISIBLE_RE", "_IPI_PATTERNS", "_JOB_ID_RE", "_MCP_PROGRESS_CALLBACK",
-    "_MCP_PROGRESS_TOKEN", "_ProgressFn", "_utc_iso_now", "build_progress_notification", "classify_mcp_tool_domain",
+    "MCP_DOMAINS", "MCP_PROTOCOL_VERSION", "MULTI_AGENT_WORKFLOW_PRESETS", "McpClientCapabilities",
+    "McpProtocolSession", "ResumableLocalJobRunner",
+    "SUPPORTED_PROTOCOL_VERSIONS", "_IPI_INVISIBLE_RE", "_IPI_PATTERNS", "_JOB_ID_RE", "_MCP_AUDIT_SQL",
+    "_MCP_PROGRESS_CALLBACK", "_MCP_PROGRESS_TOKEN", "_PROGRESSIVE_BOOTSTRAP_NAMES", "_ProgressFn",
+    "_is_mutating_mcp_target", "_record_mcp_audit", "_resolve_discovery_mode", "_resolve_mcp_policy",
+    "_tool_domain", "_utc_iso_now", "build_elicitation_request", "build_progress_notification",
+    "build_sampling_request", "classify_mcp_tool_domain",
     "emit_mcp_progress", "fence_untrusted_content", "generate_mcp_client_config", "get_active_progress_token",
     "get_job_runner", "get_mcp_client_paths", "get_mcp_client_status", "get_mcp_security_status",
     "get_progressive_bootstrap_tools", "handle_mcp_http", "handle_mcp_jsonrpc", "install_mcp_client",
-    "list_mcp_audit_log", "main", "negotiate_protocol_version", "scan_untrusted_content_ipi",
+    "invoke_client_elicitation", "invoke_client_sampling",
+    "list_mcp_audit_log", "main", "negotiate_protocol_version", "parse_client_capabilities",
+    "scan_untrusted_content_ipi",
     "serve_mcp_stdio", "uninstall_mcp_client", "verify_mcp_connection",
 ]

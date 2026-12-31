@@ -59,12 +59,17 @@ SESSION_TTL_SECONDS = 3600.0
 class _HttpSessionState:
     """Mutable per-session state for Streamable HTTP supporting persistent IPI auto-downgrade."""
 
-    def __init__(self, session_id: str, policy: str, discovery_mode: str) -> None:
+    def __init__(
+        self, session_id: str, policy: str, discovery_mode: str, *, enable_sampling: bool = True, enable_elicitation: bool = True
+    ) -> None:
         self.session_id = session_id
         self.policy = policy
         self.discovery_mode = discovery_mode
         self.unlocked_domains: List[str] = []
         self.downgraded_by_ipi = False
+        self.protocol_session = kas_mcp.McpProtocolSession(
+            transport="http", enable_sampling=enable_sampling, enable_elicitation=enable_elicitation
+        )
         self.last_seen: float = time.monotonic()
 
 
@@ -107,6 +112,8 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
         allowed_origins: Set[str],
         max_sessions: int,
         session_ttl_seconds: float,
+        enable_sampling: bool = True,
+        enable_elicitation: bool = True,
     ) -> None:
         self.eff_token = bearer_token
         self.eff_policy = default_policy
@@ -114,6 +121,8 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
         self.eff_origins = allowed_origins
         self.eff_max_sessions = max_sessions
         self.eff_session_ttl = session_ttl_seconds
+        self.eff_enable_sampling = bool(enable_sampling)
+        self.eff_enable_elicitation = bool(enable_elicitation)
         self.sessions: OrderedDict[str, _HttpSessionState] = OrderedDict()
         self.sessions_lock = threading.Lock()
         super().__init__(server_address, _KasMcpHttpHandler)
@@ -137,7 +146,10 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
             while len(self.sessions) >= self.eff_max_sessions:
                 self.sessions.popitem(last=False)
             new_sid = f"mcp_{secrets.token_hex(16)}"
-            session = _HttpSessionState(new_sid, self.eff_policy, self.eff_mode)
+            session = _HttpSessionState(
+                new_sid, self.eff_policy, self.eff_mode,
+                enable_sampling=self.eff_enable_sampling, enable_elicitation=self.eff_enable_elicitation,
+            )
             session.last_seen = now
             self.sessions[new_sid] = session
             return session
@@ -251,7 +263,15 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
         with self.server.sessions_lock:
             self.server.evict_expired_sessions(time.monotonic())
             active = len(self.server.sessions)
-        self._send_json(HTTPStatus.OK, {"ok": True, "server": "karius-academic-system-python-hub", "protocolVersion": kas_mcp.MCP_PROTOCOL_VERSION, "default_policy": self.server.eff_policy, "active_sessions": active})
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "ok": True, "server": "karius-academic-system-python-hub",
+                "protocolVersion": kas_mcp.MCP_PROTOCOL_VERSION, "default_policy": self.server.eff_policy,
+                "discovery_mode": self.server.eff_mode, "enable_sampling": self.server.eff_enable_sampling,
+                "enable_elicitation": self.server.eff_enable_elicitation, "active_sessions": active,
+            },
+        )
 
     def do_DELETE(self) -> None:  # noqa: N802
         if urlparse(self.path).path != "/mcp":
@@ -285,6 +305,7 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
         resp = kas_mcp.handle_mcp_jsonrpc(
             payload, policy=session.policy, discovery_mode=session.discovery_mode,
             active_domains=session.unlocked_domains, default_policy="read_only", progress_sink=progress_events.append,
+            session=session.protocol_session, transport="http",
         )
         _update_session_from_response(session, resp)
         extra = {"Mcp-Session-Id": session.session_id, "X-KAS-MCP-Policy": session.policy}
@@ -309,6 +330,8 @@ def create_streamable_http_server(
     allowed_origins: Optional[Set[str]] = None,
     max_sessions: int = MAX_HTTP_SESSIONS,
     session_ttl_seconds: float = SESSION_TTL_SECONDS,
+    enable_sampling: bool = True,
+    enable_elicitation: bool = True,
 ) -> Tuple[ThreadingHTTPServer, str]:
     """Create a stdlib-only MCP 2026-07-28 Streamable HTTP server bound to loopback."""
     eff_token = (bearer_token or "").strip() or secrets.token_urlsafe(24)
@@ -320,6 +343,8 @@ def create_streamable_http_server(
         allowed_origins=set(allowed_origins) if allowed_origins is not None else set(DEFAULT_ALLOWED_ORIGINS),
         max_sessions=max(1, int(max_sessions)),
         session_ttl_seconds=max(0.0, float(session_ttl_seconds)),
+        enable_sampling=enable_sampling,
+        enable_elicitation=enable_elicitation,
     )
     return httpd, eff_token
 
@@ -336,6 +361,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--token", default="")
     p_serve.add_argument("--policy", choices=list(kas_mcp.MCP_CAPABILITY_POLICIES), default="read_only")
     p_serve.add_argument("--progressive", action="store_true")
+    p_serve.add_argument("--discovery", choices=["flat", "progressive"], default="")
+    p_serve.add_argument("--sampling", action=argparse.BooleanOptionalAction, default=True)
+    p_serve.add_argument("--elicitation", action=argparse.BooleanOptionalAction, default=True)
     p_serve.add_argument("--vault", "--kho", dest="vault", default="")
     return ap
 
@@ -344,14 +372,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "serve":
         _select_active_vault(args.vault)
-        discovery = "progressive" if args.progressive else "full"
+        discovery = "progressive" if (args.progressive or args.discovery == "progressive") else "full"
         if args.http:
             token = (args.token or os.environ.get("KAS_MCP_TOKEN") or "").strip()
-            httpd, eff_token = create_streamable_http_server(host=args.host, port=args.port, bearer_token=token, default_policy=args.policy, discovery_mode=discovery)
+            httpd, eff_token = create_streamable_http_server(
+                host=args.host, port=args.port, bearer_token=token, default_policy=args.policy, discovery_mode=discovery,
+                enable_sampling=bool(args.sampling), enable_elicitation=bool(args.elicitation),
+            )
             raw_host, actual_port = httpd.server_address[:2]
             actual_host = raw_host.decode("ascii", errors="replace") if isinstance(raw_host, bytes) else str(raw_host)
             token_note = "(from env/flag)" if token else f"(ephemeral: {eff_token[:6]}...)"
-            print(f"[kas-mcp-hub] Streamable HTTP MCP 2026-07-28 listening on http://{actual_host}:{actual_port}/mcp | policy={args.policy} | token={token_note}", file=sys.stderr, flush=True)
+            print(f"[kas-mcp-hub] Streamable HTTP MCP 2026-07-28 listening on http://{actual_host}:{actual_port}/mcp | policy={args.policy} | discovery={discovery} | token={token_note}", file=sys.stderr, flush=True)
             try:
                 httpd.serve_forever()
             except KeyboardInterrupt:
@@ -359,7 +390,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             finally:
                 httpd.server_close()
             return 0
-        return int(kas_mcp.serve_mcp_stdio(policy=args.policy, discovery_mode=discovery))
+        return int(
+            kas_mcp.serve_mcp_stdio(
+                policy=args.policy, discovery_mode=discovery,
+                enable_sampling=bool(args.sampling), enable_elicitation=bool(args.elicitation),
+            )
+        )
     return 0
 
 

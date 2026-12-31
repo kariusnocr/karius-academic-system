@@ -17,6 +17,41 @@ def _str_list(val: Any) -> List[str]:
     return []
 
 
+def _handle_draft_action(store: Any, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    if action == "list_drafts":
+        drafts = store.list_drafts()
+        return {"ok": True, "count": len(drafts), "drafts": drafts}
+    if action == "propose_draft":
+        title = str(args.get("title") or "").strip()
+        body = str(args.get("body") or "").strip()
+        if not title or not body:
+            return {"ok": False, "error": "Cần cung cấp `title` và `body` khi đề xuất bản nháp kinh nghiệm."}
+        raw_conf = args.get("confidence")
+        conf_val = float(raw_conf) if raw_conf is not None else 0.75
+        try:
+            return store.propose_draft(
+                title=title,
+                category=str(args.get("category") or "decisions").strip(),
+                body=body,
+                tags=_str_list(args.get("tags")),
+                source=str(args.get("source") or "").strip(),
+                confidence=conf_val,
+            )
+        except ValueError as exc:
+            msg = str(exc)
+            return {"ok": False, "blocked": ("ipi" in msg.lower() or "secret" in msg.lower()), "error": msg}
+    did = str(args.get("draft_id") or args.get("record_id") or "").strip()
+    if not did:
+        return {"ok": False, "error": f"Thiếu tham số `draft_id` cho hành động `{action}`."}
+    try:
+        if action == "approve_draft":
+            return store.approve_draft(did)
+        return store.reject_draft(did)
+    except (KeyError, ValueError) as exc:
+        msg = str(exc)
+        return {"ok": False, "blocked": "ipi" in msg.lower(), "error": msg}
+
+
 def _tool_experience_manage(args: Dict[str, Any]) -> Dict[str, Any]:
     from karius_academic_system.ops.experience_store import ExperienceStore
 
@@ -88,23 +123,41 @@ def _tool_experience_manage(args: Dict[str, Any]) -> Dict[str, Any]:
         out_p = _resolve_tool_path(raw_out)
         return store.export_bundle(out_p)
 
+    if action in {"propose_draft", "list_drafts", "approve_draft", "reject_draft"}:
+        return _handle_draft_action(store, action, args)
+
     return {
         "ok": False,
-        "error": f"Hành động không hợp lệ: `{action}`. Hợp lệ: init, add, get, list, search, sync, export.",
+        "error": (
+            f"Hành động không hợp lệ: `{action}`. Hợp lệ: init, add, get, list, search, sync, export, "
+            "propose_draft, list_drafts, approve_draft, reject_draft."
+        ),
     }
 
 
 TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_experience_manage",
-        "description": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak (`init`, `add`, `get`, `list`, `search`, `sync` mặc định `dry_run=true`, `export`). Cho phép đọc/tra cứu ở chế độ `read_only`, ghi/đồng bộ thực yêu cầu chính sách ghi.",
+        "description": "Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak (`init`, `add`, `get`, `list`, `search`, `sync` mặc định `dry_run=true`, `export`, `propose_draft`, `list_drafts`, `approve_draft`, `reject_draft`). Cho phép đọc/tra cứu ở chế độ `read_only`, ghi/đồng bộ thực yêu cầu chính sách ghi.",
         "annotations": _ann("Quản lý Kho Kinh nghiệm Tích lũy Zero-Leak", read_only=False, destructive=False, idempotent=False),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["init", "add", "get", "list", "search", "sync", "export"],
+                    "enum": [
+                        "init",
+                        "add",
+                        "get",
+                        "list",
+                        "search",
+                        "sync",
+                        "export",
+                        "propose_draft",
+                        "list_drafts",
+                        "approve_draft",
+                        "reject_draft",
+                    ],
                     "default": "list",
                 },
                 "category": {
@@ -113,6 +166,8 @@ TOOLS: List[Dict[str, Any]] = [
                     "default": "decisions",
                 },
                 "record_id": {"type": "string", "default": ""},
+                "draft_id": {"type": "string", "default": ""},
+                "source": {"type": "string", "default": ""},
                 "title": {"type": "string", "default": ""},
                 "body": {"type": "string", "default": ""},
                 "query": {"type": "string", "default": ""},

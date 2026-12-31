@@ -16,7 +16,7 @@ class CloudBackendsPlugin(KasPlugin):
     """Plugin cung cấp trình điều khiển lưu trữ đám mây mở rộng: WebDAV, S3, Cloudflare R2 và rclone."""
 
     name: str = "kas-cloud-backends"
-    version: str = "1.0.0"
+    version: str = "1.1.0"
     description: str = (
         "Extended pure-Python cloud storage backends (WebDAV/Nextcloud RFC 4918, "
         "S3/Cloudflare R2/MinIO SigV4, rclone adapter) for Karius Academic System."

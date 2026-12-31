@@ -1,4 +1,4 @@
-"""Miền công cụ `digitizer_studio` (13 công cụ): OCR, HTR, ASR, Formula OMML, IR Translation, Academic Visuals, Builder & Pipeline."""
+"""Miền công cụ `digitizer_studio` (14 công cụ): OCR, HTR, ASR, Formula OMML, IR Translation, Academic Visuals, Web Research & Pipeline."""
 
 from __future__ import annotations
 
@@ -8,6 +8,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from karius_academic_system.ai.tool_domains._shared import _ann, _resolve_tool_path
+from karius_academic_system.ai.tool_domains._studio_web_handlers import (
+    _tool_web_research,
+    apply_token_budget_if_requested,
+    maybe_handle_preflight,
+)
 
 DOMAIN_NAME = "digitizer_studio"
 
@@ -71,16 +76,31 @@ def _tool_studio_htr(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_studio_transcribe(args: Dict[str, Any]) -> Dict[str, Any]:
-    from karius_academic_system.studio.audio.transcriber import transcribe_audio_file
+    from karius_academic_system.studio.audio.profiles import resolve_audio_genre_profile
+    from karius_academic_system.studio.audio.transcriber import transcribe_audio_file, transcribe_audio_with_profile
 
     src = _resolve_tool_path(str(args["source_path"]))
-    doc, tr = transcribe_audio_file(
-        src,
-        engine=str(args.get("engine") or "auto"),
-        language=str(args.get("language") or "vi") or None,
-        diarize=bool(args.get("diarize", True)),
-    )
-    return {"ok": True, "doc_id": doc.doc_id, "transcription": tr.to_dict(), "preview": doc.plain_text()[:1500]}
+    pf_resp, pf_opts = maybe_handle_preflight(src, args)
+    if pf_resp is not None:
+        return apply_token_budget_if_requested(pf_resp, args, uri_prefix="kas://studio/transcribe")
+    genre = str(args.get("genre") or pf_opts.get("audio_genre") or "").strip()
+    verbatim_arg = args.get("verbatim")
+    if genre or verbatim_arg is not None:
+        prof = resolve_audio_genre_profile(
+            genre or "lecture",
+            language=str(args.get("language") or "auto"),
+            verbatim=bool(verbatim_arg) if verbatim_arg is not None else None,
+            anonymize_pii=bool(pf_opts.get("anonymize_pii", False)) or None,
+            restore_archival_audio=bool(pf_opts.get("restore_archival", False)) or None,
+        )
+        doc, tr = transcribe_audio_with_profile(src, prof, engine=str(args.get("engine") or "auto"))
+    else:
+        doc, tr = transcribe_audio_file(
+            src, engine=str(args.get("engine") or "auto"),
+            language=str(args.get("language") or "vi") or None, diarize=bool(args.get("diarize", True)),
+        )
+    out = {"ok": True, "doc_id": doc.doc_id, "transcription": tr.to_dict(), "preview": doc.plain_text()[:1500]}
+    return apply_token_budget_if_requested(out, args, uri_prefix=f"kas://studio/transcribe/{doc.doc_id}")
 
 
 def _tool_studio_build_document(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -107,8 +127,11 @@ def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
         return ctrl
     raw_src = str(args["source_path"]).strip()
     force_mode = str(args.get("mode") or "auto")
-    out_dir = _resolve_tool_path(str(args["output_dir"]))
     resolved_src: Any = raw_src if is_web_url(raw_src) else _resolve_tool_path(raw_src)
+    pf_resp, pf_opts = maybe_handle_preflight(resolved_src, args)
+    if pf_resp is not None:
+        return apply_token_budget_if_requested(pf_resp, args, uri_prefix="kas://studio/pipeline")
+    out_dir = _resolve_tool_path(str(args["output_dir"]))
 
     def _run_pipeline(job_ctx: Optional[JobContext] = None) -> Dict[str, Any]:
         def _tick(pct: float, msg: str, partial: Optional[Dict[str, Any]] = None) -> None:
@@ -119,7 +142,7 @@ def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
                 _emit_progress(pct, 100.0, msg)
 
         _tick(10.0, f"Starting Digitizer Studio pipeline ({force_mode})", {"stage": "init", "mode": force_mode})
-        fmts = list(args.get("formats") or ["docx", "pdf", "md"])
+        fmts = list(args.get("formats") or pf_opts.get("formats") or ["docx", "pdf", "md"])
         _tick(40.0, "Executing Digitizer Studio ingest, clean, QA & export", {"stage": "pipeline", "formats": fmts})
         res = run_studio_pipeline(
             resolved_src, out_dir, formats=fmts, title=str(args.get("title") or ""),
@@ -128,7 +151,7 @@ def _tool_studio_pipeline(args: Dict[str, Any]) -> Dict[str, Any]:
             allow_private_hosts=bool(args.get("allow_private_hosts", False)),
         )
         _tick(100.0, "Digitizer Studio pipeline completed", {"stage": "done"})
-        return {"ok": True, "result": res.to_dict()}
+        return apply_token_budget_if_requested({"ok": True, "result": res.to_dict()}, args, uri_prefix="kas://studio/pipeline")
 
     if bool(args.get("async_mode", False)):
         job = get_job_runner().submit(
@@ -324,6 +347,11 @@ def _tool_studio_translate(args: Dict[str, Any]) -> Dict[str, Any]:
 
     if raw_src := str(args.get("source_path") or "").strip():
         src_p = _resolve_tool_path(raw_src)
+        pf_resp, pf_opts = maybe_handle_preflight(src_p, args)
+        if pf_resp is not None:
+            return apply_token_budget_if_requested(pf_resp, args, uri_prefix="kas://studio/translate")
+        if pf_opts.get("translation_mode") and not args.get("mode"):
+            mode = str(pf_opts["translation_mode"])
         doc = CanonicalDocument.load(src_p) if src_p.suffix.lower() == ".json" else ingest_to_canonical(src_p, title=str(args.get("title") or ""))[0]
     elif raw_txt := str(args.get("text") or "").strip():
         doc = CanonicalDocument.from_markdown(raw_txt, title=str(args.get("title") or "Translation"))
@@ -355,17 +383,14 @@ def _tool_studio_translate(args: Dict[str, Any]) -> Dict[str, Any]:
     if raw_out := str(args.get("output_path") or "").strip():
         built = export_document(out_doc, _resolve_tool_path(raw_out), fmt=str(args.get("format") or "auto"))
         out_path_str = str(built)
-    return {
-        "ok": True,
-        "backend": backend_name,
-        "mode": mode,
-        "source_lang": src_lang,
-        "target_lang": tgt_lang,
-        "doc_id": out_doc.doc_id,
-        "output_path": out_path_str,
-        "translated_text": out_doc.plain_text(),
-        "qa": qa.to_dict(),
-    }
+    return apply_token_budget_if_requested(
+        {
+            "ok": True, "backend": backend_name, "mode": mode, "source_lang": src_lang, "target_lang": tgt_lang,
+            "doc_id": out_doc.doc_id, "output_path": out_path_str, "translated_text": out_doc.plain_text(), "qa": qa.to_dict(),
+        },
+        args,
+        uri_prefix=f"kas://studio/translate/{out_doc.doc_id}",
+    )
 
 
 def _tool_studio_visuals(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -434,6 +459,12 @@ TOOLS: List[Dict[str, Any]] = [
                 "engine": {"type": "string", "default": "auto"},
                 "language": {"type": "string", "default": "vi"},
                 "diarize": {"type": "boolean", "default": True},
+                "genre": {"type": "string", "default": ""},
+                "verbatim": {"type": "boolean"},
+                "preflight_only": {"type": "boolean", "default": False},
+                "preflight_answers": {"description": "Dict hoặc chuỗi rút gọn (VD 'OK', '1A 2B')"},
+                "verbosity": {"type": "string", "enum": ["compact", "standard", "full"]},
+                "max_context_tokens": {"type": "integer"},
             },
             "required": ["source_path"],
         },
@@ -476,6 +507,12 @@ TOOLS: List[Dict[str, Any]] = [
                 "async_mode": {"type": "boolean", "default": False},
                 "job_id": {"type": "string", "default": ""},
                 "cancel_job_id": {"type": "string", "default": ""},
+                "genre": {"type": "string", "default": ""},
+                "verbatim": {"type": "boolean"},
+                "preflight_only": {"type": "boolean", "default": False},
+                "preflight_answers": {"description": "Dict hoặc chuỗi rút gọn (VD 'OK', '1A 2D 3A,B')"},
+                "verbosity": {"type": "string", "enum": ["compact", "standard", "full"]},
+                "max_context_tokens": {"type": "integer"},
             },
         },
         "handler": _tool_studio_pipeline,
@@ -591,6 +628,12 @@ TOOLS: List[Dict[str, Any]] = [
                 "api_key": {"type": "string", "default": ""},
                 "base_url": {"type": "string", "default": "https://api.openai.com/v1"},
                 "allow_cloud_egress": {"type": "boolean", "default": False},
+                "genre": {"type": "string", "default": ""},
+                "verbatim": {"type": "boolean"},
+                "preflight_only": {"type": "boolean", "default": False},
+                "preflight_answers": {"description": "Dict hoặc chuỗi rút gọn"},
+                "verbosity": {"type": "string", "enum": ["compact", "standard", "full"]},
+                "max_context_tokens": {"type": "integer"},
             },
         },
         "handler": _tool_studio_translate,
@@ -613,6 +656,37 @@ TOOLS: List[Dict[str, Any]] = [
             "required": ["visual_type", "spec"],
         },
         "handler": _tool_studio_visuals,
+    },
+    {
+        "name": "kas_web_research",
+        "description": "Duyệt web học thuật phân tầng W0/W1 (/llms.txt, outline -> read_section -> follow_link -> search_in_page -> save_to_vault) và tìm kiếm API OpenAlex/arXiv/Crossref/Europe PMC/Wikipedia kèm chống Redirect-SSRF, lọc Hidden-DOM IPI, cache SQLite & tối ưu token.",
+        "annotations": _ann("Nghiên cứu Web & Học thuật phân tầng (W0/W1)", read_only=True, destructive=False, idempotent=True, open_world=True),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["outline", "read_section", "follow_link", "search_in_page", "save_to_vault", "search_academic"], "default": "outline"},
+                "url": {"type": "string", "default": ""},
+                "query": {"type": "string", "default": ""},
+                "focus_query": {"type": "string", "default": ""},
+                "section_id": {"type": "string", "default": ""},
+                "link_id": {"type": "string", "default": ""},
+                "output_path": {"type": "string", "default": ""},
+                "providers": {"type": "array", "items": {"type": "string"}, "default": ["openalex", "arxiv"]},
+                "limit": {"type": "integer", "default": 10},
+                "allow_web_egress": {"type": "boolean", "default": False},
+                "allow_private_hosts": {"type": "boolean", "default": False},
+                "respect_robots": {"type": "boolean", "default": True},
+                "prefer_llms_txt": {"type": "boolean", "default": True},
+                "use_cache": {"type": "boolean", "default": True},
+                "allowed_domains": {"type": "array", "items": {"type": "string"}},
+                "denied_domains": {"type": "array", "items": {"type": "string"}},
+                "max_tokens": {"type": "integer", "default": 2000},
+                "verbosity": {"type": "string", "enum": ["compact", "standard", "full"], "default": "compact"},
+                "max_context_tokens": {"type": "integer", "default": 4000},
+                "offline_only": {"type": "boolean", "default": False},
+            },
+        },
+        "handler": _tool_web_research,
     },
 ]
 

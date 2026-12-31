@@ -71,7 +71,7 @@ def _mtime_iso(path: Path) -> str:
 
 def _db_root_name(db: sc.StorageDB, fallback: str) -> str:
     row = db._conn.execute("SELECT path FROM folders WHERE depth = 0 LIMIT 1").fetchone()
-    return str(row["path"]) if row and row["path"] else (fallback or sc.ROOT_NAME or "vault")
+    return str(row["path"]) if row and row["path"] else (fallback or VaultContext.active().name or "vault")
 
 
 def _local_item_dict(root: Path, target: Path) -> Dict[str, Any]:
@@ -163,7 +163,7 @@ def create_folder(parent_rel_path: str, name: str, *, ctx: Optional[VaultContext
         norm = normalize_rel_path(parent_rel_path, root_name=db_root)
         full_p = f"{db_root}/{norm}" if norm else db_root
         row = db._conn.execute("SELECT id FROM folders WHERE path = ?", (full_p,)).fetchone()
-        parent_id = row["id"] if row else (eff_ctx.root if ctx is not None else sc.ROOT_ID)
+        parent_id = row["id"] if row else eff_ctx.root_id
     new_id = drv.mkdir(clean_name, parent_id)
     with eff_ctx.ensure_db() as db:
         db.upsert_item_delta({"id": new_id, "name": clean_name, "mimeType": sc.FOLDER_MIME, "modifiedTime": sc.now_utc_iso()}, full_p)

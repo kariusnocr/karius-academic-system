@@ -45,9 +45,10 @@ from karius_academic_system.store.schema_v1_v9 import (
 )
 from karius_academic_system.store.search_repo import SearchRepo
 from karius_academic_system.store.sqlite_core import SQLiteCore
+from karius_academic_system.store.web_cache_repo import WebCacheRepoMixin
 
 
-class StorageDB(SQLiteCore):
+class StorageDB(WebCacheRepoMixin, SQLiteCore):
     """Unified SQLite WAL + FTS5 storage facade preserving 100% of public method signatures."""
 
     def __init__(self, path: Optional[Path] = None) -> None:
@@ -219,7 +220,7 @@ class StorageDB(SQLiteCore):
 
 
 __all__ = [
-    "CHUNK_TARGET_CHARS", "Index", "MAX_CHUNKS_PER_DOC", "SCHEMA_VERSION", "StorageDB",
+    "CHUNK_TARGET_CHARS", "Index", "MAX_CHUNKS_PER_DOC", "SCHEMA_VERSION", "StorageDB", "WebCacheRepoMixin",
     "_CHUNKS_FTS5_SQL", "_FTS5_SCHEMA_SQL", "_FTS_FALLBACK_SCHEMA_SQL",
     "_NOTES_FTS5_SQL", "_NOTES_FTS_FALLBACK_SQL", "_SCHEMA_SQL", "_SCHEMA_V2_SQL",
     "_SCHEMA_V3_SQL", "_SCHEMA_V4_SQL", "_SCHEMA_V5_SQL", "_SCHEMA_V6_SQL",

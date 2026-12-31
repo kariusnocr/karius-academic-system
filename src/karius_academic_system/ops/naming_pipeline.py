@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Protocol, Sequence, Set
 
 from karius_academic_system import core as sc
 from karius_academic_system.ai.naming_ai import AINamingResult, NamingContext, load_ai_config, suggest_name_with_ai
+from karius_academic_system.core.context import VaultContext
 from karius_academic_system.core.models import UndoAction
 from karius_academic_system.core.naming_rules import (
     CATALOG_NAMING_PROFILES,
@@ -455,7 +456,7 @@ def plan_batch_naming(
             items_out.append(res)
 
     return {
-        "ok": True, "preset": active_rules.preset, "catalog_profile": cat_prof, "branch": norm_branch or sc.ROOT_NAME,
+        "ok": True, "preset": active_rules.preset, "catalog_profile": cat_prof, "branch": norm_branch or VaultContext.active().name,
         "summary": {
             "scanned": scanned, "planned_items": len(items_out), "changed_count": changed_count,
             "unchanged_count": len(items_out) - changed_count, "needs_review_count": needs_review_count,

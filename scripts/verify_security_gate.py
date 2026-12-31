@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Automated Security, Architecture Fitness, License, Privacy & Contract Parity Gate for KAS.
 
-Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-006):
+Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-007):
 1. AST 7-Layer Acyclic Import DAG Check (`check_layer_dag`) — zero forbidden upward imports.
-2. File LOC Ceiling Check (`check_file_loc_ceiling`) — 0 files in `src/karius_academic_system/` > 850 LOC.
-3. Zero-AGPL/GPL Dependency Check (`check_zero_copyleft_deps`) — blocks `pymupdf`, `surya`, `surya-ocr`, `texify`,
+2. File LOC Ceiling Check (`check_file_loc_ceiling`) — 0 files in `src/karius_academic_system/` > 700 LOC.
+3. Zero Mutable `sc.*` Global Reads (`check_zero_mutable_sc_globals`) — 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads outside `core/config.py`.
+4. Zero-AGPL/GPL Dependency Check (`check_zero_copyleft_deps`) — blocks `pymupdf`, `surya`, `surya-ocr`, `texify`,
    and strong copyleft licenses in `pyproject.toml` and `plugins/*/pyproject.toml`.
-4. Zero hardcoded secrets, API keys, blocked Drive Folder IDs, or forbidden retired paths.
-5. Complete Dual-Track Licensing files (`LICENSE`, `digitizer_ssot/LICENSE`, `digitizer_ssot/LICENSE-NOTICE.md`,
+5. Zero hardcoded secrets, API keys, blocked Drive Folder IDs, or forbidden retired paths.
+6. Complete Dual-Track Licensing files (`LICENSE`, `digitizer_ssot/LICENSE`, `digitizer_ssot/LICENSE-NOTICE.md`,
    `THIRD_PARTY_NOTICES.md`) and MCP 2026-07-28 3-layer security invariants.
-6. Active Version & Contract Parity across canonical artifacts.
+7. Active Version & Contract Parity across canonical artifacts.
 """
 
 from __future__ import annotations
@@ -25,7 +26,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MAX_LOC = 850
+DEFAULT_MAX_LOC = 700
+MUTABLE_SC_GLOBALS = frozenset({"ROOT_NAME", "ROOT_ID", "CONFIG", "VAULT_SOURCE_KIND", "VAULT_ROOT", "VAULT_SLUG"})
 
 SECRET_PATTERNS = [
     ("OpenAI key", re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}\b")),
@@ -243,7 +245,7 @@ def check_layer_dag(root: Path = ROOT) -> List[str]:
 
 
 def check_file_loc_ceiling(root: Path = ROOT, *, max_loc: int = DEFAULT_MAX_LOC) -> List[str]:
-    """Check B: Assert 0 Python files in `src/karius_academic_system/` exceed `max_loc` (default 850 LOC)."""
+    """Check B: Assert 0 Python files in `src/karius_academic_system/` exceed `max_loc` (default 700 LOC)."""
     pkg_root = root / "src" / "karius_academic_system"
     if not pkg_root.is_dir():
         return []
@@ -255,6 +257,45 @@ def check_file_loc_ceiling(root: Path = ROOT, *, max_loc: int = DEFAULT_MAX_LOC)
         if loc > max_loc:
             rel = py_file.relative_to(root).as_posix()
             errors.append(f"[LOC_CEILING] {rel} has {loc} LOC (exceeds <= {max_loc} LOC ceiling)")
+    return errors
+
+
+def check_zero_mutable_sc_globals(root: Path = ROOT) -> List[str]:
+    """Check B2: Assert 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads."""
+    pkg_root = root / "src" / "karius_academic_system"
+    if not pkg_root.is_dir():
+        return []
+    errors: List[str] = []
+    for py_file in sorted(pkg_root.rglob("*.py")):
+        if set(py_file.relative_to(pkg_root).parts) & SKIP_DIRS:
+            continue
+        rel = py_file.relative_to(pkg_root).as_posix()
+        if rel == "core/config.py":
+            continue
+        try:
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        except SyntaxError as exc:
+            errors.append(f"[MUTABLE_GLOBAL] SyntaxError parsing src/karius_academic_system/{rel}: {exc}")
+            continue
+        aliases = {"sc"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "karius_academic_system":
+                for alias in node.names:
+                    if alias.name == "core":
+                        aliases.add(alias.asname or alias.name)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "karius_academic_system.core" and alias.asname:
+                        aliases.add(alias.asname)
+        errors.extend(
+            f"[MUTABLE_GLOBAL] Forbidden mutable global access {node.value.id}.{node.attr} "
+            f"in src/karius_academic_system/{rel}:{node.lineno}"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and node.attr in MUTABLE_SC_GLOBALS
+            and isinstance(node.value, ast.Name)
+            and node.value.id in aliases
+        )
     return errors
 
 
@@ -477,6 +518,7 @@ def run_gate(
     if check_architecture:
         errors.extend(check_layer_dag(root))
         errors.extend(check_file_loc_ceiling(root, max_loc=max_loc))
+        errors.extend(check_zero_mutable_sc_globals(root))
 
     if check_parity:
         errors.extend(check_version_and_contract_parity(root))
@@ -488,8 +530,8 @@ def run_gate(
     summary = (
         f"[PASS] KAS v{version} Security, Architecture Fitness & Governance Gate: "
         "0 hardcoded secrets, 0 standalone-app/web-exec-case regressions, "
-        f"AST 7-Layer DAG & <= {max_loc} LOC ceiling verified, Dual-Track Zero-AGPL/GPL verified, "
-        f"MCP 2026-07-28 3-layer security intact, {parity_label}."
+        f"AST 7-Layer DAG, <= {max_loc} LOC ceiling & 0 mutable sc.* globals verified, "
+        f"Dual-Track Zero-AGPL/GPL verified, MCP 2026-07-28 3-layer security intact, {parity_label}."
     )
     return 0, [], summary
 

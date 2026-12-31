@@ -14,9 +14,10 @@ from karius_academic_system import core as sc
 from karius_academic_system.core.context import VaultContext
 
 
-def _norm_branch(branch: Optional[str]) -> Optional[str]:
+def _norm_branch(branch: Optional[str], *, ctx: Optional[VaultContext] = None) -> Optional[str]:
     nb = sc.normalize_branch(branch) if branch else None
-    return None if nb == sc.ROOT_NAME else nb
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
+    return None if nb == root_name else nb
 
 
 def load_index_or_sqlite(ctx: Optional[VaultContext] = None) -> Dict[str, Any]:
@@ -227,8 +228,9 @@ def search_index(
     return matches
 
 
-def _expected_overview_md_name(folder_path: str) -> str:
-    if folder_path == sc.ROOT_NAME:
+def _expected_overview_md_name(folder_path: str, *, root_name: str = "") -> str:
+    rname = root_name or VaultContext.active().name
+    if folder_path == rname:
         return "Tổng Quan Hệ Thống - Quy Ước Đặt Tên.md"
     clean = re.sub(r"^\[\d{2,3}\]\s*", "", folder_path.split("/")[-1])
     clean = re.sub(r"^\[([^\]]+)\]\s*(.+)$", lambda m: f"{m.group(1).strip()} - {m.group(2).strip()}", clean)
@@ -238,9 +240,12 @@ def _expected_overview_md_name(folder_path: str) -> str:
     return f"Tổng Quan Hệ Thống - {sc.title_case_vn(clean)}.md"
 
 
-def audit_tong_quan_coverage(index: dict, branch: Optional[str] = None, max_depth: Optional[int] = None) -> List[Dict[str, Any]]:
+def audit_tong_quan_coverage(
+    index: dict, branch: Optional[str] = None, max_depth: Optional[int] = None, *, ctx: Optional[VaultContext] = None
+) -> List[Dict[str, Any]]:
     """Rà soát độ phủ bộ 3 `[00] TỔNG QUAN`, `Tổng Quan Hệ Thống - *.md` và bảng Danh mục."""
-    nb = _norm_branch(branch)
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
+    nb = _norm_branch(branch, ctx=eff_ctx)
     prefix = nb.rstrip("/") + "/" if nb else ""
     gaps: List[Dict[str, Any]] = []
     for path, data in sorted(index.items(), key=lambda kv: (kv[0].count("/"), kv[0])):
@@ -254,14 +259,14 @@ def audit_tong_quan_coverage(index: dict, branch: Optional[str] = None, max_dept
         ):
             continue
         items = data.get("items", [])
-        if not items and path != sc.ROOT_NAME:
+        if not items and path != eff_ctx.name:
             continue
         tq_item = next((it for it in items if it.get("name") == sc.TONG_QUAN_FOLDER and it.get("mimeType") == sc.FOLDER_MIME), None)
         tq_path = f"{path}/{sc.TONG_QUAN_FOLDER}"
         tq_items = index.get(tq_path, {}).get("items", []) if tq_item else []
         cat_path = sc.catalog_folder_for_path(path)
         cat_items = index.get(cat_path, {}).get("items", []) if cat_path != tq_path else []
-        expected_md, expected_sheet = _expected_overview_md_name(path), sc.normalize_sheet_title(path)
+        expected_md, expected_sheet = _expected_overview_md_name(path, root_name=eff_ctx.name), sc.normalize_sheet_title(path)
         has_md = any(it.get("mimeType") != sc.FOLDER_MIME and (sc.nfc(it.get("name", "")) == sc.nfc(expected_md) or it.get("name", "").startswith("Tổng Quan Hệ Thống - ")) for it in tq_items)
         has_sheet = any(it.get("mimeType") == sc.SHEET_MIME and it.get("name", "").startswith("Danh Mục Hệ Thống - ") for it in [*tq_items, *cat_items])
         if not tq_item or not has_md or not has_sheet:
@@ -345,14 +350,17 @@ def audit_permissions(index: dict, drive: sc.DriveProtocol, branch: Optional[str
     return restricted, len(candidates)
 
 
-def find_empty_folders_bottom_up(index: dict, branch: Optional[str] = None) -> List[Dict[str, Any]]:
+def find_empty_folders_bottom_up(
+    index: dict, branch: Optional[str] = None, *, ctx: Optional[VaultContext] = None
+) -> List[Dict[str, Any]]:
     """Tìm các thư mục rỗng (kể cả rỗng lồng nhau bottom-up)."""
-    nb = _norm_branch(branch)
+    eff_ctx = ctx if ctx is not None else VaultContext.active()
+    nb = _norm_branch(branch, ctx=eff_ctx)
     prefix = nb.rstrip("/") + "/" if nb else ""
     empty_set: Set[str] = set()
     details: Dict[str, bool] = {}
     for path in sorted(index.keys(), key=lambda p: (-p.count("/"), p)):
-        if path == sc.ROOT_NAME or sc.is_quarantine_path(path) or sc.is_in_tong_quan(path) or ".obsidian" in path:
+        if path == eff_ctx.name or sc.is_quarantine_path(path) or sc.is_in_tong_quan(path) or ".obsidian" in path:
             continue
         items = [it for it in index[path].get("items", []) if it.get("name") != sc.TONG_QUAN_FOLDER]
         if any(it.get("mimeType") != sc.FOLDER_MIME for it in items):
@@ -381,7 +389,7 @@ def quarantine_empty_folders(empty_list: Sequence[Dict[str, Any]], index: dict, 
     top_items = [e for e in empty_list if e.get("is_top_empty") and e.get("id")]
     if not top_items:
         return 0
-    dest_id = drive.ensure_folder(sc.CONFIG.get("quarantine_subfolders", {}).get("empty_folder", "[05] THƯ MỤC RỖNG"), sc.quarantine_root_id())
+    dest_id = drive.ensure_folder(sc.load_config().get("quarantine_subfolders", {}).get("empty_folder", "[05] THƯ MỤC RỖNG"), sc.quarantine_root_id())
     moved_ops: List[Dict[str, Any]] = []
     for e in top_items:
         try:

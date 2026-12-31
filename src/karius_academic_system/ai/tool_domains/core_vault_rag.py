@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Literal, Optional
 
 from karius_academic_system import APP_NAME, __version__
 from karius_academic_system import core as sc
@@ -142,11 +143,32 @@ def _tool_list_folder(args: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _browse_import_zotero(ctx: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    from karius_academic_system.ops.zotero_bridge import ZoteroImportOptions, import_zotero_library
+
+    raw_db = str(args.get("zotero_db_path") or "").strip()
+    if not raw_db:
+        return {"ok": False, "error": "Thiếu tham số `zotero_db_path` cho action `import_zotero`."}
+    att_mode: Literal["link_metadata", "copy_into_vault"] = (
+        "copy_into_vault" if str(args.get("attachment_mode") or "").strip() == "copy_into_vault" else "link_metadata"
+    )
+    opts = ZoteroImportOptions(
+        zotero_db_path=Path(raw_db),
+        collection_filter=tuple(_str_list(args.get("collection_filter")) or ()),
+        attachment_mode=att_mode,
+        dry_run=bool(args.get("dry_run", True)),
+        limit=max(1, min(50000, int(args.get("limit") or 5000))),
+    )
+    return import_zotero_library(ctx, opts)
+
+
 def _tool_vault_browse(args: Dict[str, Any]) -> Dict[str, Any]:
     """Duyệt thư mục SQLite-first & tìm kiếm đa chiều thuần SQL (`faceted_search`)."""
     from karius_academic_system.ops import explorer, explorer_ops
 
     ctx = active_vault_context()
+    if str(args.get("action") or "").strip().lower() == "import_zotero":
+        return _browse_import_zotero(ctx, args)
     folder_path = str(args.get("folder_path") or "").strip()
     sort_by = str(args.get("sort_by") or "modified").strip()
     limit = max(1, min(500, int(args.get("limit") or 100)))
@@ -489,6 +511,11 @@ TOOLS: List[Dict[str, Any]] = [
                 "sort_dir": {"type": "string", "enum": ["asc", "desc"], "default": "desc"},
                 "limit": {"type": "integer", "default": 100},
                 "offset": {"type": "integer", "default": 0},
+                "action": {"type": "string", "enum": ["browse", "import_zotero"], "default": "browse", "description": "Chế độ: duyệt/lọc kho (`browse`) hoặc cầu nối Zotero 7 (`import_zotero`)"},
+                "zotero_db_path": {"type": "string", "default": "", "description": "Đường dẫn tệp `zotero.sqlite` khi `action=import_zotero`"},
+                "collection_filter": {"type": "array", "items": {"type": "string"}, "description": "Lọc tên bộ sưu tập Zotero"},
+                "attachment_mode": {"type": "string", "enum": ["link_metadata", "copy_into_vault"], "default": "link_metadata", "description": "Chế độ tệp đính kèm Zotero"},
+                "dry_run": {"type": "boolean", "default": True, "description": "Chạy thử chỉ-đọc mặc định (`true`) khi nhập Zotero"},
             },
         },
         "handler": _tool_vault_browse,

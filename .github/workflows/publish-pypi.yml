@@ -1,0 +1,146 @@
+name: Publish KAS Core & 2 Official Plugins to PyPI (OIDC Trusted Publishing)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to route (e.g. v1.1.0-rc.1 for TestPyPI, v1.1.0 for PyPI)"
+        required: true
+        default: "v1.1.0-rc.1"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-distributions:
+    name: Build Pure-Python Core & 2 Official Plugin Distributions
+    runs-on: ubuntu-latest
+    outputs:
+      is_prerelease: ${{ steps.route.outputs.is_prerelease }}
+      tag: ${{ steps.route.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Resolve publication channel (TestPyPI vs PyPI)
+        id: route
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [[ "${TAG}" == *"-rc"* ]] || [[ "${TAG}" == *"-beta"* ]] || [[ "${TAG}" == *"-alpha"* ]] || [[ "${TAG}" == *"-"* ]]; then
+            IS_PRE="true"
+          else
+            IS_PRE="false"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "is_prerelease=${IS_PRE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install build & verification dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install build wheel twine
+
+      - name: Verify Security Gate & Zero-AGPL/GPL SBOM Before Packaging
+        run: |
+          python3 scripts/verify_security_gate.py
+          python3 scripts/generate_sbom.py --verify-only
+
+      - name: Build Core & 2 Official Plugins (sdist + wheel)
+        run: |
+          mkdir -p dist/core dist/plugin-cloud-backends dist/plugin-publishers
+          python3 -m build --outdir dist/core .
+          python3 -m build --outdir dist/plugin-cloud-backends plugins/kas-plugin-cloud-backends
+          python3 -m build --outdir dist/plugin-publishers plugins/kas-plugin-publishers
+          python3 -m twine check dist/core/* dist/plugin-cloud-backends/* dist/plugin-publishers/*
+          ls -lh dist/core dist/plugin-cloud-backends dist/plugin-publishers
+
+      - name: Upload built distributions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kas-pypi-dists
+          path: dist/
+
+  publish-testpypi:
+    name: Publish Pre-Release to TestPyPI (OIDC)
+    needs: build-distributions
+    if: needs.build-distributions.outputs.is_prerelease == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/karius-academic-system
+    permissions:
+      id-token: write
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: kas-pypi-dists
+          path: dist/
+
+      - name: Publish Core to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/core/
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
+
+      - name: Publish kas-plugin-cloud-backends to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/plugin-cloud-backends/
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
+
+      - name: Publish kas-plugin-publishers to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/plugin-publishers/
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
+
+  publish-pypi:
+    name: Publish Stable Release to PyPI (OIDC)
+    needs: build-distributions
+    if: needs.build-distributions.outputs.is_prerelease == 'false'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/karius-academic-system
+    permissions:
+      id-token: write
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: kas-pypi-dists
+          path: dist/
+
+      - name: Publish Core to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/core/
+          skip-existing: true
+
+      - name: Publish kas-plugin-cloud-backends to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/plugin-cloud-backends/
+          skip-existing: true
+
+      - name: Publish kas-plugin-publishers to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/plugin-publishers/
+          skip-existing: true

@@ -1,16 +1,16 @@
 /**
- * Karius Academic System (KAS v1.0.0) — Connect & Releases Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v1.1.0) — Connect & Releases Bilingual Dictionary (VI / EN)
  */
 
 export const PAGE_DICT = {
   vi: {
     "meta.download.title":
-      "Kết nối AI & Gói phát hành KAS v1.0.0 — MCP Hub, 2 Plugin chính thức & SSOT v1.0.0",
+      "Kết nối AI & Gói phát hành KAS v1.1.0 — MCP Hub, 2 Plugin chính thức & SSOT v1.0.0",
     "meta.download.description":
       "Cài đặt 1 lệnh cho 7 nền tảng AI, 2 plugin chính thức (kas-plugin-cloud-backends, kas-plugin-publishers), gói Digitizer SSOT v1.0.0 (IR 1.0.0, Apache-2.0), SBOM CycloneDX 1.5 và kiểm chứng SHA-256.",
 
-    "dl.kicker": "KẾT NỐI AI & GÓI PHÁT HÀNH · GENESIS",
-    "dl.h1": "Kết nối KAS v1.0.0 & Tải gói phát hành",
+    "dl.kicker": "KẾT NỐI AI & GÓI PHÁT HÀNH · KAS v1.1.0",
+    "dl.h1": "Kết nối KAS v1.1.0 & Tải gói phát hành",
     "dl.lead":
       "Cài lõi 100% Python 3.11+ trong một lệnh để nối vào mọi MCP client, mở rộng bằng 2 plugin chính thức hoặc tải bộ kỹ năng Digitizer SSOT v1.0.0 (Canonical IR 1.0.0, Apache-2.0).",
 
@@ -37,8 +37,8 @@ export const PAGE_DICT = {
       "Apache License 2.0 — digitizer_ssot/ (SSOT v1.0.0 · Canonical IR 1.0.0, 0 AGPL/GPL)",
 
     "dl.assetsKicker": "GÓI PHÁT HÀNH & SHA-256",
-    "dl.assetsTitle": "Toàn bộ 9 tệp phát hành KAS v1.0.0 Genesis",
-    "dl.shaSumsLink": "SHA256SUMS.txt",
+    "dl.assetsTitle": "Toàn bộ 10 tệp phát hành KAS v1.1.0",
+    "dl.shaSumsLink": "SHA256SUMS-v1.1.0.txt",
     "dl.colFile": "Tên tệp",
     "dl.colSize": "Dung lượng",
     "dl.colSha": "SHA-256",
@@ -47,12 +47,12 @@ export const PAGE_DICT = {
 
   en: {
     "meta.download.title":
-      "Connect AI & Releases — KAS v1.0.0 (MCP Hub, 2 Official Plugins & SSOT v1.0.0)",
+      "Connect AI & Releases — KAS v1.1.0 (MCP Hub, 2 Official Plugins & SSOT v1.0.0)",
     "meta.download.description":
       "1-command setup for 7 AI platforms, 2 official plugins (kas-plugin-cloud-backends, kas-plugin-publishers), Apache-2.0 Digitizer SSOT v1.0.0 (IR 1.0.0) bundles, CycloneDX 1.5 SBOM, and verified SHA-256 checksums.",
 
-    "dl.kicker": "AI CONNECT & RELEASES · GENESIS",
-    "dl.h1": "Connect KAS v1.0.0 & Download Releases",
+    "dl.kicker": "AI CONNECT & RELEASES · KAS v1.1.0",
+    "dl.h1": "Connect KAS v1.1.0 & Download Releases",
     "dl.lead":
       "Install the 100% pure-Python 3.11+ core in one command for all MCP clients, add the 2 official plugins, or grab the Apache-2.0 Digitizer SSOT v1.0.0 (Canonical IR 1.0.0) bundles.",
 
@@ -79,8 +79,8 @@ export const PAGE_DICT = {
       "Apache License 2.0 — digitizer_ssot/ (SSOT v1.0.0 · Canonical IR 1.0.0, zero AGPL/GPL)",
 
     "dl.assetsKicker": "RELEASE ASSETS & SHA-256",
-    "dl.assetsTitle": "All 9 KAS v1.0.0 Genesis Release Assets",
-    "dl.shaSumsLink": "SHA256SUMS.txt",
+    "dl.assetsTitle": "All 10 KAS v1.1.0 Release Assets",
+    "dl.shaSumsLink": "SHA256SUMS-v1.1.0.txt",
     "dl.colFile": "File",
     "dl.colSize": "Size",
     "dl.colSha": "SHA-256",

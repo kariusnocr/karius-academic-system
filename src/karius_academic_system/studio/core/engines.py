@@ -189,6 +189,29 @@ def detect_vision_llm_providers() -> Dict[str, Any]:
     }
 
 
+def detect_asr_engines() -> Dict[str, Any]:
+    """Report availability of multilingual faster-whisper and optional PhoWhisper without heavy imports."""
+    has_fw = has_python_module("faster_whisper")
+    has_transformers_torch = has_python_module("transformers") and has_python_module("torch")
+    pho_env = os.environ.get("KAS_PHOWHISPER_MODEL", "").strip()
+    has_pho_local = bool(pho_env and Path(pho_env).exists())
+    has_phowhisper = bool(has_transformers_torch or (has_fw and has_pho_local))
+    return {
+        "faster_whisper": {
+            "available": has_fw,
+            "recommended_model": "large-v3-turbo",
+            "multilingual": True,
+            "languages": "99+",
+        },
+        "phowhisper": {
+            "available": has_phowhisper,
+            "optional": True,
+            "recommended_model": "vinai/PhoWhisper-medium",
+            "languages": ["vi"],
+        },
+    }
+
+
 def detect_all_engines() -> Dict[str, Any]:
     """Báo cáo toàn diện khả năng của môi trường hiện tại cho mọi phân hệ số hóa và xuất bản."""
     cli = {
@@ -201,6 +224,7 @@ def detect_all_engines() -> Dict[str, Any]:
         "libreoffice": bool(find_cli_tool("libreoffice") or find_cli_tool("soffice")),
         "whisper_cli": bool(find_cli_tool("whisper-cli") or find_cli_tool("whisper")),
     }
+    asr_models = detect_asr_engines()
     py_mods = {
         "pillow": has_python_module("PIL"),
         "numpy": has_python_module("numpy"),
@@ -212,7 +236,8 @@ def detect_all_engines() -> Dict[str, Any]:
         "docling": has_python_module("docling"),
         "markitdown": has_python_module("markitdown"),
         "transformers_trocr": has_python_module("transformers") and has_python_module("torch"),
-        "faster_whisper": has_python_module("faster_whisper"),
+        "faster_whisper": asr_models["faster_whisper"]["available"],
+        "phowhisper": asr_models["phowhisper"]["available"],
         "pyannote_audio": has_python_module("pyannote"),
         "openpyxl": has_python_module("openpyxl"),
         "weasyprint": has_python_module("weasyprint"),
@@ -245,6 +270,7 @@ def detect_all_engines() -> Dict[str, Any]:
             if py_mods["faster_whisper"]
             else ("whisper_cli" if cli["whisper_cli"] else ("openai_whisper_api" if llm["openai"]["configured"] else ("gemini_audio" if llm["gemini"]["configured"] else "unavailable")))
         ),
+        "asr_model": "large-v3-turbo",
         "docx_builder": "pure_ooxml",
         "pptx_builder": "pure_ooxml",
         "pdf_builder": "pure_pdf_ttf" if ttf_reg else ("weasyprint" if py_mods["weasyprint"] else "pure_pdf_builtin"),
@@ -261,6 +287,7 @@ def detect_all_engines() -> Dict[str, Any]:
         "tesseract_langs": tess_langs,
         "tessdata_dir": tessdata_dir,
         "vision_llm": llm,
+        "asr_models": asr_models,
         "unicode_ttf": {
             "regular": str(ttf_reg) if ttf_reg else "",
             "bold": str(ttf_bold) if ttf_bold else "",

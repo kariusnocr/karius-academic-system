@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from karius_academic_system.core import config as _cfg
-from karius_academic_system.core.config import (
-    CONFIG,
+from karius_academic_system.core.config import CONFIG
+from karius_academic_system.core.constants import (
     FOLDER_MIME,
     GOOGLE_NATIVE_MIMES,
     SHEET_MIME,
     SHORTCUT_MIME,
 )
+from karius_academic_system.core.constants import SEVERITY_ORDER as SEVERITY_ORDER
 from karius_academic_system.core.utils import nfc, strip_accents
 
 RE_FOLDER_V6 = re.compile(r"^\[(\d{2,3})\] (\S.*\S|\S)$")
@@ -34,7 +35,6 @@ TECH_EXCEPTION_PATH_MARKERS = tuple(CONFIG["tech_exception_path_markers"])
 TECH_FILE_RE = re.compile(
     r"^(?:readme|[a-z0-9_\-.]+\.(?:py|json|js|ts|sh|yaml|yml|toml|cfg|ini|txt|md|zip|whl|tar\.gz|opf|db))$"
 )
-SEVERITY_ORDER = {"LỖI": 0, "CẢNH BÁO": 1, "GỢI Ý": 2}
 _VOWELS = set("aeiouyàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵáéíóúñüäöüß")
 _GOOGLE_MIME_LABELS: Dict[str, str] = {
     FOLDER_MIME: "Thư mục",

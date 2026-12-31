@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from karius_academic_system import core as sc
+from karius_academic_system.core.context import VaultContext
 
 CATEGORIES: List[Tuple[str, Callable[[str, str], bool]]] = [
     ("Thư mục", lambda m, e: m == sc.FOLDER_MIME),
@@ -29,7 +30,7 @@ CATEGORIES: List[Tuple[str, Callable[[str, str], bool]]] = [
     ("Mã nguồn / Cấu hình", lambda m, e: e in {"py", "json", "js", "ts", "ipynb", "sh", "yaml", "yml", "xml", "html", "opf"}),
 ]
 
-_EXCLUDE_DEDUP = tuple(sc.CONFIG.get("dedup", {}).get(
+_EXCLUDE_DEDUP = tuple(sc.load_config().get("dedup", {}).get(
     "exclude_markers", ("[A] STORAGE/[99] KIỂM TRA", "/[00] TỔNG QUAN", ".obsidian", "MÃ NGUỒN PYTHON", "DỰ ÁN SỐ HÓA")
 ))
 _COPY_RE = re.compile(r"(,?\s*(?<!phien )(?:ban)\s*\d{1,3}$)|(\(\d{1,3}\)$)|(^copy of\s+)|(\s+copy$)", re.I)
@@ -44,8 +45,9 @@ def category(it: dict) -> str:
     return "Khác"
 
 
-def short(p: str) -> str:
-    return p.replace(sc.ROOT_NAME + "/", "") if p != sc.ROOT_NAME else p
+def short(p: str, *, ctx: Optional[VaultContext] = None) -> str:
+    root_name = (ctx if ctx is not None else VaultContext.active()).name
+    return p.replace(root_name + "/", "") if p != root_name else p
 
 
 def branch_at(path: str, level: int) -> Optional[str]:
@@ -92,9 +94,10 @@ def compute_health_metrics(index: dict) -> dict:
     dup_extra = sum(len(g) - 1 for g in by_size_key.values() if len(g) > 1)
     dup_waste = sum(g[0] * (len(g) - 1) for g in by_size_key.values() if len(g) > 1)
 
+    root_name = VaultContext.active().name
     empty_set: Set[str] = set()
     for path in sorted(index.keys(), key=lambda p: (-p.count("/"), p)):
-        if path == sc.ROOT_NAME or any(m in (path + "/") for m in _EXCLUDE_DEDUP):
+        if path == root_name or any(m in (path + "/") for m in _EXCLUDE_DEDUP):
             continue
         direct = [it for it in index[path].get("items", []) if it.get("name") != sc.TONG_QUAN_FOLDER]
         if any(it.get("mimeType") != sc.FOLDER_MIME for it in direct):

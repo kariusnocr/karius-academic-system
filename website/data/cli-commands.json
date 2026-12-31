@@ -1,13 +1,13 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "total_canonical": 43,
   "total_aliases": 12,
   "entrypoints": [
     {
       "name": "kas",
       "target": "karius_academic_system.cli.main:main",
-      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v1.0.0 (43 lệnh chuẩn + 12 bí danh).",
-      "desc_en": "Primary Karius Academic System v1.0.0 CLI (43 canonical commands + 12 aliases)."
+      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v1.1.0 (43 lệnh chuẩn + 12 bí danh).",
+      "desc_en": "Primary Karius Academic System v1.1.0 CLI (43 canonical commands + 12 aliases)."
     },
     {
       "name": "kas-mcp",
@@ -749,10 +749,11 @@
       ],
       "category": "digitizer",
       "read_only": false,
-      "syntax": "kas studio {engines,inspect,ocr,htr,transcribe,web,universal,normalize,build,searchable-pdf,qa,pipeline,batch,book,review,lexicon,to-brain,formula,translate,diagram,table,chart} <input> [options]",
+      "syntax": "kas studio {engines,inspect,estimate,ocr,htr,transcribe,web,universal,normalize,build,searchable-pdf,qa,pipeline,batch,book,review,lexicon,to-brain,formula,translate,diagram,table,chart} <input> [options]",
       "subcommands": [
         "engines",
         "inspect",
+        "estimate",
         "ocr",
         "htr",
         "transcribe",

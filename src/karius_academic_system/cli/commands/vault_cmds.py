@@ -98,29 +98,62 @@ def _vault_add(args: argparse.Namespace) -> int:
 
 
 def _vault_init_structure(args: argparse.Namespace) -> int:
-    if not sc.ROOT_ID:
+    eff_ctx = VaultContext.active()
+    if not eff_ctx.root_id:
         sc.log("Chưa chọn kho dữ liệu. Dùng `kas vault add` hoặc `kas vault use <slug>` trước.")
         return 1
     plan = [sc.TONG_QUAN_FOLDER, f"{sc.TONG_QUAN_FOLDER}/{sc.DANH_SACH_FOLDER}", f"{sc.TONG_QUAN_FOLDER}/[02] NHẬT KÍ", sc.QUARANTINE_FOLDER]
     if not args.thuc_thi:
-        sc.log(f"[Chạy thử] Sẽ đảm bảo khung Chuẩn KAS V7 trong `{sc.ROOT_NAME}`:")
+        sc.log(f"[Chạy thử] Sẽ đảm bảo khung Chuẩn KAS V7 trong `{eff_ctx.name}`:")
         for nm in plan:
             sc.log(f"  - {nm}")
         sc.log("Thêm `--thuc-thi --dong-y` để tạo thư mục.")
         return 0
-    if not sc.confirm(f"Khởi tạo khung thư mục Chuẩn KAS trong `{sc.ROOT_NAME}`?", args.dong_y):
+    if not sc.confirm(f"Khởi tạo khung thư mục Chuẩn KAS trong `{eff_ctx.name}`?", args.dong_y):
         return 0
     drv = sc.create_backend()
-    tq_id = drv.ensure_folder(sc.TONG_QUAN_FOLDER, sc.ROOT_ID)
+    tq_id = drv.ensure_folder(sc.TONG_QUAN_FOLDER, eff_ctx.root_id)
     ds_id = drv.ensure_folder(sc.DANH_SACH_FOLDER, tq_id)
     nk_id = drv.ensure_folder("[02] NHẬT KÍ", tq_id)
-    qt_id = drv.ensure_folder(sc.QUARANTINE_FOLDER, sc.ROOT_ID)
+    qt_id = drv.ensure_folder(sc.QUARANTINE_FOLDER, eff_ctx.root_id)
     if (act_vc := sc.active_vault()) is not None:
         merged = {**act_vc.known_ids, sc.TONG_QUAN_FOLDER: tq_id, f"{sc.TONG_QUAN_FOLDER}/{sc.DANH_SACH_FOLDER}": ds_id, f"{sc.TONG_QUAN_FOLDER}/[02] NHẬT KÍ": nk_id, sc.QUARANTINE_FOLDER: qt_id}
         sc.get_vault_registry().update_vault(act_vc.slug, known_ids=merged, mode="academic_v7", detected_mode="academic_v7")
         sc.reload_config(act_vc.slug)
-    sc.log(f"Đã khởi tạo khung Chuẩn KAS V7 trong `{sc.ROOT_NAME}` (chế độ: academic_v7).")
+    sc.log(f"Đã khởi tạo khung Chuẩn KAS V7 trong `{eff_ctx.name}` (chế độ: academic_v7).")
     return 0
+
+
+def _vault_import_zotero(args: argparse.Namespace) -> int:
+    from karius_academic_system.ops.zotero_bridge import ZoteroImportOptions, import_zotero_library
+
+    ctx = VaultContext.active()
+    opts = ZoteroImportOptions(
+        zotero_db_path=Path(args.db_path),
+        collection_filter=tuple(args.collection or ()),
+        attachment_mode="copy_into_vault" if args.copy_pdfs else "link_metadata",
+        dry_run=not bool(args.execute),
+        limit=max(1, int(args.limit)),
+    )
+    try:
+        res = import_zotero_library(ctx, opts)
+    except Exception as exc:
+        if args.as_json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            sc.log(f"[ZOTERO] Lỗi nhập thư viện Zotero: {exc}")
+        return 1
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        mode = "DRY-RUN" if res["dry_run"] else "EXECUTE"
+        sc.log(
+            f"[ZOTERO {mode}] Mục: {res['total_items']} | Trích dẫn: {res['imported_citations']} | "
+            f"Thẻ: {res['imported_tags']} | Đính kèm: {res['attachments_resolved']} (sao chép: {res['attachments_copied']})."
+        )
+        if res["dry_run"]:
+            sc.log("Thêm `--execute` để ghi dữ liệu vào SQLite kho hiện hành.")
+    return 0 if res.get("ok") else 1
 
 
 def _build_vault_parser() -> argparse.ArgumentParser:
@@ -155,6 +188,13 @@ def _build_vault_parser() -> argparse.ArgumentParser:
     p_is = sub.add_parser("init-structure", help="Khởi tạo khung thư mục Chuẩn KAS ([00] TỔNG QUAN, [07] KIỂM TRA)")
     p_is.add_argument("--thuc-thi", action="store_true")
     p_is.add_argument("--dong-y", action="store_true")
+    p_zot = sub.add_parser("import-zotero", help="Nhập thư viện Zotero 7 (chỉ-đọc, mặc định chạy thử dry-run)")
+    p_zot.add_argument("db_path", help="Đường dẫn tệp zotero.sqlite")
+    p_zot.add_argument("--collection", action="append", default=[], help="Lọc tên bộ sưu tập Zotero (có thể lặp lại)")
+    p_zot.add_argument("--copy-pdfs", action="store_true", help="Sao chép các tệp PDF đính kèm vào thư mục kho")
+    p_zot.add_argument("--execute", action="store_true", help="Thực thi ghi vào SQLite kho (mặc định dry_run=True)")
+    p_zot.add_argument("--limit", type=int, default=5000, help="Giới hạn số mục tối đa")
+    p_zot.add_argument("--json", action="store_true", dest="as_json")
     return ap
 
 
@@ -166,6 +206,8 @@ def cmd_vault(argv: List[str]) -> int:
         return _vault_add(args)
     if args.action == "init-structure":
         return _vault_init_structure(args)
+    if args.action == "import-zotero":
+        return _vault_import_zotero(args)
 
     reg = sc.get_vault_registry()
     if args.action == "list":
@@ -343,7 +385,8 @@ def cmd_undo(argv: List[str]) -> int:
     p_run.add_argument("--thuc-thi", action="store_true")
     p_run.add_argument("--dong-y", action="store_true")
     args = ap.parse_args(argv)
-    with VaultContext.active().open_db() as db:
+    eff_ctx = VaultContext.active()
+    with eff_ctx.open_db() as db:
         if args.action == "list":
             batches = db.list_undo_batches(limit=30)
             if not batches:
@@ -353,7 +396,7 @@ def cmd_undo(argv: List[str]) -> int:
                 st = f"đã hoàn tác lúc {b['undone_at']}" if b["undone_at"] else "có thể hoàn tác"
                 sc.log(f"  - {b['batch_id']} | {b['kind']} | {b['action_count']} thao tác | {st} | {b['description']}")
             return 0
-        if args.thuc_thi and not sc.confirm(f"Hoàn tác lô `{args.batch_id}` trên kho `{sc.ROOT_NAME}`?", args.dong_y):
+        if args.thuc_thi and not sc.confirm(f"Hoàn tác lô `{args.batch_id}` trên kho `{eff_ctx.name}`?", args.dong_y):
             return 0
         res = db.undo_batch(sc.create_backend() if args.thuc_thi else None, args.batch_id, execute=args.thuc_thi)
         sc.log(json.dumps(res, ensure_ascii=False, indent=2))
