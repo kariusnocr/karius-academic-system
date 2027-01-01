@@ -228,6 +228,27 @@ def classify_non_verbal_media(
     return "text"
 
 
+def _evaluate_tier0_escalation(
+    region: PerceptionRegion,
+    th: PerceptionThresholds,
+    txt: str,
+    vi_ratio: float,
+) -> EscalationDecision:
+    reasons: List[str] = []
+    if th.escalate_equations and _FORMULA_CUE_RE.search(txt) and region.confidence < th.min_confidence:
+        reasons.append("equation_low_conf")
+    if th.escalate_complex_tables and region.has_complex_table and region.confidence < th.min_confidence:
+        reasons.append("complex_table_low_conf")
+    return EscalationDecision(
+        region_id=region.region_id,
+        should_escalate=bool(reasons),
+        reasons=reasons,
+        recommended_prompt_kind="ocr_academic",
+        estimated_crop_tokens=320 if reasons else 0,
+        vi_diacritic_ratio=vi_ratio,
+    )
+
+
 def evaluate_region_escalation(
     region: PerceptionRegion,
     *,
@@ -235,25 +256,14 @@ def evaluate_region_escalation(
 ) -> EscalationDecision:
     """Decide deterministically whether a region requires Tier-2 targeted VLM crop escalation."""
     th = thresholds or PerceptionThresholds()
-    reasons: List[str] = []
     txt = (region.text or "").strip()
     vi_ratio = compute_vietnamese_diacritic_ratio(txt)
 
     # Clean Tier-0 digital text stays at 0 vision tokens unless it contains broken equations/tables.
     if region.source_tier == "tier0_digital":
-        if th.escalate_equations and _FORMULA_CUE_RE.search(txt) and region.confidence < th.min_confidence:
-            reasons.append("equation_low_conf")
-        if th.escalate_complex_tables and region.has_complex_table and region.confidence < th.min_confidence:
-            reasons.append("complex_table_low_conf")
-        return EscalationDecision(
-            region_id=region.region_id,
-            should_escalate=bool(reasons),
-            reasons=reasons,
-            recommended_prompt_kind="ocr_academic",
-            estimated_crop_tokens=320 if reasons else 0,
-            vi_diacritic_ratio=vi_ratio,
-        )
+        return _evaluate_tier0_escalation(region, th, txt, vi_ratio)
 
+    reasons: List[str] = []
     if region.confidence < th.min_confidence:
         reasons.append(f"low_confidence({region.confidence:.2f}<{th.min_confidence:.2f})")
 
@@ -276,16 +286,11 @@ def evaluate_region_escalation(
     if region.media_kind in {"chart", "diagram"}:
         reasons.append(f"non_verbal_{region.media_kind}")
 
-    prompt_kind = "ocr_academic"
-    if any("handwriting" in r for r in reasons):
-        prompt_kind = "htr_vietnamese"
-    elif region.media_kind in {"chart", "diagram"}:
-        prompt_kind = "media_analysis"
-
+    prompt_kind = "htr_vietnamese" if any("handwriting" in r for r in reasons) else (
+        "media_analysis" if region.media_kind in {"chart", "diagram"} else "ocr_academic"
+    )
     # Crop-level VLM escalation costs ~280-420 tokens vs ~900 tokens for sending an entire scanned page.
-    crop_tokens = 0
-    if reasons:
-        crop_tokens = 420 if region.media_kind in {"handwriting", "chart", "diagram"} else 300
+    crop_tokens = (420 if region.media_kind in {"handwriting", "chart", "diagram"} else 300) if reasons else 0
 
     return EscalationDecision(
         region_id=region.region_id,

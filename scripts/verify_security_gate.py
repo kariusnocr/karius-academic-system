@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Automated Security, Architecture Fitness, License, Privacy & Contract Parity Gate for KAS.
 
-Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-009):
+Enforces core non-negotiable invariants from AGENTS.md (ADR-001..ADR-010):
 1. AST 7-Layer Acyclic Import DAG Check (`check_layer_dag`) — zero forbidden upward imports.
-2. File LOC Ceiling (`check_file_loc_ceiling`, <= 650 LOC) & McCabe Complexity Ceiling (`check_mccabe_ceiling`, CC <= 15).
+2. File LOC Ceiling (`check_file_loc_ceiling`, <= 600 LOC) & McCabe Complexity Ceiling (`check_mccabe_ceiling`, CC <= 12).
 3. Zero Mutable `sc.*` Global Reads (`check_zero_mutable_sc_globals`) — 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads outside `core/config.py`.
 4. Zero-AGPL/GPL Dependency Check (`check_zero_copyleft_deps`) — blocks `pymupdf`, `surya`, `surya-ocr`, `texify`,
    and strong copyleft licenses in `pyproject.toml` and `plugins/*/pyproject.toml`.
@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MAX_LOC = 650
-DEFAULT_MAX_CC = 15
+DEFAULT_MAX_LOC = 600
+DEFAULT_MAX_CC = 12
 MUTABLE_SC_GLOBALS = frozenset({"ROOT_NAME", "ROOT_ID", "CONFIG", "VAULT_SOURCE_KIND", "VAULT_ROOT", "VAULT_SLUG"})
 
 SECRET_PATTERNS = [
@@ -38,40 +38,12 @@ SECRET_PATTERNS = [
 ]
 
 # SHA-256 digests of blocked historical personal Drive Folder IDs (never stored in plaintext).
-BLOCKED_DRIVE_ID_SHA256 = frozenset(
-    {
-        "3b68580830d5aa51af8f2bb4f1bc1d95fe66e441b56d38379a06138ce5bbebc2",
-    }
-)
+BLOCKED_DRIVE_ID_SHA256 = frozenset({"3b68580830d5aa51af8f2bb4f1bc1d95fe66e441b56d38379a06138ce5bbebc2"})
 DRIVE_ID_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9_\-])[A-Za-z0-9_\-]{25,44}(?![A-Za-z0-9_\-])")
 
-SYNTHETIC_TEST_TOKEN_PREFIXES = (
-    "TEST_",
-    "FAKE_",
-    "sk-test",
-    "sk-fake",
-    "AIzaFake",
-    "AIzaSyFake",
-    "AIzaSyTest",
-    "ghp_test",
-    "AKIAIOSFODNN7EXAMPLE",
-)
-
-FORBIDDEN_PATHS = (
-    "apps",
-    "packages",
-    "rust",
-    "packaging",
-    "src/karius_academic_system/web",
-    "src/karius_academic_system/cli/terminal.py",
-)
-
-REQUIRED_LICENSE_FILES = (
-    "LICENSE",
-    "THIRD_PARTY_NOTICES.md",
-    "digitizer_ssot/LICENSE",
-    "digitizer_ssot/LICENSE-NOTICE.md",
-)
+SYNTHETIC_TEST_TOKEN_PREFIXES = ("TEST_", "FAKE_", "sk-test", "sk-fake", "AIzaFake", "AIzaSyFake", "AIzaSyTest", "ghp_test", "AKIAIOSFODNN7EXAMPLE")
+FORBIDDEN_PATHS = ("apps", "packages", "rust", "packaging", "src/karius_academic_system/web", "src/karius_academic_system/cli/terminal.py")
+REQUIRED_LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "digitizer_ssot/LICENSE", "digitizer_ssot/LICENSE-NOTICE.md")
 
 BANNED_COPYLEFT_PACKAGES = ("pymupdf", "fitz", "mupdf", "surya", "surya-ocr", "texify")
 BANNED_COPYLEFT_RE = re.compile(
@@ -83,34 +55,11 @@ STRONG_COPYLEFT_LICENSE_RE = re.compile(
     re.IGNORECASE,
 )
 
-BANNED_ACTIVE_CLI_CATALOG_REFS = (
-    "karius_academic_system.digitizer.cli",
-    "sync_android",
-)
-
-SKIP_DIRS = {
-    ".git",
-    ".mypy_cache",
-    ".pytest_cache",
-    ".ruff_cache",
-    "__pycache__",
-    "dist",
-    "build",
-    ".venv",
-    "venv",
-}
+BANNED_ACTIVE_CLI_CATALOG_REFS = ("karius_academic_system.digitizer.cli", "sync_android")
+SKIP_DIRS = {".git", ".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__", "dist", "build", ".venv", "venv"}
 
 # Strict 7-Layer DAG mapping (L0 foundation -> L1 core -> L2 store/media -> L3 studio -> L4 ops/ai.rag -> L5 cli/ai.mcp -> L6 external)
-_TOP_LAYER_MAP: Dict[str, int] = {
-    "foundation": 0,
-    "core": 1,
-    "store": 2,
-    "media": 2,
-    "studio": 3,
-    "ops": 4,
-    "cli": 5,
-    "ai": 5,
-}
+_TOP_LAYER_MAP: Dict[str, int] = {"foundation": 0, "core": 1, "store": 2, "media": 2, "studio": 3, "ops": 4, "cli": 5, "ai": 5}
 _AI_L4_SUBMODULES = frozenset({"rag", "naming_ai", "embeddings", "vector_store", "graph_rag"})
 _L6_EXTERNAL_ROOTS = frozenset({"python_mcp_hub", "plugins", "digitizer_ssot", "scripts"})
 
@@ -261,6 +210,16 @@ def check_file_loc_ceiling(root: Path = ROOT, *, max_loc: int = DEFAULT_MAX_LOC)
     return errors
 
 
+def _collect_core_aliases(tree: ast.AST) -> set[str]:
+    aliases = {"sc"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "karius_academic_system":
+            aliases.update(a.asname or a.name for a in node.names if a.name == "core")
+        elif isinstance(node, ast.Import):
+            aliases.update(a.asname for a in node.names if a.name == "karius_academic_system.core" and a.asname)
+    return aliases
+
+
 def check_zero_mutable_sc_globals(root: Path = ROOT) -> List[str]:
     """Check B2: Assert 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads."""
     pkg_root = root / "src" / "karius_academic_system"
@@ -278,16 +237,7 @@ def check_zero_mutable_sc_globals(root: Path = ROOT) -> List[str]:
         except SyntaxError as exc:
             errors.append(f"[MUTABLE_GLOBAL] SyntaxError parsing src/karius_academic_system/{rel}: {exc}")
             continue
-        aliases = {"sc"}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module == "karius_academic_system":
-                for alias in node.names:
-                    if alias.name == "core":
-                        aliases.add(alias.asname or alias.name)
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == "karius_academic_system.core" and alias.asname:
-                        aliases.add(alias.asname)
+        aliases = _collect_core_aliases(tree)
         errors.extend(
             f"[MUTABLE_GLOBAL] Forbidden mutable global access {node.value.id}.{node.attr} "
             f"in src/karius_academic_system/{rel}:{node.lineno}"
@@ -451,46 +401,28 @@ def _check_plugin_and_ssot_version_parity(root: Path, expected_version: str) -> 
     return errors
 
 
-def check_version_and_contract_parity(root: Path = ROOT) -> List[str]:
-    """Verify active version parity and block retired contract references in canonical website catalogs."""
+def _check_website_catalog_parity(root: Path, expected_version: str) -> List[str]:
     errors: List[str] = []
-    try:
-        expected_version = read_pyproject_version(root)
-    except Exception as exc:
-        return [f"[PARITY] Failed to read pyproject.toml version: {exc}"]
-
-    init_version = _read_init_version(root)
-    if init_version != expected_version:
-        errors.append(
-            f"[PARITY] Version mismatch: pyproject.toml={expected_version} "
-            f"!= src/karius_academic_system/__init__.py::__version__={init_version or '<missing>'}"
-        )
-    errors.extend(_check_plugin_and_ssot_version_parity(root, expected_version))
-
-    mcp_json_path = root / "website" / "data" / "mcp-tools.json"
-    if mcp_json_path.is_file():
+    mcp_path = root / "website" / "data" / "mcp-tools.json"
+    if not mcp_path.is_file():
+        errors.append("[PARITY] Missing canonical catalog: website/data/mcp-tools.json")
+    else:
         try:
-            mcp_ver = str((json.loads(mcp_json_path.read_text(encoding="utf-8")).get("server_info") or {}).get("version") or "")
+            mcp_ver = str((json.loads(mcp_path.read_text(encoding="utf-8")).get("server_info") or {}).get("version") or "")
             if mcp_ver != expected_version:
-                errors.append(
-                    f"[PARITY] Version mismatch: pyproject.toml={expected_version} "
-                    f"!= website/data/mcp-tools.json::server_info.version={mcp_ver or '<missing>'}"
-                )
+                errors.append(f"[PARITY] Version mismatch: pyproject.toml={expected_version} != website/data/mcp-tools.json::server_info.version={mcp_ver or '<missing>'}")
         except Exception as exc:
             errors.append(f"[PARITY] Invalid JSON in website/data/mcp-tools.json: {exc}")
-    else:
-        errors.append("[PARITY] Missing canonical catalog: website/data/mcp-tools.json")
 
-    cli_json_path = root / "website" / "data" / "cli-commands.json"
-    if cli_json_path.is_file():
-        cli_raw = cli_json_path.read_text(encoding="utf-8")
+    cli_path = root / "website" / "data" / "cli-commands.json"
+    if not cli_path.is_file():
+        errors.append("[PARITY] Missing canonical catalog: website/data/cli-commands.json")
+    else:
+        cli_raw = cli_path.read_text(encoding="utf-8")
         try:
             cli_ver = str(json.loads(cli_raw).get("version") or "")
             if cli_ver != expected_version:
-                errors.append(
-                    f"[PARITY] Version mismatch: pyproject.toml={expected_version} "
-                    f"!= website/data/cli-commands.json::version={cli_ver or '<missing>'}"
-                )
+                errors.append(f"[PARITY] Version mismatch: pyproject.toml={expected_version} != website/data/cli-commands.json::version={cli_ver or '<missing>'}")
         except Exception as exc:
             errors.append(f"[PARITY] Invalid JSON in website/data/cli-commands.json: {exc}")
         errors.extend(
@@ -499,36 +431,47 @@ def check_version_and_contract_parity(root: Path = ROOT) -> List[str]:
             for banned in BANNED_ACTIVE_CLI_CATALOG_REFS
             if banned in cli_raw
         )
-    else:
-        errors.append("[PARITY] Missing canonical catalog: website/data/cli-commands.json")
+    return errors
 
+
+def _check_release_fallback_and_brand(root: Path, expected_version: str) -> List[str]:
+    errors: List[str] = []
     rel_fallback = root / "website" / "data" / "release-fallback.json"
     if rel_fallback.is_file():
         try:
             rel_data = json.loads(rel_fallback.read_text(encoding="utf-8"))
             tag_ver = str(rel_data.get("tag_name") or "").lstrip("v")
             if tag_ver != expected_version:
-                errors.append(
-                    f"[PARITY] Version mismatch: pyproject.toml={expected_version} "
-                    f"!= website/data/release-fallback.json::tag_name={rel_data.get('tag_name') or '<missing>'}"
-                )
+                errors.append(f"[PARITY] Version mismatch: pyproject.toml={expected_version} != website/data/release-fallback.json::tag_name={rel_data.get('tag_name') or '<missing>'}")
             if "karius-studio-system" in str(rel_data.get("repo_url") or ""):
                 errors.append("[BRAND] Active website/data/release-fallback.json still references retired repo slug karius-studio-system")
         except Exception as exc:
             errors.append(f"[PARITY] Invalid JSON in website/data/release-fallback.json: {exc}")
 
-    for active_rel in (
-        "README.md",
-        "AGENTS.md",
-        "pyproject.toml",
-        "website/assets/og-card.svg",
-        ".github/workflows/release-ai-hub.yml",
-    ):
+    for active_rel in ("README.md", "AGENTS.md", "pyproject.toml", "website/assets/og-card.svg", ".github/workflows/release-ai-hub.yml"):
         af = root / active_rel
         if af.is_file() and "karius-studio-system" in af.read_text(encoding="utf-8", errors="ignore"):
-            errors.append(
-                f"[BRAND] Active file '{active_rel}' still references retired repository slug 'karius-studio-system'"
-            )
+            errors.append(f"[BRAND] Active file '{active_rel}' still references retired repository slug 'karius-studio-system'")
+    return errors
+
+
+def check_version_and_contract_parity(root: Path = ROOT) -> List[str]:
+    """Verify active version parity and block retired contract references in canonical website catalogs."""
+    try:
+        expected_version = read_pyproject_version(root)
+    except Exception as exc:
+        return [f"[PARITY] Failed to read pyproject.toml version: {exc}"]
+
+    errors: List[str] = []
+    init_version = _read_init_version(root)
+    if init_version != expected_version:
+        errors.append(
+            f"[PARITY] Version mismatch: pyproject.toml={expected_version} "
+            f"!= src/karius_academic_system/__init__.py::__version__={init_version or '<missing>'}"
+        )
+    errors.extend(_check_plugin_and_ssot_version_parity(root, expected_version))
+    errors.extend(_check_website_catalog_parity(root, expected_version))
+    errors.extend(_check_release_fallback_and_brand(root, expected_version))
     return errors
 
 

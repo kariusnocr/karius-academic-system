@@ -1,26 +1,29 @@
 /**
- * Karius Academic System (KAS v1.3.0) — Architecture & Changelog Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v2.0.0) — Architecture & Changelog Bilingual Dictionary (VI / EN)
  */
 
 export const PAGE_DICT = {
   vi: {
-    "meta.changelog.title": "Kiến trúc 7-Layer DAG & 3 Trụ cột — KAS v1.3.0",
+    "meta.changelog.title": "Kiến trúc 7-Layer DAG & 3 Trụ cột — KAS v2.0.0",
     "meta.changelog.description":
-      "Sơ đồ kiến trúc 7-Layer DAG (<= 650 LOC, CC <= 15), 3 Trụ cột cốt lõi, HippoRAG 2, HLC + Merkle-DAG & OWASP ASI06, Obsidian Bases/Canvas, RO-Crate 1.1, 2 Plugin chính thức và lịch sử phát hành KAS v1.3.0.",
+      "Sơ đồ kiến trúc 7-Layer DAG (<= 600 LOC, CC <= 12), 4 MCP Apps Sidecars chỉ-đọc, Plugin API v2.2, Opt-In OAuth 2.1 + PKCE Team Gateway, SQLite schema_v2 tinh gọn, SSOT v2.0.0 (IR 2.0.0) và lịch sử phát hành KAS v2.0.0.",
 
     "chg.kicker": "KIẾN TRÚC & LỊCH SỬ PHÁT HÀNH",
-    "chg.h1": "Kiến trúc KAS v1.3.0 & Lịch sử Phát hành",
+    "chg.h1": "Kiến trúc KAS v2.0.0 & Lịch sử Phát hành",
     "chg.lead":
-      "Tổng quan kiến trúc 100% Python trên 7-Layer DAG một chiều (<= 650 LOC, CC <= 15, 0 biến toàn cục sc.*) nối 7 nền tảng AI qua MCP 2026-07-28 (54 công cụ + kas://experience/context), 3 Trụ cột cốt lõi, HippoRAG 2, HLC + Merkle-DAG + ASI06, 2 Plugin chính thức và Digitizer SSOT v1.3.0 (IR 1.2.0, Apache-2.0).",
+      "Tổng quan kiến trúc 100% Python trên 7-Layer DAG một chiều (<= 600 LOC, CC <= 12, 0 biến toàn cục sc.*) nối 7 nền tảng AI qua MCP 2026-07-28 (54 công cụ + 4 MCP Apps Sidecars ui://kas/* + Opt-In OAuth 2.1 + PKCE), SQLite schema_v2, Plugin API v2.2 (9 hooks), 2 Plugin chính thức và Digitizer SSOT v2.0.0 (IR 2.0.0, Apache-2.0).",
 
-    "chg.archTitle": "Sơ đồ Kiến trúc 7-Layer DAG & 3 Trụ cột (KAS v1.3.0)",
+    "chg.archTitle": "Sơ đồ Kiến trúc 7-Layer DAG & 3 Trụ cột (KAS v2.0.0)",
     "chg.archDesc":
-      "Phụ thuộc một chiều nghiêm ngặt L0 -> L6 (0 vòng lặp, <= 650 LOC), VaultContext bất biến, SQLite WAL hợp nhất và phòng thủ MCP 3 lớp + ASI06 không đường tắt.",
+      "Phụ thuộc một chiều nghiêm ngặt L0 -> L6 (0 vòng lặp, <= 600 LOC, CC <= 12), VaultContext bất biến, SQLite WAL schema_v2 tinh gọn và phòng thủ MCP 3 lớp + OAuth 2.1 + ASI06 không đường tắt.",
 
     "chg.timelineKicker": "LỊCH SỬ PHÁT HÀNH",
-    "chg.timelineTitle": "Lịch sử phiên bản — KAS v1.3.0, v1.2.0, v1.1.0 & v1.0.0",
+    "chg.timelineTitle": "Lịch sử phiên bản — KAS v2.0.0, v1.3.0, v1.2.0, v1.1.0 & v1.0.0",
     "chg.timelineLead":
-      "Mỗi bản phát hành được kiểm chứng đầy đủ trên Linux và Windows CI với RQI Evaluator, 10 tài nguyên chuẩn hóa, CycloneDX 1.5 SBOM (kas-sbom-v1.3.0.cdx.json) và SHA256SUMS-v1.3.0.txt.",
+      "Mỗi bản phát hành được kiểm chứng đầy đủ trên Linux và Windows CI với RQI Evaluator, 10 tài nguyên chuẩn hóa, CycloneDX 1.5 SBOM (kas-sbom-v2.0.0.cdx.json) và SHA256SUMS-v2.0.0.txt.",
+    "chg.v200Title": "KAS v2.0.0 — 4 MCP Apps Sidecars, Plugin API v2.2, Opt-In OAuth 2.1 + PKCE, SQLite schema_v2, SSOT v2.0.0 & LOC <= 600 / CC <= 12",
+    "chg.v200Summary":
+      "Hoàn thiện WP-4.1..WP-4.4 & ADR-010: 4 giao diện MCP Apps Sidecars chỉ-đọc (ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}.html) đạt CSP/XSS & WCAG 2.2 AA, Plugin API v2.2 (9 hooks với register_mcp_apps) & Danh mục Plugin Cộng đồng, Opt-In OAuth 2.1 + PKCE S256 (RFC 9728/8707) Team Gateway, lược đồ SQLite schema_v2.py tinh gọn (bỏ 9 bảng di sản trên kho mới + nâng cấp không mất dữ liệu v1.x -> v2.0), Digitizer SSOT v2.0.0 (IR 2.0.0) và siết trần CI <= 600 LOC & CC <= 12.",
     "chg.v130Title": "KAS v1.3.0 — HippoRAG 2, Late-Interaction Reranker, HLC + Merkle-DAG & ASI06, Evo-Memory, Obsidian Bases/Canvas, RO-Crate 1.1 & LOC <= 650",
     "chg.v130Summary":
       "Hoàn thiện WP-3.1..WP-3.5 & ADR-009: đồ thị bộ ba HippoRAG 2 đơn tệp SQLite (kg_triples, kg_entity_synonyms, Recognition Memory + 2-Tier PPR), bộ tái xếp hạng Late-Interaction MaxSim cho công thức/song ngữ, đồng bộ đa thiết bị HLC + Merkle-DAG (merkle_nodes) với cổng cách ly nhiễm độc OWASP ASI06, tài nguyên MCP động tối ưu Prompt-Cache kas://experience/context + Evo-Memory Bench, đồng bộ 2 chiều Obsidian .base/.canvas, xuất gói lưu trữ FAIR RO-Crate 1.1 + manifest-sha256.txt, Digitizer SSOT v1.3.0 (IR 1.2.0) và khóa trần kích thước tệp CI <= 650 LOC.",
@@ -33,23 +36,26 @@ export const PAGE_DICT = {
   },
 
   en: {
-    "meta.changelog.title": "7-Layer DAG & 3 Core Pillars Architecture — KAS v1.3.0",
+    "meta.changelog.title": "7-Layer DAG & 3 Core Pillars Architecture — KAS v2.0.0",
     "meta.changelog.description":
-      "7-Layer DAG pure-Python architecture (<= 650 LOC, CC <= 15), 3 Core Pillars, HippoRAG 2, HLC + Merkle-DAG & OWASP ASI06, Obsidian Bases/Canvas, RO-Crate 1.1, 2 Official Plugins, and KAS v1.3.0 release notes.",
+      "7-Layer DAG pure-Python architecture (<= 600 LOC, CC <= 12), 4 Read-Only MCP Apps Sidecars, Plugin API v2.2, Opt-In OAuth 2.1 + PKCE Team Gateway, clean SQLite schema_v2, SSOT v2.0.0 (IR 2.0.0), and KAS v2.0.0 release notes.",
 
     "chg.kicker": "ARCHITECTURE & RELEASE HISTORY",
-    "chg.h1": "KAS v1.3.0 Architecture & Release History",
+    "chg.h1": "KAS v2.0.0 Architecture & Release History",
     "chg.lead":
-      "How the 100% pure-Python 7-Layer DAG (<= 650 LOC, CC <= 15, 0 mutable sc.* globals) connects 7 AI platforms over MCP 2026-07-28 (54 tools + kas://experience/context), 3 Core Pillars, HippoRAG 2, HLC + Merkle-DAG + ASI06, 2 Official Plugins, and Apache-2.0 Digitizer SSOT v1.3.0 (IR 1.2.0).",
+      "How the 100% pure-Python 7-Layer DAG (<= 600 LOC, CC <= 12, 0 mutable sc.* globals) connects 7 AI platforms over MCP 2026-07-28 (54 tools + 4 read-only MCP Apps sidecars ui://kas/* + opt-in OAuth 2.1 + PKCE), clean SQLite schema_v2, Plugin API v2.2 (9 hooks), 2 Official Plugins, and Apache-2.0 Digitizer SSOT v2.0.0 (IR 2.0.0).",
 
-    "chg.archTitle": "7-Layer DAG & 3 Core Pillars Architecture (KAS v1.3.0)",
+    "chg.archTitle": "7-Layer DAG & 3 Core Pillars Architecture (KAS v2.0.0)",
     "chg.archDesc":
-      "Strict acyclic L0 -> L6 layering (zero import cycles, <= 650 LOC), immutable VaultContext DI, unified SQLite WAL, and zero-bypass 3-layer MCP + ASI06 defense.",
+      "Strict acyclic L0 -> L6 layering (zero import cycles, <= 600 LOC, CC <= 12), immutable VaultContext DI, clean SQLite WAL schema_v2, and zero-bypass 3-layer MCP + OAuth 2.1 + ASI06 defense.",
 
     "chg.timelineKicker": "RELEASE HISTORY",
-    "chg.timelineTitle": "Release History — KAS v1.3.0, v1.2.0, v1.1.0 & v1.0.0",
+    "chg.timelineTitle": "Release History — KAS v2.0.0, v1.3.0, v1.2.0, v1.1.0 & v1.0.0",
     "chg.timelineLead":
-      "Verified on Linux and Windows CI with the RQI Evaluator, 10 deterministic assets, CycloneDX 1.5 SBOM (kas-sbom-v1.3.0.cdx.json), and SHA256SUMS-v1.3.0.txt checksums.",
+      "Verified on Linux and Windows CI with the RQI Evaluator, 10 deterministic assets, CycloneDX 1.5 SBOM (kas-sbom-v2.0.0.cdx.json), and SHA256SUMS-v2.0.0.txt checksums.",
+    "chg.v200Title": "KAS v2.0.0 — 4 MCP Apps Sidecars, Plugin API v2.2, Opt-In OAuth 2.1 + PKCE, SQLite schema_v2, SSOT v2.0.0 & LOC <= 600 / CC <= 12",
+    "chg.v200Summary":
+      "Delivers WP-4.1..WP-4.4 & ADR-010: 4 read-only MCP Apps sidecars (ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}.html) audited for strict CSP/XSS & WCAG 2.2 AA, Plugin API v2.2 (9 hooks with register_mcp_apps) & Community Plugin Catalog criteria, opt-in OAuth 2.1 + PKCE S256 (RFC 9728/8707) Team Gateway, clean SQLite schema_v2.py (dropping 9 retired legacy tables on new vaults with lossless v1.x -> v2.0 auto-upgrade), Digitizer SSOT v2.0.0 (IR 2.0.0), and one-way <= 600 LOC & CC <= 12 CI ratchet.",
     "chg.v130Title": "KAS v1.3.0 — HippoRAG 2, Late-Interaction Reranker, HLC + Merkle-DAG & ASI06, Evo-Memory, Obsidian Bases/Canvas, RO-Crate 1.1 & LOC <= 650",
     "chg.v130Summary":
       "Delivers WP-3.1..WP-3.5 & ADR-009: single-file SQLite HippoRAG 2 associative GraphRAG (kg_triples, kg_entity_synonyms, Recognition Memory + 2-Tier PPR), pure-Python Late-Interaction MaxSim formula/bilingual reranker, multi-device HLC + Merkle-DAG sync (merkle_nodes) with OWASP ASI06 poisoning quarantine, prompt-cache-optimized MCP resource template kas://experience/context + Evo-Memory Bench, bidirectional Obsidian .base/.canvas sync, FAIR Data RO-Crate 1.1 archival exit + manifest-sha256.txt, Digitizer SSOT v1.3.0 (IR 1.2.0), and one-way <= 650 LOC ceiling.",

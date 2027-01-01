@@ -299,53 +299,14 @@ def _retrieve_top_notes_bm25(eff_db: StorageDB, query: str, limit: int) -> Tuple
     return [item for _, item in scored[:limit]], used_bm25
 
 
-def _expand_graph_ppr(
-    eff_db: StorageDB,
-    top_notes: Sequence[Dict[str, Any]],
-    doc_hits: Sequence[Dict[str, Any]],
-    max_hops: int,
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    snap = get_incremental_graph_cache(eff_db)
-    node_map = dict(snap.node_map)
-    adj = snap.adj
-
-    seeds: List[str] = []
-    for tn in top_notes:
-        cid = str(tn["canonical_id"])
-        node_map.setdefault(
-            cid,
-            {"id": cid, "kind": "note", "raw_id": str(tn["note_id"]), "label": str(tn["title"]), "note_type": str(tn.get("note_type", "permanent")), "tags": list(tn.get("tags") or [])},
-        )
-        if cid not in seeds:
-            seeds.append(cid)
-    for dh in doc_hits:
-        duid = str(dh.get("doc_uid") or "")
-        if duid and f"doc:{duid}" in node_map and f"doc:{duid}" not in seeds:
-            seeds.append(f"doc:{duid}")
-
-    hop_dist: Dict[str, int] = {s: 0 for s in seeds}
-    dq: deque[str] = deque(seeds)
-    while dq:
-        cur = dq.popleft()
-        if hop_dist[cur] >= max_hops:
-            continue
-        for nb, _ in adj.get(cur, ()):
-            if nb not in hop_dist:
-                hop_dist[nb] = hop_dist[cur] + 1
-                dq.append(nb)
-
-    ppr_scores = compute_personalized_pagerank(adj, seeds, max_hops=max_hops, top_k=24)
-    expanded_nodes: List[Dict[str, Any]] = []
-    selected_nodes: Set[str] = set(seeds)
-    for nid, score in ppr_scores.items():
-        selected_nodes.add(nid)
-        if nid in node_map:
-            expanded_nodes.append({**node_map[nid], "hop": hop_dist.get(nid, 1), "ppr_score": score})
-
+def _score_ppr_edges(
+    adj: Dict[str, Any], node_map: Dict[str, Dict[str, Any]],
+    selected_nodes: Set[str], ppr_scores: Dict[str, float], walk_nodes: Sequence[str],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     scored_edges: List[Tuple[float, Dict[str, Any]]] = []
     contradictions: List[Dict[str, Any]] = []
     seen_edge_ids: Set[str] = set()
-    for u in [*seeds, *(nd["id"] for nd in expanded_nodes)]:
+    for u in walk_nodes:
         for nb, edge in adj.get(u, ()):
             if nb not in selected_nodes or str(edge["id"]) in seen_edge_ids:
                 continue
@@ -353,16 +314,44 @@ def _expand_graph_ppr(
             e_info = {
                 "source_label": node_map.get(edge["source"], {}).get("label", edge["source"]),
                 "target_label": node_map.get(edge["target"], {}).get("label", edge["target"]),
-                "relation": edge["relation"],
-                "context_snippet": edge.get("context_snippet", ""),
+                "relation": edge["relation"], "context_snippet": edge.get("context_snippet", ""),
                 "weight": float(edge.get("weight") or 1.0),
             }
-            priority = float(edge.get("weight") or 1.0) + ppr_scores.get(u, 0.25) + ppr_scores.get(nb, 0.25)
-            scored_edges.append((priority, e_info))
+            scored_edges.append((e_info["weight"] + ppr_scores.get(u, 0.25) + ppr_scores.get(nb, 0.25), e_info))
             if edge["relation"] == "contradicts":
                 contradictions.append(e_info)
     scored_edges.sort(key=lambda item: item[0], reverse=True)
-    return expanded_nodes, [item[1] for item in scored_edges], contradictions
+    return [item[1] for item in scored_edges], contradictions
+
+
+def _expand_graph_ppr(
+    eff_db: StorageDB, top_notes: Sequence[Dict[str, Any]], doc_hits: Sequence[Dict[str, Any]], max_hops: int,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    snap = get_incremental_graph_cache(eff_db)
+    node_map, adj = dict(snap.node_map), snap.adj
+    seeds: List[str] = []
+    for tn in top_notes:
+        cid = str(tn["canonical_id"])
+        node_map.setdefault(cid, {"id": cid, "kind": "note", "raw_id": str(tn["note_id"]), "label": str(tn["title"]), "note_type": str(tn.get("note_type", "permanent")), "tags": list(tn.get("tags") or [])})
+        if cid not in seeds:
+            seeds.append(cid)
+    seeds.extend(f"doc:{duid}" for dh in doc_hits if (duid := str(dh.get("doc_uid") or "")) and f"doc:{duid}" in node_map and f"doc:{duid}" not in seeds)
+
+    hop_dist: Dict[str, int] = {s: 0 for s in seeds}
+    dq: deque[str] = deque(seeds)
+    while dq:
+        cur = dq.popleft()
+        if hop_dist[cur] < max_hops:
+            for nb, _ in adj.get(cur, ()):
+                if nb not in hop_dist:
+                    hop_dist[nb] = hop_dist[cur] + 1
+                    dq.append(nb)
+
+    ppr_scores = compute_personalized_pagerank(adj, seeds, max_hops=max_hops, top_k=24)
+    selected_nodes: Set[str] = set(seeds) | set(ppr_scores)
+    expanded_nodes = [{**node_map[nid], "hop": hop_dist.get(nid, 1), "ppr_score": sc_v} for nid, sc_v in ppr_scores.items() if nid in node_map]
+    edges, contradictions = _score_ppr_edges(adj, node_map, selected_nodes, ppr_scores, [*seeds, *(nd["id"] for nd in expanded_nodes)])
+    return expanded_nodes, edges, contradictions
 
 
 def _format_graphrag_markdown(
@@ -450,24 +439,42 @@ def graph_rag_retrieve(
 # ============================================================================
 # 4. AUTO-SYNTHESIZE LITERATURE NOTE & KNOWLEDGE GAP AUDITOR
 # ============================================================================
+def _format_literature_sections(anns: Sequence[Dict[str, Any]], chunks: Sequence[Dict[str, Any]], suggs: Sequence[Dict[str, Any]]) -> List[str]:
+    lines: List[str] = []
+    if anns:
+        lines.append(f"## Highlight & Ghi chú lề ({len(anns)})")
+        for a in anns:
+            loc = a.get("locator") or "chunk:0"
+            if a.get("quote_text"):
+                lines.extend([f"> [!quote] `{loc}`", f"> {str(a['quote_text']).strip()}"])
+            if a.get("note_md"):
+                lines.append(f"- **Nhận xét:** {str(a['note_md']).strip()}")
+            lines.append("")
+    elif chunks:
+        lines.append("## Ý chính trích xuất tự động")
+        for ch in chunks[:4]:
+            hd = f"**{ch['heading']}:** " if ch.get("heading") else ""
+            lines.append(f"- {hd}{str(ch.get('text_content') or '').strip()[:240]}")
+        lines.append("")
+    if suggs:
+        lines.append("## Liên kết đề xuất trong Mạng Tri Thức")
+        lines.extend(f"- related:: {s['insert_text']} *(tương đồng {s['percent']}%)*" for s in suggs)
+        lines.append("")
+    return lines
+
+
 def synthesize_literature_note(doc_uid_or_item_id: str, *, save: bool = True, db: Optional[StorageDB] = None) -> Dict[str, Any]:
     """Tự động tổng hợp Literature Note chuẩn Obsidian từ Trích dẫn, Highlight, đoạn văn bản & gợi ý `[[Wikilinks]]`."""
-    own_db = db is None
-    eff_db = db or StorageDB()
+    own_db, eff_db = db is None, db or StorageDB()
     try:
-        astore = AcademicStore(eff_db)
-        kg = KnowledgeGraphEngine(eff_db)
+        astore, kg = AcademicStore(eff_db), KnowledgeGraphEngine(eff_db)
         doc = eff_db.get_document(doc_uid_or_item_id)
         if not doc:
             return {"ok": False, "error": f"Không tìm thấy tài liệu `{doc_uid_or_item_id}`."}
         uid = str(doc.get("doc_uid") or "") or astore.resolve_doc_uid(doc_uid_or_item_id)
         name = str(doc.get("name") or uid)
-        stem = Path(name).stem or name
-        anns = eff_db.list_annotations(uid)
-        chunks = eff_db.get_doc_chunks(uid, limit=6)
-        cit = astore.get_citation(uid)
-        doc_tags = [t["name"] for t in astore.get_document_tags(uid)]
-        suggs = kg.suggest_links("doc", uid, limit=5)
+        stem, anns, chunks = Path(name).stem or name, eff_db.list_annotations(uid), eff_db.get_doc_chunks(uid, limit=6)
+        cit, doc_tags, suggs = astore.get_citation(uid), [t["name"] for t in astore.get_document_tags(uid)], kg.suggest_links("doc", uid, limit=5)
 
         title = f"Literature — {cit['title'][:90]}" if (cit and cit.get("title")) else f"Literature — {stem}"
         all_tags = list(dict.fromkeys(["hoc-thuat/literature", *doc_tags]))
@@ -481,28 +488,7 @@ def synthesize_literature_note(doc_uid_or_item_id: str, *, save: bool = True, db
         lines = ["\n".join(fm), f"## Tổng hợp Tài liệu: {name}", f"- **Tài liệu gốc:** references:: [[{stem}]] (`{doc.get('parent_path') or '/'}`)"]
         if cit:
             lines.append(f"- **Trích dẫn APA 7:** {format_apa7(cit)}")
-        lines.append("")
-
-        if anns:
-            lines.append(f"## Highlight & Ghi chú lề ({len(anns)})")
-            for a in anns:
-                loc = a.get("locator") or "chunk:0"
-                if a.get("quote_text"):
-                    lines.extend([f"> [!quote] `{loc}`", f"> {str(a['quote_text']).strip()}"])
-                if a.get("note_md"):
-                    lines.append(f"- **Nhận xét:** {str(a['note_md']).strip()}")
-                lines.append("")
-        elif chunks:
-            lines.append("## Ý chính trích xuất tự động")
-            for ch in chunks[:4]:
-                hd = f"**{ch['heading']}:** " if ch.get("heading") else ""
-                lines.append(f"- {hd}{str(ch.get('text_content') or '').strip()[:240]}")
-            lines.append("")
-
-        if suggs:
-            lines.append("## Liên kết đề xuất trong Mạng Tri Thức")
-            lines.extend(f"- related:: {s['insert_text']} *(tương đồng {s['percent']}%)*" for s in suggs)
-            lines.append("")
+        lines.extend(["", *_format_literature_sections(anns, chunks, suggs)])
 
         body_md = "\n".join(lines).strip() + "\n"
         if not save:

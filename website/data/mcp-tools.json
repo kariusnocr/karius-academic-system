@@ -8,7 +8,7 @@
   "server_info": {
     "name": "karius-academic-system",
     "title": "Karius Academic System",
-    "version": "1.3.0"
+    "version": "2.0.0"
   },
   "policy_note": {
     "default_policy": "read_only",
@@ -2932,6 +2932,38 @@
       "name_en": "Kho Kinh nghiệm Tích lũy KAS (Zero-Leak Lessons)",
       "desc_vi": "Bài học kinh nghiệm & sổ tay vận hành đã kiểm duyệt Zero-Leak và bọc an toàn.",
       "desc_en": "Bài học kinh nghiệm & sổ tay vận hành đã kiểm duyệt Zero-Leak và bọc an toàn."
+    },
+    {
+      "uri": "ui://kas/kg-explorer.html",
+      "mimeType": "text/html+mcp",
+      "name_vi": "Trình khám phá Đồ thị Tri thức (MCP App Chỉ-đọc)",
+      "name_en": "KAS Knowledge Graph Explorer (Read-Only MCP App)",
+      "desc_vi": "Giao diện sidecar chỉ-đọc (`text/html+mcp`, CSP & WCAG 2.2 AA) duyệt mạng lưới tri thức Second Brain và bộ ba HippoRAG 2.",
+      "desc_en": "Read-only interactive sidecar (`text/html+mcp`, strict CSP & WCAG 2.2 AA) exploring the Second Brain Knowledge Graph and HippoRAG 2 triples."
+    },
+    {
+      "uri": "ui://kas/bilingual-reviewer.html",
+      "mimeType": "text/html+mcp",
+      "name_vi": "Trình đối chiếu Dịch thuật Song ngữ (MCP App Chỉ-đọc)",
+      "name_en": "KAS Bilingual Translation Reviewer (Read-Only MCP App)",
+      "desc_vi": "Giao diện sidecar chỉ-đọc đối chiếu bản dịch học thuật song ngữ từng đoạn và thuật ngữ khóa AcademicGlossary.",
+      "desc_en": "Read-only side-by-side academic bilingual translation and locked AcademicGlossary reviewer sidecar."
+    },
+    {
+      "uri": "ui://kas/formula-qa.html",
+      "mimeType": "text/html+mcp",
+      "name_vi": "Trình kiểm định Công thức Khoa học (MCP App Chỉ-đọc)",
+      "name_en": "KAS Scientific Formula QA Inspector (Read-Only MCP App)",
+      "desc_vi": "Giao diện sidecar chỉ-đọc kiểm tra chuyển đổi hai chiều OMML/LaTeX/MathML và kiểm định thứ nguyên đơn vị SI.",
+      "desc_en": "Read-only OMML/LaTeX/MathML round-trip fidelity and SI dimensional QA inspector sidecar."
+    },
+    {
+      "uri": "ui://kas/vault-table.html",
+      "mimeType": "text/html+mcp",
+      "name_vi": "Trình duyệt Bảng Kho Phân diện (MCP App Chỉ-đọc)",
+      "name_en": "KAS Vault Faceted Table Explorer (Read-Only MCP App)",
+      "desc_vi": "Giao diện sidecar chỉ-đọc duyệt bảng siêu dữ liệu kho SQLite (`schema_v2`) và nguồn gốc lưu trữ FAIR RO-Crate 1.1.",
+      "desc_en": "Read-only SQLite faceted vault table (`schema_v2`) and FAIR RO-Crate 1.1 provenance explorer sidecar."
     }
   ],
   "resource_templates": [

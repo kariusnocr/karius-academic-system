@@ -189,6 +189,32 @@ class LocalFSBackend:
     ) -> Dict[str, dict]:
         return {fid: self.capabilities(fid, fields) for fid in dict.fromkeys(file_ids)}
 
+    @staticmethod
+    def _matches_search(
+        p: Path,
+        rec: dict,
+        *,
+        file_type: Optional[str],
+        name_exact: Optional[str],
+        name_contains: Optional[str],
+        modified_after: Optional[str],
+        modified_before: Optional[str],
+    ) -> bool:
+        if file_type == "folder":
+            if rec["mimeType"] != FOLDER_MIME:
+                return False
+        elif file_type:
+            ft_low = file_type.lower()
+            if ft_low not in rec["mimeType"].lower() and not p.suffix.lower().endswith(ft_low):
+                return False
+        if name_exact and rec["name"] != name_exact:
+            return False
+        if name_contains and name_contains.lower() not in rec["name"].lower():
+            return False
+        if modified_after and rec["modifiedTime"] < modified_after:
+            return False
+        return not (modified_before and rec["modifiedTime"] > modified_before)
+
     def search(
         self,
         modified_after: Optional[str] = None,
@@ -210,25 +236,17 @@ class LocalFSBackend:
                 continue
             safe_dirnames = [d for d in dirnames if self._is_within_root(cur_dir / d)]
             dirnames[:] = safe_dirnames
-            candidates = [cur_dir / d for d in safe_dirnames] + [cur_dir / f for f in filenames]
-            for p in candidates:
+            for p in [cur_dir / d for d in safe_dirnames] + [cur_dir / f for f in filenames]:
                 if not self._is_within_root(p):
                     continue
                 try:
                     rec = self._entry_dict(p)
                 except (OSError, ValueError):
                     continue
-                if file_type == "folder" and rec["mimeType"] != FOLDER_MIME:
-                    continue
-                if file_type and file_type != "folder" and file_type.lower() not in rec["mimeType"].lower() and not p.suffix.lower().endswith(file_type.lower()):
-                    continue
-                if name_exact and rec["name"] != name_exact:
-                    continue
-                if name_contains and name_contains.lower() not in rec["name"].lower():
-                    continue
-                if modified_after and rec["modifiedTime"] < modified_after:
-                    continue
-                if modified_before and rec["modifiedTime"] > modified_before:
+                if not self._matches_search(
+                    p, rec, file_type=file_type, name_exact=name_exact, name_contains=name_contains,
+                    modified_after=modified_after, modified_before=modified_before,
+                ):
                     continue
                 hits.append(rec)
                 if len(hits) >= cap:

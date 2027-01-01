@@ -207,6 +207,35 @@ def _render_media_html(image_path: str, alt: str, caption: str, embed_images: bo
     return f'<figure class="media"><img src="{src_attr}" alt="{html.escape(alt)}"/>{cap_html}</figure>'
 
 
+def _render_table_html(b: DocBlock) -> str:
+    if not (b.table_data and b.table_data.rows):
+        return ""
+    rows_h = "".join(
+        "<tr>" + "".join(f"<{'th' if (r_i == 0 and b.table_data.has_header) else 'td'}>{html.escape(c)}</{'th' if (r_i == 0 and b.table_data.has_header) else 'td'}>" for c in row) + "</tr>"
+        for r_i, row in enumerate(b.table_data.rows)
+    )
+    cap = f"<figcaption>{html.escape(b.table_data.caption)}</figcaption>" if b.table_data.caption else ""
+    return f"<figure><table>{rows_h}</table>{cap}</figure>"
+
+
+def _render_structured_block_html(b: DocBlock, embed_images: bool) -> str:
+    bt = b.block_type
+    if bt == BlockType.EQUATION:
+        return _render_equation_html(b)
+    if bt == BlockType.TRANSCRIPT_TURN:
+        ts = f'<span class="ts">[{format_timestamp(b.timestamp_start)}]</span> ' if b.timestamp_start is not None else ""
+        spk = f'<span class="spk">{html.escape(b.speaker)}:</span> ' if b.speaker else ""
+        return f'<p class="turn">{ts}{spk}{html.escape(b.text)}</p>'
+    if bt == BlockType.TABLE:
+        return _render_table_html(b)
+    if bt == BlockType.MEDIA and b.media_asset:
+        return _render_media_html(b.media_asset.image_path, b.media_asset.alt_text or b.media_asset.caption, b.media_asset.caption, embed_images)
+    if bt == BlockType.FOOTNOTE:
+        fid = html.escape(b.footnote_id or "1")
+        return f'<p class="footnote" id="fn-{fid}"><sup>[{fid}]</sup> {html.escape(b.text)}</p>'
+    return ""
+
+
 def _render_block_html(b: DocBlock, sec_counter: List[int], embed_images: bool) -> str:
     bt = b.block_type
     if bt in BlockType.HEADING_TYPES:
@@ -224,29 +253,11 @@ def _render_block_html(b: DocBlock, sec_counter: List[int], embed_images: bool) 
         return f'<div class="callout callout-{kind}"><strong>{kind.upper()}:</strong> {html.escape(b.text).replace(chr(10), "<br/>")}</div>'
     if bt == BlockType.CODE:
         return f"<pre><code>{html.escape(b.text)}</code></pre>"
-    if bt == BlockType.EQUATION:
-        return _render_equation_html(b)
     if bt == BlockType.DIVIDER:
         return "<hr/>"
     if bt == BlockType.CENTER_NOTE:
         return f'<p class="center-note">{html.escape(b.text)}</p>'
-    if bt == BlockType.TRANSCRIPT_TURN:
-        ts = f'<span class="ts">[{format_timestamp(b.timestamp_start)}]</span> ' if b.timestamp_start is not None else ""
-        spk = f'<span class="spk">{html.escape(b.speaker)}:</span> ' if b.speaker else ""
-        return f'<p class="turn">{ts}{spk}{html.escape(b.text)}</p>'
-    if bt == BlockType.TABLE and b.table_data and b.table_data.rows:
-        rows_h = "".join(
-            "<tr>" + "".join(f"<{'th' if (r_i == 0 and b.table_data.has_header) else 'td'}>{html.escape(c)}</{'th' if (r_i == 0 and b.table_data.has_header) else 'td'}>" for c in row) + "</tr>"
-            for r_i, row in enumerate(b.table_data.rows)
-        )
-        cap = f"<figcaption>{html.escape(b.table_data.caption)}</figcaption>" if b.table_data.caption else ""
-        return f"<figure><table>{rows_h}</table>{cap}</figure>"
-    if bt == BlockType.MEDIA and b.media_asset:
-        return _render_media_html(b.media_asset.image_path, b.media_asset.alt_text or b.media_asset.caption, b.media_asset.caption, embed_images)
-    if bt == BlockType.FOOTNOTE:
-        fid = html.escape(b.footnote_id or "1")
-        return f'<p class="footnote" id="fn-{fid}"><sup>[{fid}]</sup> {html.escape(b.text)}</p>'
-    return ""
+    return _render_structured_block_html(b, embed_images)
 
 
 def build_html(

@@ -12,7 +12,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from karius_academic_system.foundation.token_utils import estimate_tokens, truncate_to_token_budget
 from karius_academic_system.studio.core import formulas as _formulas
 from karius_academic_system.studio.core.ir import (
     BlockType,
@@ -22,6 +21,13 @@ from karius_academic_system.studio.core.ir import (
     FormulaData,
     MediaAsset,
     TableData,
+)
+from karius_academic_system.studio.ingestors.web._outline import (
+    _render_block_markdown,
+    _split_doc_sections,
+    build_web_outline,
+    extract_focused_markdown,
+    parse_rss_or_atom_xml,
 )
 from karius_academic_system.studio.ingestors.web.fetch import (
     DEFAULT_MAX_WEB_BYTES,
@@ -170,6 +176,16 @@ class _RichWebHTMLParser(HTMLParser):
             return True
         return False
 
+    def _handle_start_table_cell(self, t: str) -> None:
+        if t == "caption":
+            self._in_table_caption, self._table_caption_buf = True, []
+        elif t == "tr":
+            self._cur_row = []
+        elif t in {"td", "th"}:
+            if t == "th" and not self._table_rows:
+                self._table_has_header = True
+            self._in_cell, self._cell_buf = True, []
+
     def _handle_start_media_or_table(self, t: str, amap: Dict[str, str]) -> bool:
         if t in {"video", "audio", "source", "iframe"}:
             src = self._abs(amap.get("src", "") or amap.get("data-src", ""))
@@ -195,14 +211,7 @@ class _RichWebHTMLParser(HTMLParser):
             self._in_table, self._table_rows, self._table_caption, self._table_has_header = True, [], "", False
             return True
         if self._in_table:
-            if t == "caption":
-                self._in_table_caption, self._table_caption_buf = True, []
-            elif t == "tr":
-                self._cur_row = []
-            elif t in {"td", "th"}:
-                if t == "th" and not self._table_rows:
-                    self._table_has_header = True
-                self._in_cell, self._cell_buf = True, []
+            self._handle_start_table_cell(t)
             return True
         return False
 
@@ -337,6 +346,20 @@ class _RichWebHTMLParser(HTMLParser):
                 self._finish_math_expr(expr, self._math_is_block)
                 self._math_alttext, self._math_annotation_buf, self._math_text_buf = "", [], []
 
+    def _handle_end_body_tag(self, t: str) -> None:
+        if t == "a" and self._in_link:
+            self._in_link = False
+            if self._cur_link_href and self._cur_link_href not in self._seen_links:
+                self._seen_links.add(self._cur_link_href)
+                self.links.append({"href": self._cur_link_href, "text": " ".join("".join(self._cur_link_buf).split()).strip()[:240]})
+            self._cur_link_href, self._cur_link_buf = "", []
+            return
+        if self._in_table:
+            self._handle_end_table(t)
+            return
+        if t == self._cur_block_tag:
+            self._flush_block()
+
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
         if t == "title" and self._in_title:
@@ -364,18 +387,7 @@ class _RichWebHTMLParser(HTMLParser):
         if self._math_depth > 0:
             self._handle_end_math(t)
             return
-        if t == "a" and self._in_link:
-            self._in_link = False
-            if self._cur_link_href and self._cur_link_href not in self._seen_links:
-                self._seen_links.add(self._cur_link_href)
-                self.links.append({"href": self._cur_link_href, "text": " ".join("".join(self._cur_link_buf).split()).strip()[:240]})
-            self._cur_link_href, self._cur_link_buf = "", []
-            return
-        if self._in_table:
-            self._handle_end_table(t)
-            return
-        if t == self._cur_block_tag:
-            self._flush_block()
+        self._handle_end_body_tag(t)
 
     def handle_data(self, data: str) -> None:
         if self._in_title:
@@ -411,6 +423,19 @@ class _RichWebHTMLParser(HTMLParser):
                 if expr := (m.group(1) or m.group(2) or "").strip():
                     self._finish_math_expr(expr, True)
 
+    def _flush_display_math_paragraph(self, txt: str) -> None:
+        pos = 0
+        for m in _DISPLAY_MATH_RE.finditer(txt):
+            if before := txt[pos : m.start()].strip():
+                self.blocks.append(DocBlock(BlockType.PARAGRAPH, text=before))
+            if expr := unicodedata.normalize("NFC", (m.group(1) or m.group(2) or "").strip()):
+                if expr not in self.equations:
+                    self.equations.append(expr)
+                self.blocks.append(_build_formula_block(expr, raw=m.group(0)))
+            pos = m.end()
+        if tail := txt[pos:].strip():
+            self.blocks.append(DocBlock(BlockType.PARAGRAPH, text=tail))
+
     def _flush_block(self) -> None:
         if not self._cur_block_tag:
             return
@@ -432,17 +457,7 @@ class _RichWebHTMLParser(HTMLParser):
                 self.equations.append(eq_in)
         btype = {"h1": BlockType.HEADING_1, "h2": BlockType.HEADING_2, "h3": BlockType.HEADING_3, "h4": BlockType.HEADING_4, "li": BlockType.LIST_ITEM, "blockquote": BlockType.BLOCKQUOTE, "figcaption": BlockType.CENTER_NOTE}.get(tag, BlockType.PARAGRAPH)
         if btype == BlockType.PARAGRAPH and _DISPLAY_MATH_RE.search(txt):
-            pos = 0
-            for m in _DISPLAY_MATH_RE.finditer(txt):
-                if before := txt[pos : m.start()].strip():
-                    self.blocks.append(DocBlock(BlockType.PARAGRAPH, text=before))
-                if expr := unicodedata.normalize("NFC", (m.group(1) or m.group(2) or "").strip()):
-                    if expr not in self.equations:
-                        self.equations.append(expr)
-                    self.blocks.append(_build_formula_block(expr, raw=m.group(0)))
-                pos = m.end()
-            if tail := txt[pos:].strip():
-                self.blocks.append(DocBlock(BlockType.PARAGRAPH, text=tail))
+            self._flush_display_math_paragraph(txt)
             return
         self.blocks.append(DocBlock(btype, text=txt))
 
@@ -456,44 +471,7 @@ def _strip_html_tags(raw_html: str) -> str:
 
 
 def _parse_rss_or_atom(xml_text: str, *, base_url: str = "") -> Tuple[CanonicalDocument, WebExtractionResult]:
-    root = ET.fromstring(xml_text.strip().encode("utf-8", errors="replace"))
-    tag_local = root.tag.rsplit("}", 1)[-1].lower()
-    blocks: List[DocBlock] = []
-    entries: List[Dict[str, str]] = []
-    links: List[Dict[str, str]] = []
-    if tag_local == "rss" or root.find("channel") is not None:
-        kind = "rss_feed"
-        ch = root.find("channel") if root.find("channel") is not None else root
-        assert ch is not None
-        feed_title, feed_desc = (ch.findtext("title") or "").strip(), (ch.findtext("description") or "").strip()
-        raw_items = [((it.findtext("title") or "").strip(), (it.findtext("link") or "").strip(), (it.findtext("pubDate") or "").strip(), _strip_html_tags(it.findtext("description") or "")) for it in ch.findall("item")]
-    else:
-        kind = "atom_feed"
-        m_ns = re.match(r"^\{([^}]+)\}", root.tag)
-        ns = f"{{{m_ns.group(1)}}}" if m_ns else ""
-        feed_title, feed_desc = (root.findtext(f"{ns}title") or "").strip(), (root.findtext(f"{ns}subtitle") or "").strip()
-        raw_items = []
-        for e in root.findall(f"{ns}entry"):
-            link_el = e.find(f"{ns}link")
-            href_val = str(link_el.attrib.get("href") or "").strip() if link_el is not None else ""
-            raw_items.append(((e.findtext(f"{ns}title") or "").strip(), href_val, (e.findtext(f"{ns}updated") or e.findtext(f"{ns}published") or "").strip(), _strip_html_tags(e.findtext(f"{ns}content") or e.findtext(f"{ns}summary") or "")))
-    if feed_desc:
-        blocks.append(DocBlock(BlockType.CALLOUT, callout_kind="note", text=feed_desc))
-    for it_title, it_link, it_pub, it_body in raw_items:
-        entries.append({"title": it_title, "link": it_link, "published": it_pub, "summary": it_body})
-        if it_link:
-            links.append({"href": it_link, "text": it_title})
-        blocks.extend(
-            b for b in (
-                DocBlock(BlockType.HEADING_2, text=it_title) if it_title else None,
-                DocBlock(BlockType.CENTER_NOTE, text=f"{it_pub} · {it_link}".strip(" ·")) if (it_pub or it_link) else None,
-                DocBlock(BlockType.PARAGRAPH, text=it_body) if it_body else None,
-            ) if b is not None
-        )
-    plain = "\n\n".join(b.plain_text() for b in blocks if b.plain_text()).strip()
-    res = WebExtractionResult(base_url or kind, kind, feed_title or "Nguồn cấp tin Web", base_url, feed_desc, links=links, feed_entries=entries, word_count=len(plain.split()), plain_text=plain)
-    doc = CanonicalDocument(metadata=DocumentMetadata(title=res.title, source_path=base_url, source_type=kind, pipeline_used="ingestors:web_ingestor", extra={"canonical_url": base_url, "feed_entry_count": len(entries)}), blocks=blocks)
-    return doc, res
+    return parse_rss_or_atom_xml(xml_text, base_url=base_url, strip_html_fn=_strip_html_tags, result_cls=WebExtractionResult)
 
 
 def extract_web_content(raw_content: str, *, base_url: str = "", content_type: str = "", strip_chrome: bool = True) -> Tuple[CanonicalDocument, WebExtractionResult]:
@@ -544,86 +522,6 @@ def extract_web_content(raw_content: str, *, base_url: str = "", content_type: s
     return doc, res
 
 
-def _render_block_markdown(block: DocBlock) -> str:
-    txt = block.plain_text().strip()
-    if block.block_type in BlockType.HEADING_TYPES:
-        return f"{'#' * int(block.block_type.split('_')[-1])} {txt}" if txt else ""
-    if block.block_type == BlockType.CODE:
-        return f"```{block.language}\n{block.text}\n```" if block.text.strip() else ""
-    if block.block_type == BlockType.EQUATION:
-        expr = (block.formula_data.latex if block.formula_data else block.text).strip()
-        return f"$$\n{expr}\n$$" if expr else ""
-    if block.block_type == BlockType.TABLE and block.table_data and block.table_data.rows:
-        rows = block.table_data.rows
-        return "\n".join(["| " + " | ".join(rows[0]) + " |", "| " + " | ".join("---" for _ in rows[0]) + " |", *("| " + " | ".join(r) + " |" for r in rows[1:])])
-    if block.block_type == BlockType.LIST_ITEM:
-        return f"- {txt}" if txt else ""
-    return f"> {txt}" if (block.block_type in {BlockType.BLOCKQUOTE, BlockType.CALLOUT} and txt) else txt
-
-
-def _split_doc_sections(doc: CanonicalDocument) -> List[Dict[str, Any]]:
-    hlvls = {BlockType.HEADING_1: 1, BlockType.HEADING_2: 2, BlockType.HEADING_3: 3, BlockType.HEADING_4: 4}
-    sections: List[Dict[str, Any]] = []
-    cur_b: List[DocBlock] = []
-    cur_h, cur_lvl, cur_s = doc.metadata.title or "Overview", 1, 0
-
-    def _flush(end_i: int) -> None:
-        if not cur_b and sections:
-            return
-        md = "\n\n".join(m for b in cur_b if (m := _render_block_markdown(b))).strip()
-        prev = next((b.plain_text().strip() for b in cur_b if b.block_type not in hlvls and b.plain_text().strip()), cur_h)
-        sections.append({"section_id": f"sec_{len(sections) + 1}", "level": cur_lvl, "heading": cur_h, "block_start": cur_s, "block_end": end_i, "token_count": estimate_tokens(md), "preview": truncate_to_token_budget(prev, 30, suffix="..."), "markdown": md})
-
-    for idx, blk in enumerate(doc.blocks):
-        if blk.block_type in hlvls and blk.plain_text().strip():
-            if cur_b:
-                _flush(idx)
-            cur_h, cur_lvl, cur_s, cur_b = blk.plain_text().strip(), hlvls[blk.block_type], idx, [blk]
-        else:
-            cur_b.append(blk)
-    if cur_b or not sections:
-        _flush(len(doc.blocks))
-    return sections
-
-
-def build_web_outline(doc: CanonicalDocument, res: WebExtractionResult, *, fetched_via: str = "static_w0") -> Dict[str, Any]:
-    """Build a compact token-efficient outline (sections, numbered links & counts) for W0/W1/W2 browsing."""
-    sections = [{k: v for k, v in s.items() if k != "markdown"} for s in _split_doc_sections(doc)]
-    links = [{"link_id": f"lnk_{i}", "text": str(lk.get("text") or "").strip()[:120], "href": str(lk.get("href") or "").strip()} for i, lk in enumerate(res.links[:50], start=1) if lk.get("href")]
-    return {
-        "title": res.title or doc.metadata.title, "canonical_url": res.canonical_url or res.source,
-        "description": res.description, "language": res.language or doc.metadata.language, "fetched_via": fetched_via,
-        "word_count": res.word_count, "estimated_tokens": estimate_tokens(res.plain_text or doc.plain_text()),
-        "hidden_nodes_stripped": res.hidden_nodes_stripped, "sections": sections, "links": links,
-        "equation_count": len(res.equations), "table_count": sum(1 for b in doc.blocks if b.block_type == BlockType.TABLE),
-        "code_block_count": len(res.code_blocks), "image_count": len(res.images),
-    }
-
-
-def extract_focused_markdown(doc: CanonicalDocument, *, focus_query: str = "", max_tokens: int = 2000) -> str:
-    """Extract Markdown focused on `focus_query` (or ordered full page) capped to `max_tokens`."""
-    budget, sections = max(80, int(max_tokens)), _split_doc_sections(doc)
-    terms = [t for t in re.findall(r"[\wÀ-ỹ]+", str(focus_query or "").lower()) if len(t) >= 2]
-    if terms:
-        scored = sorted(((sum(f"{s['heading']} {s['markdown']}".lower().count(t) for t in terms), -i, s) for i, s in enumerate(sections)), key=lambda x: (x[0], x[1]), reverse=True)
-        ordered = [s for hits, _, s in scored if hits > 0] or sections
-    else:
-        ordered = sections
-    out_parts, used = [], 0
-    for sec in ordered:
-        if not (md := str(sec.get("markdown") or "").strip()):
-            continue
-        cost = estimate_tokens(md)
-        if used + cost <= budget:
-            out_parts.append(md)
-            used += cost
-        else:
-            if (rem := budget - used) >= 32:
-                out_parts.append(truncate_to_token_budget(md, rem, suffix="\n[... truncated]"))
-            break
-    return "\n\n".join(out_parts).strip()
-
-
 def ingest_web_to_canonical(
     source_or_url: str | Path, *, title: str = "", strip_chrome: bool = True, timeout_sec: int = 25,
     max_bytes: int = DEFAULT_MAX_WEB_BYTES, allow_private_hosts: bool = False,
@@ -644,3 +542,19 @@ def ingest_web_to_canonical(
     if title:
         doc.metadata.title = res.title = title
     return doc, res
+
+
+__all__ = [
+    "WebExtractionResult",
+    "_RichWebHTMLParser",
+    "_build_formula_block",
+    "_is_hidden_dom_element",
+    "_parse_rss_or_atom",
+    "_render_block_markdown",
+    "_split_doc_sections",
+    "_strip_html_tags",
+    "build_web_outline",
+    "extract_focused_markdown",
+    "extract_web_content",
+    "ingest_web_to_canonical",
+]

@@ -42,7 +42,7 @@ class PublishersPlugin(KasPlugin):
     """Plugin xuất bản tài liệu thuần Python cho Digitizer Studio: EPUB 3.3, PPTX 16:9 OOXML và LaTeX/BibTeX."""
 
     name: str = "kas-publishers"
-    version: str = "1.3.0"
+    version: str = "2.0.0"
     description: str = (
         "Pure-Python academic publishers (EPUB 3.3 OCF, PowerPoint PPTX PresentationML, "
         "Vietnamese Academic LaTeX/BibTeX, OpenDocument ODT) for KAS Digitizer Studio."

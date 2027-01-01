@@ -4,6 +4,27 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ---
 
+## [2.0.0] - 2027-01-01 (4 Read-Only MCP Apps Sidecars, Plugin API v2.2, Opt-In OAuth 2.1 + PKCE Team Gateway, Clean SQLite `schema_v2`, SSOT v2.0.0 & `LOC <= 600` / `CC <= 12` Release)
+
+### WP-4.1 — 4 Read-Only MCP Apps Sidecars (`ui://kas/*`, CSP/XSS & WCAG 2.2 AA) (`ADR-010`)
+- Bổ sung 4 giao diện MCP Apps Sidecars chỉ-đọc (`ui://kas/kg-explorer.html`, `ui://kas/bilingual-reviewer.html`, `ui://kas/formula-qa.html`, `ui://kas/vault-table.html`) cùng `sidecar_bridge.js` đóng gói sẵn trong wheel (`[tool.setuptools.package-data]`), phục vụ theo chuẩn `text/html+mcp`.
+- Áp dụng bộ kiểm định tự động `audit_mcp_app_html()` kiểm soát nghiêm ngặt CSP (`default-src 'none'`, `connect-src 'none'`, `script-src 'self'`), chặn hoàn toàn inline script/event handler/`innerHTML`/CDN ngoài, bảo đảm chuẩn tiếp cận **WCAG 2.2 AA** (`lang`, `<main>`, `aria-label`, `aria-live`, `:focus-visible`) và giữ 100% chỉ-đọc.
+
+### WP-4.2 — Plugin API v2.2 (`9` Hooks với `register_mcp_apps`) & Community Plugin Catalog
+- Nâng cấp `core/plugins.py` và `core/_plugin_cli.py` lên **Plugin API v2.2 (`9` hooks)** bổ sung `KasPlugin.register_mcp_apps()`, `McpAppDescriptor` và `PluginRegistry.collect_mcp_apps()` cô lập lỗi, đồng thời giữ tương thích ngược 100% với plugin API v2.1.
+- Đồng bộ 2 plugin chính thức (`kas-plugin-cloud-backends`, `kas-plugin-publishers`) lên `v2.0.0` và công bố tiêu chuẩn **Danh mục Plugin Cộng đồng** (`kas-plugin-*`, 0 AGPL/GPL, `<= 600 LOC`, `CC <= 12`, sidecar chỉ-đọc CSP/WCAG) trên trang tài liệu chính thức.
+
+### WP-4.3 — Opt-In OAuth 2.1 + PKCE (`S256`) + RFC 9728 / RFC 8707 Team Gateway
+- Duy trì mặc định bất biến chỉ lắng nghe loopback `127.0.0.1` ở chế độ `read_only` cho người dùng đơn lẻ (`ADR-003`).
+- Bổ sung chế độ Team Gateway chỉ kích hoạt khi bật tường minh, hỗ trợ **OAuth 2.1 Authorization Code + PKCE (`S256`)**, **RFC 9728** Protected Resource Metadata (`/.well-known/oauth-protected-resource`), **RFC 8707** Resource Indicator audience binding, xác thực hằng thời gian `hmac.compare_digest` và kiểm soát `Origin`.
+
+### WP-4.4 — Clean SQLite `schema_v2.py` Consolidation, SSOT `v2.0.0` (`IR 2.0.0`) & `LOC <= 600` / `CC <= 12` Ratchet
+- Hợp nhất lược đồ SQLite WAL sạch `store/schema_v2.py` cho kho `KAS v2.0.0` mới (bỏ 9 bảng di sản đã nghỉ hưu trên kho mới) trong khi bảo toàn nâng cấp tự động không mất dữ liệu `v1.x -> v2.0` (`auto_upgrade_legacy_db()`).
+- Nâng cấp Track-2 `digitizer_ssot/` lên **`v2.0.0` / Canonical IR `2.0.0`** (`digitizer-ir-v2.0.schema.json` bổ sung `mcp_apps_sidecars`, `schema_v2_meta`, `plugin_api_v22_hooks`, tương thích ngược 100% `IR 1.2.0`/`1.1.0`/`1.0.0`/`2.3.0`/`2.2.0`).
+- Khóa một chiều trần chất lượng mã CI xuống **`<= 600 LOC`** và **`CC <= 12`** trên 100% tệp `src/karius_academic_system/**/*.py` (`ruff`, `scripts/verify_security_gate.py`, `scripts/evaluate_release.py`).
+
+---
+
 ## [1.3.0] - 2027-01-01 (HippoRAG 2 Associative GraphRAG, Late-Interaction Reranker, HLC + Merkle-DAG Sync & ASI06 Quarantine, Evo-Memory, Obsidian Bases/Canvas, RO-Crate 1.1 & LOC <= 650 Release)
 
 ### WP-3.1 — HippoRAG 2 Single-File Associative GraphRAG (`ADR-009`)

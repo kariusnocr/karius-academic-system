@@ -29,8 +29,8 @@ import xml.sax.saxutils as saxutils
 import zipfile
 from typing import Any, Dict, List, Sequence
 
-SSOT_VERSION = "1.3.0"
-CANONICAL_IR_VERSION = "1.2.0"
+SSOT_VERSION = "2.0.0"
+CANONICAL_IR_VERSION = "2.0.0"
 SSOT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = SSOT_ROOT.parent
 DEFAULT_OUT = REPO_ROOT / "dist" / "digitizer_releases"
@@ -371,6 +371,7 @@ def compile_all_channels(out_dir: pathlib.Path, *, verify: bool = True) -> Dict[
         ):
             _write_deterministic_zip_entry(zf, arc, fpath.read_bytes())
         for sname in (
+            "digitizer-ir-v2.0.schema.json",
             "digitizer-ir-v1.2.schema.json",
             "digitizer-ir-v1.1.schema.json",
             "digitizer-ir-v1.0.schema.json",

@@ -247,50 +247,71 @@ class CitationIdentifierProcessor:
 
 class MediaAndOCRProcessor:
     name = "media_ocr"
+    _IMAGE_EXTS = frozenset({"jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"})
+    _AV_EXTS = frozenset({"mp3", "m4a", "wav", "flac", "ogg", "mp4", "mkv", "mov", "avi", "webm"})
+
+    @staticmethod
+    def _process_image(ctx: NamingContext, opts: PipelineOptions) -> bool:
+        applied = False
+        try:
+            from karius_academic_system.media import file_reader as fr
+
+            assert opts.local_path is not None
+            irec = fr.read_image_file(opts.local_path, enable_ocr=opts.use_ocr)
+            if imeta := (irec.get("metadata") or {}):
+                ctx.media_info.update({k: v for k, v in imeta.items() if v})
+                _apply_date_hint(str(imeta.get("datetime_original") or imeta.get("datetime") or "").replace(":", "-", 2), ctx)
+                applied = True
+            if ocr_txt := str(irec.get("text") or "").strip():
+                ctx.text_snippet = (ctx.text_snippet + "\n" + ocr_txt).strip()[:2500]
+                if (first := _first_meaningful_line(ocr_txt)) and (not ctx.title_hint or re.match(r"^(?:img|dsc|pxl|screenshot|scan)", ctx.cleaned_stem, re.I)):
+                    ctx.title_hint = first
+                applied = True
+        except Exception:
+            pass
+        return applied
+
+    @staticmethod
+    def _process_av_media(ctx: NamingContext, opts: PipelineOptions) -> bool:
+        try:
+            from karius_academic_system.media import file_reader as fr
+
+            assert opts.local_path is not None
+            if mmeta := (fr.read_media_file(opts.local_path).get("metadata") or {}):
+                ctx.media_info.update({k: v for k, v in mmeta.items() if v})
+                ctx.title_hint = ctx.title_hint or str(mmeta.get("title") or "").strip()
+                ctx.author_hint = ctx.author_hint or str(mmeta.get("artist") or "").strip()
+                if not ctx.year and (m_y := _RE_YEAR_4.search(str(mmeta.get("year") or ""))):
+                    ctx.year = m_y.group(1)
+                return True
+        except Exception:
+            pass
+        return False
+
+    @staticmethod
+    def _process_pdf_ocr(ctx: NamingContext, opts: PipelineOptions) -> bool:
+        try:
+            from karius_academic_system.studio.vision.ocr import ocr_pdf_pages
+
+            assert opts.local_path is not None
+            if ocr_txt := ocr_pdf_pages(opts.local_path, max_ocr_pages=1)[0].strip():
+                ctx.text_snippet = ocr_txt[:2500]
+                ctx.title_hint = ctx.title_hint or _first_meaningful_line(ocr_txt)
+                return True
+        except Exception:
+            pass
+        return False
 
     def process(self, ctx: NamingContext, opts: PipelineOptions) -> None:
         if ctx.is_folder or not opts.local_path or not opts.local_path.is_file():
             return
         ext, applied = ctx.ext.lower(), False
-        if ext in {"jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"}:
-            try:
-                from karius_academic_system.media import file_reader as fr
-
-                irec = fr.read_image_file(opts.local_path, enable_ocr=opts.use_ocr)
-                if imeta := (irec.get("metadata") or {}):
-                    ctx.media_info.update({k: v for k, v in imeta.items() if v})
-                    _apply_date_hint(str(imeta.get("datetime_original") or imeta.get("datetime") or "").replace(":", "-", 2), ctx)
-                    applied = True
-                if ocr_txt := str(irec.get("text") or "").strip():
-                    ctx.text_snippet = (ctx.text_snippet + "\n" + ocr_txt).strip()[:2500]
-                    if (first := _first_meaningful_line(ocr_txt)) and (not ctx.title_hint or re.match(r"^(?:img|dsc|pxl|screenshot|scan)", ctx.cleaned_stem, re.I)):
-                        ctx.title_hint = first
-                    applied = True
-            except Exception:
-                pass
-        elif ext in {"mp3", "m4a", "wav", "flac", "ogg", "mp4", "mkv", "mov", "avi", "webm"}:
-            try:
-                from karius_academic_system.media import file_reader as fr
-
-                if mmeta := (fr.read_media_file(opts.local_path).get("metadata") or {}):
-                    ctx.media_info.update({k: v for k, v in mmeta.items() if v})
-                    ctx.title_hint = ctx.title_hint or str(mmeta.get("title") or "").strip()
-                    ctx.author_hint = ctx.author_hint or str(mmeta.get("artist") or "").strip()
-                    if not ctx.year and (m_y := _RE_YEAR_4.search(str(mmeta.get("year") or ""))):
-                        ctx.year = m_y.group(1)
-                    applied = True
-            except Exception:
-                pass
+        if ext in self._IMAGE_EXTS:
+            applied = self._process_image(ctx, opts)
+        elif ext in self._AV_EXTS:
+            applied = self._process_av_media(ctx, opts)
         elif ext == "pdf" and opts.use_ocr and not ctx.text_snippet.strip():
-            try:
-                from karius_academic_system.studio.vision.ocr import ocr_pdf_pages
-
-                if (ocr_txt := ocr_pdf_pages(opts.local_path, max_ocr_pages=1)[0].strip()):
-                    ctx.text_snippet = ocr_txt[:2500]
-                    ctx.title_hint = ctx.title_hint or _first_meaningful_line(ocr_txt)
-                    applied = True
-            except Exception:
-                pass
+            applied = self._process_pdf_ocr(ctx, opts)
         if applied:
             ctx.stages_applied.append(self.name)
 

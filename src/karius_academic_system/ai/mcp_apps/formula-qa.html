@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+  <title>KAS Scientific Formula OMML, LaTeX, MathML and SI QA Inspector</title>
+  <style>
+    :root {
+      --bg: #ffffff; --surface: #f4f6f9; --text: #111827; --muted: #374151;
+      --accent: #1d4ed8; --accent-text: #ffffff; --border: #9ca3af; --focus: #b45309;
+      --pass-bg: #dcfce7; --pass-fg: #14532d; --warn-bg: #fef9c3; --warn-fg: #713f12;
+      --err-bg: #fee2e2; --err-fg: #7f1d1d; --hover: #eff6ff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a; --surface: #1e293b; --text: #f8fafc; --muted: #cbd5e1;
+        --accent: #93c5fd; --accent-text: #0f172a; --border: #64748b; --focus: #facc15;
+        --pass-bg: #14532d; --pass-fg: #bbf7d0; --warn-bg: #713f12; --warn-fg: #fef08a;
+        --err-bg: #7f1d1d; --err-fg: #fecaca; --hover: #1e3a8a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-text); padding: 0.5rem 0.75rem; }
+    .skip-link:focus { left: 0.5rem; top: 0.5rem; z-index: 100; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    header, nav, main { max-width: 1120px; margin: 0 auto; padding: 0.75rem 1rem; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .ro-pill { font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.6rem; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; }
+    nav { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; background: var(--surface); border-bottom: 1px solid var(--border); }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; color: var(--muted); gap: 0.25rem; }
+    input, select { padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 0.9rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 1rem; margin-top: 0.75rem; }
+    @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { border: 1px solid var(--border); padding: 0.45rem 0.6rem; text-align: left; }
+    th { background: var(--bg); }
+    .clickable-row { cursor: pointer; }
+    .clickable-row:hover { background: var(--hover); }
+    .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.78rem; font-weight: 700; }
+    .badge-pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge-err { background: var(--err-bg); color: var(--err-fg); }
+    .action-btn { margin-top: 0.5rem; padding: 0.45rem 0.8rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); border-radius: 4px; font-weight: 600; cursor: pointer; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .sr-status { font-size: 0.85rem; color: var(--muted); margin: 0.5rem 0 0; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header>
+    <h1>KAS Scientific Formula OMML / LaTeX / MathML &amp; SI QA Inspector</h1>
+    <span class="ro-pill">Read-Only Sidecar | NFC-Safe Validator</span>
+  </header>
+  <nav aria-label="Formula QA Filters">
+    <label for="fq-search">Search LaTeX or SI warnings
+      <input id="fq-search" type="search" placeholder="Filter equations..." data-kas-filter="1">
+    </label>
+    <label for="fq-status">QA verdict
+      <select id="fq-status" data-kas-filter="1">
+        <option value="">All statuses</option>
+        <option value="pass">Pass</option>
+        <option value="warning">Warning</option>
+        <option value="error">Error</option>
+      </select>
+    </label>
+  </nav>
+  <main id="main-content" role="main">
+    <div id="kas-status-live" class="sr-status" aria-live="polite">Ready.</div>
+    <div class="layout">
+      <section class="card" role="region" aria-label="Formula Validation Table">
+        <h2>Equation Round-Trip &amp; SI Checks</h2>
+        <table>
+          <thead>
+            <tr><th scope="col">ID</th><th scope="col">LaTeX</th><th scope="col">OMML</th><th scope="col">Unicode</th><th scope="col">Status</th><th scope="col">SI Note</th></tr>
+          </thead>
+          <tbody id="fq-table-body"></tbody>
+        </table>
+      </section>
+      <aside class="card" role="region" aria-label="Formula Diagnostic Inspector" aria-live="polite">
+        <h2>Diagnostic Inspector</h2>
+        <div id="fq-inspector-body">
+          <p class="muted">Select an equation row (click or Tab + Enter) to inspect OMML/MathML round-trip fidelity and SI dimensional warnings.</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <script type="application/json" id="kas-app-manifest">
+  {
+    "appId": "formula-qa",
+    "resourceUri": "ui://kas/formula-qa.html",
+    "readOnly": true,
+    "postMessageContract": "kas/ui/elicitation",
+    "sampleData": {
+      "formulas": [
+        {"id": "eq-1", "latex": "E = mc^2", "omml_roundtrip": true, "nfc_safe": true, "status": "pass", "si_warning": "Dimensions consistent (J = kg m^2 s^-2)"},
+        {"id": "eq-2", "latex": "F = m \\cdot a", "omml_roundtrip": true, "nfc_safe": true, "status": "warning", "si_warning": "Verify unit separator (use m s^-2 or m/s^2)"}
+      ]
+    }
+  }
+  </script>
+  <script src="sidecar_bridge.js" defer></script>
+</body>
+</html>

@@ -320,7 +320,7 @@ def test_python_mcp_hub_connect_install_status_uninstall_and_doctor(tmp_path: Pa
     assert doc["protocol_version"] == "2026-07-28"
     assert doc["tools_count"] == len(get_agent_tool_schemas())
     assert doc["tools_count"] >= 54
-    assert doc["resources_count"] == 7
+    assert doc["resources_count"] == 11
     assert doc["prompts_count"] == 6
     assert doc["sample_call_ok"] is True
 

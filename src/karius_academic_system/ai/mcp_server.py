@@ -15,6 +15,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from karius_academic_system import APP_NAME, __version__
 from karius_academic_system import core as sc
+from karius_academic_system.ai.mcp_apps.registry import (
+    list_builtin_mcp_apps,
+    read_mcp_app_resource,
+)
 from karius_academic_system.ai.mcp_audit import (
     _MCP_AUDIT_SQL,
     _PROGRESSIVE_BOOTSTRAP_NAMES,
@@ -90,7 +94,7 @@ def _jdump(obj: Any) -> str:
 
 
 def _mcp_resources() -> List[Dict[str, Any]]:
-    return [{"uri": u, "name": n, "description": d, "mimeType": m} for u, n, d, m in (
+    core = [{"uri": u, "name": n, "description": d, "mimeType": m} for u, n, d, m in (
         ("kas://vaults", "Danh sách kho dữ liệu KAS", "Sổ đăng ký các kho cục bộ và Google Drive đang kết nối trong KAS.", "application/json"),
         ("kas://active/stats", "Thống kê kho đang hoạt động", "Tổng thư mục, tệp tin, dung lượng và phân bố định dạng.", "application/json"),
         ("kas://active/naming-rules", "Quy tắc đặt tên đang áp dụng", "Bộ quy tắc đặt tên hoặc preset đang áp dụng cho kho hiện hành.", "application/json"),
@@ -99,6 +103,7 @@ def _mcp_resources() -> List[Dict[str, Any]]:
         ("kas://active/mcp-audit", "Nhật ký kiểm toán & bảo mật MCP", "Trạng thái phòng thủ 3 lớp MCP và 25 sự kiện kiểm toán gần nhất.", "application/json"),
         ("kas://experience/lessons", "Kho Kinh nghiệm Tích lũy KAS (Zero-Leak Lessons)", "Bài học kinh nghiệm & sổ tay vận hành đã kiểm duyệt Zero-Leak và bọc an toàn.", "text/markdown"),
     )]
+    return [*core, *list_builtin_mcp_apps()]
 
 
 def _mcp_resource_templates() -> List[Dict[str, Any]]:
@@ -198,6 +203,10 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
         return {"contents": [{"uri": p["uri"], "mimeType": p["mimeType"], "text": p["fenced_text"], "security": p["security"]}]}
     if str(uri or "").startswith("kas://experience/context"):
         return _read_experience_context_resource(uri)
+    if str(uri or "").startswith("ui://"):
+        if (app_res := read_mcp_app_resource(uri)) is None:
+            raise KeyError(f"Không tìm thấy tài nguyên MCP App: {uri}")
+        return {"contents": [app_res]}
     if not (m := _TEMPLATE_URI_RE.match(uri or "")):
         raise KeyError(f"Không tìm thấy tài nguyên MCP: {uri}")
     return _read_template_resource(uri, m.group("slug"), m.group("kind"), m.group("doc_uid"))

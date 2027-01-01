@@ -478,7 +478,7 @@ def test_mcp_experience_manage_readonly_protection_and_lessons_resource(
     res_list = _rpc_call("resources/list", policy="read_only")["result"]["resources"]
     uris = {r["uri"] for r in res_list}
     assert "kas://experience/lessons" in uris
-    assert len(res_list) == 7
+    assert len(res_list) == 11
 
     read_lessons = _rpc_call("resources/read", {"uri": "kas://experience/lessons"}, policy="read_only")["result"]
     content_item = read_lessons["contents"][0]
@@ -558,5 +558,5 @@ def test_cli_vault_init_db_maintain_experience_studio_and_connect_doctor(
     assert doc["ok"] is True, doc
     assert doc["tools_count"] == len(get_agent_tool_schemas())
     assert doc["tools_count"] >= 54
-    assert doc["resources_count"] == 7
+    assert doc["resources_count"] == 11
     assert doc["has_experience_lessons_resource"] is True

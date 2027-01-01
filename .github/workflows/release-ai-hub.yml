@@ -1,4 +1,4 @@
-name: Release KAS v1.3.0 AI-Platform Hub & Digitizer SSOT
+name: Release KAS v2.0.0 AI-Platform Hub & Digitizer SSOT
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.3.0)"
+        description: "Release tag (e.g. v2.0.0)"
         required: true
-        default: "v1.3.0"
+        default: "v2.0.0"
       prerelease:
         description: "Mark as Pre-Release"
         type: boolean
@@ -71,7 +71,7 @@ jobs:
           ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench examples
           mypy src python_mcp_hub plugins
           python3 python_mcp_hub/connect.py doctor
-          for f in website/js/*.js website/data/*.js; do
+          for f in website/js/*.js website/data/*.js src/karius_academic_system/ai/mcp_apps/sidecar_bridge.js; do
             node --check "$f"
           done
           python3 -c 'import json, glob; [json.load(open(f, encoding="utf-8")) for f in glob.glob("website/data/*.json")]'
@@ -83,7 +83,7 @@ jobs:
             PRE_ARGS="--allow-prerelease"
           fi
           python3 scripts/evaluate_release.py \
-            --baseline benchmarks/baselines/v1.2.0.json \
+            --baseline benchmarks/baselines/v1.3.0.json \
             --output release_rqi.json \
             ${PRE_ARGS}
 

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+  <title>KAS Knowledge Graph and HippoRAG 2 Triple Explorer</title>
+  <style>
+    :root {
+      --bg: #ffffff; --surface: #f4f6f9; --text: #111827; --muted: #374151;
+      --accent: #1d4ed8; --accent-text: #ffffff; --border: #9ca3af; --focus: #b45309;
+      --edge: #4b5563; --node-fill: #dbeafe; --node-stroke: #1d4ed8; --node-sel: #fef3c7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a; --surface: #1e293b; --text: #f8fafc; --muted: #cbd5e1;
+        --accent: #93c5fd; --accent-text: #0f172a; --border: #64748b; --focus: #facc15;
+        --edge: #94a3b8; --node-fill: #1e3a8a; --node-stroke: #93c5fd; --node-sel: #713f12;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-text); padding: 0.5rem 0.75rem; }
+    .skip-link:focus { left: 0.5rem; top: 0.5rem; z-index: 100; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    header, nav, main { max-width: 1120px; margin: 0 auto; padding: 0.75rem 1rem; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .ro-pill { font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.6rem; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; }
+    nav { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; background: var(--surface); border-bottom: 1px solid var(--border); }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; color: var(--muted); gap: 0.25rem; }
+    input, select { padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 0.9rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 1rem; margin-top: 0.75rem; }
+    @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; }
+    svg { width: 100%; height: 340px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+    .kg-edge { stroke: var(--edge); stroke-width: 1.5; }
+    .kg-edge-label { fill: var(--muted); font-size: 11px; }
+    .kg-node { cursor: pointer; }
+    .kg-node circle { fill: var(--node-fill); stroke: var(--node-stroke); stroke-width: 2; }
+    .kg-node.is-selected circle { fill: var(--node-sel); stroke: var(--focus); stroke-width: 3; }
+    .kg-node-label { fill: var(--text); font-size: 12px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.88rem; }
+    th, td { border: 1px solid var(--border); padding: 0.45rem 0.6rem; text-align: left; }
+    th { background: var(--bg); }
+    .action-btn { margin-top: 0.5rem; padding: 0.45rem 0.8rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); border-radius: 4px; font-weight: 600; cursor: pointer; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .detail-list { padding-left: 1.1rem; }
+    .sr-status { font-size: 0.85rem; color: var(--muted); margin: 0.5rem 0 0; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header>
+    <h1>KAS Knowledge Graph &amp; HippoRAG 2 Triple Explorer</h1>
+    <span class="ro-pill">Read-Only MCP App | CSP Locked</span>
+  </header>
+  <nav aria-label="Knowledge Graph Filters">
+    <label for="kg-search">Search entities or relations
+      <input id="kg-search" type="search" placeholder="Filter triples..." data-kas-filter="1">
+    </label>
+    <label for="kg-relation">Relation type
+      <select id="kg-relation" data-kas-filter="1">
+        <option value="">All relations</option>
+      </select>
+    </label>
+  </nav>
+  <main id="main-content" role="main">
+    <div id="kas-status-live" class="sr-status" aria-live="polite">Ready.</div>
+    <div class="layout">
+      <section class="card" role="region" aria-label="Interactive Knowledge Graph SVG Canvas">
+        <h2>Graph Topology</h2>
+        <svg id="kg-svg" viewBox="0 0 640 340" role="img" aria-label="Knowledge graph entity and relation diagram"></svg>
+      </section>
+      <aside class="card" role="region" aria-label="Selected Entity Detail Inspector" aria-live="polite">
+        <h2>Node Inspector</h2>
+        <div id="kg-inspector-body">
+          <p class="muted">Select any entity node (click or Tab + Enter) to inspect triples and request MCP Host context.</p>
+        </div>
+      </aside>
+    </div>
+    <section class="card" role="region" aria-label="Filtered Knowledge Graph Triples Table" style="margin-top: 1rem;">
+      <h2>Triples</h2>
+      <table>
+        <thead>
+          <tr><th scope="col">Subject</th><th scope="col">Relation</th><th scope="col">Object</th><th scope="col">Confidence</th><th scope="col">Source</th></tr>
+        </thead>
+        <tbody id="kg-triples-body"></tbody>
+      </table>
+    </section>
+  </main>
+  <script type="application/json" id="kas-app-manifest">
+  {
+    "appId": "kg-explorer",
+    "resourceUri": "ui://kas/kg-explorer.html",
+    "readOnly": true,
+    "postMessageContract": "kas/ui/elicitation",
+    "sampleData": {
+      "triples": [
+        {"subject": "HippoRAG 2", "relation": "uses", "object": "Personalized PageRank", "confidence": 0.96, "doc_uid": "loc:hipporag2.md"},
+        {"subject": "Personalized PageRank", "relation": "improves", "object": "Multi-Hop Recall", "confidence": 0.93, "doc_uid": "loc:hipporag2.md"},
+        {"subject": "ColBERT MaxSim", "relation": "reranks", "object": "Formula Passages", "confidence": 0.91, "doc_uid": "loc:colbert.md"}
+      ]
+    }
+  }
+  </script>
+  <script src="sidecar_bridge.js" defer></script>
+</body>
+</html>

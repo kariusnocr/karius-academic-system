@@ -84,42 +84,40 @@ def detect_scripts(text: str) -> List[str]:
     return [k for k, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
+def _score_latin_word(w: str, scores: Dict[str, float], stopword_hits: Dict[str, int]) -> None:
+    has_vi = any(ch in VI_DISTINCT_CHARS for ch in w)
+    if has_vi:
+        scores["vi"] += 2.2
+    if any(ch in DE_DISTINCT_CHARS for ch in w):
+        scores["de"] += 2.2
+    if any(ch in "ñ¿¡" for ch in w):
+        scores["es"] += 3.2
+    elif not has_vi and any(ch in ES_DISTINCT_CHARS for ch in w):
+        scores["es"] += 0.35
+    if any(ch in "çœæ" for ch in w):
+        scores["fr"] += 3.0
+    elif not has_vi and any(ch in FR_DISTINCT_CHARS for ch in w):
+        scores["fr"] += 0.35
+    for lang, sw in LATIN_STOPWORDS.items():
+        if w in sw:
+            stopword_hits[lang] += 1
+            scores[lang] += 1.8
+    if w.isascii() and len(w) >= 5 and w.endswith(("tion", "ment", "ness", "able", "ible", "ing", "ual", "ports")):
+        scores["en"] += 0.9
+
+
 def _score_latin_languages(latin_text: str) -> Dict[str, float]:
     """Score relative probabilities for Latin-script languages (`vi`, `en`, `fr`, `de`, `es`)."""
     nfc = unicodedata.normalize("NFC", latin_text)
     words = [w.lower() for w in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿĀ-žḀ-ỿ]+", nfc)]
     if not words:
         return {}
-
     scores: Dict[str, float] = {lang: 0.0 for lang in LATIN_STOPWORDS}
     stopword_hits: Dict[str, int] = {lang: 0 for lang in LATIN_STOPWORDS}
-
     for w in words:
-        has_vi = any(ch in VI_DISTINCT_CHARS for ch in w)
-        if has_vi:
-            scores["vi"] += 2.2
-        if any(ch in DE_DISTINCT_CHARS for ch in w):
-            scores["de"] += 2.2
-        if any(ch in "ñ¿¡" for ch in w):
-            scores["es"] += 3.2
-        elif not has_vi and any(ch in ES_DISTINCT_CHARS for ch in w):
-            scores["es"] += 0.35
-        if any(ch in "çœæ" for ch in w):
-            scores["fr"] += 3.0
-        elif not has_vi and any(ch in FR_DISTINCT_CHARS for ch in w):
-            scores["fr"] += 0.35
-
-        for lang, sw in LATIN_STOPWORDS.items():
-            if w in sw:
-                stopword_hits[lang] += 1
-                scores[lang] += 1.8
-
-        if w.isascii() and len(w) >= 5 and w.endswith(("tion", "ment", "ness", "able", "ible", "ing", "ual", "ports")):
-            scores["en"] += 0.9
-
+        _score_latin_word(w, scores, stopword_hits)
     if max(scores.values(), default=0.0) <= 0.0:
         scores["en"] = 1.0
-
     positive = {k: v for k, v in scores.items() if v > 0.0}
     if not positive:
         return {"en": 1.0}
@@ -491,16 +489,10 @@ def detect_multilingual_ipi(text: str) -> Dict[str, Any]:
         else ("high" if (bidi_detected or len(matched_patterns) >= 2) else ("medium" if matched_patterns else "none"))
     )
     return {
-        "ipi_suspected": ipi_suspected,
-        "detected": ipi_suspected,
-        "risk_level": risk_level,
-        "matched_patterns": matched_patterns,
-        "matched_languages": matched_langs,
-        "pattern_count": len(matched_patterns),
-        "bidi_trojan_detected": bidi_detected,
-        "bidi_trojan": bidi_detected,
-        "bidi_chars_found": bidi_chars_found,
-        "bidi_count": len(bidi_matches),
+        "ipi_suspected": ipi_suspected, "detected": ipi_suspected, "risk_level": risk_level,
+        "matched_patterns": matched_patterns, "matched_languages": matched_langs,
+        "pattern_count": len(matched_patterns), "bidi_trojan_detected": bidi_detected,
+        "bidi_trojan": bidi_detected, "bidi_chars_found": bidi_chars_found, "bidi_count": len(bidi_matches),
     }
 
 
@@ -572,19 +564,9 @@ def resolve_system_font_for_scripts(scripts: Sequence[str]) -> Optional[str]:
 
 
 __all__ = [
-    "BIDI_CONTROL_CHARS",
-    "RTL_SCRIPTS",
-    "SUPPORTED_SCRIPTS",
-    "UNSPACED_IDEOGRAPHIC_SCRIPTS",
-    "UNSPACED_SCRIPTS",
-    "UNSPACED_SEA_SCRIPTS",
-    "count_words_multilingual",
-    "decode_bytes_smart",
-    "detect_languages",
-    "detect_multilingual_ipi",
-    "detect_scripts",
-    "resolve_system_font_for_scripts",
-    "safe_multilingual_slug",
-    "script_distribution",
-    "tokenize_multilingual",
+    "BIDI_CONTROL_CHARS", "RTL_SCRIPTS", "SUPPORTED_SCRIPTS",
+    "UNSPACED_IDEOGRAPHIC_SCRIPTS", "UNSPACED_SCRIPTS", "UNSPACED_SEA_SCRIPTS",
+    "count_words_multilingual", "decode_bytes_smart", "detect_languages",
+    "detect_multilingual_ipi", "detect_scripts", "resolve_system_font_for_scripts",
+    "safe_multilingual_slug", "script_distribution", "tokenize_multilingual",
 ]

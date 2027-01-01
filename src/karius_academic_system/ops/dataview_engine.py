@@ -158,6 +158,27 @@ def _match_from_token(row: Dict[str, Any], token: str) -> bool:
     return normalize_key(t) in normalize_key(str(row.get("title") or ""))
 
 
+def _apply_dataview_clause(ln: str, state: Dict[str, Any]) -> None:
+    up = ln.upper()
+    if up.startswith("FROM "):
+        for tok in re.split(r"\s+OR\s+", ln[5:].strip(), flags=re.IGNORECASE):
+            tk = tok.strip()
+            if tk.upper() in {"DOCS", "DOCUMENTS", "FILES"}:
+                state["source_docs"] = True
+            elif tk:
+                state["from_tokens"].append(tk)
+    elif up.startswith("WHERE "):
+        state["where_clauses"].extend(sub.strip() for sub in re.split(r"\s+AND\s+", ln[6:].strip(), flags=re.IGNORECASE) if sub.strip())
+    elif up.startswith("SORT "):
+        parts = ln[5:].strip().split()
+        if parts:
+            state["sort_field"] = parts[0]
+            state["sort_desc"] = len(parts) < 2 or parts[1].upper() != "ASC"
+    elif up.startswith("LIMIT "):
+        with contextlib.suppress(ValueError):
+            state["limit"] = max(1, min(500, int(ln[6:].strip())))
+
+
 def _parse_dataview_query(query_str: str) -> Dict[str, Any]:
     raw = nfc(query_str or "").strip()
     if not raw:
@@ -176,44 +197,20 @@ def _parse_dataview_query(query_str: str) -> Dict[str, Any]:
         if (mode == "TABLE" and cols_raw)
         else ["note_type", "tags", "backlinks", "word_count"]
     )
-    from_tokens: List[str] = []
-    source_docs = False
-    where_clauses: List[str] = []
-    sort_field = "updated_at"
-    sort_desc = True
-    limit = 60
-
-    for ln in lines[1:]:
-        up = ln.upper()
-        if up.startswith("FROM "):
-            for tok in re.split(r"\s+OR\s+", ln[5:].strip(), flags=re.IGNORECASE):
-                tk = tok.strip()
-                if tk.upper() in {"DOCS", "DOCUMENTS", "FILES"}:
-                    source_docs = True
-                elif tk:
-                    from_tokens.append(tk)
-        elif up.startswith("WHERE "):
-            where_clauses.extend(sub.strip() for sub in re.split(r"\s+AND\s+", ln[6:].strip(), flags=re.IGNORECASE) if sub.strip())
-        elif up.startswith("SORT "):
-            parts = ln[5:].strip().split()
-            if parts:
-                sort_field = parts[0]
-                sort_desc = len(parts) < 2 or parts[1].upper() != "ASC"
-        elif up.startswith("LIMIT "):
-            with contextlib.suppress(ValueError):
-                limit = max(1, min(500, int(ln[6:].strip())))
-
-    return {
+    state: Dict[str, Any] = {
         "ok": True,
         "mode": mode,
         "columns": columns,
-        "from_tokens": from_tokens,
-        "source_docs": source_docs,
-        "where_clauses": where_clauses,
-        "sort_field": sort_field,
-        "sort_desc": sort_desc,
-        "limit": limit,
+        "from_tokens": [],
+        "source_docs": False,
+        "where_clauses": [],
+        "sort_field": "updated_at",
+        "sort_desc": True,
+        "limit": 60,
     }
+    for ln in lines[1:]:
+        _apply_dataview_clause(ln, state)
+    return state
 
 
 def _run_task_query(

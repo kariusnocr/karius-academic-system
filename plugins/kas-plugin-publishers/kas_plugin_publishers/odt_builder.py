@@ -160,20 +160,8 @@ def _render_table_odt(blk: DocBlock, idx: int) -> str:
     return f'<table:table table:name="{tname}">{cols}{"".join(xml_rows)}</table:table>{cap_xml}'
 
 
-def _render_block_odt(blk: DocBlock, fn_map: Dict[str, str], tbl_counter: List[int]) -> str:
+def _render_rich_block_odt(blk: DocBlock, tbl_counter: List[int]) -> Optional[str]:
     bt = blk.block_type
-    if bt in BlockType.HEADING_TYPES:
-        lvl = min(4, max(1, int(bt.split("_")[1])))
-        return f'<text:h text:style-name="Heading_20_{lvl}" text:outline-level="{lvl}">{_xml_esc(blk.plain_text().strip())}</text:h>'
-    if bt == BlockType.PARAGRAPH:
-        return f'<text:p text:style-name="Standard">{_render_runs_odt(blk.runs, blk.text, fn_map)}</text:p>'
-    if bt in {BlockType.LIST_ITEM, BlockType.NUMBERED_ITEM}:
-        return f'<text:list><text:list-item><text:p text:style-name="Standard">{_render_runs_odt(blk.runs, blk.text, fn_map)}</text:p></text:list-item></text:list>'
-    if bt == BlockType.BLOCKQUOTE:
-        return f'<text:p text:style-name="Quote">{_render_runs_odt(blk.runs, blk.text, fn_map)}</text:p>'
-    if bt == BlockType.CALLOUT:
-        lbl = _xml_esc((blk.callout_kind or "note").upper())
-        return f'<text:p text:style-name="Quote"><text:span text:style-name="BoldSpan">{lbl}: </text:span>{_xml_esc(blk.text)}</text:p>'
     if bt == BlockType.CODE:
         return "".join(f'<text:p text:style-name="Code_20_Block">{_xml_esc(ln)}</text:p>' for ln in (blk.text or "").splitlines() or [""])
     if bt == BlockType.EQUATION:
@@ -194,6 +182,25 @@ def _render_block_odt(blk: DocBlock, fn_map: Dict[str, str], tbl_counter: List[i
         return '<text:p text:style-name="Standard">---</text:p>'
     if bt == BlockType.FOOTNOTE:
         return f'<text:p text:style-name="Quote">[{_xml_esc(blk.footnote_id or "1")}] {_xml_esc(blk.text)}</text:p>'
+    return None
+
+
+def _render_block_odt(blk: DocBlock, fn_map: Dict[str, str], tbl_counter: List[int]) -> str:
+    bt = blk.block_type
+    if bt in BlockType.HEADING_TYPES:
+        lvl = min(4, max(1, int(bt.split("_")[1])))
+        return f'<text:h text:style-name="Heading_20_{lvl}" text:outline-level="{lvl}">{_xml_esc(blk.plain_text().strip())}</text:h>'
+    if bt == BlockType.PARAGRAPH:
+        return f'<text:p text:style-name="Standard">{_render_runs_odt(blk.runs, blk.text, fn_map)}</text:p>'
+    if bt in {BlockType.LIST_ITEM, BlockType.NUMBERED_ITEM}:
+        return f'<text:list><text:list-item><text:p text:style-name="Standard">{_render_runs_odt(blk.runs, blk.text, fn_map)}</text:p></text:list-item></text:list>'
+    if bt == BlockType.BLOCKQUOTE:
+        return f'<text:p text:style-name="Quote">{_render_runs_odt(blk.runs, blk.text, fn_map)}</text:p>'
+    if bt == BlockType.CALLOUT:
+        lbl = _xml_esc((blk.callout_kind or "note").upper())
+        return f'<text:p text:style-name="Quote"><text:span text:style-name="BoldSpan">{lbl}: </text:span>{_xml_esc(blk.text)}</text:p>'
+    if (rich := _render_rich_block_odt(blk, tbl_counter)) is not None:
+        return rich
     return f'<text:p text:style-name="Standard">{_xml_esc(blk.plain_text())}</text:p>' if blk.plain_text().strip() else ""
 
 

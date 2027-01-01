@@ -31,6 +31,8 @@ from urllib.parse import urlparse
 HUB_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HUB_DIR.parent
 SRC_DIR = REPO_ROOT / "src"
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if SRC_DIR.is_dir() and str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
@@ -43,6 +45,17 @@ from karius_academic_system.ai.mcp_server import (  # noqa: E402
     build_progress_notification,
     emit_mcp_progress,
     get_job_runner,
+)
+from python_mcp_hub.oauth2_guard import (  # noqa: E402
+    PROTECTED_RESOURCE_METADATA_PATH,
+    OAuth2AuthResult,
+    OAuth2TeamConfig,
+    build_protected_resource_metadata,
+    check_required_scope,
+    extract_bearer_token,
+    required_scope_for_mcp_method,
+    token_grants_write,
+    verify_oauth2_bearer_token,
 )
 
 DEFAULT_ALLOWED_ORIGINS: Set[str] = {
@@ -99,6 +112,23 @@ def _select_active_vault(vault_slug: str) -> None:
         print(f"[kas-mcp-hub] Warning: could not switch vault '{slug}': {exc}", file=sys.stderr)
 
 
+def _is_payload_read_only(payload: Dict[str, Any]) -> bool:
+    method = str(payload.get("method") or "").strip()
+    if method != "tools/call":
+        return True
+    params = payload.get("params")
+    if not isinstance(params, dict):
+        return True
+    t_name = str(params.get("name") or "").strip()
+    if not t_name or t_name == "kas_discover_tools":
+        return True
+    t_args = params["arguments"] if isinstance(params.get("arguments"), dict) else {}
+    t_schema = next((t for t in kas_mcp.get_agent_tool_schemas() if str(t["name"]) == t_name), None)
+    if t_schema is None:
+        return True
+    return bool(kas_mcp._is_tool_call_read_only(t_name, t_schema, t_args))
+
+
 class _KasMcpHttpServer(ThreadingHTTPServer):
     """Loopback ThreadingHTTPServer holding session & policy state cleanly."""
 
@@ -114,6 +144,7 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
         session_ttl_seconds: float,
         enable_sampling: bool = True,
         enable_elicitation: bool = True,
+        oauth2_config: Optional[OAuth2TeamConfig] = None,
     ) -> None:
         self.eff_token = bearer_token
         self.eff_policy = default_policy
@@ -123,6 +154,7 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
         self.eff_session_ttl = session_ttl_seconds
         self.eff_enable_sampling = bool(enable_sampling)
         self.eff_enable_elicitation = bool(enable_elicitation)
+        self.eff_oauth2: Optional[OAuth2TeamConfig] = oauth2_config if (oauth2_config and oauth2_config.enabled) else None
         self.sessions: OrderedDict[str, _HttpSessionState] = OrderedDict()
         self.sessions_lock = threading.Lock()
         super().__init__(server_address, _KasMcpHttpHandler)
@@ -218,22 +250,77 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
             with contextlib.suppress(OSError):
                 self.rfile.read(cl)
 
-    def _check_security_headers(self, *, drain_body: bool = False) -> bool:
+    def _check_origin(self, *, drain_body: bool = False) -> bool:
         if not _is_origin_allowed(self.headers.get("Origin"), self.server.eff_origins):
             if drain_body:
                 self._drain_small_body()
             self.close_connection = True
-            self._send_json(HTTPStatus.FORBIDDEN, {"error_code": "FORBIDDEN_ORIGIN", "error_message": "Origin is not allowed."}, extra_headers={"Connection": "close"})
+            self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {"error_code": "FORBIDDEN_ORIGIN", "error_message": "Origin is not allowed."},
+                extra_headers={"Connection": "close"},
+            )
             return False
+        return True
+
+    def _send_oauth2_error(self, auth_res: OAuth2AuthResult, *, drain_body: bool = False) -> None:
+        if drain_body:
+            self._drain_small_body()
+        self.close_connection = True
+        headers = {"Connection": "close"}
+        if auth_res.www_authenticate:
+            headers["WWW-Authenticate"] = auth_res.www_authenticate
+        self._send_json(
+            auth_res.status,
+            {"error": auth_res.error, "error_description": auth_res.error_description},
+            extra_headers=headers,
+        )
+
+    def _authenticate_request(self, *, required_scope: str = "vault:read", drain_body: bool = False) -> Optional[OAuth2AuthResult]:
+        if not self._check_origin(drain_body=drain_body):
+            return None
+        if self.server.eff_oauth2 is not None:
+            token = extract_bearer_token(self.headers.get("Authorization"))
+            auth_res = verify_oauth2_bearer_token(token, self.server.eff_oauth2, required_scope=required_scope)
+            if not auth_res.ok:
+                self._send_oauth2_error(auth_res, drain_body=drain_body)
+                return None
+            return auth_res
         auth = (self.headers.get("Authorization") or "").strip()
         expected = f"Bearer {self.server.eff_token}"
         if not hmac.compare_digest(auth.encode("utf-8"), expected.encode("utf-8")):
             if drain_body:
                 self._drain_small_body()
             self.close_connection = True
-            self._send_json(HTTPStatus.UNAUTHORIZED, {"error_code": "UNAUTHORIZED", "error_message": "Valid Bearer token required."}, extra_headers={"Connection": "close"})
+            self._send_json(
+                HTTPStatus.UNAUTHORIZED,
+                {"error_code": "UNAUTHORIZED", "error_message": "Valid Bearer token required."},
+                extra_headers={"Connection": "close"},
+            )
+            return None
+        return OAuth2AuthResult(ok=True, status=200)
+
+    def _enforce_oauth2_post_scope(self, auth_res: OAuth2AuthResult, payload: Dict[str, Any]) -> bool:
+        if self.server.eff_oauth2 is None:
+            return True
+        raw_params = payload.get("params")
+        req_scope = required_scope_for_mcp_method(
+            str(payload.get("method") or ""),
+            raw_params if isinstance(raw_params, dict) else None,
+            is_read_only_call=_is_payload_read_only(payload),
+        )
+        scoped = check_required_scope(auth_res, self.server.eff_oauth2, req_scope)
+        if not scoped.ok:
+            self._send_oauth2_error(scoped)
             return False
         return True
+
+    def _resolve_request_policy(self, session: _HttpSessionState, auth_res: OAuth2AuthResult) -> str:
+        if session.downgraded_by_ipi:
+            return "read_only"
+        if self.server.eff_oauth2 is not None and not token_grants_write(auth_res.scopes):
+            return "read_only"
+        return session.policy
 
     def _read_post_json(self) -> Optional[Dict[str, Any]]:
         try:
@@ -255,10 +342,16 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
         return payload
 
     def do_GET(self) -> None:  # noqa: N802
-        if urlparse(self.path).path != "/mcp":
+        path = urlparse(self.path).path
+        if self.server.eff_oauth2 is not None and path == PROTECTED_RESOURCE_METADATA_PATH:
+            if not self._check_origin():
+                return
+            self._send_json(HTTPStatus.OK, build_protected_resource_metadata(self.server.eff_oauth2))
+            return
+        if path != "/mcp":
             self._send_json(HTTPStatus.NOT_FOUND, {"error_code": "NOT_FOUND"})
             return
-        if not self._check_security_headers():
+        if self._authenticate_request(required_scope="vault:read") is None:
             return
         with self.server.sessions_lock:
             self.server.evict_expired_sessions(time.monotonic())
@@ -270,6 +363,7 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
                 "protocolVersion": kas_mcp.MCP_PROTOCOL_VERSION, "default_policy": self.server.eff_policy,
                 "discovery_mode": self.server.eff_mode, "enable_sampling": self.server.eff_enable_sampling,
                 "enable_elicitation": self.server.eff_enable_elicitation, "active_sessions": active,
+                "oauth2_enabled": self.server.eff_oauth2 is not None,
             },
         )
 
@@ -277,7 +371,7 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
         if urlparse(self.path).path != "/mcp":
             self._send_json(HTTPStatus.NOT_FOUND, {"error_code": "NOT_FOUND"})
             return
-        if not self._check_security_headers():
+        if self._authenticate_request(required_scope="vault:read") is None:
             return
         sid = (self.headers.get("Mcp-Session-Id") or "").strip()
         with self.server.sessions_lock:
@@ -292,23 +386,28 @@ class _KasMcpHttpHandler(BaseHTTPRequestHandler):
             self._drain_small_body()
             self._send_json(HTTPStatus.NOT_FOUND, {"error_code": "NOT_FOUND"})
             return
-        if not self._check_security_headers(drain_body=True):
+        auth_res = self._authenticate_request(required_scope="", drain_body=True)
+        if auth_res is None:
             return
         if (payload := self._read_post_json()) is None:
+            return
+        if not self._enforce_oauth2_post_scope(auth_res, payload):
             return
         session = self.server.acquire_session((self.headers.get("Mcp-Session-Id") or "").strip())
         if session is None:
             self._send_json(HTTPStatus.NOT_FOUND, {"error_code": "SESSION_NOT_FOUND"})
             return
 
+        eff_policy = self._resolve_request_policy(session, auth_res)
         progress_events: List[Dict[str, Any]] = []
         resp = kas_mcp.handle_mcp_jsonrpc(
-            payload, policy=session.policy, discovery_mode=session.discovery_mode,
+            payload, policy=eff_policy, discovery_mode=session.discovery_mode,
             active_domains=session.unlocked_domains, default_policy="read_only", progress_sink=progress_events.append,
             session=session.protocol_session, transport="http",
         )
         _update_session_from_response(session, resp)
-        extra = {"Mcp-Session-Id": session.session_id, "X-KAS-MCP-Policy": session.policy}
+        resp_policy = "read_only" if (session.downgraded_by_ipi or eff_policy == "read_only") else session.policy
+        extra = {"Mcp-Session-Id": session.session_id, "X-KAS-MCP-Policy": resp_policy}
         if progress_events:
             extra["X-KAS-Progress-Events"] = str(len(progress_events))
         if resp is None:
@@ -332,6 +431,7 @@ def create_streamable_http_server(
     session_ttl_seconds: float = SESSION_TTL_SECONDS,
     enable_sampling: bool = True,
     enable_elicitation: bool = True,
+    oauth2_config: Optional[OAuth2TeamConfig] = None,
 ) -> Tuple[ThreadingHTTPServer, str]:
     """Create a stdlib-only MCP 2026-07-28 Streamable HTTP server bound to loopback."""
     eff_token = (bearer_token or "").strip() or secrets.token_urlsafe(24)
@@ -345,6 +445,7 @@ def create_streamable_http_server(
         session_ttl_seconds=max(0.0, float(session_ttl_seconds)),
         enable_sampling=enable_sampling,
         enable_elicitation=enable_elicitation,
+        oauth2_config=oauth2_config,
     )
     return httpd, eff_token
 
@@ -364,8 +465,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--discovery", choices=["flat", "progressive"], default="")
     p_serve.add_argument("--sampling", action=argparse.BooleanOptionalAction, default=True)
     p_serve.add_argument("--elicitation", action=argparse.BooleanOptionalAction, default=True)
+    p_serve.add_argument("--oauth2-team-gateway", action="store_true", default=False)
+    p_serve.add_argument("--oauth2-issuer", default="")
+    p_serve.add_argument("--oauth2-resource-uri", default="")
     p_serve.add_argument("--vault", "--kho", dest="vault", default="")
     return ap
+
+
+def _build_oauth2_config_from_args(args: argparse.Namespace) -> Optional[OAuth2TeamConfig]:
+    if not bool(getattr(args, "oauth2_team_gateway", False)):
+        return None
+    issuer = str(getattr(args, "oauth2_issuer", "") or "").strip()
+    res_uri = str(getattr(args, "oauth2_resource_uri", "") or "").strip() or f"http://{args.host}:{args.port}/mcp"
+    return OAuth2TeamConfig(
+        enabled=True,
+        resource_uri=res_uri,
+        authorization_servers=(issuer,) if issuer else (),
+        expected_issuer=issuer,
+    )
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -375,14 +492,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         discovery = "progressive" if (args.progressive or args.discovery == "progressive") else "full"
         if args.http:
             token = (args.token or os.environ.get("KAS_MCP_TOKEN") or "").strip()
+            oauth2_cfg = _build_oauth2_config_from_args(args)
             httpd, eff_token = create_streamable_http_server(
                 host=args.host, port=args.port, bearer_token=token, default_policy=args.policy, discovery_mode=discovery,
                 enable_sampling=bool(args.sampling), enable_elicitation=bool(args.elicitation),
+                oauth2_config=oauth2_cfg,
             )
             raw_host, actual_port = httpd.server_address[:2]
             actual_host = raw_host.decode("ascii", errors="replace") if isinstance(raw_host, bytes) else str(raw_host)
-            token_note = "(from env/flag)" if token else f"(ephemeral: {eff_token[:6]}...)"
-            print(f"[kas-mcp-hub] Streamable HTTP MCP 2026-07-28 listening on http://{actual_host}:{actual_port}/mcp | policy={args.policy} | discovery={discovery} | token={token_note}", file=sys.stderr, flush=True)
+            auth_note = "oauth2-team-gateway" if oauth2_cfg else ("(from env/flag)" if token else f"(ephemeral: {eff_token[:6]}...)")
+            print(f"[kas-mcp-hub] Streamable HTTP MCP 2026-07-28 listening on http://{actual_host}:{actual_port}/mcp | policy={args.policy} | discovery={discovery} | auth={auth_note}", file=sys.stderr, flush=True)
             try:
                 httpd.serve_forever()
             except KeyboardInterrupt:
@@ -404,7 +523,7 @@ if __name__ == "__main__":
 
 
 __all__ = [
-    "DEFAULT_ALLOWED_ORIGINS", "JobContext", "MAX_HTTP_SESSIONS", "ResumableLocalJobRunner",
-    "SESSION_TTL_SECONDS", "build_parser", "build_progress_notification",
+    "DEFAULT_ALLOWED_ORIGINS", "JobContext", "MAX_HTTP_SESSIONS", "OAuth2TeamConfig",
+    "ResumableLocalJobRunner", "SESSION_TTL_SECONDS", "build_parser", "build_progress_notification",
     "create_streamable_http_server", "emit_mcp_progress", "get_job_runner", "main",
 ]

@@ -326,7 +326,7 @@ def test_plugin_api_v21_eight_hooks_registration(tmp_path: Path, monkeypatch: py
     diag = doctor_plugins(registry=reg)
     assert diag["ok"] is True
     assert diag["plugin_api_version"] == 2
-    assert diag["plugin_api_spec"] == "2.1"
-    assert diag["hooks_count"] == 8
+    assert diag["plugin_api_spec"] == "2.2"
+    assert diag["hooks_count"] == 9
     assert "argos_local" in diag["active_capabilities"]["translators"]
     assert "mermaid_svg" in diag["active_capabilities"]["visual_renderers"]

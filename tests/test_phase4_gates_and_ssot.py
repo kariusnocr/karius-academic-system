@@ -97,16 +97,17 @@ def test_ast_7layer_dag_blocks_forbidden_upward_imports(
 
 def test_file_loc_ceiling_enforces_650_loc_limit(tmp_path: Path) -> None:
     gate = _load_module("scripts/verify_security_gate.py", "kas_gate_phase4")
-    assert gate.DEFAULT_MAX_LOC == 650
+    assert gate.DEFAULT_MAX_LOC <= 650
+    assert gate.DEFAULT_MAX_LOC == 600
     pkg = tmp_path / "src" / "karius_academic_system" / "foundation"
     pkg.mkdir(parents=True)
-    (pkg / "ok_file.py").write_text("\n".join(f"x_{i} = {i}" for i in range(650)) + "\n", encoding="utf-8")
+    (pkg / "ok_file.py").write_text("\n".join(f"x_{i} = {i}" for i in range(600)) + "\n", encoding="utf-8")
     assert gate.check_file_loc_ceiling(tmp_path) == []
 
-    (pkg / "too_big.py").write_text("\n".join(f"x_{i} = {i}" for i in range(651)) + "\n", encoding="utf-8")
+    (pkg / "too_big.py").write_text("\n".join(f"x_{i} = {i}" for i in range(601)) + "\n", encoding="utf-8")
     errs = gate.check_file_loc_ceiling(tmp_path)
     assert len(errs) == 1
-    assert "too_big.py" in errs[0] and "651 LOC" in errs[0]
+    assert "too_big.py" in errs[0] and "601 LOC" in errs[0]
 
 
 def test_zero_mutable_sc_globals_gate(tmp_path: Path) -> None:
@@ -268,12 +269,12 @@ def test_htr_review_prep_and_corrections(tmp_path: Path) -> None:
 
 
 def test_digitizer_ssot_v100_genesis_skills_compiler_and_validator(tmp_path: Path) -> None:
-    assert (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip() == "1.3.0"
+    assert (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
     boot = _load_module("digitizer_ssot/subprograms_core/kas_project_bootstrap.py", "kas_boot_phase4")
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_compiler_phase4")
-    assert boot.SSOT_VERSION in {"1.0.0", "1.1.0", "1.2.0", "1.3.0"}
-    assert compiler.SSOT_VERSION == "1.3.0"
-    assert compiler.CANONICAL_IR_VERSION == "1.2.0"
+    assert boot.SSOT_VERSION in {"1.0.0", "1.1.0", "1.2.0", "1.3.0", "2.0.0"}
+    assert compiler.SSOT_VERSION == "2.0.0"
+    assert compiler.CANONICAL_IR_VERSION == "2.0.0"
 
     tf_skill = (REPO_ROOT / "digitizer_ssot" / "skills" / "digitizer-tables-formulas" / "SKILL.md").read_text(encoding="utf-8")
     for needle in ("<m:oMath>", "MathML", r"\ce{", "NFC", "FormulaQA"):
@@ -288,14 +289,15 @@ def test_digitizer_ssot_v100_genesis_skills_compiler_and_validator(tmp_path: Pat
         assert needle in vis_skill
 
     summary = compiler.compile_all_channels(tmp_path, verify=True)
-    assert summary["ssot_version"] == "1.3.0"
-    assert summary["ir_version"] == "1.2.0"
+    assert summary["ssot_version"] == "2.0.0"
+    assert summary["ir_version"] == "2.0.0"
     assert summary["license"] == "Apache-2.0"
     assert summary["verified"] is True
 
     bundle_path = tmp_path / summary["artifacts"]["channel4_starter_bundle_zip"]["path"]
     with zipfile.ZipFile(bundle_path, "r") as zf:
         names = set(zf.namelist())
+        assert "schemas/digitizer-ir-v2.0.schema.json" in names
         assert "schemas/digitizer-ir-v1.0.schema.json" in names
         assert "schemas/digitizer-ir-v2.2.schema.json" in names
 

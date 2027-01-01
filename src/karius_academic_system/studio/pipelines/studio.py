@@ -174,16 +174,7 @@ def _detect_zip_kind(p: Path) -> str:
         return "txt"
 
 
-def detect_input_kind(path: Path | str) -> str:
-    """Detect input source kind from URL, extension, and magic bytes."""
-    if isinstance(path, str) and is_web_url(path):
-        return "web_url"
-    p = Path(path)
-    if p.is_dir():
-        has_imgs = any(f.is_file() and f.suffix.lower() in IMAGE_EXTENSIONS for f in p.iterdir())
-        return "image_folder" if has_imgs else "folder"
-
-    ext = p.suffix.lower()
+def _detect_kind_by_ext(ext: str, p: Path) -> Optional[str]:
     if ext in _EXT_KIND_MAP:
         return _EXT_KIND_MAP[ext]
     if ext in AUDIO_EXTENSIONS:
@@ -198,6 +189,21 @@ def detect_input_kind(path: Path | str) -> str:
         return "code"
     if ext in STRUCTURED_TEXT_EXTENSIONS:
         return "structured_text"
+    return None
+
+
+def detect_input_kind(path: Path | str) -> str:
+    """Detect input source kind from URL, extension, and magic bytes."""
+    if isinstance(path, str) and is_web_url(path):
+        return "web_url"
+    p = Path(path)
+    if p.is_dir():
+        has_imgs = any(f.is_file() and f.suffix.lower() in IMAGE_EXTENSIONS for f in p.iterdir())
+        return "image_folder" if has_imgs else "folder"
+
+    by_ext = _detect_kind_by_ext(p.suffix.lower(), p)
+    if by_ext is not None:
+        return by_ext
     try:
         head = p.read_bytes()[:2048]
     except OSError:
@@ -285,22 +291,7 @@ _STRUCTURED_PARSERS: Dict[str, Callable[..., CanonicalDocument]] = {
 }
 
 
-def _ingest_office_or_text(path: Path, kind: str, title: str, work_dir: Optional[Path] = None) -> CanonicalDocument:
-    if kind == "kas_ir_json":
-        doc = CanonicalDocument.load(path)
-        if title:
-            doc.metadata.title = title
-        return doc
-    if kind == "docx":
-        return _ingest_docx(path, title, work_dir)
-    if kind in _STRUCTURED_PARSERS:
-        return _STRUCTURED_PARSERS[kind](path, title=title) if kind not in {"pptx", "epub", "xlsx"} else _STRUCTURED_PARSERS[kind](path, title)
-    if kind in _LEGACY_EBOOK_OLE_KINDS:
-        return parse_legacy_ebook_or_ole(path, kind, title=title)
-    if kind == "markdown":
-        return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title, source_path=str(path))
-    if kind in {"html", "web_mhtml", "web_feed"}:
-        return ingest_web_to_canonical(path, title=title)[0]
+def _ingest_text_or_archive(path: Path, kind: str, title: str) -> CanonicalDocument:
     if kind == "rtf":
         txt_rtf = extract_rtf_text(path.read_bytes().decode("latin-1", errors="replace"))
         return CanonicalDocument(metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="rtf"), blocks=[DocBlock(BlockType.PARAGRAPH, text=p.strip()) for p in re.split(r"\n\s*\n", txt_rtf) if p.strip()])
@@ -318,6 +309,25 @@ def _ingest_office_or_text(path: Path, kind: str, title: str, work_dir: Optional
         blocks = [DocBlock(BlockType.TABLE, table_data=TableData("csv_1", rows, caption=path.stem))] if rows else []
         return CanonicalDocument(metadata=DocumentMetadata(title=title or path.stem, source_path=str(path), source_type="csv"), blocks=blocks)
     return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title or path.stem, source_path=str(path))
+
+
+def _ingest_office_or_text(path: Path, kind: str, title: str, work_dir: Optional[Path] = None) -> CanonicalDocument:
+    if kind == "kas_ir_json":
+        doc = CanonicalDocument.load(path)
+        if title:
+            doc.metadata.title = title
+        return doc
+    if kind == "docx":
+        return _ingest_docx(path, title, work_dir)
+    if kind in _STRUCTURED_PARSERS:
+        return _STRUCTURED_PARSERS[kind](path, title=title) if kind not in {"pptx", "epub", "xlsx"} else _STRUCTURED_PARSERS[kind](path, title)
+    if kind in _LEGACY_EBOOK_OLE_KINDS:
+        return parse_legacy_ebook_or_ole(path, kind, title=title)
+    if kind == "markdown":
+        return CanonicalDocument.from_markdown(path.read_text(encoding="utf-8", errors="replace"), title=title, source_path=str(path))
+    if kind in {"html", "web_mhtml", "web_feed"}:
+        return ingest_web_to_canonical(path, title=title)[0]
+    return _ingest_text_or_archive(path, kind, title)
 
 
 def _attach_genre_metadata(doc: CanonicalDocument, *, content_genre: str, source_kind: str, time_roi: Optional[TimeROI]) -> CanonicalDocument:

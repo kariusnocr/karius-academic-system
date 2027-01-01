@@ -128,34 +128,36 @@ def test_legacy_v120_db_auto_upgrade_is_additive_and_non_destructive(tmp_path: P
 
 
 def test_loc650_ratchet_enforced_across_all_src_modules() -> None:
-    """`DEFAULT_MAX_LOC` must be locked at 650 and every `src/**/*.py` file must be <= 650 LOC."""
+    """`DEFAULT_MAX_LOC` must be <= 650 (ratcheted to 600 in v2.0.0) and every `src/**/*.py` file must be <= 600 LOC."""
     gate = _load_script("scripts/verify_security_gate.py", "_kas_wave0_sec_gate")
     eval_mod = _load_script("scripts/evaluate_release.py", "_kas_wave0_eval_rel")
 
-    assert gate.DEFAULT_MAX_LOC == 650
+    assert gate.DEFAULT_MAX_LOC <= 650
+    assert gate.DEFAULT_MAX_LOC == 600
     assert gate.check_file_loc_ceiling(REPO_ROOT) == []
 
     src_root = REPO_ROOT / "src"
     offenders = [
         f"{p.relative_to(REPO_ROOT).as_posix()} ({loc} LOC)"
         for p in sorted(src_root.rglob("*.py"))
-        if (loc := len(p.read_text(encoding="utf-8", errors="ignore").splitlines())) > 650
+        if (loc := len(p.read_text(encoding="utf-8", errors="ignore").splitlines())) > 600
     ]
-    assert offenders == [], f"Files exceeding 650 LOC: {offenders}"
+    assert offenders == [], f"Files exceeding 600 LOC: {offenders}"
 
-    # Verify evaluate_release delta check enforces <= 650 LOC
+    # Verify evaluate_release delta check enforces <= 600 LOC (ratcheted from 650)
     delta_ok = eval_mod.evaluate_delta_regression(
         {
             "cold_import_ms": 1.5,
             "docbench_pass_rate": 1.0,
             "rag_vi_combined_mrr10": 1.0,
-            "src_max_loc": 650,
+            "src_max_loc": 600,
             "mutable_sc_refs": 0,
-            "max_cc_ceiling": 15,
+            "max_cc_ceiling": 12,
         },
         None,
     )
-    assert delta_ok["checks"]["src_max_loc"]["max_allowed"] == 650
+    assert delta_ok["checks"]["src_max_loc"]["max_allowed"] <= 650
+    assert delta_ok["checks"]["src_max_loc"]["max_allowed"] == 600
     assert delta_ok["checks"]["src_max_loc"]["passed"] is True
 
     delta_fail = eval_mod.evaluate_delta_regression(
@@ -163,9 +165,9 @@ def test_loc650_ratchet_enforced_across_all_src_modules() -> None:
             "cold_import_ms": 1.5,
             "docbench_pass_rate": 1.0,
             "rag_vi_combined_mrr10": 1.0,
-            "src_max_loc": 651,
+            "src_max_loc": 601,
             "mutable_sc_refs": 0,
-            "max_cc_ceiling": 15,
+            "max_cc_ceiling": 12,
         },
         None,
     )

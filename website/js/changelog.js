@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.3.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v2.0.0) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,33 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
-    tag: "v1.3.0",
+    tag: "v2.0.0",
     date: "2027-01-01",
     badge_vi: "Phát hành Hiện tại",
     badge_en: "Current Release",
+    summary_vi:
+      "Bản phát hành lớn KAS v2.0.0 hoàn thiện WP-4.1..WP-4.4 & ADR-010: 4 giao diện MCP Apps Sidecars chỉ-đọc (ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}.html) đạt kiểm định CSP/XSS & WCAG 2.2 AA, Plugin API v2.2 (9 hooks gồm register_mcp_apps) & Danh mục Plugin Cộng đồng, Opt-In OAuth 2.1 + PKCE S256 (RFC 9728/8707) Team Gateway, lược đồ SQLite schema_v2.py tinh gọn (bỏ 9 bảng di sản trên kho mới + nâng cấp không mất dữ liệu v1.x -> v2.0), Digitizer SSOT v2.0.0 (IR 2.0.0) và khóa một chiều CI <= 600 LOC & CC <= 12.",
+    summary_en:
+      "KAS v2.0.0 major release delivers WP-4.1..WP-4.4 & ADR-010: 4 read-only MCP Apps sidecars (ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}.html) passing strict CSP/XSS & WCAG 2.2 AA audits, Plugin API v2.2 (9 hooks including register_mcp_apps) & Community Plugin Catalog criteria, opt-in OAuth 2.1 + PKCE S256 (RFC 9728/8707) Team Gateway, clean SQLite schema_v2.py (dropping 9 retired legacy tables on new vaults with lossless v1.x -> v2.0 auto-upgrade), Digitizer SSOT v2.0.0 (IR 2.0.0), and one-way <= 600 LOC & CC <= 12 CI ratchet.",
+    bullets_vi: [
+      "WP-4.1 — 4 MCP Apps Sidecars chỉ-đọc (ui://kas/*): kg-explorer.html, bilingual-reviewer.html, formula-qa.html, vault-table.html kèm sidecar_bridge.js đóng gói sẵn trong wheel, chuẩn text/html+mcp, kiểm định CSP nghiêm ngặt (default-src 'none', connect-src 'none', script-src 'self') và WCAG 2.2 AA.",
+      "WP-4.2 — Plugin API v2.2 (9 Hooks) & Danh mục Plugin Cộng đồng: bổ sung hook thứ 9 register_mcp_apps() và PluginRegistry.collect_mcp_apps() cô lập lỗi, đồng bộ 2 plugin chính thức lên v2.0.0 và công bố tiêu chuẩn kiểm duyệt Plugin Cộng đồng.",
+      "WP-4.3 — Opt-In OAuth 2.1 + PKCE (S256) Team Gateway: giữ mặc định 127.0.0.1 read_only; khi bật tường minh hỗ trợ Authorization Code + PKCE S256, RFC 9728 Protected Resource Metadata (/.well-known/oauth-protected-resource), RFC 8707 Resource Indicators và xác thực hằng thời gian.",
+      "WP-4.4, SSOT v2.0.0 & Ratchet <= 600 LOC / CC <= 12: lược đồ SQLite schema_v2.py tinh gọn bỏ 9 bảng di sản trên kho mới, nâng cấp không mất dữ liệu từ mọi kho v1.x, Digitizer SSOT v2.0.0 (Canonical IR 2.0.0) và khóa trần CI <= 600 LOC & CC <= 12.",
+    ],
+    bullets_en: [
+      "WP-4.1 — 4 Read-Only MCP Apps Sidecars (ui://kas/*): kg-explorer.html, bilingual-reviewer.html, formula-qa.html, vault-table.html plus sidecar_bridge.js bundled in the wheel, served as text/html+mcp with strict CSP (default-src 'none', connect-src 'none', script-src 'self') and WCAG 2.2 AA audits.",
+      "WP-4.2 — Plugin API v2.2 (9 Hooks) & Community Plugin Catalog: adds 9th hook register_mcp_apps() and fault-isolated PluginRegistry.collect_mcp_apps(), syncs both official plugins to v2.0.0, and publishes verified Community Plugin Catalog criteria.",
+      "WP-4.3 — Opt-In OAuth 2.1 + PKCE (S256) Team Gateway: preserves loopback 127.0.0.1 read_only by default; explicit opt-in enables Authorization Code + PKCE S256, RFC 9728 Protected Resource Metadata (/.well-known/oauth-protected-resource), RFC 8707 Resource Indicators, and constant-time validation.",
+      "WP-4.4, SSOT v2.0.0 & <= 600 LOC / CC <= 12 Ratchet: clean SQLite schema_v2.py dropping 9 retired legacy tables on new vaults with lossless v1.x -> v2.0 auto-upgrade, Digitizer SSOT v2.0.0 (Canonical IR 2.0.0), and permanent <= 600 LOC & CC <= 12 CI ceilings.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.0.0",
+  },
+  {
+    tag: "v1.3.0",
+    date: "2027-01-01",
+    badge_vi: "Phát hành Đồ thị & Merkle",
+    badge_en: "Graph & Merkle Release",
     summary_vi:
       "Bản nâng cấp KAS v1.3.0 hoàn thiện WP-3.1..WP-3.5 & ADR-009: đồ thị bộ ba HippoRAG 2 đơn tệp SQLite (kg_triples, kg_entity_synonyms, Recognition Memory + 2-Tier PPR), Late-Interaction MaxSim reranker cho công thức/song ngữ, đồng bộ đa thiết bị HLC + Merkle-DAG (merkle_nodes) + cổng cách ly OWASP ASI06, tài nguyên MCP động tối ưu Prompt-Cache kas://experience/context + Evo-Memory Bench, đồng bộ 2 chiều Obsidian .base/.canvas, xuất lưu trữ FAIR RO-Crate 1.1 + manifest-sha256.txt, SSOT v1.3.0 (IR 1.2.0) và siết trần CI <= 650 LOC.",
     summary_en:

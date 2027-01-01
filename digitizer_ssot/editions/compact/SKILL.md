@@ -40,6 +40,9 @@ A self-contained, multi-domain skill pack optimized for platforms that limit the
 - **Evaluation:** apply static, unit, contract, integration, security and regression checks proportionate to task risk.
 - **Observability:** record sanitized task and tool outcomes without secrets or unnecessary sensitive payloads.
 
+## 2.0.0 & Canonical IR 2.0.0 — Additive Capabilities (100% Backward Compatible with IR 1.2.0 / 1.1.0 / 1.0.0)
+- **Read-Only MCP Apps Sidecars & Clean Schema Provenance:** Additive IR `2.0.0` contracts for `mcp_apps_sidecars` (`ui://kas/*`, CSP & WCAG 2.2 AA), clean SQLite `schema_v2_meta`, and `plugin_api_v22_hooks` (9 hooks) while keeping the strict 8-skill budget.
+
 ## 1.3.0 & Canonical IR 1.2.0 — Additive Capabilities (100% Backward Compatible with IR 1.1.0 / 1.0.0)
 - **Associative Knowledge & Archival Provenance:** Additive IR `1.2.0` contracts for HippoRAG 2 `extracted_triples`, FAIR Data `ro_crate_manifest`, and `merkle_hlc_meta` multi-device sync provenance while keeping the strict 8-skill budget.
 

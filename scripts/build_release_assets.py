@@ -206,6 +206,34 @@ def _write_sbom(repo_root: Path, out_dir: Path, version: str) -> Path:
     return out_path
 
 
+def _check_ssot_zip_contents(zpath: Path, version: str, names: List[str]) -> List[str]:
+    errs: List[str] = []
+    if zpath.name == f"kas-digitizer-advanced-v{version}.zip":
+        adv_skills = [n for n in names if n.startswith("skills/") and n.endswith("/SKILL.md")]
+        if len(adv_skills) != 23:
+            errs.append(f"[SSOT] Advanced ZIP expected 23 specialist skills, found {len(adv_skills)}")
+        errs.extend(
+            f"[SSOT] Missing '{req}' in {zpath.name}"
+            for req in ("LICENSE", "tests/validate_package.py", "manifest.json")
+            if req not in names
+        )
+        errs.extend(
+            f"[SSOT] Missing directory '{req_dir}' in {zpath.name}"
+            for req_dir in ("schemas/", "references/", "templates/", "tools/", "platform-adapters/")
+            if not any(n.startswith(req_dir) for n in names)
+        )
+    elif zpath.name == f"kas-digitizer-compact-v{version}.zip":
+        c_skills = [n for n in names if n.startswith("skills/") and n.endswith("/SKILL.md")]
+        prompts = [n for n in names if n.startswith("prompts/text/KAS-") and n.endswith(".txt")]
+        if len(c_skills) != 8:
+            errs.append(f"[SSOT] Compact ZIP expected 8 skills, found {len(c_skills)}")
+        if len(prompts) != 4:
+            errs.append(f"[SSOT] Compact ZIP expected 4 text prompt packs, found {len(prompts)}")
+        if "LICENSE" not in names:
+            errs.append(f"[SSOT] Missing 'LICENSE' in {zpath.name}")
+    return errs
+
+
 def _check_deterministic_zip(zpath: Path, version: str) -> List[str]:
     errs: List[str] = []
     with zipfile.ZipFile(zpath, "r") as zf:
@@ -224,30 +252,34 @@ def _check_deterministic_zip(zpath: Path, version: str) -> List[str]:
             if info.date_time != DETERMINISTIC_ZIP_TIME:
                 errs.append(f"[ZIP] Non-deterministic timestamp in {zpath.name}: {info.filename} -> {info.date_time}")
                 break
-        if zpath.name == f"kas-digitizer-advanced-v{version}.zip":
-            adv_skills = [n for n in names if n.startswith("skills/") and n.endswith("/SKILL.md")]
-            if len(adv_skills) != 23:
-                errs.append(f"[SSOT] Advanced ZIP expected 23 specialist skills, found {len(adv_skills)}")
-            errs.extend(
-                f"[SSOT] Missing '{req}' in {zpath.name}"
-                for req in ("LICENSE", "tests/validate_package.py", "manifest.json")
-                if req not in names
-            )
-            errs.extend(
-                f"[SSOT] Missing directory '{req_dir}' in {zpath.name}"
-                for req_dir in ("schemas/", "references/", "templates/", "tools/", "platform-adapters/")
-                if not any(n.startswith(req_dir) for n in names)
-            )
-        elif zpath.name == f"kas-digitizer-compact-v{version}.zip":
-            c_skills = [n for n in names if n.startswith("skills/") and n.endswith("/SKILL.md")]
-            prompts = [n for n in names if n.startswith("prompts/text/KAS-") and n.endswith(".txt")]
-            if len(c_skills) != 8:
-                errs.append(f"[SSOT] Compact ZIP expected 8 skills, found {len(c_skills)}")
-            if len(prompts) != 4:
-                errs.append(f"[SSOT] Compact ZIP expected 4 text prompt packs, found {len(prompts)}")
-            if "LICENSE" not in names:
-                errs.append(f"[SSOT] Missing 'LICENSE' in {zpath.name}")
+        errs.extend(_check_ssot_zip_contents(zpath, version, names))
     return errs
+
+
+def _verify_sha256sums(out_dir: Path, version: str, expected: List[str]) -> List[str]:
+    sums_path = out_dir / f"SHA256SUMS-v{version}.txt"
+    if not sums_path.is_file():
+        return [f"[SHA256] Missing {sums_path.name}"]
+    errors: List[str] = []
+    parsed_sums: Dict[str, str] = {}
+    for line in sums_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("  ", 1)
+        if len(parts) != 2:
+            errors.append(f"[SHA256] Malformed checksum line: {line}")
+            continue
+        parsed_sums[parts[1].strip()] = parts[0].strip()
+    expected_hashed = [n for n in expected if n != sums_path.name]
+    if set(parsed_sums.keys()) != set(expected_hashed):
+        errors.append(f"[SHA256] Checksum file must cover exact 9 assets, found {len(parsed_sums)}")
+    for name, expected_hex in parsed_sums.items():
+        target = out_dir / name
+        if not target.is_file():
+            errors.append(f"[SHA256] Missing target file referenced in checksums: {name}")
+        elif sha256_file(target) != expected_hex:
+            errors.append(f"[SHA256] Digest mismatch for {name}")
+    return errors
 
 
 def verify_release_assets(out_dir: Path, version: str) -> List[str]:
@@ -269,28 +301,7 @@ def verify_release_assets(out_dir: Path, version: str) -> List[str]:
         if fpath.suffix.lower() == ".zip":
             errors.extend(_check_deterministic_zip(fpath, version))
 
-    sums_path = out_dir / f"SHA256SUMS-v{version}.txt"
-    if not sums_path.is_file():
-        errors.append(f"[SHA256] Missing {sums_path.name}")
-    else:
-        parsed_sums: Dict[str, str] = {}
-        for line in sums_path.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            parts = line.split("  ", 1)
-            if len(parts) != 2:
-                errors.append(f"[SHA256] Malformed checksum line: {line}")
-                continue
-            parsed_sums[parts[1].strip()] = parts[0].strip()
-        expected_hashed = [n for n in expected if n != sums_path.name]
-        if set(parsed_sums.keys()) != set(expected_hashed):
-            errors.append(f"[SHA256] Checksum file must cover exact 9 assets, found {len(parsed_sums)}")
-        for name, expected_hex in parsed_sums.items():
-            target = out_dir / name
-            if not target.is_file():
-                errors.append(f"[SHA256] Missing target file referenced in checksums: {name}")
-            elif sha256_file(target) != expected_hex:
-                errors.append(f"[SHA256] Digest mismatch for {name}")
+    errors.extend(_verify_sha256sums(out_dir, version, expected))
     return errors
 
 

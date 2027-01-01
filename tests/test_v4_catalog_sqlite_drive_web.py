@@ -199,61 +199,66 @@ class TestSQLiteStoreAndFTS5(unittest.TestCase):
             self.assertEqual(st["total_bytes"], 620_000)
 
 
+class _FakeDriveExec:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def execute(self):
+        return self._payload
+
+
+class _FakeDriveFilesResource:
+    def __init__(self):
+        self.calls = []
+
+    def list(self, **kwargs):
+        self.calls.append(("list", kwargs))
+        if kwargs.get("pageToken") is None and "root_p" in kwargs.get("q", ""):
+            return _FakeDriveExec({"files": [_it("f1", "A.pdf")], "nextPageToken": "p2"})
+        return _FakeDriveExec({"files": [_it("f2", "B.pdf")]})
+
+    def get(self, **kwargs):
+        self.calls.append(("get", kwargs))
+        return _FakeDriveExec({
+            "id": kwargs["fileId"],
+            "name": "A.pdf",
+            "parents": ["old_parent"],
+            "capabilities": {"canEdit": True, "canMoveItemOutOfDrive": True, "canTrash": False},
+        })
+
+    def get_media(self, **kwargs):
+        self.calls.append(("get_media", kwargs))
+        return _FakeDriveExec(b"pdf-binary-bytes")
+
+    def export(self, **kwargs):
+        self.calls.append(("export", kwargs))
+        return _FakeDriveExec(b"# Exported Markdown")
+
+    def create(self, **kwargs):
+        self.calls.append(("create", kwargs))
+        return _FakeDriveExec({"id": "new_created_id"})
+
+    def update(self, **kwargs):
+        self.calls.append(("update", kwargs))
+        return _FakeDriveExec({"id": kwargs["fileId"], "name": kwargs.get("body", {}).get("name", "A.pdf")})
+
+    def copy(self, **kwargs):
+        self.calls.append(("copy", kwargs))
+        return _FakeDriveExec({"id": "copied_id"})
+
+
+class _FakeDriveService:
+    def __init__(self, fake_files):
+        self._fake_files = fake_files
+
+    def files(self):
+        return self._fake_files
+
+
 class TestGoogleDriveAPIClientMocked(unittest.TestCase):
     def test_oauth_drive_api_protocol_operations(self):
-        class _Exec:
-            def __init__(self, payload):
-                self._payload = payload
-
-            def execute(self):
-                return self._payload
-
-        class _FakeFilesResource:
-            def __init__(self):
-                self.calls = []
-
-            def list(self, **kwargs):
-                self.calls.append(("list", kwargs))
-                if kwargs.get("pageToken") is None and "root_p" in kwargs.get("q", ""):
-                    return _Exec({"files": [_it("f1", "A.pdf")], "nextPageToken": "p2"})
-                return _Exec({"files": [_it("f2", "B.pdf")]})
-
-            def get(self, **kwargs):
-                self.calls.append(("get", kwargs))
-                return _Exec({
-                    "id": kwargs["fileId"],
-                    "name": "A.pdf",
-                    "parents": ["old_parent"],
-                    "capabilities": {"canEdit": True, "canMoveItemOutOfDrive": True, "canTrash": False},
-                })
-
-            def get_media(self, **kwargs):
-                self.calls.append(("get_media", kwargs))
-                return _Exec(b"pdf-binary-bytes")
-
-            def export(self, **kwargs):
-                self.calls.append(("export", kwargs))
-                return _Exec(b"# Exported Markdown")
-
-            def create(self, **kwargs):
-                self.calls.append(("create", kwargs))
-                return _Exec({"id": "new_created_id"})
-
-            def update(self, **kwargs):
-                self.calls.append(("update", kwargs))
-                return _Exec({"id": kwargs["fileId"], "name": kwargs.get("body", {}).get("name", "A.pdf")})
-
-            def copy(self, **kwargs):
-                self.calls.append(("copy", kwargs))
-                return _Exec({"id": "copied_id"})
-
-        fake_files = _FakeFilesResource()
-
-        class _FakeService:
-            def files(self):
-                return fake_files
-
-        client = sc.GoogleDriveAPIClient(service_factory=lambda: _FakeService(), rate_per_sec=100.0)
+        fake_files = _FakeDriveFilesResource()
+        client = sc.GoogleDriveAPIClient(service_factory=lambda: _FakeDriveService(fake_files), rate_per_sec=100.0)
         self.assertIsInstance(client, sc.DriveProtocol)
 
         # Pagination ls

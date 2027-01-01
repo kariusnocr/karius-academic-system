@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v1.3.0) — MCP 2026-07-28 JSON/TOML Config Generator & Tools Viewer
+ * Karius Academic System (KAS v2.0.0) — MCP 2026-07-28 JSON/TOML Config Generator & Tools Viewer
  */
 
 import { getLang } from "./i18n.js";

@@ -134,36 +134,46 @@ def _parse_pdf_fallback(path: Path) -> Tuple[Dict[str, Any], int, bool, str]:
     return meta, max(pages, 1 if chunks else 0), encrypted, "\n".join(chunks)
 
 
+_PDFINFO_KEYS = {
+    "title": "title", "author": "author", "subject": "subject", "keywords": "keywords",
+    "creator": "creator", "producer": "producer", "creationdate": "created",
+}
+
+
+def _parse_pdfinfo_stdout(stdout: str) -> Tuple[Dict[str, Any], int, bool]:
+    meta: Dict[str, Any] = {}
+    pages, encrypted = 0, False
+    for line in stdout.splitlines():
+        if ":" not in line:
+            continue
+        k, v = (x.strip() for x in line.split(":", 1))
+        kl = k.lower()
+        if not v:
+            continue
+        if kl in _PDFINFO_KEYS:
+            meta[_PDFINFO_KEYS[kl]] = v
+        elif kl == "pages" and v.isdigit():
+            pages = int(v)
+        elif kl == "encrypted" and v.lower().startswith("yes"):
+            encrypted = True
+    return meta, pages, encrypted
+
+
 def _probe_poppler_pdf(path: Path, max_pages: int) -> Tuple[Dict[str, Any], int, bool, str, bool, List[str]]:
     meta: Dict[str, Any] = {}
     flags: List[str] = []
     pages, encrypted, text, used_poppler = 0, False, "", False
-    keys = {"title": "title", "author": "author", "subject": "subject", "keywords": "keywords", "creator": "creator", "producer": "producer", "creationdate": "created"}
     if shutil.which("pdfinfo"):
-        try:
+        with contextlib.suppress(Exception):
             proc = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=30)
             if proc.returncode == 0:
                 used_poppler = True
-                for line in proc.stdout.splitlines():
-                    if ":" not in line:
-                        continue
-                    k, v = (x.strip() for x in line.split(":", 1))
-                    kl = k.lower()
-                    if not v:
-                        continue
-                    if kl in keys:
-                        meta[keys[kl]] = v
-                    elif kl == "pages" and v.isdigit():
-                        pages = int(v)
-                    elif kl == "encrypted" and v.lower().startswith("yes"):
-                        encrypted = True
+                meta, pages, encrypted = _parse_pdfinfo_stdout(proc.stdout)
             elif any(tok in (proc.stderr or "").lower() for tok in ("incorrect password", "encrypted")):
                 encrypted = True
                 flags.append("co_mat_khau")
-        except Exception:
-            pass
     if shutil.which("pdftotext") and "co_mat_khau" not in flags:
-        try:
+        with contextlib.suppress(Exception):
             cmd = ["pdftotext", "-enc", "UTF-8", "-q", *(["-l", str(max_pages)] if max_pages > 0 else []), str(path), "-"]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if proc.returncode == 0:
@@ -171,8 +181,6 @@ def _probe_poppler_pdf(path: Path, max_pages: int) -> Tuple[Dict[str, Any], int,
             elif any(tok in (proc.stderr or "").lower() for tok in ("password", "encrypted")):
                 encrypted = True
                 flags.append("co_mat_khau")
-        except Exception:
-            pass
     return meta, pages, encrypted, text, used_poppler, flags
 
 

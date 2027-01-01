@@ -246,58 +246,64 @@ def _push_heading_to_stack(content: str, heading_stack: Dict[int, str]) -> Optio
     return _format_heading_stack(heading_stack)
 
 
+class _PageChunkBuffer:
+    """Accumulator for structure-aware page blocks keeping headings, tables, and formulas cohesive."""
+
+    def __init__(self, pno: int, eff_target: int, heading_stack: Dict[int, str]) -> None:
+        self.pno = pno
+        self.eff_target = eff_target
+        self.heading_stack = heading_stack
+        self.out: List[Tuple[int, str, str]] = []
+        self.buf: List[str] = []
+        self.buf_len = 0
+        self.buf_heading = _format_heading_stack(heading_stack)
+
+    def flush(self) -> None:
+        if self.buf:
+            self.out.append((self.pno, self.buf_heading, "\n\n".join(self.buf)))
+            self.buf = []
+            self.buf_len = 0
+
+    def append_atomic(self, piece: str) -> None:
+        is_only_heading = len(self.buf) == 1 and bool(_MD_HEADING_RE.match(self.buf[0]))
+        if self.buf and self.buf_len + len(piece) + 2 > self.eff_target and not is_only_heading:
+            self.flush()
+            self.buf_heading = _format_heading_stack(self.heading_stack)
+        self.buf.append(piece)
+        self.buf_len += len(piece) + 2
+        if self.buf_len >= self.eff_target:
+            self.flush()
+            self.buf_heading = _format_heading_stack(self.heading_stack)
+
+
 def _chunk_page_blocks(
     blocks: List[Tuple[str, str]],
     pno: int,
     eff_target: int,
     heading_stack: Dict[int, str],
 ) -> List[Tuple[int, str, str]]:
-    out: List[Tuple[int, str, str]] = []
-    buf: List[str] = []
-    buf_len = 0
-    buf_heading = _format_heading_stack(heading_stack)
-
-    def flush() -> None:
-        nonlocal buf, buf_len
-        if buf:
-            out.append((pno, buf_heading, "\n\n".join(buf)))
-            buf = []
-            buf_len = 0
-
-    def append_atomic(piece: str) -> None:
-        nonlocal buf_len, buf_heading
-        is_only_heading = len(buf) == 1 and bool(_MD_HEADING_RE.match(buf[0]))
-        if buf and buf_len + len(piece) + 2 > eff_target and not is_only_heading:
-            flush()
-            buf_heading = _format_heading_stack(heading_stack)
-        buf.append(piece)
-        buf_len += len(piece) + 2
-        if buf_len >= eff_target:
-            flush()
-            buf_heading = _format_heading_stack(heading_stack)
-
+    acc = _PageChunkBuffer(pno, eff_target, heading_stack)
     for kind, content in blocks:
         if kind == "heading":
-            flush()
-            updated_heading = _push_heading_to_stack(content, heading_stack)
-            if updated_heading is not None:
-                buf_heading = updated_heading
-            buf.append(content)
-            buf_len += len(content)
+            acc.flush()
+            if (updated := _push_heading_to_stack(content, heading_stack)) is not None:
+                acc.buf_heading = updated
+            acc.buf.append(content)
+            acc.buf_len += len(content)
         elif kind == "scene":
-            flush()
-            buf_heading = _format_heading_stack(heading_stack)
-            out.append((pno, buf_heading, content))
+            acc.flush()
+            acc.buf_heading = _format_heading_stack(heading_stack)
+            acc.out.append((pno, acc.buf_heading, content))
         elif kind == "table":
             for tp in _split_oversized_table(content.splitlines(), eff_target):
-                append_atomic(tp)
+                acc.append_atomic(tp)
         elif kind == "math":
-            append_atomic(content)
+            acc.append_atomic(content)
         else:
             for piece in _safe_paragraph_pieces(content, eff_target):
-                append_atomic(piece)
-    flush()
-    return out
+                acc.append_atomic(piece)
+    acc.flush()
+    return acc.out
 
 
 def split_structure_aware_chunks(

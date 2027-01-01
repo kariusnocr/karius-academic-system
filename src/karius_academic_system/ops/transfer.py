@@ -150,6 +150,35 @@ def _expand_folder_copy_ops(
     return ops
 
 
+def _dedup_target_name(tname: str, mime: str, is_f: bool, dest_items: List[dict]) -> str:
+    taken = {sc.nfc(it.get("name", "")) for it in dest_items}
+    if sc.nfc(tname) not in taken or is_f:
+        return tname
+    base, ext = sc.split_ext(tname, mime)
+    n = 2
+    while sc.nfc(tname) in taken:
+        tname = f"{base}, Bản {n:02d}.{ext}" if ext else f"{base}, Bản {n:02d}"
+        n += 1
+    return tname
+
+
+def _build_transfer_ops(
+    op: str, src: dict, dst: dict, tname: str, is_f: bool, norm_v6: bool, index: dict, drive: Optional[sc.DriveProtocol],
+) -> List[dict]:
+    if op == "copy" and is_f:
+        return _expand_folder_copy_ops(src["id"], src["path"], dst["id"], dst["path"], tname, index, drive, norm_v6)
+    rec: Dict[str, Any] = {
+        "op": "copy_file" if op == "copy" else op, "source_id": src["id"], "source_name": src["name"],
+        "source_path": src["parent_path"], "dest_parent_id": dst["id"], "dest_parent_path": dst["path"],
+        "target_name": tname, "mimeType": sc.SHORTCUT_MIME if op == "shortcut" else src["mimeType"],
+    }
+    if op != "shortcut":
+        rec["size"] = src.get("size")
+    if op == "move":
+        rec["old_parent_id"] = src.get("parent_id", "")
+    return [rec]
+
+
 def plan_transfers(specs: Sequence[Dict[str, Any]], index: dict, drive: Optional[sc.DriveProtocol] = None, skip_duplicates: bool = True) -> Tuple[List[dict], List[dict]]:
     """Lập kế hoạch cho danh sách yêu cầu sao chép / di chuyển / shortcut."""
     planned: List[dict] = []
@@ -183,28 +212,9 @@ def plan_transfers(specs: Sequence[Dict[str, Any]], index: dict, drive: Optional
             if any(it.get("mimeType") != sc.FOLDER_MIME and _norm_dup_sig(it.get("name", ""), it.get("mimeType", ""), it.get("size")) == sig for it in dest_items):
                 skipped.append({"source_id": src["id"], "source": src["name"], "dest": dst["path"], "reason": "trung_tai_dich"})
                 continue
-        taken = {sc.nfc(it.get("name", "")) for it in dest_items}
-        if sc.nfc(tname) in taken and not is_f:
-            base, ext = sc.split_ext(tname, src["mimeType"])
-            n = 2
-            while sc.nfc(tname) in taken:
-                tname = f"{base}, Bản {n:02d}.{ext}" if ext else f"{base}, Bản {n:02d}"
-                n += 1
+        tname = _dedup_target_name(tname, src["mimeType"], is_f, dest_items)
         dest_items.append({"id": src["id"], "name": tname, "mimeType": src["mimeType"], "size": src.get("size")})
-
-        if op == "copy" and is_f:
-            planned.extend(_expand_folder_copy_ops(src["id"], src["path"], dst["id"], dst["path"], tname, index, drive, norm_v6))
-        else:
-            rec: Dict[str, Any] = {
-                "op": "copy_file" if op == "copy" else op, "source_id": src["id"], "source_name": src["name"],
-                "source_path": src["parent_path"], "dest_parent_id": dst["id"], "dest_parent_path": dst["path"],
-                "target_name": tname, "mimeType": sc.SHORTCUT_MIME if op == "shortcut" else src["mimeType"],
-            }
-            if op != "shortcut":
-                rec["size"] = src.get("size")
-            if op == "move":
-                rec["old_parent_id"] = src.get("parent_id", "")
-            planned.append(rec)
+        planned.extend(_build_transfer_ops(op, src, dst, tname, is_f, norm_v6, index, drive))
     return planned, skipped
 
 
@@ -242,6 +252,37 @@ def _execute_move_step(
     return {**step, "old_parent_id": old_pid, "dest_parent_id": dest_pid, "ts": int(time.time())}, None
 
 
+def _execute_transfer_step(
+    step: dict,
+    dest_pid: str,
+    created_folders: Dict[str, str],
+    caps_map: Dict[str, dict],
+    index: dict,
+    drive: sc.DriveProtocol,
+) -> Tuple[Optional[dict], Optional[dict]]:
+    kind = step["op"]
+    if kind == "mkdir_copy":
+        nid = drive.ensure_folder(step["target_name"], dest_pid)
+        created_folders[step["target_path"]] = nid
+        if step["dest_parent_path"] in index:
+            items = index[step["dest_parent_path"]].setdefault("items", [])
+            if not any(it.get("id") == nid for it in items):
+                items.append({"id": nid, "name": step["target_name"], "mimeType": sc.FOLDER_MIME, "modifiedTime": sc.now_utc_iso()})
+        index.setdefault(step["target_path"], {"id": nid, "depth": step["target_path"].count("/"), "items": []})
+        return {**step, "dest_parent_id": dest_pid, "created_id": nid, "ts": int(time.time())}, None
+    if kind in ("copy_file", "shortcut"):
+        nid = drive.copy(step["source_id"], step["target_name"], dest_pid) if kind == "copy_file" else drive.create_shortcut(step["source_id"], dest_pid, shortcut_name=step["target_name"])
+        if step["dest_parent_path"] in index and nid:
+            entry = {"id": nid, "name": step["target_name"], "mimeType": step["mimeType"], "modifiedTime": sc.now_utc_iso()}
+            if kind == "copy_file":
+                entry["size"] = step.get("size")
+            index[step["dest_parent_path"]].setdefault("items", []).append(entry)
+        return {**step, "dest_parent_id": dest_pid, "created_id": nid, "ts": int(time.time())}, None
+    if kind == "move":
+        return _execute_move_step(step, dest_pid, caps_map, index, drive)
+    return None, None
+
+
 def execute_transfer_plan(planned: List[dict], index: dict, drive: Optional[sc.DriveProtocol] = None, workers: int = 8) -> Dict[str, Any]:
     """Thực thi kế hoạch chuyển/sao chép/shortcut, cập nhật index và ghi lô hoàn tác."""
     drive = drive or sc.create_drive()
@@ -259,36 +300,18 @@ def execute_transfer_plan(planned: List[dict], index: dict, drive: Optional[sc.D
     )
 
     for step in planned:
-        kind, dest_pid = step["op"], step["dest_parent_id"]
+        dest_pid = step["dest_parent_id"]
         if isinstance(dest_pid, str) and dest_pid.startswith("$FOLDER:"):
             dest_pid = created_folders.get(dest_pid[8:], "")
             if not dest_pid:
                 failed.append({**step, "error": f"Thư mục cha `{step['dest_parent_id'][8:]}` chưa tạo được"})
                 continue
         try:
-            if kind == "mkdir_copy":
-                nid = drive.ensure_folder(step["target_name"], dest_pid)
-                created_folders[step["target_path"]] = nid
-                if step["dest_parent_path"] in index:
-                    items = index[step["dest_parent_path"]].setdefault("items", [])
-                    if not any(it.get("id") == nid for it in items):
-                        items.append({"id": nid, "name": step["target_name"], "mimeType": sc.FOLDER_MIME, "modifiedTime": sc.now_utc_iso()})
-                index.setdefault(step["target_path"], {"id": nid, "depth": step["target_path"].count("/"), "items": []})
-                executed.append({**step, "dest_parent_id": dest_pid, "created_id": nid, "ts": int(time.time())})
-            elif kind in ("copy_file", "shortcut"):
-                nid = drive.copy(step["source_id"], step["target_name"], dest_pid) if kind == "copy_file" else drive.create_shortcut(step["source_id"], dest_pid, shortcut_name=step["target_name"])
-                if step["dest_parent_path"] in index and nid:
-                    entry = {"id": nid, "name": step["target_name"], "mimeType": step["mimeType"], "modifiedTime": sc.now_utc_iso()}
-                    if kind == "copy_file":
-                        entry["size"] = step.get("size")
-                    index[step["dest_parent_path"]].setdefault("items", []).append(entry)
-                executed.append({**step, "dest_parent_id": dest_pid, "created_id": nid, "ts": int(time.time())})
-            elif kind == "move":
-                exec_rec, blk_rec = _execute_move_step(step, dest_pid, caps_map, index, drive)
-                if blk_rec is not None:
-                    blocked.append(blk_rec)
-                elif exec_rec is not None:
-                    executed.append(exec_rec)
+            exec_rec, blk_rec = _execute_transfer_step(step, dest_pid, created_folders, caps_map, index, drive)
+            if blk_rec is not None:
+                blocked.append(blk_rec)
+            elif exec_rec is not None:
+                executed.append(exec_rec)
         except sc.DriveError as e:
             failed.append({**step, "error": str(e)[:250]})
 

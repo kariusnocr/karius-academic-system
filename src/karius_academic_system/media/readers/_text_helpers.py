@@ -18,6 +18,30 @@ _HEADING_LINE_RE = re.compile(
 )
 
 
+def _consume_equation_block(lines: List[str], i: int, stripped: str) -> Tuple[str, int]:
+    n = len(lines)
+    end_tok = "$$" if stripped.startswith("$$") else r"\]"
+    eq_lines = [lines[i]]
+    if not (stripped.endswith(end_tok) and len(stripped) > len(end_tok) * 2):
+        i += 1
+        while i < n:
+            eq_lines.append(lines[i])
+            if lines[i].strip().endswith(end_tok):
+                break
+            i += 1
+    return "\n".join(eq_lines).strip(), i + 1
+
+
+def _consume_table_block(lines: List[str], i: int) -> Tuple[str, int]:
+    n = len(lines)
+    tbl = [lines[i], lines[i + 1]]
+    i += 2
+    while i < n and "|" in lines[i] and lines[i].strip():
+        tbl.append(lines[i])
+        i += 1
+    return "\n".join(tbl).strip(), i
+
+
 def _split_atomic_blocks(page_text: str) -> List[str]:
     """Split a page into atomic units keeping headings, pipe tables, and `$$...$$` equations unbroken."""
     lines = (page_text or "").splitlines()
@@ -38,37 +62,21 @@ def _split_atomic_blocks(page_text: str) -> List[str]:
         if not stripped:
             _flush()
             i += 1
-            continue
-        if stripped.startswith(("$$", r"\[")):
+        elif stripped.startswith(("$$", r"\[")):
             _flush()
-            end_tok = "$$" if stripped.startswith("$$") else r"\]"
-            eq_lines = [ln]
-            if not (stripped.endswith(end_tok) and len(stripped) > len(end_tok) * 2):
-                i += 1
-                while i < n:
-                    eq_lines.append(lines[i])
-                    if lines[i].strip().endswith(end_tok):
-                        break
-                    i += 1
-            blocks.append("\n".join(eq_lines).strip())
-            i += 1
-            continue
-        if "|" in stripped and i + 1 < n and re.match(r"^\s*\|?[\s:\-]+\|[\s:\-|]*$", lines[i + 1]):
+            eq_blk, i = _consume_equation_block(lines, i, stripped)
+            blocks.append(eq_blk)
+        elif "|" in stripped and i + 1 < n and re.match(r"^\s*\|?[\s:\-]+\|[\s:\-|]*$", lines[i + 1]):
             _flush()
-            tbl = [ln, lines[i + 1]]
-            i += 2
-            while i < n and "|" in lines[i] and lines[i].strip():
-                tbl.append(lines[i])
-                i += 1
-            blocks.append("\n".join(tbl).strip())
-            continue
-        if len(stripped) <= 100 and _HEADING_LINE_RE.match(stripped):
+            tbl_blk, i = _consume_table_block(lines, i)
+            blocks.append(tbl_blk)
+        elif len(stripped) <= 100 and _HEADING_LINE_RE.match(stripped):
             _flush()
             blocks.append(stripped)
             i += 1
-            continue
-        buf.append(ln)
-        i += 1
+        else:
+            buf.append(ln)
+            i += 1
     _flush()
     return blocks
 

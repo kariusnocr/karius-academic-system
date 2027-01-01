@@ -52,6 +52,76 @@ def _handle_draft_action(store: Any, action: str, args: Dict[str, Any]) -> Dict[
         return {"ok": False, "blocked": "ipi" in msg.lower(), "error": msg}
 
 
+def _handle_add_record(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    title = str(args.get("title") or "").strip()
+    body = str(args.get("body") or "").strip()
+    if not title or not body:
+        return {"ok": False, "error": "Cần cung cấp `title` và `body` khi thêm bài học kinh nghiệm."}
+    raw_conf = args.get("confidence")
+    return store.add_record(
+        str(args.get("category") or "decisions").strip(),
+        title,
+        body,
+        tags=_str_list(args.get("tags")),
+        applies_to=_str_list(args.get("applies_to")),
+        confidence=float(raw_conf) if raw_conf is not None else 0.9,
+        status=str(args.get("status") or "active"),
+        related_ids=_str_list(args.get("related_ids")),
+        record_id=str(args.get("record_id") or "").strip() or None,
+    )
+
+
+def _handle_get_record(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    rid = str(args.get("record_id") or "").strip()
+    if not rid:
+        return {"ok": False, "error": "Thiếu tham số `record_id`."}
+    rec = store.get_record(rid)
+    if rec is None:
+        return {"ok": False, "error": f"Không tìm thấy bản ghi kinh nghiệm `{rid}`."}
+    return {"ok": True, "record": rec.to_dict()}
+
+
+def _handle_list_records(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    recs = store.list_records(
+        category=str(args.get("category") or "").strip() or None,
+        status=str(args.get("status") or "").strip() or None,
+        limit=max(1, min(200, int(args.get("limit") or 50))),
+    )
+    return {"ok": True, "count": len(recs), "records": [r.to_dict() for r in recs]}
+
+
+def _handle_search_records(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    hits = store.search(
+        str(args.get("query") or ""),
+        category=str(args.get("category") or "").strip() or None,
+        limit=max(1, min(100, int(args.get("limit") or 20))),
+        status=str(args.get("status") or "").strip() or None,
+    )
+    return {"ok": True, "count": len(hits), "results": hits}
+
+
+def _handle_export_bundle(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    raw_out = str(args.get("output_path") or "").strip()
+    if not raw_out:
+        return {"ok": False, "error": "Thiếu tham số `output_path` (.zip) cho hành động `export`."}
+    return store.export_bundle(_resolve_tool_path(raw_out))
+
+
+_CORE_EXPERIENCE_ACTIONS = {
+    "init": lambda store, args: store.init_store(seed_genesis=bool(args.get("seed_genesis", True))),
+    "add": _handle_add_record,
+    "get": _handle_get_record,
+    "list": _handle_list_records,
+    "search": _handle_search_records,
+    "sync": lambda store, args: store.sync_with_remote(
+        remote_uri=str(args.get("remote_uri") or ""),
+        direction=str(args.get("direction") or "bidirectional"),
+        dry_run=bool(args.get("dry_run", True)),
+    ),
+    "export": _handle_export_bundle,
+}
+
+
 def _tool_experience_manage(args: Dict[str, Any]) -> Dict[str, Any]:
     from karius_academic_system.ops.experience_store import ExperienceStore
 
@@ -60,72 +130,10 @@ def _tool_experience_manage(args: Dict[str, Any]) -> Dict[str, Any]:
     cache_dir = str(args.get("cache_dir") or "").strip() or None
     store = ExperienceStore(experience_dir=exp_dir, cache_dir=cache_dir)
 
-    if action == "init":
-        return store.init_store(seed_genesis=bool(args.get("seed_genesis", True)))
-
-    if action == "add":
-        category = str(args.get("category") or "decisions").strip()
-        title = str(args.get("title") or "").strip()
-        body = str(args.get("body") or "").strip()
-        if not title or not body:
-            return {"ok": False, "error": "Cần cung cấp `title` và `body` khi thêm bài học kinh nghiệm."}
-        raw_conf = args.get("confidence")
-        conf_val = float(raw_conf) if raw_conf is not None else 0.9
-        return store.add_record(
-            category,
-            title,
-            body,
-            tags=_str_list(args.get("tags")),
-            applies_to=_str_list(args.get("applies_to")),
-            confidence=conf_val,
-            status=str(args.get("status") or "active"),
-            related_ids=_str_list(args.get("related_ids")),
-            record_id=str(args.get("record_id") or "").strip() or None,
-        )
-
-    if action == "get":
-        rid = str(args.get("record_id") or "").strip()
-        if not rid:
-            return {"ok": False, "error": "Thiếu tham số `record_id`."}
-        rec = store.get_record(rid)
-        if rec is None:
-            return {"ok": False, "error": f"Không tìm thấy bản ghi kinh nghiệm `{rid}`."}
-        return {"ok": True, "record": rec.to_dict()}
-
-    if action == "list":
-        recs = store.list_records(
-            category=str(args.get("category") or "").strip() or None,
-            status=str(args.get("status") or "").strip() or None,
-            limit=max(1, min(200, int(args.get("limit") or 50))),
-        )
-        return {"ok": True, "count": len(recs), "records": [r.to_dict() for r in recs]}
-
-    if action == "search":
-        hits = store.search(
-            str(args.get("query") or ""),
-            category=str(args.get("category") or "").strip() or None,
-            limit=max(1, min(100, int(args.get("limit") or 20))),
-            status=str(args.get("status") or "").strip() or None,
-        )
-        return {"ok": True, "count": len(hits), "results": hits}
-
-    if action == "sync":
-        return store.sync_with_remote(
-            remote_uri=str(args.get("remote_uri") or ""),
-            direction=str(args.get("direction") or "bidirectional"),
-            dry_run=bool(args.get("dry_run", True)),
-        )
-
-    if action == "export":
-        raw_out = str(args.get("output_path") or "").strip()
-        if not raw_out:
-            return {"ok": False, "error": "Thiếu tham số `output_path` (.zip) cho hành động `export`."}
-        out_p = _resolve_tool_path(raw_out)
-        return store.export_bundle(out_p)
-
+    if handler := _CORE_EXPERIENCE_ACTIONS.get(action):
+        return handler(store, args)
     if action in {"propose_draft", "list_drafts", "approve_draft", "reject_draft"}:
         return _handle_draft_action(store, action, args)
-
     return {
         "ok": False,
         "error": (

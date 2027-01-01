@@ -159,6 +159,23 @@ def _omml_delim_or_matrix(tag: str, el: ET.Element) -> str:
     return rf"\left{lb}{inner}\right{rb}"
 
 
+def _omml_styled_or_func(tag: str, el: ET.Element) -> Optional[str]:
+    if tag == "rad":
+        deg, body = _omml_children(_omml_child(el, "deg")).strip(), _omml_children(_omml_child(el, "e")).strip()
+        return rf"\sqrt[{deg}]{{{body}}}" if deg else rf"\sqrt{{{body}}}"
+    if tag == "acc":
+        pr = _omml_child(el, "accPr")
+        cmd = _ACCENT_MAP.get(_omml_val(_omml_child(pr, "chr") if pr is not None else None, "\u0302"), r"\hat")
+        return rf"{cmd}{{{_omml_children(_omml_child(el, 'e')).strip()}}}"
+    if tag == "bar":
+        return rf"\overline{{{_omml_children(_omml_child(el, 'e')).strip()}}}"
+    if tag == "func":
+        fn, arg = _omml_children(_omml_child(el, "fName")).strip(), _omml_children(_omml_child(el, "e")).strip()
+        prefix = f"\\{fn}" if fn in _MATH_FUNCS else fn
+        return f"{prefix} {arg}".strip()
+    return None
+
+
 def omml_element_to_latex(el: ET.Element) -> str:
     """Pure-Python L2 converter for Word OOXML OMML nodes (`<m:oMath>`, `<m:oMathPara>`, `<m:eqArr>`, etc.) to LaTeX."""
     tag = _xml_local_name(el.tag)
@@ -174,23 +191,12 @@ def omml_element_to_latex(el: ET.Element) -> str:
         return rf"\frac{{{_omml_children(_omml_child(el, 'num')).strip()}}}{{{_omml_children(_omml_child(el, 'den')).strip()}}}"
     if tag in {"sSup", "sSub", "sSubSup", "sPre"}:
         return _omml_script_to_latex(tag, el)
-    if tag == "rad":
-        deg, body = _omml_children(_omml_child(el, "deg")).strip(), _omml_children(_omml_child(el, "e")).strip()
-        return rf"\sqrt[{deg}]{{{body}}}" if deg else rf"\sqrt{{{body}}}"
     if tag == "nary":
         return _omml_nary_to_latex(el)
     if tag in {"m", "d", "eqArr"}:
         return _omml_delim_or_matrix(tag, el)
-    if tag == "acc":
-        pr = _omml_child(el, "accPr")
-        cmd = _ACCENT_MAP.get(_omml_val(_omml_child(pr, "chr") if pr is not None else None, "\u0302"), r"\hat")
-        return rf"{cmd}{{{_omml_children(_omml_child(el, 'e')).strip()}}}"
-    if tag == "bar":
-        return rf"\overline{{{_omml_children(_omml_child(el, 'e')).strip()}}}"
-    if tag == "func":
-        fn, arg = _omml_children(_omml_child(el, "fName")).strip(), _omml_children(_omml_child(el, "e")).strip()
-        prefix = f"\\{fn}" if fn in _MATH_FUNCS else fn
-        return f"{prefix} {arg}".strip()
+    if (styled := _omml_styled_or_func(tag, el)) is not None:
+        return styled
     return _omml_children(el)
 
 
@@ -322,6 +328,25 @@ def _extract_docx_table_rows(tbl_el: ET.Element, equations: List[str]) -> List[L
     return rows
 
 
+def _append_docx_table_md(t_rows: List[List[str]], md_lines: List[str], paragraphs: List[str]) -> None:
+    if not t_rows:
+        return
+    w = max(len(r) for r in t_rows)
+    md_lines.append("| " + " | ".join(t_rows[0] + [""] * (w - len(t_rows[0]))) + " |")
+    md_lines.append("| " + " | ".join(["---"] * w) + " |")
+    md_lines.extend("| " + " | ".join(r + [""] * (w - len(r))) + " |" for r in t_rows[1:])
+    md_lines.append("")
+    paragraphs.extend(rp for r in t_rows if (rp := _clean_whitespace(" | ".join(c for c in r if c))))
+
+
+def _infer_docx_fallback_outline(paragraphs: List[str], plain_outline: List[str]) -> None:
+    if plain_outline:
+        return
+    for ln in paragraphs[:40]:
+        if 3 <= len(ln) <= 90 and (ln.isupper() or re.match(r"^(Chương|Phần|Mục|Bài|I+\.|[0-9]+\.)\b", ln, re.I)) and ln not in plain_outline and len(plain_outline) < 20:
+            plain_outline.append(ln)
+
+
 def extract_docx_structured(path: Path) -> Dict[str, Any]:
     """Pure-Python DOCX extractor preserving paragraphs, Markdown, tables, outline, metadata, and native OMML formulas."""
     with zipfile.ZipFile(path, "r") as zf:
@@ -334,8 +359,8 @@ def extract_docx_structured(path: Path) -> Dict[str, Any]:
     paragraphs: List[str] = []
     plain_outline: List[str] = []
     md_lines: List[str] = []
-    md_outline: List[Dict[str, Any]] = []
     equations: List[str] = []
+    md_outline: List[Dict[str, Any]] = []
     table_count = 0
 
     for child in body:
@@ -347,44 +372,27 @@ def extract_docx_structured(path: Path) -> Dict[str, Any]:
             if not plain_line:
                 continue
             paragraphs.append(plain_line)
-            low_s = pstyle.lower()
-            if any(h in low_s for h in ("heading", "title", "tieude", "chuong")) and plain_line not in plain_outline and len(plain_outline) < 40:
+            if any(h in pstyle.lower() for h in ("heading", "title", "tieude", "chuong")) and plain_line not in plain_outline and len(plain_outline) < 40:
                 plain_outline.append(plain_line)
             _format_docx_paragraph_md(pstyle, is_list, md_text, md_lines, md_outline)
         elif lname == "oMathPara":
             if tex := re.sub(r"[ \t]{2,}", " ", omml_element_to_latex(child)).strip():
                 equations.append(tex)
-                disp = f"$${tex}$$"
-                paragraphs.append(disp)
-                md_lines.extend([disp, ""])
+                paragraphs.append(f"$${tex}$$")
+                md_lines.extend([f"$${tex}$$", ""])
         elif lname == "tbl":
             table_count += 1
-            t_rows = _extract_docx_table_rows(child, equations)
-            if t_rows:
-                w = max(len(r) for r in t_rows)
-                md_lines.append("| " + " | ".join(t_rows[0] + [""] * (w - len(t_rows[0]))) + " |")
-                md_lines.append("| " + " | ".join(["---"] * w) + " |")
-                md_lines.extend("| " + " | ".join(r + [""] * (w - len(r))) + " |" for r in t_rows[1:])
-                md_lines.append("")
-                paragraphs.extend(rp for r in t_rows if (rp := _clean_whitespace(" | ".join(c for c in r if c))))
+            _append_docx_table_md(_extract_docx_table_rows(child, equations), md_lines, paragraphs)
 
-    if not plain_outline:
-        for ln in paragraphs[:40]:
-            if 3 <= len(ln) <= 90 and (ln.isupper() or re.match(r"^(Chương|Phần|Mục|Bài|I+\.|[0-9]+\.)\b", ln, re.I)) and ln not in plain_outline and len(plain_outline) < 20:
-                plain_outline.append(ln)
+    _infer_docx_fallback_outline(paragraphs, plain_outline)
     if not meta.get("title") and plain_outline:
         meta["title"] = plain_outline[0]
 
     return {
-        "metadata": meta,
-        "app_stats": app_stats,
+        "metadata": meta, "app_stats": app_stats,
         "merged_metadata": {**meta, **app_stats, "paragraphs": len(paragraphs), "tables": table_count, "equations": len(equations)},
-        "paragraphs": paragraphs,
-        "outline": plain_outline,
-        "md_outline": md_outline,
-        "equations": equations,
-        "markdown": "\n".join(md_lines).strip() + ("\n" if md_lines else ""),
-        "tables": table_count,
+        "paragraphs": paragraphs, "outline": plain_outline, "md_outline": md_outline, "equations": equations,
+        "markdown": "\n".join(md_lines).strip() + ("\n" if md_lines else ""), "tables": table_count,
     }
 
 

@@ -194,51 +194,51 @@ def _draw_media_pdf(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
         cur.y -= 16.0
 
 
-def _draw_pdf_block(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
+def _draw_heading_pdf(cur: _PDFLayoutCursor, bt: str, txt: str) -> None:
+    w = cur.writer
+    lvl = int(bt.split("_")[1])
+    fs, col = {1: 16.0, 2: 13.5, 3: 12.0, 4: 11.5}[lvl], {1: "0F243E", 2: "17365D", 3: "1F497D", 4: "334155"}[lvl]
+    lines = w.wrap_text(txt, cur.content_w, fs, bold=True)
+    cur.ensure_space(len(lines) * (fs + 5.0) + 18.0)
+    cur.y -= 8.0 if lvl > 1 else 12.0
+    w.bookmarks.append((txt[:100], cur.cur_page, cur.y + fs))
+    for ln in lines:
+        w.draw_text(cur.margin_l, cur.y, ln, font_size=fs, bold=True, color_hex=col)
+        cur.y -= fs + 5.0
+    cur.y -= 4.0
+
+
+def _draw_callout_pdf(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
+    w = cur.writer
+    lines = w.wrap_text(f"{(blk.callout_kind or 'NOTE').upper()}: {blk.text}", cur.content_w - 22.0, 10.5)
+    box_h = len(lines) * 15.0 + 14.0
+    cur.ensure_space(box_h + 8.0)
+    w.draw_rect(cur.margin_l, cur.y - box_h + 10.0, cur.content_w, box_h, fill_hex="F0F9FF")
+    w.draw_rect(cur.margin_l, cur.y - box_h + 10.0, 4.0, box_h, fill_hex="0284C7")
+    ty = cur.y - 2.0
+    for ln in lines:
+        w.draw_text(cur.margin_l + 12.0, ty, ln, font_size=10.5, color_hex="0C4A6E")
+        ty -= 15.0
+    cur.y -= box_h + 8.0
+
+
+def _draw_code_pdf(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
+    w = cur.writer
+    code_lines = (blk.text or "").splitlines() or [""]
+    box_h = len(code_lines) * 13.0 + 12.0
+    cur.ensure_space(min(box_h + 8.0, 220.0))
+    vis_h = min(box_h, cur.y - cur.margin_b)
+    w.draw_rect(cur.margin_l, cur.y - vis_h + 8.0, cur.content_w, vis_h, fill_hex="F1F5F9", stroke_hex="CBD5E1")
+    for cl in code_lines:
+        cur.ensure_space(14.0)
+        w.draw_text(cur.margin_l + 8.0, cur.y - 2.0, cl[:95], font_size=9.5, color_hex="1E293B")
+        cur.y -= 13.0
+    cur.y -= 10.0
+
+
+def _draw_text_block_pdf(cur: _PDFLayoutCursor, blk: DocBlock, txt: str) -> None:
     bt, w = blk.block_type, cur.writer
-    txt = blk.plain_text().strip()
-    if bt == BlockType.PAGE_BREAK:
-        cur.next_page()
-    elif bt in BlockType.HEADING_TYPES:
-        lvl = int(bt.split("_")[1])
-        fs, col = {1: 16.0, 2: 13.5, 3: 12.0, 4: 11.5}[lvl], {1: "0F243E", 2: "17365D", 3: "1F497D", 4: "334155"}[lvl]
-        lines = w.wrap_text(txt, cur.content_w, fs, bold=True)
-        cur.ensure_space(len(lines) * (fs + 5.0) + 18.0)
-        cur.y -= 8.0 if lvl > 1 else 12.0
-        w.bookmarks.append((txt[:100], cur.cur_page, cur.y + fs))
-        for ln in lines:
-            w.draw_text(cur.margin_l, cur.y, ln, font_size=fs, bold=True, color_hex=col)
-            cur.y -= fs + 5.0
-        cur.y -= 4.0
-    elif bt == BlockType.CALLOUT:
-        lines = w.wrap_text(f"{(blk.callout_kind or 'NOTE').upper()}: {blk.text}", cur.content_w - 22.0, 10.5)
-        box_h = len(lines) * 15.0 + 14.0
-        cur.ensure_space(box_h + 8.0)
-        w.draw_rect(cur.margin_l, cur.y - box_h + 10.0, cur.content_w, box_h, fill_hex="F0F9FF")
-        w.draw_rect(cur.margin_l, cur.y - box_h + 10.0, 4.0, box_h, fill_hex="0284C7")
-        ty = cur.y - 2.0
-        for ln in lines:
-            w.draw_text(cur.margin_l + 12.0, ty, ln, font_size=10.5, color_hex="0C4A6E")
-            ty -= 15.0
-        cur.y -= box_h + 8.0
-    elif bt == BlockType.CODE:
-        code_lines = (blk.text or "").splitlines() or [""]
-        box_h = len(code_lines) * 13.0 + 12.0
-        cur.ensure_space(min(box_h + 8.0, 220.0))
-        vis_h = min(box_h, cur.y - cur.margin_b)
-        w.draw_rect(cur.margin_l, cur.y - vis_h + 8.0, cur.content_w, vis_h, fill_hex="F1F5F9", stroke_hex="CBD5E1")
-        for cl in code_lines:
-            cur.ensure_space(14.0)
-            w.draw_text(cur.margin_l + 8.0, cur.y - 2.0, cl[:95], font_size=9.5, color_hex="1E293B")
-            cur.y -= 13.0
-        cur.y -= 10.0
-    elif bt == BlockType.EQUATION:
-        _draw_equation_pdf(cur, blk)
-    elif bt == BlockType.TABLE:
-        _draw_table_block(cur, blk)
-    elif bt == BlockType.MEDIA:
-        _draw_media_pdf(cur, blk)
-    elif bt == BlockType.TRANSCRIPT_TURN:
+    if bt == BlockType.TRANSCRIPT_TURN:
         ts = f"[{format_timestamp(blk.timestamp_start)}] " if blk.timestamp_start is not None else ""
         spk = f"{blk.speaker}: " if blk.speaker else ""
         for ln in w.wrap_text(f"{ts}{spk}{blk.text}", cur.content_w, 11.0):
@@ -246,20 +246,41 @@ def _draw_pdf_block(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
             w.draw_text(cur.margin_l, cur.y, ln, font_size=11.0, color_hex="1E293B")
             cur.y -= 16.0
         cur.y -= 4.0
+        return
+    indent_x = 18.0 if bt in {BlockType.LIST_ITEM, BlockType.NUMBERED_ITEM, BlockType.BLOCKQUOTE} else 0.0
+    prefix = "• " if bt == BlockType.LIST_ITEM and not txt.startswith(("•", "-")) else ""
+    fs = 9.5 if bt == BlockType.FOOTNOTE else 11.5
+    col = "475569" if bt in {BlockType.FOOTNOTE, BlockType.BLOCKQUOTE} else "111111"
+    for ln in w.wrap_text(f"{prefix}{txt}", cur.content_w - indent_x, fs, bold=blk.bold):
+        cur.ensure_space(fs + 5.5)
+        w.draw_text(cur.margin_l + indent_x, cur.y, ln, font_size=fs, bold=blk.bold, color_hex=col)
+        cur.y -= fs + 5.5
+    cur.y -= 4.0
+
+
+def _draw_pdf_block(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
+    bt, w = blk.block_type, cur.writer
+    txt = blk.plain_text().strip()
+    if bt == BlockType.PAGE_BREAK:
+        cur.next_page()
+    elif bt in BlockType.HEADING_TYPES:
+        _draw_heading_pdf(cur, bt, txt)
+    elif bt == BlockType.CALLOUT:
+        _draw_callout_pdf(cur, blk)
+    elif bt == BlockType.CODE:
+        _draw_code_pdf(cur, blk)
+    elif bt == BlockType.EQUATION:
+        _draw_equation_pdf(cur, blk)
+    elif bt == BlockType.TABLE:
+        _draw_table_block(cur, blk)
+    elif bt == BlockType.MEDIA:
+        _draw_media_pdf(cur, blk)
     elif bt == BlockType.DIVIDER:
         cur.ensure_space(16.0)
         w.draw_rect(cur.margin_l + cur.content_w * 0.25, cur.y, cur.content_w * 0.5, 0.8, fill_hex="94A3B8")
         cur.y -= 14.0
     else:
-        indent_x = 18.0 if bt in {BlockType.LIST_ITEM, BlockType.NUMBERED_ITEM, BlockType.BLOCKQUOTE} else 0.0
-        prefix = "• " if bt == BlockType.LIST_ITEM and not txt.startswith(("•", "-")) else ""
-        fs = 9.5 if bt == BlockType.FOOTNOTE else 11.5
-        col = "475569" if bt in {BlockType.FOOTNOTE, BlockType.BLOCKQUOTE} else "111111"
-        for ln in w.wrap_text(f"{prefix}{txt}", cur.content_w - indent_x, fs, bold=blk.bold):
-            cur.ensure_space(fs + 5.5)
-            w.draw_text(cur.margin_l + indent_x, cur.y, ln, font_size=fs, bold=blk.bold, color_hex=col)
-            cur.y -= fs + 5.5
-        cur.y -= 4.0
+        _draw_text_block_pdf(cur, blk, txt)
 
 
 def _draw_bibliography_and_chrome(

@@ -164,4 +164,5 @@ def test_pyproject_locks_mccabe_max_complexity_15() -> None:
     pyproject_path = REPO_ROOT / "pyproject.toml"
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     max_cc = data["tool"]["ruff"]["lint"]["mccabe"]["max-complexity"]
-    assert max_cc == 15
+    assert max_cc <= 15
+    assert max_cc == 12

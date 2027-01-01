@@ -213,6 +213,26 @@ def _detect_zip_magic(path: Path) -> str:
     return "zip"
 
 
+_MAGIC_PREFIXES: Tuple[Tuple[bytes, str], ...] = (
+    (b"Rar!\x1a\x07", "rar"), (b"7z\xbc\xaf\x27\x1c", "7z"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "ole"),
+    (b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif"), (b"{\\rtf", "rtf"),
+)
+
+
+def _detect_media_or_ebook_magic(head: bytes) -> Optional[str]:
+    if head.startswith(b"RIFF") and head[8:12] in (b"WEBP", b"WAVE"):
+        return "webp" if head[8:12] == b"WEBP" else "wav"
+    if head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0):
+        return "mp3"
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        return "mp4"
+    if len(head) >= 68 and head[60:68] in (b"BOOKMOBI", b"TEXtREAd"):
+        return "mobi"
+    if len(head) >= 564 and head[0] == head[188] == head[376] == 0x47:
+        return "ts"
+    return None
+
+
 def detect_magic_format(path: Path) -> str:
     """Detect actual file format from header magic bytes."""
     try:
@@ -228,22 +248,11 @@ def detect_magic_format(path: Path) -> str:
         return _detect_zip_magic(path)
     if head.startswith(b"AT&TFORM") and b"DJV" in head[:20]:
         return "djvu"
-    for prefix, fmt in (
-        (b"Rar!\x1a\x07", "rar"), (b"7z\xbc\xaf\x27\x1c", "7z"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "ole"),
-        (b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif"), (b"{\\rtf", "rtf"),
-    ):
+    for prefix, fmt in _MAGIC_PREFIXES:
         if head.startswith(prefix):
             return fmt
-    if head.startswith(b"RIFF") and head[8:12] in (b"WEBP", b"WAVE"):
-        return "webp" if head[8:12] == b"WEBP" else "wav"
-    if head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0):
-        return "mp3"
-    if len(head) >= 12 and head[4:8] == b"ftyp":
-        return "mp4"
-    if len(head) >= 68 and head[60:68] in (b"BOOKMOBI", b"TEXtREAd"):
-        return "mobi"
-    if len(head) >= 564 and head[0] == head[188] == head[376] == 0x47:
-        return "ts"
+    if media_fmt := _detect_media_or_ebook_magic(head):
+        return media_fmt
     return "text" if b"\x00" not in head[:512] else "binary"
 
 
@@ -386,6 +395,19 @@ def read_image_file(path: Path, enable_ocr: bool = False) -> Dict[str, Any]:
     return _res("ok", metadata=meta, stats=compute_text_stats(text, stats), text=summary, flags=flags)
 
 
+def _parse_ffprobe_streams(streams: List[Dict[str, Any]], extra: Dict[str, Any]) -> None:
+    for st in streams:
+        ct, cn = st.get("codec_type"), st.get("codec_name", "")
+        if ct == "video" and "video_codec" not in extra:
+            extra["video_codec"] = cn
+            if st.get("width") and st.get("height"):
+                extra["width"], extra["height"] = int(st["width"]), int(st["height"])
+        elif ct == "audio" and "audio_codec" not in extra:
+            extra["audio_codec"] = cn
+            if st.get("sample_rate") and str(st["sample_rate"]).isdigit():
+                extra["sample_rate"] = int(st["sample_rate"])
+
+
 def _probe_ffprobe_media(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     meta: Dict[str, Any] = {}
     extra: Dict[str, Any] = {}
@@ -405,16 +427,7 @@ def _probe_ffprobe_media(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         for k, v in (fmt.get("tags") or {}).items():
             if (kl := k.lower()) in tag_map and (val := str(v).strip()):
                 meta[tag_map[kl]] = val
-        for st in info.get("streams") or []:
-            ct, cn = st.get("codec_type"), st.get("codec_name", "")
-            if ct == "video" and "video_codec" not in extra:
-                extra["video_codec"] = cn
-                if st.get("width") and st.get("height"):
-                    extra["width"], extra["height"] = int(st["width"]), int(st["height"])
-            elif ct == "audio" and "audio_codec" not in extra:
-                extra["audio_codec"] = cn
-                if st.get("sample_rate") and str(st["sample_rate"]).isdigit():
-                    extra["sample_rate"] = int(st["sample_rate"])
+        _parse_ffprobe_streams(info.get("streams") or [], extra)
     except Exception:
         pass
     return meta, extra

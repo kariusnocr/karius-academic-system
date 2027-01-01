@@ -289,6 +289,34 @@ def render_catalog_title_v8(
     return f"{base}, {ctx_str}" if ctx_str else base
 
 
+def _render_disambiguated_title(
+    p: str,
+    lv: int,
+    base_seg: Dict[str, str],
+    ancestors: Dict[str, List[str]],
+    prof: str,
+) -> str:
+    ctx: List[str] = []
+    seen = {_norm_key(base_seg[p])}
+    for cand in (ancestors[p] if lv > 0 else ()):
+        if (ck := _norm_key(cand)) not in seen:
+            seen.add(ck)
+            ctx.append(cand)
+            if len(ctx) >= lv:
+                break
+    return render_catalog_title_v8(p, profile=prof, context_segments=ctx)
+
+
+def _apply_numeric_collision_suffixes(colliding: List[str], titles: Dict[str, str], prof: str) -> None:
+    by_key: Dict[str, List[str]] = collections.defaultdict(list)
+    for p in colliding:
+        by_key[_norm_key(titles[p])].append(p)
+    for group in by_key.values():
+        if len(group) > 1:
+            for i, p in enumerate(sorted(group), start=1):
+                titles[p] = f"{titles[p]}_{i:02d}" if prof == "posix_flat_v8" else f"{titles[p]} ({i})"
+
+
 def _disambiguate_titles(
     clean_paths: List[str],
     base_seg: Dict[str, str],
@@ -298,20 +326,9 @@ def _disambiguate_titles(
     prof: str,
     max_levels: int,
 ) -> Dict[str, str]:
-    def _render(p: str, lv: int) -> str:
-        ctx: List[str] = []
-        seen = {_norm_key(base_seg[p])}
-        for cand in (ancestors[p] if lv > 0 else ()):
-            if (ck := _norm_key(cand)) not in seen:
-                seen.add(ck)
-                ctx.append(cand)
-                if len(ctx) >= lv:
-                    break
-        return render_catalog_title_v8(p, profile=prof, context_segments=ctx)
-
     titles: Dict[str, str] = {}
     for _ in range(12):
-        titles = {p: _render(p, levels[p]) for p in clean_paths}
+        titles = {p: _render_disambiguated_title(p, levels[p], base_seg, ancestors, prof) for p in clean_paths}
         counts = collections.Counter(_norm_key(t) for t in titles.values())
         colliding = [p for p, t in titles.items() if counts[_norm_key(t)] > 1]
         if not colliding:
@@ -322,13 +339,7 @@ def _disambiguate_titles(
                 levels[p] += 1
                 progressed = True
         if not progressed:
-            by_key: Dict[str, List[str]] = collections.defaultdict(list)
-            for p in colliding:
-                by_key[_norm_key(titles[p])].append(p)
-            for group in by_key.values():
-                if len(group) > 1:
-                    for i, p in enumerate(sorted(group), start=1):
-                        titles[p] = f"{titles[p]}_{i:02d}" if prof == "posix_flat_v8" else f"{titles[p]} ({i})"
+            _apply_numeric_collision_suffixes(colliding, titles, prof)
             break
     return titles
 

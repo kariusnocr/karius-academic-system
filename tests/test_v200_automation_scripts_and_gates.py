@@ -135,7 +135,7 @@ def test_export_website_catalog_detects_drift_and_syncs_cleanly(tmp_path: Path) 
     mcp_data = json.loads((repo / "website" / "data" / "mcp-tools.json").read_text(encoding="utf-8"))
     assert mcp_data["server_info"]["version"] == expected_ver
     assert len(mcp_data["tools"]) == 54
-    assert len(mcp_data["resources"]) == 7
+    assert len(mcp_data["resources"]) == 11
     assert len(mcp_data["resource_templates"]) == 5
     assert any("kas://experience/context" in str(rt.get("uriTemplate", "")) for rt in mcp_data["resource_templates"])
     assert len(mcp_data["prompts"]) == 6

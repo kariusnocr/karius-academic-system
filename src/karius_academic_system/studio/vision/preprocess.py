@@ -448,6 +448,34 @@ def preprocess_document_image(
     return PreprocessResult(str(src), eff_mode, gray.width, gray.height, gray, saved_str, ruled_removed, skew_deg, bright, contrast, line_boxes, figures, notes)
 
 
+def _is_border_artifact(x: int, y: int, cw: int, ch: int, w: int, h: int, margin_px: int) -> bool:
+    return (
+        (x + cw <= margin_px)
+        or (x >= w - margin_px)
+        or (y + ch <= margin_px // 2)
+        or (y >= h - margin_px // 2)
+        or (ch > h * 0.25 and (x <= 25 or x + cw >= w - 25) and cw < w * 0.22)
+        or (cw > w * 0.35 and (y <= 20 or y + ch >= h - 20) and ch < h * 0.08)
+    )
+
+
+def _clean_border_components_cv2(out: Any, np: Any, margin_px: int) -> None:
+    try:
+        import cv2  # type: ignore
+    except ImportError:
+        return
+    h, w = out.shape
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats((out < 160).astype(np.uint8) * 255, connectivity=8)
+    for lbl in range(1, num_labels):
+        x, y, cw, ch, area = stats[lbl]
+        touches_edge = (x <= 8) or (y <= 8) or (x + cw >= w - 8) or (y + ch >= h - 8)
+        if not touches_edge:
+            if area <= 2:
+                out[labels == lbl] = 255
+        elif _is_border_artifact(x, y, cw, ch, w, h, margin_px):
+            out[labels == lbl] = 255
+
+
 def clean_scan_borders_array(gray: Any, margin_px: int = 50) -> Any:
     """Remove dark scan gutter/edge bands from a grayscale numpy array."""
     np = _try_numpy()
@@ -466,20 +494,7 @@ def clean_scan_borders_array(gray: Any, margin_px: int = 50) -> Any:
             out[y, :] = 255
         if np.mean(out[h - 1 - y, :] < 150) > 0.45:
             out[h - 1 - y, :] = 255
-    try:
-        import cv2  # type: ignore
-
-        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats((out < 160).astype(np.uint8) * 255, connectivity=8)
-        for lbl in range(1, num_labels):
-            x, y, cw, ch, area = stats[lbl]
-            if not ((x <= 8) or (y <= 8) or (x + cw >= w - 8) or (y + ch >= h - 8)):
-                if area <= 2:
-                    out[labels == lbl] = 255
-                continue
-            if (x + cw <= margin_px) or (x >= w - margin_px) or (y + ch <= margin_px // 2) or (y >= h - margin_px // 2) or (ch > h * 0.25 and (x <= 25 or x + cw >= w - 25) and cw < w * 0.22) or (cw > w * 0.35 and (y <= 20 or y + ch >= h - 20) and ch < h * 0.08):
-                out[labels == lbl] = 255
-    except ImportError:
-        pass
+    _clean_border_components_cv2(out, np, margin_px)
     return out
 
 

@@ -139,9 +139,9 @@ def test_mcp_experience_context_resource_template_and_read(
     _setup_vault(tmp_path, monkeypatch)
     ExperienceStore().init_store(seed_genesis=True)
 
-    # Verify static resource list (7 including kas://experience/lessons) remains intact
+    # Verify static resource list (7 kas:// + 4 ui://kas/* MCP Apps = 11) remains intact
     res_list = _rpc("resources/list", policy="read_only")["result"]["resources"]
-    assert len(res_list) == 7
+    assert len(res_list) == 11
     assert any(r["uri"] == "kas://experience/lessons" for r in res_list)
 
     # Verify dynamic resource template registration

@@ -194,22 +194,8 @@ def _render_epub_table(table_data: Any) -> str:
     return "\n".join(t_parts)
 
 
-def _render_epub_single_block(b: DocBlock, register_img: Any) -> Optional[str]:
+def _render_epub_structured_block(b: DocBlock, register_img: Any) -> Optional[str]:
     bt = b.block_type
-    if bt in BlockType.HEADING_TYPES:
-        lvl = int(bt.split("_")[1])
-        return f"<h{lvl}>{_esc(b.plain_text().strip())}</h{lvl}>"
-    if bt == BlockType.PARAGRAPH:
-        return f"<p>{_runs_to_xhtml(b.runs, b.text)}</p>"
-    if bt == BlockType.BLOCKQUOTE:
-        return f"<blockquote><p>{_runs_to_xhtml(b.runs, b.text)}</p></blockquote>"
-    if bt == BlockType.CALLOUT:
-        lbl = (b.callout_kind or "note").upper()
-        return f'<aside class="callout"><span class="callout-title">{_esc(lbl)}:</span>{_esc(b.text)}</aside>'
-    if bt == BlockType.CODE:
-        return f"<pre><code>{_esc(b.text)}</code></pre>"
-    if bt == BlockType.EQUATION:
-        return f'<div class="equation">{_esc(b.text)}</div>'
     if bt == BlockType.TRANSCRIPT_TURN:
         ts = f"[{format_timestamp(b.timestamp_start)}] " if b.timestamp_start is not None else ""
         spk = f"{b.speaker}: " if b.speaker else ""
@@ -230,6 +216,25 @@ def _render_epub_single_block(b: DocBlock, register_img: Any) -> Optional[str]:
         fid = _esc(b.footnote_id or "")
         return f'<aside epub:type="footnote" class="footnotes"><strong>[{fid}]</strong> {_esc(b.text)}</aside>'
     return None
+
+
+def _render_epub_single_block(b: DocBlock, register_img: Any) -> Optional[str]:
+    bt = b.block_type
+    if bt in BlockType.HEADING_TYPES:
+        lvl = int(bt.split("_")[1])
+        return f"<h{lvl}>{_esc(b.plain_text().strip())}</h{lvl}>"
+    if bt == BlockType.PARAGRAPH:
+        return f"<p>{_runs_to_xhtml(b.runs, b.text)}</p>"
+    if bt == BlockType.BLOCKQUOTE:
+        return f"<blockquote><p>{_runs_to_xhtml(b.runs, b.text)}</p></blockquote>"
+    if bt == BlockType.CALLOUT:
+        lbl = (b.callout_kind or "note").upper()
+        return f'<aside class="callout"><span class="callout-title">{_esc(lbl)}:</span>{_esc(b.text)}</aside>'
+    if bt == BlockType.CODE:
+        return f"<pre><code>{_esc(b.text)}</code></pre>"
+    if bt == BlockType.EQUATION:
+        return f'<div class="equation">{_esc(b.text)}</div>'
+    return _render_epub_structured_block(b, register_img)
 
 
 def _render_epub_blocks(blks: Sequence[DocBlock], register_img: Any) -> str:

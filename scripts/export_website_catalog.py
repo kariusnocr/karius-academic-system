@@ -85,6 +85,30 @@ DEFAULT_RESOURCE_I18N: Dict[str, Tuple[str, str, str, str]] = {
         "Truy xuất các bản ghi kiểm toán lệnh gọi MCP gần nhất từ bảng `mcp_audit_log` trong SQLite.",
         "Retrieve recent immutable MCP tool invocation audit records from SQLite `mcp_audit_log`.",
     ),
+    "ui://kas/kg-explorer.html": (
+        "Trình khám phá Đồ thị Tri thức (MCP App Chỉ-đọc)",
+        "KAS Knowledge Graph Explorer (Read-Only MCP App)",
+        "Giao diện sidecar chỉ-đọc (`text/html+mcp`, CSP & WCAG 2.2 AA) duyệt mạng lưới tri thức Second Brain và bộ ba HippoRAG 2.",
+        "Read-only interactive sidecar (`text/html+mcp`, strict CSP & WCAG 2.2 AA) exploring the Second Brain Knowledge Graph and HippoRAG 2 triples.",
+    ),
+    "ui://kas/bilingual-reviewer.html": (
+        "Trình đối chiếu Dịch thuật Song ngữ (MCP App Chỉ-đọc)",
+        "KAS Bilingual Translation Reviewer (Read-Only MCP App)",
+        "Giao diện sidecar chỉ-đọc đối chiếu bản dịch học thuật song ngữ từng đoạn và thuật ngữ khóa AcademicGlossary.",
+        "Read-only side-by-side academic bilingual translation and locked AcademicGlossary reviewer sidecar.",
+    ),
+    "ui://kas/formula-qa.html": (
+        "Trình kiểm định Công thức Khoa học (MCP App Chỉ-đọc)",
+        "KAS Scientific Formula QA Inspector (Read-Only MCP App)",
+        "Giao diện sidecar chỉ-đọc kiểm tra chuyển đổi hai chiều OMML/LaTeX/MathML và kiểm định thứ nguyên đơn vị SI.",
+        "Read-only OMML/LaTeX/MathML round-trip fidelity and SI dimensional QA inspector sidecar.",
+    ),
+    "ui://kas/vault-table.html": (
+        "Trình duyệt Bảng Kho Phân diện (MCP App Chỉ-đọc)",
+        "KAS Vault Faceted Table Explorer (Read-Only MCP App)",
+        "Giao diện sidecar chỉ-đọc duyệt bảng siêu dữ liệu kho SQLite (`schema_v2`) và nguồn gốc lưu trữ FAIR RO-Crate 1.1.",
+        "Read-only SQLite faceted vault table (`schema_v2`) and FAIR RO-Crate 1.1 provenance explorer sidecar.",
+    ),
 }
 
 DEFAULT_RESOURCE_TEMPLATE_I18N: Dict[str, Tuple[str, str, str, str]] = {
@@ -442,12 +466,21 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
         subs = _ensure_subcommands(item, ("import-zotero", "sync-merkle", "export-archive"))
         item["syntax"] = f"kas vault {{{','.join(subs)}}} [options]"
         item["desc_vi"] = (
-            "Quản lý đa kho dữ liệu (Local/NAS/Drive), cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị "
-            "HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`)."
+            "Quản lý đa kho dữ liệu SQLite WAL (`schema_v2`, nâng cấp không mất dữ liệu `v1.x -> v2.0`), "
+            "cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`)."
         )
         item["desc_en"] = (
-            "Manage multiple storage vaults (Local/NAS/Drive), Zotero 7 read-only bridge (`import-zotero`), "
-            "HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
+            "Manage multiple SQLite WAL storage vaults (`schema_v2` with lossless `v1.x -> v2.0` auto-upgrade), "
+            "Zotero 7 read-only bridge (`import-zotero`), HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
+        )
+    elif cmd_name == "mcp":
+        item["desc_vi"] = (
+            "Máy chủ MCP 2026-07-28 (stdio + Loopback HTTP `/mcp` + tùy chọn OAuth 2.1 + PKCE `S256` / RFC 9728 / RFC 8707 Team Gateway), "
+            "4 MCP Apps Sidecars chỉ-đọc (`ui://kas/*`), Sampling/Elicitation/Progressive và phòng thủ 3 lớp không đường tắt."
+        )
+        item["desc_en"] = (
+            "MCP 2026-07-28 server (stdio + loopback HTTP `/mcp` + opt-in OAuth 2.1 + PKCE `S256` / RFC 9728 / RFC 8707 Team Gateway), "
+            "4 read-only MCP Apps sidecars (`ui://kas/*`), Sampling/Elicitation/Progressive disclosure, and zero-bypass 3-layer defense."
         )
     elif cmd_name == "brain":
         subs = _ensure_subcommands(item, ("extract-triples", "sync-obsidian"))
@@ -468,6 +501,14 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
     elif cmd_name == "plugins":
         subs = _ensure_subcommands(item, ("doctor",))
         item["syntax"] = f"kas plugins {{{','.join(subs)}}} [name]"
+        item["desc_vi"] = (
+            "Quản lý hệ sinh thái Plugin API v2.2 (9 hooks gồm `register_mcp_apps` chỉ-đọc `ui://...`): "
+            "liệt kê, bật/tắt, tạo khung SDK (`scaffold`) và chẩn đoán (`doctor`) cho 2 plugin chính thức cùng plugin cộng đồng."
+        )
+        item["desc_en"] = (
+            "Manage Plugin API v2.2 ecosystem (9 fault-isolated hooks including read-only `register_mcp_apps` for `ui://...`): "
+            "list, enable/disable, scaffold SDK plugins, and run `doctor` across the 2 official plugins and community extensions."
+        )
     elif cmd_name == "connect":
         item["syntax"] = (
             "kas connect {install,status,doctor,uninstall,print} "

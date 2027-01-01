@@ -1,13 +1,13 @@
 {
-  "version": "1.3.0",
+  "version": "2.0.0",
   "total_canonical": 44,
   "total_aliases": 13,
   "entrypoints": [
     {
       "name": "kas",
       "target": "karius_academic_system.cli.main:main",
-      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v1.3.0 (44 lệnh chuẩn + 13 bí danh).",
-      "desc_en": "Primary Karius Academic System v1.3.0 CLI (44 canonical commands + 13 aliases)."
+      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v2.0.0 (44 lệnh chuẩn + 13 bí danh).",
+      "desc_en": "Primary Karius Academic System v2.0.0 CLI (44 canonical commands + 13 aliases)."
     },
     {
       "name": "kas-mcp",
@@ -139,8 +139,8 @@
         "export-archive"
       ],
       "example": "kas vault add \"Tài Liệu Học Tập\" \"D:\\TaiLieu\" && kas vault list",
-      "desc_vi": "Quản lý đa kho dữ liệu (Local/NAS/Drive), cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`).",
-      "desc_en": "Manage multiple storage vaults (Local/NAS/Drive), Zotero 7 read-only bridge (`import-zotero`), HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
+      "desc_vi": "Quản lý đa kho dữ liệu SQLite WAL (`schema_v2`, nâng cấp không mất dữ liệu `v1.x -> v2.0`), cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`).",
+      "desc_en": "Manage multiple SQLite WAL storage vaults (`schema_v2` with lossless `v1.x -> v2.0` auto-upgrade), Zotero 7 read-only bridge (`import-zotero`), HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
     },
     {
       "cmd": "quet",
@@ -569,8 +569,8 @@
         "security"
       ],
       "example": "kas mcp install --client antigravity && kas mcp doctor --transport stdio && kas mcp security",
-      "desc_vi": "Máy chủ MCP 2026-07-28 với phòng thủ 3 lớp (ADR-02: chính sách read_only, Progressive Discovery, cô lập IPI & nhật ký mcp_audit_log) cùng bộ lệnh kết nối tự động 1 chạm vào Antigravity, Cursor và Claude Desktop.",
-      "desc_en": "MCP 2026-07-28 server with 3-layer defense (ADR-02: read_only default policy, Progressive Tool Discovery, IPI fencing & immutable mcp_audit_log) plus 1-click auto-install, doctor, and uninstall for Antigravity, Cursor, and Claude Desktop."
+      "desc_vi": "Máy chủ MCP 2026-07-28 (stdio + Loopback HTTP `/mcp` + tùy chọn OAuth 2.1 + PKCE `S256` / RFC 9728 / RFC 8707 Team Gateway), 4 MCP Apps Sidecars chỉ-đọc (`ui://kas/*`), Sampling/Elicitation/Progressive và phòng thủ 3 lớp không đường tắt.",
+      "desc_en": "MCP 2026-07-28 server (stdio + loopback HTTP `/mcp` + opt-in OAuth 2.1 + PKCE `S256` / RFC 9728 / RFC 8707 Team Gateway), 4 read-only MCP Apps sidecars (`ui://kas/*`), Sampling/Elicitation/Progressive disclosure, and zero-bypass 3-layer defense."
     },
     {
       "cmd": "github",
@@ -621,8 +621,8 @@
         "doctor"
       ],
       "example": "kas plugins scaffold my_exporter && kas plugins list",
-      "desc_vi": "Quản lý Hệ sinh thái Plugin (kas.plugins entry points & ~/.config/kas/plugins/*.py): liệt kê, quét lại, bật/tắt cô lập lỗi và sinh nhanh khung plugin mẫu với 5 hook chuẩn.",
-      "desc_en": "Manage the kas.plugins ecosystem (entry_points & ~/.config/kas/plugins/*.py): list, reload, enable/disable with fault isolation, and scaffold starter plugins."
+      "desc_vi": "Quản lý hệ sinh thái Plugin API v2.2 (9 hooks gồm `register_mcp_apps` chỉ-đọc `ui://...`): liệt kê, bật/tắt, tạo khung SDK (`scaffold`) và chẩn đoán (`doctor`) cho 2 plugin chính thức cùng plugin cộng đồng.",
+      "desc_en": "Manage Plugin API v2.2 ecosystem (9 fault-isolated hooks including read-only `register_mcp_apps` for `ui://...`): list, enable/disable, scaffold SDK plugins, and run `doctor` across the 2 official plugins and community extensions."
     },
     {
       "cmd": "settings",

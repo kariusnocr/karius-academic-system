@@ -240,6 +240,41 @@ class SearchRepo:
                 clauses.append(_tag_exists_sql(negate=True))
                 params.extend([norm, norm + "/%"])
 
+    @staticmethod
+    def _append_index_and_size_clauses(
+        clauses: List[str],
+        params: List[Any],
+        *,
+        has_notes: Optional[bool],
+        has_formulas: Optional[bool],
+        indexed_status: str,
+        min_size: Optional[int],
+        max_size: Optional[int],
+    ) -> None:
+        if has_notes is not None:
+            note_expr = (
+                "(EXISTS (SELECT 1 FROM annotations a WHERE a.item_id = i.id OR (d.doc_uid IS NOT NULL AND a.doc_uid = d.doc_uid)) "
+                "OR (d.doc_uid IS NOT NULL AND EXISTS (SELECT 1 FROM notes n WHERE n.doc_uid = d.doc_uid)))"
+            )
+            clauses.append(note_expr if has_notes else f"NOT {note_expr}")
+        if has_formulas is not None:
+            f_expr = "(COALESCE(d.formula_count, 0) > 0 OR EXISTS (SELECT 1 FROM doc_chunks dc WHERE dc.item_id = i.id AND dc.formula_tokens != ''))"
+            clauses.append(f_expr if has_formulas else f"NOT {f_expr}")
+        if idx_st := indexed_status.strip().lower():
+            if idx_st in {"indexed", "ok"}:
+                clauses.append("COALESCE(d.chunk_count, 0) > 0")
+            elif idx_st in {"unindexed", "pending"}:
+                clauses.append("COALESCE(d.chunk_count, 0) = 0")
+            else:
+                clauses.append("COALESCE(d.content_status, '') = ?")
+                params.append(idx_st)
+        if min_size is not None:
+            clauses.append("i.size >= ?")
+            params.append(int(min_size))
+        if max_size is not None:
+            clauses.append("i.size <= ?")
+            params.append(int(max_size))
+
     def _append_academic_clauses(
         self,
         clauses: List[str],
@@ -276,30 +311,10 @@ class SearchRepo:
         if is_starred is not None:
             clauses.append("COALESCE(d.is_starred, 0) = ?")
             params.append(1 if is_starred else 0)
-        if has_notes is not None:
-            note_expr = (
-                "(EXISTS (SELECT 1 FROM annotations a WHERE a.item_id = i.id OR (d.doc_uid IS NOT NULL AND a.doc_uid = d.doc_uid)) "
-                "OR (d.doc_uid IS NOT NULL AND EXISTS (SELECT 1 FROM notes n WHERE n.doc_uid = d.doc_uid)))"
-            )
-            clauses.append(note_expr if has_notes else f"NOT {note_expr}")
-        if has_formulas is not None:
-            f_expr = "(COALESCE(d.formula_count, 0) > 0 OR EXISTS (SELECT 1 FROM doc_chunks dc WHERE dc.item_id = i.id AND dc.formula_tokens != ''))"
-            clauses.append(f_expr if has_formulas else f"NOT {f_expr}")
-        idx_st = indexed_status.strip().lower()
-        if idx_st:
-            if idx_st in {"indexed", "ok"}:
-                clauses.append("COALESCE(d.chunk_count, 0) > 0")
-            elif idx_st in {"unindexed", "pending"}:
-                clauses.append("COALESCE(d.chunk_count, 0) = 0")
-            else:
-                clauses.append("COALESCE(d.content_status, '') = ?")
-                params.append(idx_st)
-        if min_size is not None:
-            clauses.append("i.size >= ?")
-            params.append(int(min_size))
-        if max_size is not None:
-            clauses.append("i.size <= ?")
-            params.append(int(max_size))
+        self._append_index_and_size_clauses(
+            clauses, params, has_notes=has_notes, has_formulas=has_formulas,
+            indexed_status=indexed_status, min_size=min_size, max_size=max_size,
+        )
 
     def faceted_search(
         self,

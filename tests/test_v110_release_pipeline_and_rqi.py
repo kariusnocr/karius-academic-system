@@ -44,10 +44,11 @@ def _healthy_metrics() -> Dict[str, Any]:
     return {
         "src_file_count": 170,
         "src_total_loc": 55000,
-        "src_max_loc": 640,
+        "src_max_loc": 590,
         "src_avg_loc": 323.5,
         "todo_count": 0,
         "mutable_sc_refs": 0,
+        "max_cc_ceiling": 12,
         "mcp_tool_count": 56,
         "mcp_progressive_bytes": 3070,
         "cold_import_ms": 1.05,
@@ -88,7 +89,7 @@ def test_deterministic_zip_reproducibility_and_10_asset_contract(tmp_path: Path)
     assert manifest_a["asset_count"] == 10
     assert manifest_a["schema_version"] == "1.0.0"
     assert manifest_a["ssot_version"] == expected_ssot_ver
-    assert manifest_a["ir_version"] in {"1.0.0", "1.1.0", "1.2.0"}
+    assert manifest_a["ir_version"] in {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}
     assert manifest_a["rqi_scorecard"]["grade"] == "S"
     det_assets_a = [a for a in manifest_a["assets"] if a["role"] != "sbom_cyclonedx"]
     det_assets_b = [a for a in manifest_b["assets"] if a["role"] != "sbom_cyclonedx"]

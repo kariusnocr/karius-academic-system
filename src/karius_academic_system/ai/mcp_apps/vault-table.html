@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+  <title>KAS Vault SQLite Faceted Table and RO-Crate Provenance Explorer</title>
+  <style>
+    :root {
+      --bg: #ffffff; --surface: #f4f6f9; --text: #111827; --muted: #374151;
+      --accent: #1d4ed8; --accent-text: #ffffff; --border: #9ca3af; --focus: #b45309; --hover: #eff6ff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a; --surface: #1e293b; --text: #f8fafc; --muted: #cbd5e1;
+        --accent: #93c5fd; --accent-text: #0f172a; --border: #64748b; --focus: #facc15; --hover: #1e3a8a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-text); padding: 0.5rem 0.75rem; }
+    .skip-link:focus { left: 0.5rem; top: 0.5rem; z-index: 100; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    header, nav, main { max-width: 1120px; margin: 0 auto; padding: 0.75rem 1rem; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .ro-pill { font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.6rem; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; }
+    nav { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; background: var(--surface); border-bottom: 1px solid var(--border); }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; color: var(--muted); gap: 0.25rem; }
+    .inline-check { flex-direction: row; align-items: center; gap: 0.4rem; padding-bottom: 0.35rem; }
+    input, select { padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 0.9rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 1rem; margin-top: 0.75rem; }
+    @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { border: 1px solid var(--border); padding: 0.45rem 0.6rem; text-align: left; }
+    th { background: var(--bg); }
+    th[data-sort-key] { cursor: pointer; text-decoration: underline; }
+    .clickable-row { cursor: pointer; }
+    .clickable-row:hover { background: var(--hover); }
+    .action-btn { margin-top: 0.5rem; padding: 0.45rem 0.8rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); border-radius: 4px; font-weight: 600; cursor: pointer; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .sr-status { font-size: 0.85rem; color: var(--muted); margin: 0.5rem 0 0; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header>
+    <h1>KAS Vault SQLite Faceted Table &amp; RO-Crate 1.1 Provenance Explorer</h1>
+    <span class="ro-pill">Read-Only Sidecar | SQLite WAL View</span>
+  </header>
+  <nav aria-label="Vault Table Facet Filters">
+    <label for="vt-search">Search documents or tags
+      <input id="vt-search" type="search" placeholder="Filter by title, UID, tag..." data-kas-filter="1">
+    </label>
+    <label for="vt-lang">Language
+      <select id="vt-lang" data-kas-filter="1">
+        <option value="">All languages</option>
+      </select>
+    </label>
+    <label class="inline-check" for="vt-formulas-only">
+      <input id="vt-formulas-only" type="checkbox" data-kas-filter="1">
+      Formulas only
+    </label>
+  </nav>
+  <main id="main-content" role="main">
+    <div id="kas-status-live" class="sr-status" aria-live="polite">Ready.</div>
+    <div class="layout">
+      <section class="card" role="region" aria-label="Faceted Academic Documents Table">
+        <h2>Academic Documents</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" data-sort-key="name" aria-sort="ascending">Document</th>
+              <th scope="col" data-sort-key="lang" aria-sort="none">Lang</th>
+              <th scope="col" data-sort-key="format" aria-sort="none">Format</th>
+              <th scope="col">Formulas</th>
+              <th scope="col">Tags</th>
+              <th scope="col" data-sort-key="modified" aria-sort="none">Modified</th>
+            </tr>
+          </thead>
+          <tbody id="vt-table-body"></tbody>
+        </table>
+      </section>
+      <aside class="card" role="region" aria-label="RO-Crate Provenance Inspector" aria-live="polite">
+        <h2>RO-Crate 1.1 Provenance</h2>
+        <div id="vt-inspector-body">
+          <p class="muted">Select any document row (click or Tab + Enter) to inspect FAIR RO-Crate 1.1 provenance metadata.</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <script type="application/json" id="kas-app-manifest">
+  {
+    "appId": "vault-table",
+    "resourceUri": "ui://kas/vault-table.html",
+    "readOnly": true,
+    "postMessageContract": "kas/ui/elicitation",
+    "sampleData": {
+      "documents": [
+        {"doc_uid": "loc:quantum_notes.md", "name": "quantum_notes.md", "lang": "en", "format": "markdown", "has_formulas": true, "tags": ["science/physics", "lang:en"], "modified": "2027-01-01", "rocrate_profile": "RO-Crate 1.1", "sha256": "e3b0c44298fc1c14"},
+        {"doc_uid": "loc:triet_hoc.md", "name": "triet_hoc.md", "lang": "vi", "format": "markdown", "has_formulas": false, "tags": ["humanities/philosophy", "lang:vi"], "modified": "2027-01-01", "rocrate_profile": "RO-Crate 1.1", "sha256": "8f434346648f6b96"}
+      ]
+    }
+  }
+  </script>
+  <script src="sidecar_bridge.js" defer></script>
+</body>
+</html>

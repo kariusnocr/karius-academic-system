@@ -153,6 +153,26 @@ def _span_inside(spans: Sequence[Tuple[int, int]], s: int, e: int) -> bool:
     return any(cs <= s and e <= ce for cs, ce in spans)
 
 
+def _collect_regex_formula_tokens(
+    nfc_text: str,
+    push_fn: Callable[[str, str, int], None],
+    captured: List[Tuple[int, int]],
+    word_blocked: List[Tuple[int, int]],
+) -> None:
+    has_bs, has_eq, is_ascii = "\\" in nfc_text, "=" in nfc_text, nfc_text.isascii()
+    for idx_r, (pat, kind, grp, exclusive) in enumerate(_REGEX_EXTRACTORS):
+        if (idx_r < 3 and not has_bs) or (idx_r == 3 and not has_eq) or (idx_r == 6 and is_ascii):
+            continue
+        for m in pat.finditer(nfc_text):
+            s, e = m.start(), m.end()
+            if _span_inside(captured, s, e) or (kind == "si_unit" and _span_inside(word_blocked, s, e)):
+                continue
+            push_fn(m.group(grp), kind, m.start(grp))
+            word_blocked.append((s, e))
+            if exclusive:
+                captured.append((s, e))
+
+
 def _extract_formula_and_unit_tokens(nfc_text: str) -> Tuple[List[_SciToken], List[Tuple[int, int]]]:
     tokens: List[_SciToken] = []
     seen: Set[Tuple[int, str]] = set()
@@ -165,30 +185,18 @@ def _extract_formula_and_unit_tokens(nfc_text: str) -> Tuple[List[_SciToken], Li
             seen.add((pos, raw))
             tokens.append(_SciToken(raw, kind, _canonical_formula_key(raw, kind), sc.strip_accents(raw).lower(), pos))
 
+    _collect_regex_formula_tokens(nfc_text, _push, captured, word_blocked)
     has_bs, has_eq, is_ascii = "\\" in nfc_text, "=" in nfc_text, nfc_text.isascii()
-    active_extractors = (
-        (pat, kind, grp, excl)
-        for idx_r, (pat, kind, grp, excl) in enumerate(_REGEX_EXTRACTORS)
-        if not ((idx_r < 3 and not has_bs) or (idx_r == 3 and not has_eq) or (idx_r == 6 and is_ascii))
-    )
-    for pat, kind, grp, exclusive in active_extractors:
-        for m in pat.finditer(nfc_text):
-            s, e = m.start(), m.end()
-            if _span_inside(captured, s, e) or (kind == "si_unit" and _span_inside(word_blocked, s, e)):
-                continue
-            _push(m.group(grp), kind, m.start(grp))
-            word_blocked.append((s, e))
-            if exclusive:
-                captured.append((s, e))
     for m in (_LATEX_MACRO_RE.finditer(nfc_text) if has_bs else ()):
         if m.group(0) not in _LATEX_LAYOUT_MACROS and not _span_inside(captured, m.start(), m.end()):
             _push(m.group(0), "formula", m.start())
     for idx, ch in (() if is_ascii else enumerate(nfc_text)):
         if ch in _UNICODE_MATH_CHARS and not _span_inside(captured, idx, idx + 1):
             _push(ch, "formula", idx)
-    for m in (_MATH_VAR_RE.finditer(nfc_text) if (has_eq or not is_ascii or "^" in nfc_text or "_" in nfc_text) else ()):
-        if not _span_inside(captured, m.start(), m.end()):
-            _push(m.group(1) or m.group(2) or "", "formula", m.start())
+    if has_eq or not is_ascii or "^" in nfc_text or "_" in nfc_text:
+        for m in _MATH_VAR_RE.finditer(nfc_text):
+            if not _span_inside(captured, m.start(), m.end()):
+                _push(m.group(1) or m.group(2) or "", "formula", m.start())
     return tokens, word_blocked
 
 
@@ -404,18 +412,16 @@ def _load_kg_degree_map(handle: StorageDB, doc_keys: Set[str]) -> Dict[str, floa
     """Compute weighted Knowledge Graph degree for candidate documents using canonical `KG_RELATION_WEIGHTS`."""
     if not doc_keys:
         return {}
-    degrees: Dict[str, float] = {}
     try:
         with handle._lock:
             rows = handle._conn.execute("SELECT source_id, target_id, relation, weight FROM knowledge_links").fetchall()
     except Exception:
         return {}
-
+    degrees: Dict[str, float] = {}
+    default_w = KG_RELATION_WEIGHTS.get("wikilink", 0.8)
     for r in rows:
-        sid = str(r["source_id"] or "")
-        tid = str(r["target_id"] or "")
-        rel = str(r["relation"] or "wikilink").lower()
-        w = float(r["weight"] or 1.0) * get_relation_weight(rel, default=KG_RELATION_WEIGHTS.get("wikilink", 0.8))
+        sid, tid = str(r["source_id"] or ""), str(r["target_id"] or "")
+        w = float(r["weight"] or 1.0) * get_relation_weight(str(r["relation"] or "wikilink").lower(), default=default_w)
         if sid in doc_keys:
             degrees[sid] = degrees.get(sid, 0.0) + w
         if tid in doc_keys:
@@ -424,29 +430,20 @@ def _load_kg_degree_map(handle: StorageDB, doc_keys: Set[str]) -> Dict[str, floa
 
 
 def _ollama_rerank_scores(
-    query: str,
-    hits: Sequence[Dict[str, Any]],
-    *,
-    model: str = DEFAULT_OLLAMA_RERANKER_MODEL,
-    base_url: str = "http://localhost:11434",
-    timeout: int = 15,
+    query: str, hits: Sequence[Dict[str, Any]], *, model: str = DEFAULT_OLLAMA_RERANKER_MODEL,
+    base_url: str = "http://localhost:11434", timeout: int = 15,
 ) -> Optional[List[float]]:
     """Optional local Ollama reranker hook (`bge-reranker-v2-m3`); returns `None` when unreachable."""
     if not hits:
         return []
-    url = base_url.rstrip("/")
-    docs = [
-        f"{h.get('name', '')} {h.get('heading', '')}\n{str(h.get('text_content') or h.get('snippet') or '')[:1200]}"
-        for h in hits
-    ]
+    docs = [f"{h.get('name', '')} {h.get('heading', '')}\n{str(h.get('text_content') or h.get('snippet') or '')[:1200]}" for h in hits]
     try:
-        resp = _dispatch_post_json(f"{url}/api/rerank", {"model": model, "query": query, "documents": docs}, timeout=timeout)
+        resp = _dispatch_post_json(f"{base_url.rstrip('/')}/api/rerank", {"model": model, "query": query, "documents": docs}, timeout=timeout)
         results = resp.get("results")
         if isinstance(results, list) and results:
             scores = [0.0] * len(hits)
             for item in results:
-                idx = int(item.get("index", -1))
-                if 0 <= idx < len(scores):
+                if 0 <= (idx := int(item.get("index", -1))) < len(scores):
                     scores[idx] = float(item.get("relevance_score", item.get("score", 0.0)))
             return scores
     except Exception:
@@ -489,26 +486,19 @@ def _compute_phrase_boost(q_nfc: str, q_ascii: str, has_diacritics: bool, full_n
 
 
 def _compute_diacritic_boost(
-    has_diacritics: bool,
-    q_nfc_set: Set[str],
-    q_ascii_set: Set[str],
-    q_nfc_bigrams: Set[str],
-    full_nfc: str,
+    has_diacritics: bool, q_nfc_set: Set[str], q_ascii_set: Set[str], q_nfc_bigrams: Set[str], full_nfc: str,
 ) -> float:
     doc_nfc_tokens = _tokenize_nfc(full_nfc)
     doc_ascii_tokens = _tokenize_ascii(full_nfc)
     if has_diacritics and q_nfc_set:
         nfc_cov = len(q_nfc_set & set(doc_nfc_tokens)) / len(q_nfc_set)
         ascii_cov = len(q_ascii_set & set(doc_ascii_tokens)) / max(1, len(q_ascii_set))
-        bi_cov = 0.0
-        if q_nfc_bigrams and len(doc_nfc_tokens) >= 2:
-            doc_bigrams = {f"{doc_nfc_tokens[i]}_{doc_nfc_tokens[i + 1]}" for i in range(len(doc_nfc_tokens) - 1)}
-            bi_cov = len(q_nfc_bigrams & doc_bigrams) / len(q_nfc_bigrams)
-        mismatch = max(0.0, ascii_cov - nfc_cov)
-        return (0.022 * nfc_cov) + (0.015 * bi_cov) - (0.018 * mismatch)
-    if q_ascii_set:
-        return 0.014 * (len(q_ascii_set & set(doc_ascii_tokens)) / len(q_ascii_set))
-    return 0.0
+        bi_cov = (
+            len(q_nfc_bigrams & {f"{doc_nfc_tokens[i]}_{doc_nfc_tokens[i + 1]}" for i in range(len(doc_nfc_tokens) - 1)}) / len(q_nfc_bigrams)
+            if (q_nfc_bigrams and len(doc_nfc_tokens) >= 2) else 0.0
+        )
+        return (0.022 * nfc_cov) + (0.015 * bi_cov) - (0.018 * max(0.0, ascii_cov - nfc_cov))
+    return (0.014 * (len(q_ascii_set & set(doc_ascii_tokens)) / len(q_ascii_set))) if q_ascii_set else 0.0
 
 
 def _apply_plugin_rerankers(

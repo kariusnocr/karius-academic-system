@@ -1,5 +1,10 @@
 # Changelog — KAS Digitizer Studio Advanced (`digitizer_ssot`)
 
+## 2.0.0 (Canonical IR 2.0.0)
+- Bumped SSOT to `v2.0.0` and Canonical IR to `2.0.0` (`digitizer-ir-v2.0.schema.json`, 100% additive & backward compatible with IR `1.2.0`, `1.1.0`, `1.0.0`, `2.3.0`, and `2.2.0`).
+- Added additive IR `2.0.0` contracts for Read-Only MCP Apps Sidecars (`mcp_apps_sidecars` for `ui://kas/*` with strict CSP & WCAG 2.2 AA audit status), clean SQLite `schema_v2_meta` provenance, and `plugin_api_v22_hooks` (9 hooks including `register_mcp_apps`).
+- Synchronized all 4 deterministic release compiler channels (`kas_dist_compiler.py --build --verify`) and retained all legacy IR schemas (`1.2.0`, `1.1.0`, `1.0.0`, `2.3.0`, `2.2.0`).
+
 ## 1.3.0 (Canonical IR 1.2.0)
 - Bumped SSOT to `v1.3.0` and Canonical IR to `1.2.0` (`digitizer-ir-v1.2.schema.json`, 100% additive & backward compatible with IR `1.1.0`, `1.0.0`, `2.3.0`, and `2.2.0`).
 - Added additive IR `1.2.0` fields for HippoRAG 2 `extracted_triples` (`head_entity`, `head_type`, `relation`, `tail_entity`, `tail_type`, `confidence`, `doc_uid`, `chunk_id`), FAIR Data `ro_crate_manifest`, and `merkle_hlc_meta` multi-device sync provenance.

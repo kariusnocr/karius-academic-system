@@ -167,6 +167,39 @@ def get_media_segments(
     return [_hydrate_segment_row(r) for r in rows]
 
 
+def _score_media_segment_rows(
+    rows: Sequence[sqlite3.Row],
+    q_nfc: str,
+    q_ascii: str,
+    tokens_nfc: List[str],
+    tokens_ascii: List[str],
+    limit: int,
+) -> List[Dict[str, Any]]:
+    has_diacritics = q_nfc != q_ascii
+    scored: List[Tuple[float, Dict[str, Any]]] = []
+    for r in rows:
+        item = _hydrate_segment_row(r)
+        comb_nfc = nfc(f"{item['transcript']} {item['visual_summary']} {item['anatomy_json']}".strip()).lower()
+        comb_ascii = strip_accents(comb_nfc).lower()
+        ascii_words = set("".join(ch if ch.isalnum() else " " for ch in comb_ascii).split())
+        nfc_words = set("".join(ch if ch.isalnum() else " " for ch in comb_nfc).split())
+        ascii_hits = sum(1 for t in tokens_ascii if t in ascii_words)
+        nfc_hits = sum(1 for t in tokens_nfc if t in nfc_words)
+        if ascii_hits == 0 and nfc_hits == 0:
+            continue
+        score = ascii_hits / max(1, len(tokens_ascii))
+        if has_diacritics:
+            score += (nfc_hits / max(1, len(tokens_nfc))) * 1.4
+        if q_nfc in comb_nfc:
+            score += 1.25
+        elif q_ascii in comb_ascii:
+            score += 0.6
+        item["score"] = round(score, 6)
+        scored.append((score, item))
+    scored.sort(key=lambda pair: (pair[0], -pair[1]["start_sec"]), reverse=True)
+    return [item for _, item in scored[: max(1, int(limit))]]
+
+
 def search_media_segments(
     conn: sqlite3.Connection,
     lock: threading.RLock,
@@ -204,8 +237,7 @@ def search_media_segments(
         clean_fids = [str(f).strip() for f in file_ids if str(f).strip()]
         if not clean_fids:
             return []
-        ph = ",".join("?" for _ in clean_fids)
-        sql += f" AND m.file_id IN ({ph})"
+        sql += f" AND m.file_id IN ({','.join('?' for _ in clean_fids)})"
         params.extend(clean_fids)
     if detected_language:
         sql += " AND m.detected_language = ?"
@@ -218,30 +250,7 @@ def search_media_segments(
         params.append(1 if needs_review else 0)
     with lock:
         rows = conn.execute(sql, params).fetchall()
-
-    has_diacritics = q_nfc != q_ascii
-    scored: List[Tuple[float, Dict[str, Any]]] = []
-    for r in rows:
-        item = _hydrate_segment_row(r)
-        comb_nfc = nfc(f"{item['transcript']} {item['visual_summary']} {item['anatomy_json']}".strip()).lower()
-        comb_ascii = strip_accents(comb_nfc).lower()
-        comb_ascii_words = set("".join(ch if ch.isalnum() else " " for ch in comb_ascii).split())
-        comb_nfc_words = set("".join(ch if ch.isalnum() else " " for ch in comb_nfc).split())
-        ascii_hits = sum(1 for t in tokens_ascii if t in comb_ascii_words)
-        nfc_hits = sum(1 for t in tokens_nfc if t in comb_nfc_words)
-        if ascii_hits == 0 and nfc_hits == 0:
-            continue
-        score = ascii_hits / max(1, len(tokens_ascii))
-        if has_diacritics:
-            score += (nfc_hits / max(1, len(tokens_nfc))) * 1.4
-        if q_nfc in comb_nfc:
-            score += 1.25
-        elif q_ascii in comb_ascii:
-            score += 0.6
-        item["score"] = round(score, 6)
-        scored.append((score, item))
-    scored.sort(key=lambda pair: (pair[0], -pair[1]["start_sec"]), reverse=True)
-    return [item for _, item in scored[: max(1, int(limit))]]
+    return _score_media_segment_rows(rows, q_nfc, q_ascii, tokens_nfc, tokens_ascii, limit)
 
 
 # -- 2. Document Tags v10 ---------------------------------------------------

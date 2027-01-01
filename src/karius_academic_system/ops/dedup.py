@@ -391,6 +391,29 @@ def _resolve_quarantine_destinations(
     return dest
 
 
+def _record_quarantine_results(
+    moved_ids: Set[str],
+    allowed: List[dict],
+    undo_actions: List[sc.UndoAction],
+    index: dict,
+    ctx: Optional[VaultContext],
+) -> None:
+    if undo_actions:
+        try:
+            eff_ctx = ctx if ctx is not None else VaultContext.active()
+            with eff_ctx.ensure_db() as db:
+                db.record_undo_batch(kind="quarantine", actions=undo_actions, description=f"Cách ly {len(undo_actions)} mục vào {sc.KIEM_TRA_FOLDER}")
+                for fid in moved_ids:
+                    db.delete_item_delta(fid)
+        except Exception:
+            pass
+    if moved_ids:
+        for fp in {m["from_path"] for m in allowed if m["id"] in moved_ids}:
+            if fp in index and isinstance(index[fp].get("items"), list):
+                index[fp]["items"] = [it for it in index[fp]["items"] if it.get("id") not in moved_ids]
+        sc.save_index(index)
+
+
 def execute_moves(
     moves: List[dict],
     index: dict,
@@ -434,21 +457,7 @@ def execute_moves(
         elif "403" in err or "insufficientFilePermissions" in err or "cannotMove" in err:
             blocked.append({**m, "permission_error": f"KHONG_CO_QUYEN: {err[:160]}"})
     sc.write_json(log_path, qlog)
-
-    if undo_actions:
-        try:
-            eff_ctx = ctx if ctx is not None else VaultContext.active()
-            with eff_ctx.ensure_db() as db:
-                db.record_undo_batch(kind="quarantine", actions=undo_actions, description=f"Cách ly {len(undo_actions)} mục vào {sc.KIEM_TRA_FOLDER}")
-                for fid in moved_ids:
-                    db.delete_item_delta(fid)
-        except Exception:
-            pass
-    if moved_ids:
-        for fp in {m["from_path"] for m in allowed if m["id"] in moved_ids}:
-            if fp in index and isinstance(index[fp].get("items"), list):
-                index[fp]["items"] = [it for it in index[fp]["items"] if it.get("id") not in moved_ids]
-        sc.save_index(index)
+    _record_quarantine_results(moved_ids, allowed, undo_actions, index, ctx)
     return blocked
 
 

@@ -158,27 +158,8 @@ def _build_latex_beamer(
     return "\n".join(lines) + "\n"
 
 
-def _render_latex_block(blk: DocBlock, tpl: str, fn_map: Dict[str, str]) -> List[str]:
+def _render_latex_structured_block(blk: DocBlock) -> List[str]:
     bt = blk.block_type
-    heading_cmds = {
-        BlockType.HEADING_1: r"\chapter" if tpl == "thesis_vn" else r"\section",
-        BlockType.HEADING_2: r"\section" if tpl == "thesis_vn" else r"\subsection",
-        BlockType.HEADING_3: r"\subsection" if tpl == "thesis_vn" else r"\subsubsection",
-        BlockType.HEADING_4: r"\paragraph",
-    }
-    if bt in heading_cmds:
-        return [f"\n{heading_cmds[bt]}{{{_tex_escape(blk.plain_text().strip())}}}"]
-    if bt == BlockType.PARAGRAPH:
-        return [_runs_to_tex(blk.runs, blk.text, fn_map) + "\n"]
-    if bt == BlockType.BLOCKQUOTE:
-        return ["\\begin{quote}\n" + _runs_to_tex(blk.runs, blk.text, fn_map) + "\n\\end{quote}"]
-    if bt == BlockType.CALLOUT:
-        lbl = _tex_escape((blk.callout_kind or "note").upper())
-        return [f"\\begin{{quote}}\n\\textbf{{{lbl}:}} {_tex_escape(blk.text)}\n\\end{{quote}}"]
-    if bt == BlockType.CODE:
-        return ["\\begin{lstlisting}\n" + blk.text + "\n\\end{lstlisting}"]
-    if bt == BlockType.EQUATION:
-        return ["\\begin{equation*}\n" + blk.text.strip() + "\n\\end{equation*}"]
     if bt == BlockType.TRANSCRIPT_TURN:
         ts = f"[{format_timestamp(blk.timestamp_start)}] " if blk.timestamp_start is not None else ""
         spk = f"{blk.speaker}: " if blk.speaker else ""
@@ -202,6 +183,30 @@ def _render_latex_block(blk: DocBlock, tpl: str, fn_map: Dict[str, str]) -> List
     if bt == BlockType.DIVIDER:
         return [r"\hrulefill"]
     return []
+
+
+def _render_latex_block(blk: DocBlock, tpl: str, fn_map: Dict[str, str]) -> List[str]:
+    bt = blk.block_type
+    heading_cmds = {
+        BlockType.HEADING_1: r"\chapter" if tpl == "thesis_vn" else r"\section",
+        BlockType.HEADING_2: r"\section" if tpl == "thesis_vn" else r"\subsection",
+        BlockType.HEADING_3: r"\subsection" if tpl == "thesis_vn" else r"\subsubsection",
+        BlockType.HEADING_4: r"\paragraph",
+    }
+    if bt in heading_cmds:
+        return [f"\n{heading_cmds[bt]}{{{_tex_escape(blk.plain_text().strip())}}}"]
+    if bt == BlockType.PARAGRAPH:
+        return [_runs_to_tex(blk.runs, blk.text, fn_map) + "\n"]
+    if bt == BlockType.BLOCKQUOTE:
+        return ["\\begin{quote}\n" + _runs_to_tex(blk.runs, blk.text, fn_map) + "\n\\end{quote}"]
+    if bt == BlockType.CALLOUT:
+        lbl = _tex_escape((blk.callout_kind or "note").upper())
+        return [f"\\begin{{quote}}\n\\textbf{{{lbl}:}} {_tex_escape(blk.text)}\n\\end{{quote}}"]
+    if bt == BlockType.CODE:
+        return ["\\begin{lstlisting}\n" + blk.text + "\n\\end{lstlisting}"]
+    if bt == BlockType.EQUATION:
+        return ["\\begin{equation*}\n" + blk.text.strip() + "\n\\end{equation*}"]
+    return _render_latex_structured_block(blk)
 
 
 def build_latex(

@@ -15,6 +15,36 @@ from karius_academic_system.studio.core.ir import BlockType, CanonicalDocument, 
 from karius_academic_system.studio.core.normalizer import normalize_v6_filename
 
 
+def _table_study_cards(blk: DocBlock, cur_heading: str) -> List[Tuple[str, str]]:
+    if not (blk.table_data and len(blk.table_data.rows) >= 2):
+        return []
+    out: List[Tuple[str, str]] = []
+    hdr = blk.table_data.rows[0]
+    for row in blk.table_data.rows[1:8]:
+        if len(row) >= 2 and row[0].strip() and row[1].strip():
+            q = f"{hdr[0].strip() if hdr else 'Mục'}: {row[0].strip()} ({cur_heading})?"
+            a = " · ".join(f"{hdr[i] if i < len(hdr) else f'Cột {i + 1}'}: {val}" for i, val in enumerate(row[1:], 1) if val.strip())
+            if a:
+                out.append((q, a))
+    return out
+
+
+def _block_study_cards(blk: DocBlock, cur_heading: str) -> List[Tuple[str, str]]:
+    if blk.block_type == BlockType.CALLOUT and blk.text.strip():
+        return [(f"[{blk.callout_kind.upper()}] Ý chính của mục '{cur_heading}' là gì?", blk.text.strip())]
+    if blk.block_type == BlockType.EQUATION and blk.text.strip():
+        return [(f"Công thức toán học trong mục '{cur_heading}' là gì?", f"`{blk.text.strip()}`")]
+    if blk.block_type == BlockType.TABLE:
+        return _table_study_cards(blk, cur_heading)
+    if blk.block_type == BlockType.PARAGRAPH:
+        txt = blk.plain_text().strip()
+        if " là " in txt and 25 <= len(txt) <= 260:
+            subj = txt.split(" là ", 1)[0].strip()
+            if 2 <= len(subj.split()) <= 10:
+                return [(f"Khái niệm '{subj}' được định nghĩa thế nào?", txt)]
+    return []
+
+
 def _extract_study_cards(doc: CanonicalDocument) -> List[Tuple[str, str]]:
     """Extract FSRS Q/A study cards from headings, callouts, equations, tables, and definitions."""
     cards: List[Tuple[str, str]] = []
@@ -22,24 +52,8 @@ def _extract_study_cards(doc: CanonicalDocument) -> List[Tuple[str, str]]:
     for blk in doc.blocks:
         if blk.block_type in BlockType.HEADING_TYPES:
             cur_heading = blk.plain_text().strip() or cur_heading
-        elif blk.block_type == BlockType.CALLOUT and blk.text.strip():
-            cards.append((f"[{blk.callout_kind.upper()}] Ý chính của mục '{cur_heading}' là gì?", blk.text.strip()))
-        elif blk.block_type == BlockType.EQUATION and blk.text.strip():
-            cards.append((f"Công thức toán học trong mục '{cur_heading}' là gì?", f"`{blk.text.strip()}`"))
-        elif blk.block_type == BlockType.TABLE and blk.table_data and len(blk.table_data.rows) >= 2:
-            hdr = blk.table_data.rows[0]
-            for row in blk.table_data.rows[1:8]:
-                if len(row) >= 2 and row[0].strip() and row[1].strip():
-                    q = f"{hdr[0].strip() if hdr else 'Mục'}: {row[0].strip()} ({cur_heading})?"
-                    a = " · ".join(f"{hdr[i] if i < len(hdr) else f'Cột {i + 1}'}: {val}" for i, val in enumerate(row[1:], 1) if val.strip())
-                    if a:
-                        cards.append((q, a))
-        elif blk.block_type == BlockType.PARAGRAPH:
-            txt = blk.plain_text().strip()
-            if " là " in txt and 25 <= len(txt) <= 260:
-                subj = txt.split(" là ", 1)[0].strip()
-                if 2 <= len(subj.split()) <= 10:
-                    cards.append((f"Khái niệm '{subj}' được định nghĩa thế nào?", txt))
+        else:
+            cards.extend(_block_study_cards(blk, cur_heading))
     seen: set[str] = set()
     unique: List[Tuple[str, str]] = []
     for q, a in cards:
@@ -49,35 +63,40 @@ def _extract_study_cards(doc: CanonicalDocument) -> List[Tuple[str, str]]:
     return unique[:40]
 
 
+def _block_to_md(b: DocBlock) -> List[str]:
+    bt = b.block_type
+    if bt in BlockType.HEADING_TYPES:
+        return [f"{'#' * int(bt.split('_')[1])} {b.plain_text().strip()}"]
+    simple_prefix = {
+        BlockType.PARAGRAPH: "",
+        BlockType.LIST_ITEM: "- ",
+        BlockType.NUMBERED_ITEM: "1. ",
+        BlockType.BLOCKQUOTE: "> ",
+    }
+    if bt in simple_prefix:
+        return [f"{simple_prefix[bt]}{b.plain_text().strip()}"]
+    if bt == BlockType.CALLOUT:
+        return [f"> [!{(b.callout_kind or 'note').upper()}]\n> {b.text.strip()}"]
+    if bt == BlockType.CODE:
+        return [f"```{b.language}\n{b.text}\n```"]
+    if bt == BlockType.EQUATION:
+        return [f"$$\n{b.text.strip()}\n$$"]
+    if bt == BlockType.TABLE and b.table_data and b.table_data.rows:
+        rows = b.table_data.rows
+        ncols = max(len(r) for r in rows)
+        padded = [list(r) + [""] * (ncols - len(r)) for r in rows]
+        return ["| " + " | ".join(padded[0]) + " |", "| " + " | ".join("---" for _ in range(ncols)) + " |", *("| " + " | ".join(r) + " |" for r in padded[1:])]
+    if bt == BlockType.TRANSCRIPT_TURN:
+        return [f"- **{b.speaker or 'Diễn giả'}**: {b.text.strip()}"]
+    if bt == BlockType.MEDIA and b.media_asset:
+        return [f"![{b.media_asset.caption or b.media_asset.asset_id}]({b.media_asset.image_path})"]
+    return []
+
+
 def _blocks_to_md(blks: List[DocBlock]) -> str:
     out: List[str] = []
     for b in blks:
-        bt = b.block_type
-        if bt in BlockType.HEADING_TYPES:
-            out.append(f"{'#' * int(bt.split('_')[1])} {b.plain_text().strip()}")
-        elif bt == BlockType.PARAGRAPH:
-            out.append(b.plain_text().strip())
-        elif bt == BlockType.LIST_ITEM:
-            out.append(f"- {b.plain_text().strip()}")
-        elif bt == BlockType.NUMBERED_ITEM:
-            out.append(f"1. {b.plain_text().strip()}")
-        elif bt == BlockType.BLOCKQUOTE:
-            out.append(f"> {b.plain_text().strip()}")
-        elif bt == BlockType.CALLOUT:
-            out.append(f"> [!{(b.callout_kind or 'note').upper()}]\n> {b.text.strip()}")
-        elif bt == BlockType.CODE:
-            out.append(f"```{b.language}\n{b.text}\n```")
-        elif bt == BlockType.EQUATION:
-            out.append(f"$$\n{b.text.strip()}\n$$")
-        elif bt == BlockType.TABLE and b.table_data and b.table_data.rows:
-            rows = b.table_data.rows
-            ncols = max(len(r) for r in rows)
-            padded = [list(r) + [""] * (ncols - len(r)) for r in rows]
-            out.extend(["| " + " | ".join(padded[0]) + " |", "| " + " | ".join("---" for _ in range(ncols)) + " |", *("| " + " | ".join(r) + " |" for r in padded[1:])])
-        elif bt == BlockType.TRANSCRIPT_TURN:
-            out.append(f"- **{b.speaker or 'Diễn giả'}**: {b.text.strip()}")
-        elif bt == BlockType.MEDIA and b.media_asset:
-            out.append(f"![{b.media_asset.caption or b.media_asset.asset_id}]({b.media_asset.image_path})")
+        out.extend(_block_to_md(b))
     return "\n\n".join(x for x in out if x.strip())
 
 

@@ -74,34 +74,35 @@ def test_canonical_ir_v120_schema_additive_fields_and_backward_compat() -> None:
 
 def test_digitizer_ssot_v130_deterministic_compiler_and_validator(tmp_path: pathlib.Path) -> None:
     ssot_root = REPO_ROOT / "digitizer_ssot"
-    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "1.3.0"
-    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "1.3.0"
+    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
+    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
 
     adv_manifest = json.loads((ssot_root / "editions" / "advanced" / "manifest.json").read_text(encoding="utf-8"))
     cmp_manifest = json.loads((ssot_root / "editions" / "compact" / "manifest.json").read_text(encoding="utf-8"))
-    assert adv_manifest["version"] == "1.3.0"
-    assert adv_manifest["schema"]["version"] == "1.2.0"
-    assert adv_manifest["schema"]["path"] == "schemas/digitizer-ir-v1.2.schema.json"
+    assert adv_manifest["version"] == "2.0.0"
+    assert adv_manifest["schema"]["version"] == "2.0.0"
+    assert adv_manifest["schema"]["path"] == "schemas/digitizer-ir-v2.0.schema.json"
     assert "1.3.0" in adv_manifest["release_notes"]
-    assert cmp_manifest["version"] == "1.3.0"
-    assert cmp_manifest["architecture"]["canonical_ir_compatibility"] == "1.2.0"
+    assert "2.0.0" in adv_manifest["release_notes"]
+    assert cmp_manifest["version"] == "2.0.0"
+    assert cmp_manifest["architecture"]["canonical_ir_compatibility"] == "2.0.0"
     assert len(cmp_manifest["specialist_skills"]) == 8
     assert len(adv_manifest["specialist_skills"]) == 23
 
     boot = _load_module("digitizer_ssot/subprograms_core/kas_project_bootstrap.py", "kas_boot_v130_test")
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_compiler_v130_test")
-    assert boot.SSOT_VERSION == "1.3.0"
-    assert boot.CANONICAL_IR_VERSION == "1.2.0"
-    assert compiler.SSOT_VERSION == "1.3.0"
-    assert compiler.CANONICAL_IR_VERSION == "1.2.0"
+    assert boot.SSOT_VERSION == "2.0.0"
+    assert boot.CANONICAL_IR_VERSION == "2.0.0"
+    assert compiler.SSOT_VERSION == "2.0.0"
+    assert compiler.CANONICAL_IR_VERSION == "2.0.0"
 
     out_a = tmp_path / "build_a"
     out_b = tmp_path / "build_b"
     sum_a = compiler.compile_all_channels(out_a, verify=True)
     sum_b = compiler.compile_all_channels(out_b, verify=True)
     assert sum_a == sum_b
-    assert sum_a["ssot_version"] == "1.3.0"
-    assert sum_a["ir_version"] == "1.2.0"
+    assert sum_a["ssot_version"] == "2.0.0"
+    assert sum_a["ir_version"] == "2.0.0"
     assert sum_a["license"] == "Apache-2.0"
     assert sum_a["channels_compiled"] == 4
     assert sum_a["verified"] is True
@@ -109,6 +110,7 @@ def test_digitizer_ssot_v130_deterministic_compiler_and_validator(tmp_path: path
     starter_zip = out_a / sum_a["artifacts"]["channel4_starter_bundle_zip"]["path"]
     with zipfile.ZipFile(starter_zip, "r") as zf:
         znames = set(zf.namelist())
+        assert "schemas/digitizer-ir-v2.0.schema.json" in znames
         assert "schemas/digitizer-ir-v1.2.schema.json" in znames
         assert "schemas/digitizer-ir-v1.1.schema.json" in znames
         assert "schemas/digitizer-ir-v1.0.schema.json" in znames
@@ -124,9 +126,9 @@ def test_digitizer_ssot_v130_deterministic_compiler_and_validator(tmp_path: path
 
 
 def test_kas_v130_version_parity_across_core_plugins_website_and_workflows() -> None:
-    expected = "1.3.0"
     root_pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert root_pyproject["project"]["version"] == expected
+    expected = str(root_pyproject["project"]["version"])
+    assert expected == "2.0.0"
     assert __version__ == expected
 
     for plugin_dir, pkg_name in (
@@ -174,4 +176,4 @@ def test_kas_v130_version_parity_across_core_plugins_website_and_workflows() -> 
 
     rel_wf = (REPO_ROOT / ".github" / "workflows" / "release-ai-hub.yml").read_text(encoding="utf-8")
     assert f"v{expected}" in rel_wf
-    assert "benchmarks/baselines/v1.2.0.json" in rel_wf
+    assert "benchmarks/baselines/v1.3.0.json" in rel_wf

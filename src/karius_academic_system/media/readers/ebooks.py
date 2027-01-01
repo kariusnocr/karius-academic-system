@@ -60,36 +60,43 @@ def _parse_opf_xml(xml_bytes: bytes) -> Tuple[Dict[str, Any], Dict[str, str], Li
     return meta, manifest, spine
 
 
+def _resolve_epub_spine_files(zf: zipfile.ZipFile, names: List[str]) -> Tuple[str, Dict[str, Any], List[str]]:
+    opf_path = ""
+    if "META-INF/container.xml" in names:
+        opf_path = next(
+            (el.attrib.get("full-path", "") for el in ET.fromstring(zf.read("META-INF/container.xml")).iter() if _xml_local_name(el.tag) == "rootfile" and el.attrib.get("full-path")),
+            "",
+        )
+    if not opf_path or opf_path not in names:
+        opf_path = next((n for n in names if n.lower().endswith(".opf")), "")
+
+    meta: Dict[str, Any] = {}
+    ordered_files: List[str] = []
+    if opf_path and opf_path in names:
+        meta, manifest, spine = _parse_opf_xml(zf.read(opf_path))
+        opf_dir = str(Path(opf_path).parent).replace("\\", "/")
+        opf_dir = "" if opf_dir == "." else opf_dir
+        for idref in spine:
+            href_clean = manifest.get(idref, "").split("#", 1)[0]
+            if not href_clean:
+                continue
+            full = f"{opf_dir}/{href_clean}".lstrip("/") if opf_dir else href_clean
+            if full in names:
+                ordered_files.append(full)
+            elif href_clean in names:
+                ordered_files.append(href_clean)
+    if not ordered_files:
+        ordered_files = sorted(n for n in names if n.lower().endswith((".xhtml", ".html", ".htm")))
+    return opf_path, meta, ordered_files
+
+
 def extract_epub_chapters(path: Path, *, max_chapters: int = 80, max_chars: int = 0) -> Dict[str, Any]:
     with zipfile.ZipFile(path, "r") as zf:
-        names = zf.namelist()
-        opf_path = ""
-        if "META-INF/container.xml" in names:
-            opf_path = next((el.attrib.get("full-path", "") for el in ET.fromstring(zf.read("META-INF/container.xml")).iter() if _xml_local_name(el.tag) == "rootfile" and el.attrib.get("full-path")), "")
-        if not opf_path or opf_path not in names:
-            opf_path = next((n for n in names if n.lower().endswith(".opf")), "")
-
-        meta: Dict[str, Any] = {}
-        ordered_files: List[str] = []
-        if opf_path and opf_path in names:
-            meta, manifest, spine = _parse_opf_xml(zf.read(opf_path))
-            opf_dir = str(Path(opf_path).parent).replace("\\", "/")
-            opf_dir = "" if opf_dir == "." else opf_dir
-            for idref in spine:
-                href_clean = manifest.get(idref, "").split("#", 1)[0]
-                if not href_clean:
-                    continue
-                full = f"{opf_dir}/{href_clean}".lstrip("/") if opf_dir else href_clean
-                if full in names:
-                    ordered_files.append(full)
-                elif href_clean in names:
-                    ordered_files.append(href_clean)
-        if not ordered_files:
-            ordered_files = sorted(n for n in names if n.lower().endswith((".xhtml", ".html", ".htm")))
-
+        opf_path, meta, ordered_files = _resolve_epub_spine_files(zf, zf.namelist())
         chapters: List[Dict[str, Any]] = []
         total_chars = 0
-        for idx, ch_path in enumerate(ordered_files[: max_chapters if max_chapters > 0 else len(ordered_files)], 1):
+        limit = max_chapters if max_chapters > 0 else len(ordered_files)
+        for idx, ch_path in enumerate(ordered_files[:limit], 1):
             try:
                 raw_html, _ = decode_bytes_smart(zf.read(ch_path))
                 p = _HTMLTextExtractor()

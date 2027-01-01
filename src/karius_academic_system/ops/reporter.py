@@ -55,6 +55,52 @@ def branch_at(path: str, level: int) -> Optional[str]:
     return "/".join(parts[1 : level + 1]) if len(parts) > level else None
 
 
+def _scan_folder_health(
+    path: str,
+    items: List[dict],
+    err_ids: Set[str],
+    warn_ids: Set[str],
+    by_size_key: defaultdict[Tuple[int, str, str], List[int]],
+) -> Tuple[int, int, int, int, int]:
+    trung_ten = sum(c for c in Counter(sc.nfc(it.get("name", "")) for it in items).values() if c > 1) if ".obsidian" not in path else 0
+    tq_dups = 0
+    if path.endswith("/" + sc.TONG_QUAN_FOLDER):
+        tqs = sum(1 for it in items if it.get("mimeType") != sc.FOLDER_MIME and it.get("name") == "TongQuan.md")
+        tq_dups = max(0, tqs - 1)
+    shortcuts = total_bytes = 0
+    skip_dedup = any(m in path for m in _EXCLUDE_DEDUP)
+    for it in items:
+        mime = it.get("mimeType", "")
+        is_f = mime == sc.FOLDER_MIME
+        if mime == sc.SHORTCUT_MIME:
+            shortcuts += 1
+        elif not is_f:
+            sz = int(it.get("size") or 0)
+            total_bytes += sz
+            if sz > 0 and mime not in sc.GOOGLE_NATIVE_MIMES and not skip_dedup:
+                base, ext = sc.split_ext(it["name"], mime)
+                b = _COPY_RE.sub("", sc.strip_accents(sc.nfc(base)).lower().strip()).strip(" ,-_")
+                if k := re.sub(r"[^a-z0-9]+", "", b):
+                    by_size_key[(sz, k, ext.lower())].append(sz)
+        for sev, _, _ in (sc.check_folder_name(it["name"], path) if is_f else sc.check_file_name(it["name"], mime, path)):
+            (err_ids if sev == "LỖI" else warn_ids if sev == "CẢNH BÁO" else set()).add(it["id"])
+    return len(items), trung_ten, tq_dups, shortcuts, total_bytes
+
+
+def _count_empty_folders(index: dict, root_name: str) -> int:
+    empty_set: Set[str] = set()
+    for path in sorted(index.keys(), key=lambda p: (-p.count("/"), p)):
+        if path == root_name or any(m in (path + "/") for m in _EXCLUDE_DEDUP):
+            continue
+        direct = [it for it in index[path].get("items", []) if it.get("name") != sc.TONG_QUAN_FOLDER]
+        if any(it.get("mimeType") != sc.FOLDER_MIME for it in direct):
+            continue
+        subs = [it for it in direct if it.get("mimeType") == sc.FOLDER_MIME]
+        if not subs or all(f"{path}/{sf['name']}" in empty_set for sf in subs):
+            empty_set.add(path)
+    return len(empty_set)
+
+
 def compute_health_metrics(index: dict) -> dict:
     """Tính các chỉ số Sức khỏe Kho (0–100) trên phần kho hoạt động."""
     tot_items = quarantined_items = trung_ten = tq_dups = shortcuts = total_bytes = 0
@@ -67,45 +113,13 @@ def compute_health_metrics(index: dict) -> dict:
         if sc.is_quarantine_path(path):
             quarantined_items += sum(1 for it in items if it.get("mimeType") != sc.FOLDER_MIME)
             continue
-        if ".obsidian" not in path:
-            trung_ten += sum(c for c in Counter(sc.nfc(it.get("name", "")) for it in items).values() if c > 1)
-        if path.endswith("/" + sc.TONG_QUAN_FOLDER):
-            tqs = sum(1 for it in items if it.get("mimeType") != sc.FOLDER_MIME and it.get("name") == "TongQuan.md")
-            tq_dups += max(0, tqs - 1)
-        for it in items:
-            tot_items += 1
-            mime = it.get("mimeType", "")
-            is_f = mime == sc.FOLDER_MIME
-            if mime == sc.SHORTCUT_MIME:
-                shortcuts += 1
-            elif not is_f:
-                sz = int(it.get("size") or 0)
-                total_bytes += sz
-                if sz > 0 and mime not in sc.GOOGLE_NATIVE_MIMES and not any(m in path for m in _EXCLUDE_DEDUP):
-                    base, ext = sc.split_ext(it["name"], mime)
-                    b = _COPY_RE.sub("", sc.strip_accents(sc.nfc(base)).lower().strip()).strip(" ,-_")
-                    k = re.sub(r"[^a-z0-9]+", "", b)
-                    if k:
-                        by_size_key[(sz, k, ext.lower())].append(sz)
-            for sev, _, _ in (sc.check_folder_name(it["name"], path) if is_f else sc.check_file_name(it["name"], mime, path)):
-                (err_ids if sev == "LỖI" else warn_ids if sev == "CẢNH BÁO" else set()).add(it["id"])
+        cnt, tt, tqd, sh, tb = _scan_folder_health(path, items, err_ids, warn_ids, by_size_key)
+        tot_items, trung_ten, tq_dups, shortcuts, total_bytes = tot_items + cnt, trung_ten + tt, tq_dups + tqd, shortcuts + sh, total_bytes + tb
 
     dup_groups = sum(1 for g in by_size_key.values() if len(g) > 1)
     dup_extra = sum(len(g) - 1 for g in by_size_key.values() if len(g) > 1)
     dup_waste = sum(g[0] * (len(g) - 1) for g in by_size_key.values() if len(g) > 1)
-
-    root_name = VaultContext.active().name
-    empty_set: Set[str] = set()
-    for path in sorted(index.keys(), key=lambda p: (-p.count("/"), p)):
-        if path == root_name or any(m in (path + "/") for m in _EXCLUDE_DEDUP):
-            continue
-        direct = [it for it in index[path].get("items", []) if it.get("name") != sc.TONG_QUAN_FOLDER]
-        if any(it.get("mimeType") != sc.FOLDER_MIME for it in direct):
-            continue
-        subs = [it for it in direct if it.get("mimeType") == sc.FOLDER_MIME]
-        if not subs or all(f"{path}/{sf['name']}" in empty_set for sf in subs):
-            empty_set.add(path)
-
+    empty_folders = _count_empty_folders(index, VaultContext.active().name)
     sc_cache = sc.read_json(sc.shortcut_cache_path(), {}) or {}
     broken_sc = sum(1 for v in sc_cache.values() if v.get("targetStatus") in ("broken", "trashed"))
 
@@ -114,7 +128,7 @@ def compute_health_metrics(index: dict) -> dict:
         45.0 * v6_rate
         + 25.0 * (1.0 - min(1.0, (trung_ten / max(tot_items, 1)) * 8.0))
         + 15.0 * (1.0 - min(1.0, (dup_waste / max(total_bytes, 1)) * 15.0))
-        + 15.0 * (1.0 - min(1.0, ((len(empty_set) + broken_sc) / max(len(index), 1)) * 5.0)),
+        + 15.0 * (1.0 - min(1.0, ((empty_folders + broken_sc) / max(len(index), 1)) * 5.0)),
         1,
     )
     return {
@@ -123,7 +137,7 @@ def compute_health_metrics(index: dict) -> dict:
         "warning_items": len(warn_ids), "v6_pct": round(100.0 * v6_rate, 2),
         "trung_ten_items": trung_ten, "tongquan_dup_pairs": tq_dups, "dup_groups": dup_groups,
         "dup_extra_files": dup_extra, "dup_waste_bytes": dup_waste, "shortcuts": shortcuts,
-        "cached_broken_shortcuts": broken_sc, "empty_folders": len(empty_set),
+        "cached_broken_shortcuts": broken_sc, "empty_folders": empty_folders,
     }
 
 

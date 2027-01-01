@@ -22,7 +22,7 @@ from karius_academic_system.store.sqlite_store import StorageDB
 def test_unified_kas_v3_brand_and_retired_kss_package() -> None:
     assert APP_NAME == BRAND_NAME == "Karius Academic System"
     assert APP_SHORT == BRAND_SHORT == "KAS"
-    assert __version__ == "1.3.0"
+    assert __version__ == "2.0.0"
     assert importlib.util.find_spec("karius_studio_system") is None
     assert importlib.util.find_spec("karius_academic_system.studio.domains") is None
     assert importlib.util.find_spec("karius_academic_system.studio.publish") is None

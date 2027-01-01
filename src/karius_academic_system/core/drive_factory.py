@@ -100,6 +100,41 @@ def detect_drive_backends() -> Dict[str, Any]:
     }
 
 
+_CLOUD_TARGET_ERRORS: Dict[str, str] = {
+    "webdav": "Chưa cấu hình URL WebDAV/Nextcloud cho kho.",
+    "s3": "Chưa cấu hình đường dẫn `s3://bucket/prefix` cho kho.",
+    "r2": "Chưa cấu hình đường dẫn `s3://bucket/prefix` cho kho.",
+    "minio": "Chưa cấu hình đường dẫn `s3://bucket/prefix` cho kho.",
+    "rclone": "Chưa cấu hình định danh `rclone:remote:path` cho kho.",
+}
+
+
+def _resolve_cloud_kind(choice: str, vc: Any) -> Optional[str]:
+    if choice in _CLOUD_TARGET_ERRORS:
+        return choice
+    if choice == "auto" and vc and vc.source_kind in {"webdav", "s3", "rclone"}:
+        return str(vc.source_kind)
+    return None
+
+
+def _create_cloud_backend(
+    kind_key: str,
+    vc: Any,
+    root_dir: Optional[Path | str],
+    kwargs: Dict[str, Any],
+) -> DriveProtocol:
+    target = str(root_dir or (vc.root if vc else "")).strip()
+    if not target:
+        raise DriveError(_CLOUD_TARGET_ERRORS[kind_key])
+    factory = _resolve_cloud_backend_factory(kind_key)
+    if factory is None:
+        raise DriveError(
+            f"Backend `{kind_key}` yêu cầu plugin `kas-plugin-cloud-backends`. "
+            f"Hãy cài đặt bằng: `{_CLOUD_BACKEND_INSTALL_HINT}`"
+        )
+    return factory(target, **kwargs)
+
+
 def create_backend(
     backend: Optional[str] = None,
     *,
@@ -110,42 +145,8 @@ def create_backend(
     vc = cfg.active_vault()
     choice = (backend or cfg.drive_backend_preference() or "auto").strip().lower()
 
-    if choice == "webdav" or (choice == "auto" and vc and vc.source_kind == "webdav"):
-        target = str(root_dir or (vc.root if vc else "")).strip()
-        if not target:
-            raise DriveError("Chưa cấu hình URL WebDAV/Nextcloud cho kho.")
-        factory = _resolve_cloud_backend_factory("webdav")
-        if factory is None:
-            raise DriveError(
-                f"Backend `webdav` yêu cầu plugin `kas-plugin-cloud-backends`. "
-                f"Hãy cài đặt bằng: `{_CLOUD_BACKEND_INSTALL_HINT}`"
-            )
-        return factory(target, **kwargs)
-
-    if choice in {"s3", "r2", "minio"} or (choice == "auto" and vc and vc.source_kind == "s3"):
-        target = str(root_dir or (vc.root if vc else "")).strip()
-        if not target:
-            raise DriveError("Chưa cấu hình đường dẫn `s3://bucket/prefix` cho kho.")
-        kind_key = choice if choice in {"s3", "r2", "minio"} else "s3"
-        factory = _resolve_cloud_backend_factory(kind_key)
-        if factory is None:
-            raise DriveError(
-                f"Backend `{kind_key}` yêu cầu plugin `kas-plugin-cloud-backends`. "
-                f"Hãy cài đặt bằng: `{_CLOUD_BACKEND_INSTALL_HINT}`"
-            )
-        return factory(target, **kwargs)
-
-    if choice == "rclone" or (choice == "auto" and vc and vc.source_kind == "rclone"):
-        target = str(root_dir or (vc.root if vc else "")).strip()
-        if not target:
-            raise DriveError("Chưa cấu hình định danh `rclone:remote:path` cho kho.")
-        factory = _resolve_cloud_backend_factory("rclone")
-        if factory is None:
-            raise DriveError(
-                f"Backend `rclone` yêu cầu plugin `kas-plugin-cloud-backends`. "
-                f"Hãy cài đặt bằng: `{_CLOUD_BACKEND_INSTALL_HINT}`"
-            )
-        return factory(target, **kwargs)
+    if cloud_kind := _resolve_cloud_kind(choice, vc):
+        return _create_cloud_backend(cloud_kind, vc, root_dir, kwargs)
 
     if choice == "local" or (root_dir is not None) or (choice == "auto" and vc and vc.source_kind == "local"):
         local_target: Path | str = root_dir or (vc.root if vc and vc.source_kind == "local" else cfg.VAULT_ROOT)
