@@ -479,8 +479,9 @@ def test_connect_doctor_all_installed_detects_healthy_and_broken_configs(tmp_pat
 # ============================================================================
 def test_digitizer_ssot_v150_ir_v230_and_compiler(tmp_path: Path) -> None:
     ssot_root = REPO_ROOT / "digitizer_ssot"
-    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
-    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
+    ssot_ver = (ssot_root / "VERSION").read_text(encoding="utf-8").strip()
+    assert ssot_ver
+    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == ssot_ver
 
     ir10 = json.loads((ssot_root / "schemas" / "digitizer-ir-v1.0.schema.json").read_text(encoding="utf-8"))
     assert ir10["$id"] == "urn:kas:digitizer-studio:canonical-ir:1.0.0"
@@ -493,9 +494,9 @@ def test_digitizer_ssot_v150_ir_v230_and_compiler(tmp_path: Path) -> None:
 
     adv_manifest = json.loads((ssot_root / "editions" / "advanced" / "manifest.json").read_text(encoding="utf-8"))
     compact_manifest = json.loads((ssot_root / "editions" / "compact" / "manifest.json").read_text(encoding="utf-8"))
-    assert adv_manifest["version"] == "2.0.0"
+    assert adv_manifest["version"] == ssot_ver
     assert adv_manifest["schema"]["version"] == "2.0.0"
-    assert compact_manifest["version"] == "2.0.0"
+    assert compact_manifest["version"] == ssot_ver
     assert len(compact_manifest["specialist_skills"]) == 8
     assert len(adv_manifest["specialist_skills"]) == 23
 
@@ -505,7 +506,7 @@ def test_digitizer_ssot_v150_ir_v230_and_compiler(tmp_path: Path) -> None:
 
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_dist_compiler_v200_test")
     summary = compiler.compile_all_channels(tmp_path, verify=True)
-    assert summary["ssot_version"] == "2.0.0"
+    assert summary["ssot_version"] == ssot_ver
     assert summary["ir_version"] == "2.0.0"
     assert summary["channels_compiled"] == 4
     assert summary["verified"] is True

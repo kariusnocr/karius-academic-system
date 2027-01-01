@@ -264,11 +264,14 @@ def scan_sync_payload_safety(text: str, *, node_path: str = "") -> SyncSafetyRep
     had_secret = has_secret_leak(raw)
     redacted, redaction_count = redact_text(raw)
     residual_secret = has_secret_leak(redacted)
-    exp_ipi, multi_ipi = _scan_ipi(raw), detect_multilingual_ipi(raw)
-    folded = _INVISIBLE_RE.sub("", unicodedata.normalize("NFKC", raw))
+    scan_src = raw.replace("\x00", "")
+    exp_ipi, multi_ipi = _scan_ipi(scan_src), detect_multilingual_ipi(scan_src)
+    folded = _INVISIBLE_RE.sub("", unicodedata.normalize("NFKC", scan_src))
     matched: dict[str, None] = {
         str(lbl): None for lbl in (*(exp_ipi.get("matched_patterns") or ()), *(multi_ipi.get("matched_patterns") or ()))
     }
+    if "\x00" in raw:
+        matched["nul_byte_in_text"] = None
     for lbl, pat in _ASI06_EXTRA_PATTERNS:
         if pat.search(folded):
             matched[lbl] = None
@@ -311,7 +314,7 @@ def ensure_merkle_table(conn: sqlite3.Connection) -> None:
 def _normalize_node_row(scope: str, item: MerkleNodeRecord | Mapping[str, Any], default_ts: str) -> tuple[Any, ...]:
     if isinstance(item, MerkleNodeRecord):
         return (
-            scope or item.scope, item.node_path, item.sha256, int(item.hlc_pt_ms),
+            scope or item.scope, unicodedata.normalize("NFC", item.node_path), item.sha256, int(item.hlc_pt_ms),
             int(item.hlc_counter), str(item.hlc_node_id), 1 if item.is_poisoned_flag else 0, item.updated_at or default_ts,
         )
     hlc_obj = item.get("hlc")
@@ -321,7 +324,7 @@ def _normalize_node_row(scope: str, item: MerkleNodeRecord | Mapping[str, Any], 
         else (int(item.get("hlc_pt_ms", 0)), int(item.get("hlc_counter", 0)), str(item.get("hlc_node_id", "")))
     )
     return (
-        scope or str(item.get("scope", "experience")), str(item["node_path"]), str(item["sha256"]),
+        scope or str(item.get("scope", "experience")), unicodedata.normalize("NFC", str(item["node_path"])), str(item["sha256"]),
         pt_ms, counter, hlc_node, 1 if item.get("is_poisoned_flag") else 0, str(item.get("updated_at") or default_ts),
     )
 
@@ -386,11 +389,39 @@ def _atomic_write_bytes(path: Path, payload: bytes) -> None:
             tmp.unlink(missing_ok=True)
 
 
-def _is_text_candidate(rel_path: str, raw: bytes) -> bool:
+def _is_safe_rel_parts(parts: tuple[str, ...]) -> bool:
+    return bool(parts) and all(p and p not in {".", ".."} and not p.startswith(".") and "\x00" not in p for p in parts)
+
+
+def _has_symlink_within(root: Path, rel_parts: tuple[str, ...]) -> bool:
+    cur = root
+    for seg in rel_parts:
+        cur = cur / seg
+        try:
+            if cur.is_symlink():
+                return True
+        except OSError:
+            return True
+    return False
+
+
+def _safe_sync_target(root: Path, rel_posix: str) -> Path:
+    norm = unicodedata.normalize("NFC", rel_posix).replace("\\", "/")
+    parts = tuple(p for p in norm.split("/") if p)
+    if not _is_safe_rel_parts(parts) or _has_symlink_within(root, parts):
+        raise PermissionError(f"Unsafe or symlink sync target rejected: {rel_posix!r}")
+    root_res = root.resolve()
+    dest = (root_res / Path(*parts)).resolve()
+    if not dest.is_relative_to(root_res):
+        raise PermissionError(f"Sync target escapes root: {rel_posix!r}")
+    return dest
+
+
+def _is_text_candidate(rel_path: str, raw: bytes, *, scope: str = "") -> bool:
+    if scope == "experience" or Path(rel_path).suffix.lower() in _TEXT_EXTENSIONS:
+        return True
     if b"\x00" in raw:
         return False
-    if Path(rel_path).suffix.lower() in _TEXT_EXTENSIONS:
-        return True
     try:
         raw.decode("utf-8")
         return True
@@ -402,32 +433,40 @@ def _scan_directory_files(root: Path) -> dict[str, tuple[bytes, str]]:
     if not root.is_dir():
         return {}
     found: dict[str, tuple[bytes, str]] = {}
-    for p in sorted(root.rglob("*")):
-        if not p.is_file() or p.name.startswith(".") or ".conflict-" in p.name:
+    root_res = root.resolve()
+    for p in sorted(root_res.rglob("*")):
+        if not p.is_file() or ".conflict-" in p.name:
+            continue
+        rel_parts = p.relative_to(root_res).parts
+        if not _is_safe_rel_parts(rel_parts) or _has_symlink_within(root_res, rel_parts):
             continue
         with suppress(OSError):
-            if p.resolve().is_relative_to(root):
+            if p.resolve().is_relative_to(root_res):
                 raw = p.read_bytes()
-                found[p.relative_to(root).as_posix()] = (raw, hashlib.sha256(raw).hexdigest())
+                rel_nfc = unicodedata.normalize("NFC", "/".join(rel_parts))
+                found[rel_nfc] = (raw, hashlib.sha256(raw).hexdigest())
     return found
 
 
 def _screen_directory_files(
-    files: Mapping[str, tuple[bytes, str]], *, side: str
+    files: Mapping[str, tuple[bytes, str]], *, side: str, scope: str = "experience"
 ) -> tuple[dict[str, tuple[bytes, str]], dict[str, dict[str, Any]], int]:
     clean: dict[str, tuple[bytes, str]] = {}
     quarantined: dict[str, dict[str, Any]] = {}
     total_redactions = 0
     for rel_path, (raw, digest) in files.items():
-        if not _is_text_candidate(rel_path, raw):
+        if not _is_text_candidate(rel_path, raw, scope=scope):
             clean[rel_path] = (raw, digest)
             continue
         report = scan_sync_payload_safety(raw.decode("utf-8", errors="replace"), node_path=rel_path)
         total_redactions += report.redaction_count
-        if report.is_poisoned:
+        if report.is_poisoned or b"\x00" in raw:
+            pats = list(report.matched_patterns)
+            if b"\x00" in raw and "nul_byte_in_text" not in pats:
+                pats.append("nul_byte_in_text")
             quarantined[rel_path] = {
                 "side": side, "node_path": rel_path, "sha256": digest,
-                "matched_patterns": list(report.matched_patterns), "bidi_trojan": report.bidi_trojan,
+                "matched_patterns": pats, "bidi_trojan": report.bidi_trojan,
             }
             continue
         out_bytes = report.redacted_text.encode("utf-8") if report.redaction_count > 0 else raw
@@ -445,21 +484,24 @@ def _apply_sync_actions(
     slug = (_SAFE_NODE_ID_RE.sub("-", str(remote_node_id or "").strip()).strip("-")[:48]) or "remote"
     for rel in (*diff.local_only, *diff.modified_local):
         payload, digest = clean_local[rel]
+        dest = _safe_sync_target(remote_root, rel)
         if not dry_run:
-            _atomic_write_bytes(remote_root / rel, payload)
+            _atomic_write_bytes(dest, payload)
         pushed.append(rel)
         final_hashes[rel] = digest
     for rel in (*diff.remote_only, *diff.modified_remote):
         payload, digest = clean_remote[rel]
+        dest = _safe_sync_target(local_root, rel)
         if not dry_run:
-            _atomic_write_bytes(local_root / rel, payload)
+            _atomic_write_bytes(dest, payload)
         pulled.append(rel)
         final_hashes[rel] = digest
     for rel in diff.conflicts:
         p = Path(rel)
-        conflict_rel = p.with_name(f"{p.stem}.conflict-{slug}{p.suffix}").as_posix()
+        conflict_rel = unicodedata.normalize("NFC", p.with_name(f"{p.stem}.conflict-{slug}{p.suffix}").as_posix())
+        dest = _safe_sync_target(local_root, conflict_rel)
         if not dry_run:
-            _atomic_write_bytes(local_root / conflict_rel, clean_remote[rel][0])
+            _atomic_write_bytes(dest, clean_remote[rel][0])
         conflict_files.append({"node_path": rel, "conflict_path": conflict_rel})
         final_hashes[rel] = clean_local[rel][1]
     return pushed, pulled, conflict_files, final_hashes
@@ -494,14 +536,16 @@ def sync_directory_merkle(
         remote_root.mkdir(parents=True, exist_ok=True)
     clock = HybridLogicalClock(node_id=node_id)
     base_hashes: dict[str, str] | None = None
+    existing_poisoned: set[str] = set()
     if conn is not None:
         existing = load_merkle_nodes(conn, scope, include_poisoned=True)
         if existing:
-            base_hashes = {p: rec.sha256 for p, rec in existing.items() if rec.is_poisoned_flag == 0}
+            base_hashes = {unicodedata.normalize("NFC", p): rec.sha256 for p, rec in existing.items() if rec.is_poisoned_flag == 0}
+            existing_poisoned = {unicodedata.normalize("NFC", p) for p, rec in existing.items() if rec.is_poisoned_flag == 1}
             clock.receive(max(rec.hlc for rec in existing.values()))
-    clean_local, q_local, r_local = _screen_directory_files(_scan_directory_files(local_root), side="local")
-    clean_remote, q_remote, r_remote = _screen_directory_files(_scan_directory_files(remote_root), side="remote")
-    quarantined_paths = set(q_local) | set(q_remote)
+    clean_local, q_local, r_local = _screen_directory_files(_scan_directory_files(local_root), side="local", scope=scope)
+    clean_remote, q_remote, r_remote = _screen_directory_files(_scan_directory_files(remote_root), side="remote", scope=scope)
+    quarantined_paths = existing_poisoned | set(q_local) | set(q_remote)
     diff = diff_merkle_trees(
         {p: v[1] for p, v in clean_local.items() if p not in quarantined_paths},
         {p: v[1] for p, v in clean_remote.items() if p not in quarantined_paths},

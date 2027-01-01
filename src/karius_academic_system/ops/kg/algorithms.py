@@ -7,14 +7,6 @@ from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from karius_academic_system.ai.rag import cosine_similarity, local_tfidf_embed
-from karius_academic_system.ops.kg._algo_helpers import (
-    _build_autolink_maps,
-    _load_autolink_signals,
-    auto_link_document_to_graph,
-    export_subgraph_diagram,
-    systematization_report,
-)
 from karius_academic_system.ops.kg.parser import (
     _node_canonical_id,
     _seeded_xy,
@@ -24,7 +16,28 @@ from karius_academic_system.ops.kg.parser import (
 from karius_academic_system.store.academic_store import AcademicStore
 from karius_academic_system.store.sqlite_store import StorageDB
 
-_ALGO_HELPER_REEXPORTS = (_build_autolink_maps, _load_autolink_signals)
+_LAZY_ALGO_HELPERS = frozenset({
+    "_build_autolink_maps",
+    "_load_autolink_signals",
+    "auto_link_document_to_graph",
+    "export_subgraph_diagram",
+    "systematization_report",
+})
+
+if TYPE_CHECKING:
+    from karius_academic_system.ops.kg._algo_helpers import (
+        auto_link_document_to_graph,
+        export_subgraph_diagram,
+        systematization_report,
+    )
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_ALGO_HELPERS:
+        from karius_academic_system.ops.kg import _algo_helpers
+
+        return getattr(_algo_helpers, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class KGAlgorithmsMixin:
@@ -40,12 +53,18 @@ class KGAlgorithmsMixin:
         def find_unlinked_mentions(self, kind: str, node_id: str, limit: int = 25) -> List[Dict[str, Any]]: ...
 
     def systematization_report(self) -> Dict[str, Any]:
+        from karius_academic_system.ops.kg._algo_helpers import systematization_report
+
         return systematization_report(self.db)
 
     def auto_link_document_to_graph(self, doc_uid: str, *, dry_run: bool = True, min_score: float = 0.15, limit: int = 10) -> Dict[str, Any]:
+        from karius_academic_system.ops.kg._algo_helpers import auto_link_document_to_graph
+
         return auto_link_document_to_graph(self.db, doc_uid, dry_run=dry_run, min_score=min_score, limit=limit)
 
     def export_subgraph_diagram(self, *, center_node: str = "", limit: int = 30, fmt: str = "svg", theme: str = "paper") -> Dict[str, Any]:
+        from karius_academic_system.ops.kg._algo_helpers import export_subgraph_diagram
+
         return export_subgraph_diagram(self.db, center_node=center_node, limit=limit, fmt=fmt, theme=theme)
 
     def _entity_text_and_tags(self, *, doc_limit: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
@@ -71,6 +90,8 @@ class KGAlgorithmsMixin:
         return entities
 
     def suggest_links(self, kind: str, node_id: str, *, limit: int = 8, min_score: float = 0.10) -> List[Dict[str, Any]]:
+        from karius_academic_system.ai.rag.embedder import cosine_similarity, local_tfidf_embed
+
         src_cid = _node_canonical_id(kind, node_id)
         entities = self._entity_text_and_tags()
         src = entities.get(src_cid)
@@ -236,6 +257,8 @@ class KGAlgorithmsMixin:
         return nodes, kl_rows, ann_doc_map
 
     def _bg_attach_semantic_edges(self, nodes: Dict[str, Dict[str, Any]], edges_raw: List[Dict[str, Any]], seen_edges: Set[Tuple[str, str, str]]) -> None:
+        from karius_academic_system.ai.rag.embedder import cosine_similarity, local_tfidf_embed
+
         content_nodes = [cid for cid, nd in nodes.items() if nd["kind"] in {"note", "doc"}][:120]
         if len(content_nodes) < 2:
             return

@@ -1,4 +1,4 @@
-# Karius Academic System (`KAS v2.0.0`)
+# Karius Academic System (`KAS v2.0.1`)
 
 100% Pure-Python AI-Platform-First Academic Knowledge Platform, MCP `2026-07-28` Hub (`54` Core Tools + `4` Read-Only MCP Apps Sidecars `ui://kas/*` + `kas://experience/context` + Opt-In OAuth 2.1 + PKCE Team Gateway), Clean SQLite `schema_v2` Consolidation, Plugin API `v2.2` (`9` Hooks), HippoRAG 2 Single-File Associative GraphRAG & Late-Interaction MaxSim Reranker, Multi-Device `HLC + Merkle-DAG` Sync with OWASP ASI06 Quarantine, Scientific Formula OMML v2 & 16-Format Digitizer Studio, Obsidian `.base`/`.canvas` 2-Way Sync, FAIR `RO-Crate 1.1` Archival Exit, and Accumulated Experience Vault for **Antigravity**, **OpenAI Codex**, **Claude Code / Desktop**, **Cursor**, **Gemini CLI**, **ChatGPT**, and **Windsurf**.
 
@@ -12,14 +12,14 @@
 git clone https://github.com/kariusnocr/karius-academic-system.git
 cd karius-academic-system
 python3 -m pip install -e .
-python3 python_mcp_hub/connect.py install --client all
+python3 python_mcp_hub/connect.py install --platform all
 python3 python_mcp_hub/connect.py doctor
 ```
 
 **First vault & scan:**
 
 ```bash
-kas vault init "Hoc Thuat" "$HOME/TaiLieu"
+kas vault init "$HOME/TaiLieu" --name "Hoc Thuat"
 kas quet --tang-cuong
 kas doctor
 ```
@@ -57,7 +57,7 @@ karius-academic-system/
 ├── python_mcp_hub/             # Stdlib MCP 2026-07-28 stdio/HTTP hub & 1-click connect.py
 ├── src/karius_academic_system/ # 7-layer DAG core (L0..L5: SQLite, Studio, RAG v2, KG, 25 CLI cmds)
 ├── plugins/                    # 2 official Plugin API v2.2 packages (cloud-backends, publishers)
-├── digitizer_ssot/             # Apache-2.0 Digitizer SSOT v2.0.0 (Canonical IR 2.0.0 & compiler)
+├── digitizer_ssot/             # Apache-2.0 Digitizer SSOT v2.0.1 (Canonical IR 2.0.0 & compiler)
 ├── benchmarks/                 # KAS-VN-DocBench Real, rag_scale_bench.py (100k int8) & evo_memory_bench.py
 ├── scripts/                    # AST DAG + <= 600 LOC + CC <= 12 gate, RQI evaluator, 10-asset builder, SBOM & catalog sync
 ├── examples/                   # Runnable KAS CLI, MCP, Studio & Plugin SDK examples

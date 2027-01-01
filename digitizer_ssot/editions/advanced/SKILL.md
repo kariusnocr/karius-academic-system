@@ -2,7 +2,7 @@
 name: kas-digitizer-studio
 description: A lean, portable academic and Vietnamese document digitization skill system (23 core specialist skills) for multimodal extraction, read-only MCP Apps Sidecars (ui://kas/*, CSP & WCAG 2.2 AA), Plugin API v2.2 (9 hooks), clean SQLite schema_v2, HippoRAG 2 extracted_triples, FAIR RO-Crate 1.1 archival exit, HLC + Merkle-DAG sync provenance, OMML v2 (<m:eqArr> + 1x3 equation numbering) scientific formulas, SI dimensional auditing, 16+ canonical outputs & QA verifiers, JATS/TEI ingest, Slide-to-Transcript alignment, Dual-Subtitles, Translation Memory, Web W2 archival snapshots, and Faithful Preservation (Canonical IR 2.0.0, backward compatible with 1.2.0/1.1.0/1.0.0).
 ---
-# KAS Digitizer Studio 2.0.0 — Advanced Edition (Canonical IR 2.0.0)
+# KAS Digitizer Studio 2.0.1 — Advanced Edition (Canonical IR 2.0.0)
 
 ## 1. Identity and scope
 KAS Digitizer Studio is a portable, platform-independent academic digitization skill system for AI agents. It does not require a specific application, model provider, backend, database, MCP server, CLI, repository or vendor. Host-specific tools are accessed only through explicit capability adapters.

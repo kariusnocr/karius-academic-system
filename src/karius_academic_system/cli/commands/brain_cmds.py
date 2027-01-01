@@ -83,7 +83,25 @@ def _brain_sync_obsidian(argv: List[str]) -> int:
     return 0 if out.get("ok") else 1
 
 
+def _print_brain_help() -> None:
+    print(
+        "usage: kas brain {stats,graph,daily,rebuild,systematize,extract-triples,sync-obsidian} [options]\n\n"
+        "Second Brain & HippoRAG 2 Knowledge Network CLI.\n\n"
+        "subcommands:\n"
+        "  stats            Thống kê đồ thị tri thức (nút, cạnh, thẻ, sức khỏe)\n"
+        "  graph            Xuất cấu trúc đồ thị mạng lưới tri thức\n"
+        "  daily            Lấy hoặc tạo ghi chú hằng ngày (Daily Note)\n"
+        "  rebuild          Xây dựng lại chỉ mục đồ thị tri thức (--scan-vault)\n"
+        "  systematize      Hệ thống hóa kho tri thức (report, auto-link, export-diagram)\n"
+        "  extract-triples  Trích xuất bộ ba tri thức HippoRAG 2 vào SQLite\n"
+        "  sync-obsidian    Đồng bộ 2 chiều Obsidian .base và JSON Canvas .canvas"
+    )
+
+
 def cmd_brain(argv: List[str]) -> int:
+    if argv and argv[0] in {"-h", "--help"}:
+        _print_brain_help()
+        return 0
     if argv and argv[0] == "extract-triples":
         return _brain_extract_triples(argv[1:])
     if argv and argv[0] == "sync-obsidian":

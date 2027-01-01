@@ -75,25 +75,27 @@ def test_canonical_ir_v200_schema_additive_fields_and_backward_compat() -> None:
 
 def test_digitizer_ssot_v200_deterministic_compiler_and_validator(tmp_path: pathlib.Path) -> None:
     ssot_root = REPO_ROOT / "digitizer_ssot"
-    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
-    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
+    expected_ssot = (ssot_root / "VERSION").read_text(encoding="utf-8").strip()
+    assert re.fullmatch(r"2\.0\.\d+", expected_ssot)
+    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == expected_ssot
 
     adv_manifest = json.loads((ssot_root / "editions" / "advanced" / "manifest.json").read_text(encoding="utf-8"))
     cmp_manifest = json.loads((ssot_root / "editions" / "compact" / "manifest.json").read_text(encoding="utf-8"))
-    assert adv_manifest["version"] == "2.0.0"
+    assert adv_manifest["version"] == expected_ssot
     assert adv_manifest["schema"]["version"] == "2.0.0"
     assert adv_manifest["schema"]["path"] == "schemas/digitizer-ir-v2.0.schema.json"
     assert "2.0.0" in adv_manifest["release_notes"]
-    assert cmp_manifest["version"] == "2.0.0"
+    assert expected_ssot in adv_manifest["release_notes"]
+    assert cmp_manifest["version"] == expected_ssot
     assert cmp_manifest["architecture"]["canonical_ir_compatibility"] == "2.0.0"
     assert len(cmp_manifest["specialist_skills"]) == 8
     assert len(adv_manifest["specialist_skills"]) == 23
 
     boot = _load_module("digitizer_ssot/subprograms_core/kas_project_bootstrap.py", "kas_boot_v200_parity")
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_compiler_v200_parity")
-    assert boot.SSOT_VERSION == "2.0.0"
+    assert expected_ssot == boot.SSOT_VERSION
     assert boot.CANONICAL_IR_VERSION == "2.0.0"
-    assert compiler.SSOT_VERSION == "2.0.0"
+    assert expected_ssot == compiler.SSOT_VERSION
     assert compiler.CANONICAL_IR_VERSION == "2.0.0"
 
     out_a = tmp_path / "build_a"
@@ -101,7 +103,7 @@ def test_digitizer_ssot_v200_deterministic_compiler_and_validator(tmp_path: path
     sum_a = compiler.compile_all_channels(out_a, verify=True)
     sum_b = compiler.compile_all_channels(out_b, verify=True)
     assert sum_a == sum_b
-    assert sum_a["ssot_version"] == "2.0.0"
+    assert sum_a["ssot_version"] == expected_ssot
     assert sum_a["ir_version"] == "2.0.0"
     assert sum_a["license"] == "Apache-2.0"
     assert sum_a["channels_compiled"] == 4
@@ -147,10 +149,11 @@ def test_loc600_and_cc12_ratchet_enforced_across_src() -> None:
 
 
 def test_kas_v200_version_parity_across_core_plugins_website_and_workflows() -> None:
-    expected = "2.0.0"
     root_pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert root_pyproject["project"]["version"] == expected
+    expected = str(root_pyproject["project"]["version"])
+    assert expected == "2.0.1"
     assert __version__ == expected
+    assert (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip() == expected
 
     for plugin_dir, pkg_name in (
         ("kas-plugin-cloud-backends", "kas_plugin_cloud_backends"),
@@ -202,4 +205,4 @@ def test_kas_v200_version_parity_across_core_plugins_website_and_workflows() -> 
 
     rel_wf = (REPO_ROOT / ".github" / "workflows" / "release-ai-hub.yml").read_text(encoding="utf-8")
     assert f"v{expected}" in rel_wf
-    assert "benchmarks/baselines/v1.3.0.json" in rel_wf
+    assert "benchmarks/baselines/v2.0.0.json" in rel_wf

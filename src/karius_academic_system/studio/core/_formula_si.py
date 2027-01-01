@@ -101,7 +101,7 @@ def _eval_side_dim(expr: str) -> Tuple[Optional[DimVec], bool]:
     for term in terms:
         cur: Optional[DimVec] = None
         sign = 1
-        for ftok in re.split(r"\s+([*/·×])\s+", term):
+        for ftok in (tok for tok in re.split(r"(?:\s+([*/·×])\s+|\s*([*/·×])\s*(?=\d))", term) if tok):
             if ftok in {"*", "·", "×", "/"}:
                 sign = -1 if ftok == "/" else 1
                 continue
@@ -151,6 +151,10 @@ def _scan_si_hygiene(text: str, findings: List[Dict[str, Any]]) -> None:
 
 def _scan_dimensional_mismatches(text: str, findings: List[Dict[str, Any]]) -> None:
     for m in _ADD_QTY_RE.finditer(text):
+        before = text[: m.start()].rstrip()
+        after = text[m.end() :].lstrip()
+        if (before and before[-1] in "*/·×") or (after and after[0] in "*/·×"):
+            continue
         d1, d2 = _parse_unit_dim(m.group(2)), _parse_unit_dim(m.group(5))
         if d1 is not None and d2 is not None and d1 != d2:
             findings.append({

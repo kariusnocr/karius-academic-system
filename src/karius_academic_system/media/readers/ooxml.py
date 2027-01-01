@@ -152,8 +152,8 @@ def _omml_delim_or_matrix(tag: str, el: ET.Element) -> str:
         eq_arr = _omml_child(e_elems[0], "eqArr")
         if eq_arr is not None:
             return r"\begin{cases} " + r" \\ ".join(_omml_eqarr_rows(eq_arr)) + r" \end{cases}"
-    lb = _unicode_math_to_latex(beg) if beg else "."
-    rb = _unicode_math_to_latex(end) if end else "."
+    lb = rf"\{beg}" if beg in {"{", "}"} else (_unicode_math_to_latex(beg) if beg else ".")
+    rb = rf"\{end}" if end in {"{", "}"} else (_unicode_math_to_latex(end) if end else ".")
     joiner = f" {sep} " if sep == "|" else f"{sep} "
     inner = joiner.join(_omml_children(e).strip() for e in e_elems)
     return rf"\left{lb}{inner}\right{rb}"

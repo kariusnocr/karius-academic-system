@@ -1,12 +1,15 @@
-"""Read-Only MCP Apps Sidecar Registry, CSP/XSS & WCAG 2.2 AA Auditor (KAS v2.0.0, WP-4.1)."""
+"""Read-Only MCP Apps Sidecar Registry, HTMLParser CSP/XSS & WCAG 2.2 AA Auditor (KAS v2.0.1)."""
 
 from __future__ import annotations
 
+import html as html_lib
 import re
+from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 MCP_APP_MIME_TYPE = "text/html+mcp"
+SIDECAR_BRIDGE_URI = "ui://kas/sidecar_bridge.js"
 MCP_APP_CSP_HEADER = (
     "default-src 'none'; img-src data: blob:; style-src 'self' 'unsafe-inline'; "
     "script-src 'self'; connect-src 'none'"
@@ -53,106 +56,208 @@ _BUILTIN_SPECS: Tuple[Tuple[str, str, str, str, str], ...] = (
 _BUILTIN_BY_URI: Dict[str, Tuple[str, str, str, str, str]] = {s[2]: s for s in _BUILTIN_SPECS}
 _BUILTIN_BY_ID: Dict[str, Tuple[str, str, str, str, str]] = {s[0]: s for s in _BUILTIN_SPECS}
 
-_META_TAG_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE | re.DOTALL)
-_ATTR_RE = re.compile(r'([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+))')
-_SCRIPT_BLOCK_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
-_INLINE_HANDLER_RE = re.compile(r"(?<![A-Za-z0-9_-])on[a-z]{2,20}\s*=", re.IGNORECASE)
-_JS_URI_RE = re.compile(r"javascript\s*:", re.IGNORECASE)
+_FORBIDDEN_TAGS = frozenset({"iframe", "base", "object", "embed", "form"})
+_MEDIA_TAGS = frozenset({"img", "video", "audio", "source"})
+_SAFE_LOCAL_SRC_RE = re.compile(r"^[A-Za-z0-9._-]+\.js$")
+_SHA256_TOKEN_RE = re.compile(r"^'sha256-[A-Za-z0-9+/]+=*'$")
+_EXTERNAL_URL_RE = re.compile(r"^(?:https?:|//)", re.IGNORECASE)
+_CTRL_WS_RE = re.compile(r"[\x00-\x20]+")
 _EVAL_RE = re.compile(r"\beval\s*\(")
 _FUNC_CTOR_RE = re.compile(r"\b(?:new\s+)?Function\s*\(")
 _INNER_HTML_RE = re.compile(r"\.innerHTML\s*=")
-_EXT_SCRIPT_RE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:|//)""", re.IGNORECASE)
-_EXT_LINK_RE = re.compile(r"""<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:|//)""", re.IGNORECASE)
-_EXT_MEDIA_RE = re.compile(r"""<(?:img|iframe)\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:|//)""", re.IGNORECASE)
-_SAFE_LOCAL_SRC_RE = re.compile(r"^[A-Za-z0-9._-]+\.js$")
-_HTML_LANG_RE = re.compile(r"""<html\b[^>]*\blang\s*=\s*["'][A-Za-z0-9-]+["']""", re.IGNORECASE)
-_MAIN_TAG_RE = re.compile(r"<main\b", re.IGNORECASE)
-_ARIA_LABEL_RE = re.compile(r"\baria-label\s*=", re.IGNORECASE)
-_ARIA_LIVE_RE = re.compile(r"\baria-live\s*=", re.IGNORECASE)
+_CLOSE_SCRIPT_WS_RE = re.compile(r"</script\s+>", re.IGNORECASE)
 
 
-def _parse_attrs(raw_attrs: str) -> Dict[str, str]:
-    attrs: Dict[str, str] = {}
-    for m in _ATTR_RE.finditer(raw_attrs):
-        val = m.group(2) if m.group(2) is not None else (m.group(3) if m.group(3) is not None else (m.group(4) or ""))
-        attrs[m.group(1).lower()] = val.strip()
-    return attrs
+def _normalize_uri_for_check(raw_val: str) -> str:
+    unescaped = html_lib.unescape(html_lib.unescape(str(raw_val or "")))
+    return _CTRL_WS_RE.sub("", unescaped).lower()
+
+
+def _parse_csp_directives(csp_raw: str) -> Tuple[Dict[str, Set[str]], List[str]]:
+    directives: Dict[str, Set[str]] = {}
+    errors: List[str] = []
+    for part in csp_raw.split(";"):
+        toks = part.strip().split()
+        if not toks:
+            continue
+        dname = toks[0].lower()
+        if dname in directives:
+            errors.append(f"Duplicate CSP directive: {dname}")
+            continue
+        directives[dname] = {t if t.startswith("'sha256-") else t.lower() for t in toks[1:]}
+    return directives, errors
+
+
+def _audit_csp_list(csp_contents: List[str]) -> List[str]:
+    if not csp_contents:
+        return ["Missing Content-Security-Policy <meta> tag"]
+    if len(csp_contents) > 1:
+        return ["Duplicate Content-Security-Policy <meta> tags forbidden"]
+    directives, violations = _parse_csp_directives(csp_contents[0])
+    if directives.get("default-src") != {"'none'"}:
+        violations.append("Missing required CSP directive: default-src 'none'")
+    if directives.get("connect-src") != {"'none'"}:
+        violations.append("Missing required CSP directive: connect-src 'none'")
+    script_toks = directives.get("script-src")
+    if not script_toks:
+        violations.append("Missing required CSP directive: script-src 'self'")
+        return violations
+    if "'unsafe-inline'" in script_toks or "'unsafe-eval'" in script_toks:
+        violations.append("CSP script-src must not allow 'unsafe-inline' or 'unsafe-eval'")
+    for tok in sorted(script_toks):
+        if tok != "'self'" and not _SHA256_TOKEN_RE.match(tok):
+            violations.append(f"CSP script-src forbids token `{tok}` (only 'self' or sha256 hashes allowed)")
+    return violations
+
+
+class _McpAppHtmlAuditor(HTMLParser):
+    """Strict stdlib HTMLParser auditor for CSP, XSS, dangerous elements, and WCAG 2.2 AA."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.violations: List[str] = []
+        self._seen_violations: Set[str] = set()
+        self.csp_contents: List[str] = []
+        self.has_html_lang = False
+        self.has_main = False
+        self.has_aria_label = False
+        self.has_aria_live = False
+        self.has_focus_visible = False
+        self._in_script = False
+        self._script_attrs: Dict[str, str] = {}
+        self._script_buf: List[str] = []
+        self._in_style = False
+
+    def _add(self, msg: str) -> None:
+        if msg not in self._seen_violations:
+            self._seen_violations.add(msg)
+            self.violations.append(msg)
+
+    def _check_attr_value(self, key: str, val: str) -> None:
+        if key.startswith("on") and len(key) >= 3:
+            self._add("Forbidden inline event handler attribute (on*=)")
+        if key == "srcdoc":
+            self._add("Forbidden srcdoc attribute")
+        norm = _normalize_uri_for_check(val)
+        if "javascript:" in norm:
+            self._add("Forbidden javascript: URI scheme")
+        if "vbscript:" in norm:
+            self._add("Forbidden vbscript: URI scheme")
+        if "data:text/html" in norm:
+            self._add("Forbidden data:text/html URI scheme")
+
+    def _inspect_tag_attrs(self, t: str, amap: Dict[str, str]) -> None:
+        if t == "html" and amap.get("lang"):
+            self.has_html_lang = True
+        elif t == "main":
+            self.has_main = True
+        elif t in _FORBIDDEN_TAGS:
+            self._add(f"Forbidden <{t}> element in read-only MCP App")
+        elif t == "meta":
+            he = amap.get("http-equiv", "").lower()
+            if he == "content-security-policy":
+                self.csp_contents.append(amap.get("content", ""))
+            elif he == "refresh":
+                self._add("Forbidden <meta http-equiv='refresh'> directive")
+        elif t == "link" and _EXTERNAL_URL_RE.match(amap.get("href", "")):
+            self._add("Forbidden external CDN <link href=...>")
+        elif t in _MEDIA_TAGS and _EXTERNAL_URL_RE.match(amap.get("src", "")):
+            self._add("Forbidden external media/iframe src URL")
+        elif t == "script":
+            self._enter_script(amap)
+        elif t == "style":
+            self._in_style = True
+
+    def _enter_script(self, amap: Dict[str, str]) -> None:
+        if self._in_script:
+            self._add("Nested or unclosed <script> tag")
+        self._in_script, self._script_attrs, self._script_buf = True, amap, []
+        src = amap.get("src", "")
+        if src:
+            if _EXTERNAL_URL_RE.match(src):
+                self._add("Forbidden external CDN <script src=...>")
+            elif not _SAFE_LOCAL_SRC_RE.match(src):
+                self._add(f"Unsafe script src path: {src}")
+
+    def handle_starttag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
+        t = tag.lower()
+        amap: Dict[str, str] = {}
+        for raw_k, raw_v in attrs:
+            k = (raw_k or "").lower().strip()
+            v = (raw_v or "").strip()
+            amap[k] = v
+            self._check_attr_value(k, v)
+            if k == "aria-label" and v:
+                self.has_aria_label = True
+            elif k == "aria-live" and v:
+                self.has_aria_live = True
+        self._inspect_tag_attrs(t, amap)
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t == "script" and self._in_script:
+            body = "".join(self._script_buf).strip()
+            stype = self._script_attrs.get("type", "").lower()
+            src = self._script_attrs.get("src", "")
+            if src:
+                if body:
+                    self._add("External <script src=...> tag must not contain inline body")
+            elif stype != "application/json":
+                self._add("Executable inline <script> block forbidden under script-src 'self'")
+            self._in_script, self._script_attrs, self._script_buf = False, {}, []
+        elif t == "style":
+            self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_script:
+            self._script_buf.append(data)
+        elif self._in_style and ":focus-visible" in data:
+            self.has_focus_visible = True
+        if _EVAL_RE.search(data):
+            self._add("Forbidden eval() call")
+        if _FUNC_CTOR_RE.search(data):
+            self._add("Forbidden Function() constructor")
+        if _INNER_HTML_RE.search(data):
+            self._add("Forbidden innerHTML assignment")
+
+    def handle_comment(self, data: str) -> None:
+        # HTML comments are completely ignored so commented <meta> tags cannot spoof CSP.
+        return
+
+    def finalize(self) -> None:
+        if self._in_script:
+            self._add("Unclosed <script> tag forbidden")
 
 
 def _extract_csp_content(html: str) -> Optional[str]:
-    for m in _META_TAG_RE.finditer(html):
-        attrs = _parse_attrs(m.group(0))
-        if attrs.get("http-equiv", "").lower() == "content-security-policy":
-            return attrs.get("content", "")
-    return None
-
-
-def _audit_csp(html: str) -> List[str]:
-    csp_raw = _extract_csp_content(html)
-    if csp_raw is None:
-        return ["Missing Content-Security-Policy <meta> tag"]
-    normalized = " ".join(csp_raw.lower().split())
-    violations = [
-        f"Missing required CSP directive: {directive}"
-        for directive in REQUIRED_CSP_DIRECTIVES
-        if directive.lower() not in normalized
-    ]
-    for part in normalized.split(";"):
-        tok = part.strip()
-        if tok.startswith("script-src ") and ("'unsafe-inline'" in tok or "'unsafe-eval'" in tok):
-            violations.append("CSP script-src must not allow 'unsafe-inline' or 'unsafe-eval'")
-    return violations
-
-
-def _audit_unsafe_patterns(html: str) -> List[str]:
-    checks: Tuple[Tuple[re.Pattern[str], str], ...] = (
-        (_INLINE_HANDLER_RE, "Forbidden inline event handler attribute (on*=)"),
-        (_JS_URI_RE, "Forbidden javascript: URI scheme"),
-        (_EVAL_RE, "Forbidden eval() call"),
-        (_FUNC_CTOR_RE, "Forbidden Function() constructor"),
-        (_INNER_HTML_RE, "Forbidden innerHTML assignment"),
-        (_EXT_SCRIPT_RE, "Forbidden external CDN <script src=...>"),
-        (_EXT_LINK_RE, "Forbidden external CDN <link href=...>"),
-        (_EXT_MEDIA_RE, "Forbidden external media/iframe src URL"),
-    )
-    return [msg for pat, msg in checks if pat.search(html)]
-
-
-def _audit_script_blocks(html: str) -> List[str]:
-    violations: List[str] = []
-    for m in _SCRIPT_BLOCK_RE.finditer(html):
-        attrs = _parse_attrs(m.group(1))
-        body = m.group(2).strip()
-        stype = attrs.get("type", "").lower()
-        src = attrs.get("src", "")
-        if stype == "application/json" and not src:
-            continue
-        if src:
-            if not _SAFE_LOCAL_SRC_RE.match(src):
-                violations.append(f"Unsafe script src path: {src}")
-            if body:
-                violations.append("External <script src=...> tag must not contain inline body")
-            continue
-        violations.append("Executable inline <script> block forbidden under script-src 'self'")
-    return violations
-
-
-def _audit_wcag(html: str) -> List[str]:
-    checks: Tuple[Tuple[bool, str], ...] = (
-        (bool(_HTML_LANG_RE.search(html)), "Missing <html lang=...> attribute"),
-        (bool(_MAIN_TAG_RE.search(html)), "Missing <main> landmark"),
-        (bool(_ARIA_LABEL_RE.search(html)), "Missing aria-label attribute"),
-        (":focus-visible" in html, "Missing :focus-visible keyboard focus outline"),
-        (bool(_ARIA_LIVE_RE.search(html)), "Missing aria-live status region"),
-    )
-    return [msg for ok_flag, msg in checks if not ok_flag]
+    auditor = _McpAppHtmlAuditor()
+    auditor.feed(str(html or ""))
+    auditor.close()
+    return auditor.csp_contents[0] if len(auditor.csp_contents) == 1 else None
 
 
 def audit_mcp_app_html(html: str) -> Dict[str, Any]:
     """Audit an MCP App HTML bundle for strict CSP/XSS isolation and WCAG 2.2 AA structure."""
     text = str(html or "")
-    violations = [*_audit_csp(text), *_audit_unsafe_patterns(text), *_audit_script_blocks(text)]
-    wcag_issues = _audit_wcag(text)
+    auditor = _McpAppHtmlAuditor()
+    auditor.feed(text)
+    auditor.close()
+    auditor.finalize()
+
+    violations = [*_audit_csp_list(auditor.csp_contents), *auditor.violations]
+    if _CLOSE_SCRIPT_WS_RE.search(text):
+        msg = "Forbidden malformed </script > closing tag"
+        if msg not in violations:
+            violations.append(msg)
+
+    wcag_checks: Tuple[Tuple[bool, str], ...] = (
+        (auditor.has_html_lang, "Missing <html lang=...> attribute"),
+        (auditor.has_main, "Missing <main> landmark"),
+        (auditor.has_aria_label, "Missing aria-label attribute"),
+        (auditor.has_focus_visible, "Missing :focus-visible keyboard focus outline"),
+        (auditor.has_aria_live, "Missing aria-live status region"),
+    )
+    wcag_issues = [msg for ok_flag, msg in wcag_checks if not ok_flag]
     wcag_ok = len(wcag_issues) == 0
     return {
         "ok": len(violations) == 0 and wcag_ok,
@@ -160,6 +265,38 @@ def audit_mcp_app_html(html: str) -> Dict[str, Any]:
         "wcag_ok": wcag_ok,
         "wcag_issues": wcag_issues,
     }
+
+
+def _normalize_plugin_app_entry(item: Any) -> Optional[Dict[str, Any]]:
+    if isinstance(item, dict):
+        if "read_only" in item and item["read_only"] is not True:
+            return None
+        uri = str(item.get("uri") or item.get("app_uri") or "").strip()
+        if not uri:
+            return None
+        out = dict(item)
+        out["uri"] = uri
+        if "html_path" not in out and "html_bundle_path" in out:
+            out["html_path"] = out["html_bundle_path"]
+        if "name" not in out and "title" in out:
+            out["name"] = out["title"]
+        return out
+    if hasattr(item, "app_uri") and hasattr(item, "html_bundle_path"):
+        if getattr(item, "read_only", False) is not True:
+            return None
+        uri = str(getattr(item, "app_uri", "") or "").strip()
+        if not uri:
+            return None
+        return {
+            "uri": uri,
+            "name": str(getattr(item, "title", "") or "").strip(),
+            "html_path": getattr(item, "html_bundle_path", None),
+            "description": str(getattr(item, "description", "") or "").strip(),
+            "mime_type": str(getattr(item, "mime_type", MCP_APP_MIME_TYPE) or MCP_APP_MIME_TYPE),
+            "read_only": True,
+            "plugin": "plugin",
+        }
+    return None
 
 
 def _collect_plugin_apps_raw() -> List[Dict[str, Any]]:
@@ -173,11 +310,8 @@ def _collect_plugin_apps_raw() -> List[Dict[str, Any]]:
         collected = collector()
     except Exception:
         return []
-    if isinstance(collected, dict):
-        return [v for v in collected.values() if isinstance(v, dict)]
-    if isinstance(collected, list):
-        return [v for v in collected if isinstance(v, dict)]
-    return []
+    raw_items: Sequence[Any] = list(collected.values()) if isinstance(collected, dict) else (collected if isinstance(collected, list) else [])
+    return [norm for item in raw_items if (norm := _normalize_plugin_app_entry(item)) is not None]
 
 
 def _format_descriptor(app_id: str, uri: str, name: str, description: str, *, source: str = "builtin") -> Dict[str, Any]:
@@ -217,6 +351,13 @@ def list_builtin_mcp_apps() -> List[Dict[str, Any]]:
     return apps
 
 
+def _is_safe_plugin_html_path(raw_path: Any) -> Optional[Path]:
+    from karius_academic_system.core.plugins import _resolve_valid_html_bundle
+
+    candidate = raw_path if isinstance(raw_path, Path) else Path(str(raw_path))
+    return _resolve_valid_html_bundle(candidate)
+
+
 def _resolve_plugin_app_html(entry: Dict[str, Any]) -> Optional[str]:
     if isinstance(entry.get("html"), str) and entry["html"].strip():
         return entry["html"]
@@ -226,11 +367,11 @@ def _resolve_plugin_app_html(entry: Dict[str, Any]) -> Optional[str]:
     if callable(renderer):
         rendered = renderer()
         return str(rendered) if isinstance(rendered, str) else None
-    html_path = entry.get("html_path")
+    html_path = entry.get("html_path") or entry.get("html_bundle_path")
     if html_path:
-        path = Path(str(html_path))
-        if path.is_file():
-            return path.read_text(encoding="utf-8")
+        safe_path = _is_safe_plugin_html_path(html_path)
+        if safe_path is not None:
+            return safe_path.read_text(encoding="utf-8")
     return None
 
 
@@ -257,8 +398,18 @@ def _build_resource_payload(uri: str, html: str, *, require_wcag: bool = True) -
 
 
 def read_mcp_app_resource(uri: str) -> Optional[Dict[str, Any]]:
-    """Read and audit a built-in or plugin `ui://` MCP App HTML resource."""
+    """Read and audit a built-in or plugin `ui://` MCP App HTML resource (plus `sidecar_bridge.js`)."""
     clean_uri = str(uri or "").strip()
+    if clean_uri == SIDECAR_BRIDGE_URI:
+        js_file = _APPS_DIR / "sidecar_bridge.js"
+        if not js_file.is_file():
+            return None
+        return {
+            "uri": SIDECAR_BRIDGE_URI,
+            "mimeType": "text/javascript",
+            "text": js_file.read_text(encoding="utf-8"),
+            "_meta": {"ui": {"resourceUri": SIDECAR_BRIDGE_URI, "readOnly": True}},
+        }
     if clean_uri in _BUILTIN_BY_URI:
         _app_id, fname, canonical_uri, _name, _desc = _BUILTIN_BY_URI[clean_uri]
         html_file = _APPS_DIR / fname
@@ -322,6 +473,7 @@ __all__ = [
     "MCP_APP_CSP_HEADER",
     "MCP_APP_MIME_TYPE",
     "REQUIRED_CSP_DIRECTIVES",
+    "SIDECAR_BRIDGE_URI",
     "audit_mcp_app_html",
     "build_mcp_app_tool_result",
     "list_builtin_mcp_apps",

@@ -1,4 +1,4 @@
-"""Bộ Xây dựng Tài liệu Đa định dạng từ `CanonicalDocument` (Lõi: Word, PDF, Markdown, HTML, SRT/VTT, JSON, Second Brain; Mở rộng qua `kas-plugin-publishers`: PowerPoint, EPUB 3, LaTeX)."""
+"""Bộ Xây dựng Tài liệu Đa định dạng từ `CanonicalDocument` (Lõi: Word, PDF, Markdown, HTML, SRT/VTT, JSON, Second Brain; Mở rộng qua `kas-plugin-publishers`: PowerPoint, EPUB 3, LaTeX, ODT)."""
 
 from __future__ import annotations
 
@@ -15,13 +15,14 @@ from karius_academic_system.studio.core.ir import CanonicalDocument
 _PUBLISHERS_INSTALL_HINT = "pip install -e plugins/kas-plugin-publishers"
 
 CORE_EXPORT_FORMATS = ("docx", "pdf", "md", "html", "srt", "vtt", "json", "second_brain")
-EXTENDED_EXPORT_FORMATS = ("pptx", "epub", "tex")
+EXTENDED_EXPORT_FORMATS = ("pptx", "epub", "tex", "odt")
 SUPPORTED_EXPORT_FORMATS = (
     "docx",
     "pdf",
     "pptx",
     "epub",
     "tex",
+    "odt",
     "md",
     "html",
     "srt",
@@ -59,13 +60,14 @@ def _require_publisher_fn(submod: str, fn_name: str, fmt_label: str) -> Callable
 
 
 def get_optional_publisher_verifier(fmt: str) -> Optional[Callable[[Path], Dict[str, Any]]]:
-    """Trả về hàm kiểm định cấu trúc cho `.pptx`/`.epub`/`.tex` nếu `kas-plugin-publishers` đã được cài đặt."""
+    """Trả về hàm kiểm định cấu trúc cho `.pptx`/`.epub`/`.tex`/`.odt` nếu `kas-plugin-publishers` đã được cài đặt."""
     norm = fmt.lower().lstrip(".")
     mapping = {
         "pptx": ("pptx_builder", "verify_pptx"),
         "epub": ("epub_builder", "verify_epub"),
         "tex": ("latex_builder", "verify_latex"),
         "latex": ("latex_builder", "verify_latex"),
+        "odt": ("odt_builder", "verify_odt"),
     }
     entry = mapping.get(norm)
     if entry is None:
@@ -105,6 +107,47 @@ def verify_latex(path: Path) -> Dict[str, Any]:
     return dict(fn(path))
 
 
+def build_odt(doc: CanonicalDocument, output_path: Path, **kwargs: Any) -> Path:
+    fn = _require_publisher_fn("odt_builder", "build_odt", "odt")
+    return Path(fn(doc, output_path, **kwargs))
+
+
+def verify_odt(path: Path) -> Dict[str, Any]:
+    fn = _require_publisher_fn("odt_builder", "verify_odt", "odt")
+    return dict(fn(path))
+
+
+def _export_plugin_document(
+    doc: CanonicalDocument, out: Path, target_fmt: str, options: Dict[str, Any]
+) -> Optional[Path]:
+    if target_fmt == "pptx":
+        return build_pptx(
+            doc,
+            out,
+            theme=str(options.get("theme", "academic_navy")),
+            max_bullets_per_slide=int(options.get("max_bullets_per_slide", 5)),
+        )
+    if target_fmt == "epub":
+        return build_epub(
+            doc,
+            out,
+            include_cover=bool(options.get("include_cover", True)),
+            citations=options.get("citations"),
+        )
+    if target_fmt in {"tex", "latex"}:
+        return build_latex(
+            doc,
+            out,
+            template=str(options.get("latex_template", options.get("template", "article_vn"))),
+            include_cover=bool(options.get("include_cover", True)),
+            include_toc=bool(options.get("include_toc", True)),
+            citations=options.get("citations"),
+        )
+    if target_fmt == "odt":
+        return build_odt(doc, out, citations=options.get("citations"))
+    return None
+
+
 def export_document(
     doc: CanonicalDocument,
     output_path: Path,
@@ -112,13 +155,15 @@ def export_document(
     fmt: str = "auto",
     **options: Any,
 ) -> Path:
-    """Xuất `CanonicalDocument` sang định dạng đích (lõi: `docx`, `pdf`, `md`, `html`, `srt`, `vtt`, `json`, `second_brain`; plugin: `pptx`, `epub`, `tex`)."""
+    """Xuất `CanonicalDocument` sang định dạng đích (lõi: `docx`, `pdf`, `md`, `html`, `srt`, `vtt`, `json`, `second_brain`; plugin: `pptx`, `epub`, `tex`, `odt`)."""
     out = Path(output_path)
     target_fmt = fmt.lower().lstrip(".")
     if target_fmt == "auto":
         ext = out.suffix.lower().lstrip(".")
         target_fmt = "md" if ext == "markdown" else ("tex" if ext == "latex" else (ext or "docx"))
 
+    if (plugin_out := _export_plugin_document(doc, out, target_fmt, options)) is not None:
+        return plugin_out
     if target_fmt == "docx":
         return build_docx(
             doc,
@@ -142,29 +187,6 @@ def export_document(
             header_text=str(options.get("header_text", "")),
             footer_text=str(options.get("footer_text", "")),
             watermark=str(options.get("watermark", "")),
-            citations=options.get("citations"),
-        )
-    if target_fmt == "pptx":
-        return build_pptx(
-            doc,
-            out,
-            theme=str(options.get("theme", "academic_navy")),
-            max_bullets_per_slide=int(options.get("max_bullets_per_slide", 5)),
-        )
-    if target_fmt == "epub":
-        return build_epub(
-            doc,
-            out,
-            include_cover=bool(options.get("include_cover", True)),
-            citations=options.get("citations"),
-        )
-    if target_fmt in {"tex", "latex"}:
-        return build_latex(
-            doc,
-            out,
-            template=str(options.get("latex_template", options.get("template", "article_vn"))),
-            include_cover=bool(options.get("include_cover", True)),
-            include_toc=bool(options.get("include_toc", True)),
             citations=options.get("citations"),
         )
     if target_fmt in {"md", "markdown"}:
@@ -207,6 +229,7 @@ __all__ = [
     "build_html",
     "build_latex",
     "build_markdown",
+    "build_odt",
     "build_pdf",
     "build_pptx",
     "build_searchable_pdf",
@@ -217,6 +240,7 @@ __all__ = [
     "verify_docx",
     "verify_epub",
     "verify_latex",
+    "verify_odt",
     "verify_pdf",
     "verify_pptx",
 ]

@@ -215,7 +215,26 @@ def run_hard_blockers(repo_root: Path, *, quick: bool = False) -> Tuple[Dict[str
         if np_stat.get("status") == "ok":
             p95_10k = float(np_stat.get("p95_ms") or p95_10k)
     metrics["rag_10k_numpy_p95_ms"] = round(p95_10k, 3)
-    blockers["rag_scale_bench"] = {"passed": rc == 0 and bool(rag_json.get("ok")), "duration_ms": ms, "mrr10": metrics["rag_vi_combined_mrr10"]}
+
+    evo_script = repo_root / "benchmarks" / "evo_memory_bench.py"
+    evo_ok = True
+    evo_ms = 0.0
+    if evo_script.is_file():
+        rc_evo, out_evo, _, evo_ms = _run_cmd([py, str(evo_script)], cwd=repo_root, env_extra=py_env)
+        evo_json = _extract_last_json(out_evo)
+        evo_summary = evo_json.get("summary") or {}
+        evo_ok = (rc_evo == 0) and bool(evo_json.get("passed"))
+        metrics["evo_memory_passed"] = evo_ok
+        metrics["evo_regret_reduction_rate"] = float(evo_summary.get("regret_reduction_rate") or 0.0)
+        metrics["evo_poisoning_resilience"] = float(evo_summary.get("poisoning_resilience") or 0.0)
+        metrics["evo_merkle_diff_10k_ms"] = float(evo_summary.get("merkle_diff_10k_ms") or 0.0)
+
+    blockers["rag_scale_bench"] = {
+        "passed": rc == 0 and bool(rag_json.get("ok")) and evo_ok,
+        "duration_ms": round(ms + evo_ms, 2),
+        "mrr10": metrics["rag_vi_combined_mrr10"],
+        "evo_memory_passed": evo_ok,
+    }
 
     emoji_ok, emoji_hits = check_zero_emoji(repo_root)
     if quick:
@@ -331,7 +350,10 @@ def compute_rqi_scorecard(
     has_preflight = (root / "src" / "karius_academic_system" / "studio" / "core" / "preflight.py").is_file()
     ai_proto = (30.0 if 0 < mcp_tools <= 60 else 15.0) + (30.0 if 0 < mcp_bytes <= 3500 else 15.0) + (20.0 if has_finops else 0.0) + (20.0 if has_preflight else 0.0)
 
-    has_schema = (root / "src" / "karius_academic_system" / "store" / "schema_v1.py").is_file()
+    has_schema = (
+        (root / "src" / "karius_academic_system" / "store" / "schema_v2.py").is_file()
+        or (root / "src" / "karius_academic_system" / "store" / "schema_v1.py").is_file()
+    )
     has_exp = (root / "src" / "karius_academic_system" / "ops" / "experience_store.py").is_file()
     resil = (60.0 if test_ok else 0.0) + (20.0 if has_schema else 0.0) + (20.0 if has_exp else 0.0)
 

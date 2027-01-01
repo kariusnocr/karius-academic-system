@@ -190,7 +190,7 @@ def _make_packet_item(
     locks_store[block_id] = {"formulas": f_map, "locks": l_map}
     return {
         "block_id": block_id, "kind": kind, "block_type": block_type, "source_text": raw_text, "locked_text": locked,
-        "glossary_hints": glossary.matched_terms(raw_text) if glossary else {},
+        "glossary_hints": glossary.matched_terms(locked) if glossary else {},
         "formula_tokens": list(f_map.keys()), "lock_tokens": list(l_map.keys()), "translated_text": "",
     }
 
@@ -330,15 +330,21 @@ def apply_translated_packet(
             continue
         lk = locks_store.get(bid) or {}
         f_map, l_map = lk.get("formulas") or {}, lk.get("locks") or {}
-        if not f_map and not l_map and src_text:
+        locked_src = str(item.get("locked_text") or "")
+        if not locked_src and src_text:
+            locked_src, fb_f, fb_l = lock_translatable_text(src_text)
+            if not f_map and not l_map:
+                f_map, l_map = fb_f, fb_l
+        elif not f_map and not l_map and src_text:
             _, f_map, l_map = lock_translatable_text(src_text)
-        unlocked, mf, ml = unlock_translatable_text(tr_raw, f_map, l_map)
+        translated_locked = tr_raw
+        if active_glossary is not None:
+            translated_locked, _ = active_glossary.enforce(locked_src, translated_locked)
+            if active_glossary.matched_terms(locked_src):
+                glossary_scores.append(active_glossary.compliance_rate(locked_src, translated_locked))
+        unlocked, mf, ml = unlock_translatable_text(translated_locked, f_map, l_map)
         missing_f.extend(mf)
         missing_l.extend(ml)
-        if active_glossary is not None:
-            unlocked, _ = active_glossary.enforce(src_text, unlocked)
-            if active_glossary.matched_terms(src_text):
-                glossary_scores.append(active_glossary.compliance_rate(src_text, unlocked))
         restored_map[bid] = unlocked
 
     trans_blocks = [_reconstruct_translated_block(b, i, restored_map, target_lang) for i, b in enumerate(doc.blocks)]
@@ -396,6 +402,15 @@ def _prefill_packet_from_tm(
     return hits, misses, prev_pairs
 
 
+def _locks_intact(item: Mapping[str, Any], translated: str) -> bool:
+    """Return True iff `translated` is non-empty and preserves every formula and structural lock token."""
+    if not translated.strip():
+        return False
+    return all(tok in translated for tok in (item.get("formula_tokens") or ())) and all(
+        tok in translated for tok in (item.get("lock_tokens") or ())
+    )
+
+
 def _translate_items_with_backend(
     packet: Dict[str, Any], backend: TranslationBackend, conn: Optional[sqlite3.Connection], *,
     source_lang: str, target_lang: str, glossary: Optional[AcademicGlossary], glossary_hash: str,
@@ -419,7 +434,7 @@ def _translate_items_with_backend(
         else:
             translated = backend.translate_text(item["locked_text"], source_lang=source_lang, target_lang=target_lang, glossary_hints=merged_hints)
         item["translated_text"] = translated
-        if conn is not None and translated.strip():
+        if conn is not None and _locks_intact(item, translated):
             upsert_translation(conn, item["locked_text"], translated, source_lang, target_lang, glossary_hash, engine=eng_name, verified=verify_tm)
         prev_pairs.append((item["source_text"], translated))
     return tm_hits, tm_misses, len(carried_keys)
@@ -444,7 +459,7 @@ def _try_sampling_with_tm(
             if item["block_id"] in tr_map:
                 translated = tr_map[item["block_id"]]
                 item["translated_text"] = translated
-                if conn is not None and translated.strip():
+                if conn is not None and _locks_intact(item, translated):
                     upsert_translation(conn, item["locked_text"], translated, source_lang, target_lang, glossary_hash, engine="mcp_sampling", verified=verify_tm)
     out_doc, qa = apply_translated_packet(doc, packet, mode=mode, glossary=glossary)
     if formula_issues := _run_formula_qa_on_document(out_doc):

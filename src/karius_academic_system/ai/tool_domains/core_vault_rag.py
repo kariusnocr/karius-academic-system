@@ -314,7 +314,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_vault_browse",
         "description": "Duyệt thư mục SQLite-first giàu siêu dữ liệu và lọc đa chiều thuần SQL (zero 1,000-row cap) theo thư mục, loại tệp, thẻ, ngôn ngữ, công thức, bộ sưu tập & trạng thái đọc.",
-        "annotations": _ann("Duyệt kho & tìm kiếm đa chiều thuần SQL", read_only=True),
+        "annotations": _ann("Duyệt kho & tìm kiếm đa chiều thuần SQL", read_only=False, destructive=False, idempotent=True),
         "inputSchema": {
             "type": "object",
             "properties": {

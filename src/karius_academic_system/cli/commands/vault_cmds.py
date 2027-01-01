@@ -16,6 +16,19 @@ from karius_academic_system.core.local_fs import LocalFSBackend
 from karius_academic_system.core.vaults import bootstrap_vault_structure
 
 
+def _open_new_vault_db(ctx: VaultContext) -> Any:
+    """Open a fresh vault DB on clean `schema_v2` when supported, falling back safely."""
+    ctx.data_dir.mkdir(parents=True, exist_ok=True)
+    ctx.db_path.parent.mkdir(parents=True, exist_ok=True)
+    from karius_academic_system.store.sqlite_store import StorageDB
+
+    db_cls: Any = StorageDB
+    try:
+        return db_cls(ctx.db_path, use_schema_v2=True)
+    except TypeError:
+        return ctx.ensure_db()
+
+
 def _vault_init(args: argparse.Namespace) -> int:
     target = Path(args.path or ".").expanduser().resolve()
     reg = sc.get_vault_registry()
@@ -35,7 +48,7 @@ def _vault_init(args: argparse.Namespace) -> int:
         sc.activate_vault(vc.slug, persist=True)
     ctx = VaultContext.from_vault(vc)
     scan_summary: Dict[str, Any] = {"skipped": bool(args.no_scan), "folders": 0, "items": 0}
-    with ctx.ensure_db() as db:
+    with _open_new_vault_db(ctx) as db:
         if not args.no_scan:
             from karius_academic_system.ops.indexer import crawl
 
@@ -403,6 +416,15 @@ def _db_search(db: Any, args: argparse.Namespace) -> int:
 
 
 def cmd_db(argv: List[str]) -> int:
+    if argv and argv[0] == "snapshot":
+        from karius_academic_system.cli.commands.system_cmds import cmd_db_snapshot
+
+        return cmd_db_snapshot(argv[1:], prog="kas db snapshot")
+    if argv and argv[0] == "restore":
+        from karius_academic_system.cli.commands.system_cmds import cmd_db_restore
+
+        return cmd_db_restore(argv[1:], prog="kas db restore")
+
     ap = argparse.ArgumentParser(prog="kas db", description="Quản lý cơ sở dữ liệu SQLite (WAL + FTS5) của kho đang chọn.")
     sub = ap.add_subparsers(dest="action", required=True)
     sub.add_parser("sync", help="Đồng bộ storage_index.json vào SQLite (kas.db)")
@@ -417,6 +439,8 @@ def cmd_db(argv: List[str]) -> int:
     p_m = sub.add_parser("maintain", help="Dọn dẹp bản ghi mồ côi, chạy PRAGMA optimize và tùy chọn VACUUM")
     p_m.add_argument("--vacuum", action="store_true", help="Thu gọn dung lượng tệp SQLite bằng VACUUM")
     p_m.add_argument("--json", action="store_true", dest="as_json")
+    sub.add_parser("snapshot", help="Tạo bản chụp SQLite trực tuyến kèm SHA-256")
+    sub.add_parser("restore", help="Khôi phục SQLite từ bản chụp sau khi xác minh SHA-256")
     args = ap.parse_args(argv)
 
     with VaultContext.active().open_db() as db:

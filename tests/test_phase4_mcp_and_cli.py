@@ -464,11 +464,15 @@ def test_mcp_experience_manage_readonly_protection_and_lessons_resource(
     assert sr_res["ok"] is True
     assert sr_res["count"] >= 1
 
+    from karius_academic_system.core.settings import AppSettings, load_app_settings, save_app_settings
+
     remote_dir = tmp_path / "remote_exp"
     remote_dir.mkdir()
+    cur_st = load_app_settings()
+    save_app_settings(AppSettings.from_dict({**cur_st.to_dict(), "experience": {**cur_st.experience.to_dict(), "remote_target": str(remote_dir)}}))
     dry_sync = _rpc_call(
         "tools/call",
-        {"name": "kas_experience_manage", "arguments": {"action": "sync", "remote_uri": str(remote_dir), "dry_run": True}},
+        {"name": "kas_experience_manage", "arguments": {"action": "sync", "dry_run": True}},
         policy="read_only",
     )["result"]["structuredContent"]
     assert dry_sync["ok"] is True

@@ -18,6 +18,7 @@ from karius_academic_system.studio.builders.docx_elements import (
     W_NS,
     DocxTheme,
     _equation_block_xml,
+    _extract_block_eq_meta,
     _hybrid_toc_xml,
     _inline_image_xml,
     _page_break_xml,
@@ -29,6 +30,7 @@ from karius_academic_system.studio.builders.docx_elements import (
     _table_xml,
     _text_para,
 )
+from karius_academic_system.studio.core.formulas import sanitize_bookmark_name
 from karius_academic_system.studio.core.ir import (
     BlockType,
     CanonicalDocument,
@@ -53,6 +55,26 @@ class _DocxBuildState:
     first_h1: bool = False
     fig_counter: int = 0
     tbl_counter: int = 0
+    eq_counter: int = 0
+    bookmark_id_counter: int = 1000
+    used_bookmark_names: set[str] = field(default_factory=set)
+
+    def next_equation_ids(self, raw_label: str, raw_num: str) -> Tuple[str, Optional[int], Optional[str]]:
+        eq_num = raw_num
+        if raw_label or eq_num:
+            self.eq_counter += 1
+            if not eq_num:
+                eq_num = f"({self.eq_counter})"
+        if not eq_num and not raw_label:
+            return "", None, None
+        base_bm = sanitize_bookmark_name(raw_label or f"eq_{eq_num.strip('()')}")
+        bm_name, suffix = base_bm, 2
+        while bm_name.lower() in self.used_bookmark_names:
+            tag = f"_{suffix}"
+            bm_name, suffix = f"{base_bm[: 40 - len(tag)]}{tag}", suffix + 1
+        self.used_bookmark_names.add(bm_name.lower())
+        self.bookmark_id_counter += 1
+        return eq_num, self.bookmark_id_counter, bm_name
 
     def register_media(self, asset: MediaAsset) -> Optional[Tuple[str, int, float, float]]:
         img_p = Path(asset.image_path)
@@ -106,7 +128,13 @@ def _render_heading_block(blk: DocBlock, state: _DocxBuildState) -> str:
 def _render_special_block(blk: DocBlock, state: _DocxBuildState) -> Optional[str]:
     bt, t = blk.block_type, state.theme
     if bt == BlockType.EQUATION:
-        return _equation_block_xml(blk, t)
+        fd = blk.formula_data
+        raw_latex = (fd.latex if fd and fd.latex else blk.text or (fd.raw if fd else "")).strip()
+        _, eq_num_raw, eq_label = _extract_block_eq_meta(blk, raw_latex, default_num=False)
+        eq_num, bm_id, bm_name = state.next_equation_ids(eq_label, eq_num_raw)
+        return _equation_block_xml(
+            blk, t, bookmark_id=bm_id, bookmark_name=bm_name, equation_number=eq_num or None
+        )
     if bt == BlockType.CODE:
         return "".join(
             _para_xml(

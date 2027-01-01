@@ -31,7 +31,7 @@ _SECRET_REPLACEMENT_RULES: Tuple[Tuple[Pattern[str], str], ...] = (
     (_PEM_PRIVATE_KEY_RE, "[REDACTED_PRIVATE_KEY]"),
     # Authorization headers (Bearer / Basic)
     (re.compile(r"(?i)(authorization[ \t]*[:=][ \t]*(?:bearer|basic)[ \t]+)(?!\[REDACTED)[^\s\"'`]+"), r"\1[REDACTED]"),
-    (re.compile(r"\b((?:Bearer|Basic)[ \t]+)(?!\[REDACTED)[A-Za-z0-9_\-\.=+/]{16,}\b"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)\b((?:Bearer|Basic)[ \t]+)(?!\[REDACTED)[A-Za-z0-9_\-\.=+/]{16,}(?![A-Za-z0-9_\-\.=+/])"), r"\1[REDACTED]"),
     # Query-string secrets and tokens
     (
         re.compile(

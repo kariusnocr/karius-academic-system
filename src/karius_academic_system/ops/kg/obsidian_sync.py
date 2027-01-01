@@ -193,6 +193,21 @@ class KGObsidianSyncMixin:
             note_edges += self.sync_note_links(str(nr["note_id"]), maps=maps)
         return {"ok": True, "notes_indexed": len(all_notes), "imported_vault_md": imported_md, "note_edges": note_edges, "annotation_edges": self.sync_annotation_links(maps=maps)}
 
+    @staticmethod
+    def _safe_export_subdir(root: Path, folder_path: str) -> Path:
+        raw = str(folder_path or "").replace("\\", "/").strip().strip("/")
+        if not raw:
+            return root
+        if "\x00" in raw:
+            raise ValueError(f"Unsafe folder_path rejected during Obsidian export: {folder_path!r}")
+        parts = [seg.strip() for seg in raw.split("/") if seg.strip() and seg.strip() != "."]
+        if any(seg == ".." or ":" in seg for seg in parts):
+            raise ValueError(f"Path traversal in folder_path rejected during Obsidian export: {folder_path!r}")
+        target_dir = (root.joinpath(*parts) if parts else root).resolve()
+        if not target_dir.is_relative_to(root):
+            raise ValueError(f"Resolved export directory escapes Obsidian root: {folder_path!r}")
+        return target_dir
+
     def export_obsidian_vault(self, out_dir: Path, *, include_doc_digests: bool = True) -> Dict[str, Any]:
         """Xuất toàn bộ Second Brain KAS (ghi chú + frontmatter + backlinks + đồ thị JSON) sang thư mục Obsidian Vault."""
         from karius_academic_system.ops.reader_notes import _safe_md_filename, export_document_annotations_markdown
@@ -202,10 +217,12 @@ class KGObsidianSyncMixin:
         written: List[str] = []
         for n in self.list_notes(limit=1000):
             full = self.get_note(n["note_id"]) or n
-            sub = str(full.get("folder_path") or "").strip("/")
-            target_dir = (root / sub) if sub else root
+            target_dir = self._safe_export_subdir(root, str(full.get("folder_path") or ""))
+            p = (target_dir / _safe_md_filename(full["title"])).resolve()
+            if not p.is_relative_to(root):
+                raise ValueError(f"Resolved note export path escapes Obsidian root: {p}")
             target_dir.mkdir(parents=True, exist_ok=True)
-            p, raw_body = target_dir / _safe_md_filename(full["title"]), str(full.get("body_md") or "").strip()
+            raw_body = str(full.get("body_md") or "").strip()
             if not _kgp._FRONTMATTER_RE.match(raw_body):
                 fm_lines = ["---", f'note_id: "{full["note_id"]}"', f'type: "{full.get("note_type", "permanent")}"']
                 fm_lines.extend(line for cond, line in ((full.get("doc_uid"), f'doc_uid: "{full.get("doc_uid")}"'), (full.get("aliases"), "aliases: [" + ", ".join(f'"{a}"' for a in (full.get("aliases") or [])) + "]"), (full.get("tags"), "tags: [" + ", ".join(full.get("tags") or []) + "]")) if cond)

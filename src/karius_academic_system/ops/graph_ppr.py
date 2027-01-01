@@ -34,7 +34,7 @@ RELATION_PPR_WEIGHTS: Dict[str, float] = KG_RELATION_WEIGHTS
 
 @dataclass
 class CachedGraphSnapshot:
-    signature: Tuple[int, str, int, int, str, int, int, str]
+    signature: Tuple[int, str, int, int, str, int, str, int, str]
     node_map: Dict[str, Dict[str, Any]]
     adj: Dict[str, List[Tuple[str, Dict[str, Any]]]]
 
@@ -43,13 +43,13 @@ _CACHE_LOCK = threading.RLock()
 _GRAPH_CACHE: Dict[str, CachedGraphSnapshot] = {}
 
 
-def _db_signature(db: StorageDB) -> Tuple[int, str, int, int, str, int, int, str]:
+def _db_signature(db: StorageDB) -> Tuple[int, str, int, int, str, int, str, int, str]:
     with db._lock:
         n_row = db._conn.execute("SELECT COUNT(*), COALESCE(MAX(updated_at), '') FROM notes").fetchone()
         l_row = db._conn.execute(
             "SELECT COUNT(*), COALESCE(MAX(link_id), 0), COALESCE(MAX(updated_at), '') FROM knowledge_links"
         ).fetchone()
-        d_row = db._conn.execute("SELECT COUNT(*) FROM documents").fetchone()
+        d_row = db._conn.execute("SELECT COUNT(*), COALESCE(MAX(updated_at), '') FROM documents").fetchone()
         a_row = db._conn.execute("SELECT COUNT(*), COALESCE(MAX(updated_at), '') FROM annotations").fetchone()
     return (
         int(n_row[0] or 0),
@@ -58,6 +58,7 @@ def _db_signature(db: StorageDB) -> Tuple[int, str, int, int, str, int, int, str
         int(l_row[1] or 0),
         str(l_row[2] or ""),
         int(d_row[0] or 0),
+        str(d_row[1] or ""),
         int(a_row[0] or 0),
         str(a_row[1] or ""),
     )
@@ -160,7 +161,7 @@ def _populate_adjacency(
 
 def get_incremental_graph_cache(db: StorageDB) -> CachedGraphSnapshot:
     """Lấy ảnh chụp danh sách kề toàn kho (không cắt ngưỡng 600 nút) có kiểm chứng chữ ký cập nhật SQLite."""
-    cache_key = str(db.path.resolve())
+    cache_key = f":memory:{id(db._conn)}" if str(db.path) == ":memory:" else str(db.path.resolve())
     sig = _db_signature(db)
     with _CACHE_LOCK:
         cached = _GRAPH_CACHE.get(cache_key)

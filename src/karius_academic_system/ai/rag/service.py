@@ -6,6 +6,7 @@ import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from karius_academic_system.ai.rag.chunker import infer_source_kind
 from karius_academic_system.ai.rag.embedder import (
     LOCAL_EMBED_MODEL,
     _average_vectors,
@@ -16,12 +17,16 @@ from karius_academic_system.ai.rag.embedder import (
 )
 from karius_academic_system.ai.rag.fusion import (
     DEFAULT_RRF_K,
+    fuse_hipporag_multi_hop,
     fuse_stage1_candidates,
     resolve_filter_scope,
     retrieve_vector_channel,
 )
 from karius_academic_system.ai.rag.lexical import _bm25_chunk_ranking, _nfc_diacritic_ranks
 from karius_academic_system.ai.rag.reranker import late_interaction_rerank, rerank_hits
+from karius_academic_system.ops.graph_ppr import two_tier_hipporag_ppr
+from karius_academic_system.ops.kg.triples import recognition_memory_filter
+from karius_academic_system.store.kg_triples_repo import load_hipporag_graph_edges
 from karius_academic_system.store.sqlite_store import StorageDB
 
 
@@ -55,37 +60,103 @@ def _normalize_ppr_doc_scores(raw: Any) -> Dict[str, float]:
     return out
 
 
-def _query_two_tier_hipporag(handle: StorageDB, query: str) -> Optional[Dict[str, float]]:
-    """Lazy-import `two_tier_hipporag_ppr` if present (no circular/hard dependency on Wave 1A)."""
-    import importlib
+def _build_hipporag_seeds(
+    handle: StorageDB,
+    query: str,
+    pool: Sequence[Dict[str, Any]],
+) -> Tuple[Dict[str, float], Dict[str, float]]:
+    """Build passage and entity seed weights for HippoRAG 2 two-tier PPR."""
+    seed_doc_weights: Dict[str, float] = {}
+    for item in pool[:10]:
+        uid = str(item.get("doc_uid") or "").strip()
+        if uid:
+            w = max(0.05, float(item.get("rrf_score") or 0.0), float(item.get("cosine") or 0.0))
+            seed_doc_weights[uid] = max(seed_doc_weights.get(uid, 0.0), w)
 
-    fn: Any = None
-    for mod_name in (
-        "karius_academic_system.ops.graph_ppr",
-        "karius_academic_system.ops.kg.hipporag",
-        "karius_academic_system.ops.kg.algorithms",
-    ):
-        try:
-            mod = importlib.import_module(mod_name)
-            cand = getattr(mod, "two_tier_hipporag_ppr", None)
-            if callable(cand):
-                fn = cand
-                break
-        except Exception:
-            continue
-    if fn is None:
+    all_triples, _ = load_hipporag_graph_edges(handle, min_syn_sim=0.82)
+    kept_triples = recognition_memory_filter(query, all_triples, top_k=12) if all_triples else []
+    seed_entity_weights: Dict[str, float] = {}
+    for kt in kept_triples:
+        rec_sc = max(0.05, float(kt.get("recognition_score") or kt.get("confidence") or 0.5))
+        head = str(kt.get("head_entity") or "").strip()
+        tail = str(kt.get("tail_entity") or "").strip()
+        if head:
+            seed_entity_weights[head] = max(seed_entity_weights.get(head, 0.0), rec_sc)
+        if tail:
+            seed_entity_weights[tail] = max(seed_entity_weights.get(tail, 0.0), rec_sc * 0.85)
+    return seed_doc_weights, seed_entity_weights
+
+
+def _query_two_tier_hipporag(
+    handle: StorageDB,
+    query: str,
+    pool: Sequence[Dict[str, Any]] = (),
+) -> Optional[Dict[str, float]]:
+    """Invoke `two_tier_hipporag_ppr` with passage + recognition-memory entity seed weights."""
+    try:
+        seed_docs, seed_entities = _build_hipporag_seeds(handle, query, pool)
+        if not seed_docs and not seed_entities:
+            return {}
+        raw = two_tier_hipporag_ppr(
+            handle,
+            seed_doc_weights=seed_docs,
+            seed_entity_weights=seed_entities,
+        )
+        return _normalize_ppr_doc_scores(raw)
+    except Exception:
         return None
-    for call_args, call_kwargs in (
-        ((handle, query), {}),
-        ((), {"db": handle, "query": query}),
-    ):
-        try:
-            return _normalize_ppr_doc_scores(fn(*call_args, **call_kwargs))
-        except TypeError:
+
+
+def _filter_triple_ppr_scores(
+    handle: StorageDB,
+    scores: Dict[str, float],
+    *,
+    effective_ids: Optional[Sequence[str]],
+    excluded_ids: set[str],
+    branch: Optional[str],
+    norm_source_kinds: set[str],
+) -> Dict[str, float]:
+    """Enforce active search filters (`effective_ids`, `excluded_ids`, `branch`, `source_kinds`) on PPR candidates."""
+    if not scores or (effective_ids is None and not excluded_ids and not branch and not norm_source_kinds):
+        return dict(scores)
+    eff_set = set(effective_ids) if effective_ids is not None else None
+    prefix = (branch.rstrip("/") + "/") if branch else ""
+    uids = list(scores.keys())
+    meta_by_uid: Dict[str, Tuple[str, str, str, str]] = {}
+    with handle._lock:
+        for i in range(0, len(uids), 400):
+            chunk = uids[i : i + 400]
+            ph = ",".join("?" for _ in chunk)
+            rows = handle._conn.execute(
+                "SELECT d.doc_uid, d.item_id, COALESCE(i.name, d.doc_uid) AS name, "
+                "COALESCE(i.parent_path, '') AS parent_path, COALESCE(i.mime_type, '') AS mime_type "
+                f"FROM documents d LEFT JOIN items i ON i.id = d.item_id WHERE d.doc_uid IN ({ph})",
+                chunk,
+            ).fetchall()
+            for r in rows:
+                meta_by_uid[str(r["doc_uid"])] = (
+                    str(r["item_id"] or ""),
+                    str(r["name"] or ""),
+                    str(r["parent_path"] or ""),
+                    str(r["mime_type"] or ""),
+                )
+
+    kept: Dict[str, float] = {}
+    for uid, sc in scores.items():
+        meta = meta_by_uid.get(uid)
+        if meta is None:
             continue
-        except Exception:
-            return None
-    return None
+        iid, name, ppath, mime_t = meta
+        if eff_set is not None and iid not in eff_set and uid not in eff_set:
+            continue
+        if excluded_ids and (iid in excluded_ids or uid in excluded_ids):
+            continue
+        if branch and ppath != branch and not ppath.startswith(prefix):
+            continue
+        if norm_source_kinds and infer_source_kind(name, mime_t, is_media_segment=False) not in norm_source_kinds:
+            continue
+        kept[uid] = sc
+    return kept
 
 
 def _fallback_kg_triple_doc_scores(handle: StorageDB, query: str) -> Dict[str, float]:
@@ -133,29 +204,45 @@ def _apply_multi_hop_triples(
     handle: StorageDB,
     query: str,
     pool: List[Dict[str, Any]],
+    *,
+    tokens: Sequence[str] = (),
+    k_val: int = DEFAULT_RRF_K,
+    top_k: int = 30,
+    effective_ids: Optional[Sequence[str]] = None,
+    excluded_ids: Optional[set[str]] = None,
+    branch: Optional[str] = None,
+    norm_source_kinds: Optional[set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], bool]:
-    """Boost stage-1 candidates via `kg_triples` / `two_tier_hipporag_ppr`; no-op if `kg_triples` is empty."""
-    if not pool or not _has_kg_triples(handle):
+    """Run HippoRAG 2 two-tier PPR and fuse multi-hop bridge documents into stage-1 candidates."""
+    if not _has_kg_triples(handle):
         return pool, False
-    scores = _query_two_tier_hipporag(handle, query)
+    scores = _query_two_tier_hipporag(handle, query, pool)
     if scores is None:
         scores = _fallback_kg_triple_doc_scores(handle, query)
-    if not scores:
+    filtered = _filter_triple_ppr_scores(
+        handle,
+        scores,
+        effective_ids=effective_ids,
+        excluded_ids=excluded_ids or set(),
+        branch=branch,
+        norm_source_kinds=norm_source_kinds or set(),
+    )
+    if not filtered:
         return pool, False
-    boosted: List[Dict[str, Any]] = []
+    fused = fuse_hipporag_multi_hop(
+        pool,
+        filtered,
+        handle=handle,
+        tokens=tokens,
+        k_val=k_val,
+        top_k=max(len(pool) + len(filtered), int(top_k)),
+    )
     any_hit = False
-    for raw in pool:
-        item = dict(raw)
-        uid = str(item.get("doc_uid") or "")
-        m_sc = scores.get(uid, 0.0)
-        if m_sc > 0.0:
+    for entry in fused:
+        if entry.get("triple_ppr_score") is not None:
+            entry.setdefault("multi_hop_score", entry["triple_ppr_score"])
             any_hit = True
-            item["multi_hop_score"] = round(m_sc, 6)
-            item["rrf_score"] = round(float(item.get("rrf_score") or 0.0) + min(0.08, 0.04 * m_sc), 6)
-        boosted.append(item)
-    if any_hit:
-        boosted.sort(key=lambda r: (r["rrf_score"], r.get("cosine", 0.0)), reverse=True)
-    return boosted, any_hit
+    return fused, any_hit
 
 
 def _empty_search_response(
@@ -289,8 +376,19 @@ def hybrid_search(
         )
         stage1_pool = fused[: max(lim * 3, 30)]
         multi_hop_applied = False
-        if multi_hop_triples and stage1_pool:
-            stage1_pool, multi_hop_applied = _apply_multi_hop_triples(handle, q, stage1_pool)
+        if multi_hop_triples:
+            stage1_pool, multi_hop_applied = _apply_multi_hop_triples(
+                handle,
+                q,
+                stage1_pool,
+                tokens=tokens,
+                k_val=k_val,
+                top_k=max(lim * 3, 30),
+                effective_ids=effective_ids,
+                excluded_ids=excluded_ids,
+                branch=branch,
+                norm_source_kinds=norm_source_kinds,
+            )
         final_ranked = (
             rerank_hits(q, stage1_pool, db=handle, reranker=reranker, ollama_base_url=base_url or "http://localhost:11434")
             if (rerank and stage1_pool)

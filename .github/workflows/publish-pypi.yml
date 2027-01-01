@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to route (e.g. v1.1.0-rc.1 for TestPyPI, v1.1.0 for PyPI)"
+        description: "Release tag to route (e.g. v2.0.1-rc.1 for TestPyPI, v2.0.1 for PyPI)"
         required: true
-        default: "v1.1.0-rc.1"
+        default: "v2.0.1-rc.1"
 
 permissions:
   contents: read
@@ -52,8 +52,20 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install build wheel twine
 
-      - name: Verify Security Gate & Zero-AGPL/GPL SBOM Before Packaging
+      - name: Verify Security Gate, Tag-Version Parity & Zero-AGPL/GPL SBOM Before Packaging
+        env:
+          RELEASE_TAG: ${{ steps.route.outputs.tag }}
         run: |
+          python3 -c '
+          import os, tomllib
+          from scripts.build_release_assets import normalize_pep440_version
+          tag = os.environ["RELEASE_TAG"]
+          proj_ver = tomllib.loads(open("pyproject.toml", encoding="utf-8").read())["project"]["version"]
+          norm_tag = normalize_pep440_version(tag)
+          norm_proj = normalize_pep440_version(proj_ver)
+          assert norm_tag == norm_proj, f"Tag {tag} ({norm_tag}) != pyproject.toml {proj_ver} ({norm_proj})"
+          print(f"[PASS] Tag {tag} matches pyproject.toml version {proj_ver} (PEP 440: {norm_proj})")
+          '
           python3 scripts/verify_security_gate.py
           python3 scripts/generate_sbom.py --verify-only
 

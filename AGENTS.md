@@ -1,7 +1,7 @@
-# AGENTS.md — Karius Academic System (`KAS v2.0.0`) Governance & Engineering Charter
+# AGENTS.md — Karius Academic System (`KAS v2.0.1`) Governance & Engineering Charter
 
 > **Repository:** `kariusnocr/karius-academic-system`  
-> **Architecture (`ADR-001`..`ADR-010`):** **100% Pure-Python AI-Platform-First Academic Knowledge Platform** — 3 Core Pillars, 4 Read-Only MCP Apps Sidecars (`ui://kas/*`, CSP & WCAG 2.2 AA), Plugin API `v2.2` (`9` hooks including `register_mcp_apps`), Opt-In OAuth 2.1 + PKCE (`S256`) + RFC 9728/8707 Team Gateway, Clean SQLite WAL (`schema_v2.py` with lossless `v1.x -> v2.0` auto-upgrade, `kg_triples`, `kg_entity_synonyms`, `merkle_nodes`, `translation_memory`, `citation_edges`, `web_cache`), Accumulated Experience Vault (`HLC + Merkle-DAG` & OWASP ASI06 Quarantine), MCP `2026-07-28` (`54` Core Tools, `11` Resources, `kas://experience/context`, Sampling/Elicitation/Progressive), HippoRAG 2 + Late-Interaction MaxSim Reranker, Obsidian `.base`/`.canvas` 2-Way Sync, FAIR `RO-Crate 1.1` Export, Zotero 7 EAV Bridge, Scientific Formulas OMML v2, Multilingual IR Translation + TM, 16+ Output Formats, Tiered Web Research (`W0`/`W1`/`W2`), Academic Visuals+, Digitizer SSOT `v2.0.0` (IR `2.0.0`), and 2 Official Plugins (`kas-plugin-cloud-backends`, `kas-plugin-publishers`).  
+> **Architecture (`ADR-001`..`ADR-010`):** **100% Pure-Python AI-Platform-First Academic Knowledge Platform** — 3 Core Pillars, 4 Read-Only MCP Apps Sidecars (`ui://kas/*`, CSP & WCAG 2.2 AA), Plugin API `v2.2` (`9` hooks including `register_mcp_apps`), Opt-In OAuth 2.1 + PKCE (`S256`) + RFC 9728/8707 Team Gateway, Clean SQLite WAL (`schema_v2.py` with lossless `v1.x -> v2.0` auto-upgrade, `kg_triples`, `kg_entity_synonyms`, `merkle_nodes`, `translation_memory`, `citation_edges`, `web_cache`), Accumulated Experience Vault (`HLC + Merkle-DAG` & OWASP ASI06 Quarantine), MCP `2026-07-28` (`54` Core Tools, `11` Resources, `kas://experience/context`, Sampling/Elicitation/Progressive), HippoRAG 2 + Late-Interaction MaxSim Reranker, Obsidian `.base`/`.canvas` 2-Way Sync, FAIR `RO-Crate 1.1` Export, Zotero 7 EAV Bridge, Scientific Formulas OMML v2, Multilingual IR Translation + TM, 16+ Output Formats, Tiered Web Research (`W0`/`W1`/`W2`), Academic Visuals+, Digitizer SSOT `v2.0.1` (IR `2.0.0`), and 2 Official Plugins (`kas-plugin-cloud-backends`, `kas-plugin-publishers`).  
 > **Blueprint, Guides & Policy:** [`docs/architecture/KAS_ARCHITECTURE.md`](docs/architecture/KAS_ARCHITECTURE.md) · [`docs/adr/README.md`](docs/adr/README.md) · [`docs/PLUGIN_SDK_TEMPLATE.md`](docs/PLUGIN_SDK_TEMPLATE.md) · [`examples/`](examples/) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · **Dual-Track License:** [`LICENSE`](LICENSE) + [`digitizer_ssot/LICENSE`](digitizer_ssot/LICENSE)
 
 ---
@@ -41,7 +41,7 @@
    - Mọi thao tác ghi/đồng bộ Kho Kinh nghiệm Tích lũy bắt buộc qua **Experience Store Zero-Leak Redaction Gate** (`foundation/redaction.py`) và cổng cách ly nhiễm độc **OWASP ASI06** (`merkle_nodes.is_poisoned_flag`), tách tệp `experience_index.sqlite` về cache cục bộ ngoài thư mục đám mây.
 6. **Dual-Track Licensing & Zero-AGPL/GPL (`ADR-005`):**
    - Track 1 (`Proprietary`): `src/`, `python_mcp_hub/`, `plugins/`, `scripts/`, `website/`.
-   - Track 2 (`Apache-2.0`): `digitizer_ssot/` (`v2.0.0`, Canonical IR `2.0.0`, 100% stdlib).
+   - Track 2 (`Apache-2.0`): `digitizer_ssot/` (`v2.0.1`, Canonical IR `2.0.0`, 100% stdlib).
    - Cấm đưa thư viện AGPL/GPL (như `pymupdf`, `surya`, `texify`) vào `pyproject.toml`.
 
 ---
@@ -52,7 +52,7 @@
   - `ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler benchmarks/kas_vn_docbench` -> **0 lỗi** (bật `E, F, W, I, B, UP, SIM, PERF, PIE, C901`, `max-complexity = 12`).
   - `mypy src python_mcp_hub plugins` -> **0 lỗi trên 100% tệp**.
   - `pytest -v -m "not e2e"` -> **100% pass** (cả Linux & Windows parity).
-  - `python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify` -> **PASS (`v2.0.0` / IR `2.0.0`)**.
+  - `python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify` -> **PASS (`v2.0.1` / IR `2.0.0`)**.
   - `PYTHONPATH=src python3 benchmarks/kas_vn_docbench/run_benchmark.py` -> **100% pass (gồm OMML/LaTeX/SI/NFC)**.
   - `PYTHONPATH=src python3 benchmarks/rag_scale_bench.py --scales 1000,10000` -> **PASS**.
   - `PYTHONPATH=src python3 benchmarks/evo_memory_bench.py` -> **PASS (`Regret Reduction >= 35%`, `Poisoning Resilience = 100%`, `Merkle diff < 200 ms`)**.

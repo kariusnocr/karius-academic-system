@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="ogTitle ogDesc">
-  <title id="ogTitle">Karius Academic System (KAS v2.0.0)</title>
-  <desc id="ogDesc">100% Pure-Python AI-Platform-First Academic Knowledge Platform — 4 Read-Only MCP Apps Sidecars (ui://kas/*), Plugin API v2.2 (9 hooks), Opt-In OAuth 2.1 + PKCE Team Gateway, Clean SQLite schema_v2, HippoRAG 2, HLC + Merkle-DAG &amp; ASI06 Quarantine, Digitizer SSOT v2.0.0 (IR 2.0.0, Apache-2.0).</desc>
+  <title id="ogTitle">Karius Academic System (KAS v2.0.1)</title>
+  <desc id="ogDesc">100% Pure-Python AI-Platform-First Academic Knowledge Platform — 4 Read-Only MCP Apps Sidecars (ui://kas/*), Plugin API v2.2 (9 hooks), Opt-In OAuth 2.1 + PKCE Team Gateway, Clean SQLite schema_v2, HippoRAG 2, HLC + Merkle-DAG &amp; ASI06 Quarantine, Digitizer SSOT v2.0.1 (IR 2.0.0, Apache-2.0).</desc>
 
   <!-- Archival Paper canvas & Swiss Editorial accent rule -->
   <rect width="1200" height="630" fill="#f8f7f4" />
@@ -20,7 +20,7 @@
 
     <text x="96" y="28" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" letter-spacing="1.8">PURE-PYTHON ACADEMIC KNOWLEDGE PLATFORM</text>
     <rect x="96" y="42" width="152" height="26" rx="4" fill="#eef6fb" />
-    <text x="172" y="60" text-anchor="middle" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">v2.0.0 RELEASE</text>
+    <text x="172" y="60" text-anchor="middle" fill="#0369a1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">v2.0.1 RELEASE</text>
   </g>
 
   <line x1="112" y1="204" x2="1088" y2="204" stroke="#eae8e0" stroke-width="1" />
@@ -48,5 +48,5 @@
 
   <!-- Single Mono Footer Fact Line -->
   <line x1="112" y1="466" x2="1088" y2="466" stroke="#eae8e0" stroke-width="1" />
-  <text x="112" y="514" fill="#5b6574" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="500">MCP 2026-07-28 · 7-Layer DAG (&lt;=600 LOC, CC&lt;=12) · SSOT v2.0.0 (IR 2.0.0, Apache-2.0)</text>
+  <text x="112" y="514" fill="#5b6574" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="500">MCP 2026-07-28 · 7-Layer DAG (&lt;=600 LOC, CC&lt;=12) · SSOT v2.0.1 (IR 2.0.0, Apache-2.0)</text>
 </svg>

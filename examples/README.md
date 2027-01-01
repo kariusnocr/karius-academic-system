@@ -1,6 +1,6 @@
-# KAS v1.1.0 Cookbook & Runnable Examples
+# KAS v2.0.x Cookbook & Runnable Examples
 
-Four self-contained, offline-runnable Pure-Python examples demonstrating the core workflows of **Karius Academic System (KAS v1.1.0)**. Every script runs inside an isolated temporary directory without modifying your vault or requiring network access.
+Four self-contained, offline-runnable Pure-Python examples demonstrating the core workflows of **Karius Academic System (KAS v2.0.x)**. Every script runs inside an isolated temporary directory without modifying your vault or requiring network access.
 
 ## Prerequisites
 

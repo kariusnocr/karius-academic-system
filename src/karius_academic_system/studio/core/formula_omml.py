@@ -192,6 +192,12 @@ def _parse_braket_cmd(cmd: str, src: str, i: int) -> Tuple[AstNode, int]:
     return ("braket", "⟨", "⟩", [_parse_latex_ast(s) for s in segs], "|" if len(segs) > 1 else ""), i
 
 
+_STYLE_UNWRAP_CMDS = frozenset({
+    "mathbf", "boldsymbol", "mathcal", "mathit", "textbf", "textit", "mathrm", "mathsf", "mathtt",
+})
+_LAYOUT_MODIFIER_CMDS = frozenset({"notag", "nonumber", "displaystyle", "textstyle", "limits", "nolimits"})
+
+
 def _parse_structured_command(cmd: str, src: str, i: int) -> Optional[Tuple[Optional[AstNode], int]]:
     if cmd in {"frac", "dfrac", "tfrac"}:
         num, i = _read_arg(src, i)
@@ -209,7 +215,10 @@ def _parse_structured_command(cmd: str, src: str, i: int) -> Optional[Tuple[Opti
     if cmd == "ce":
         chem_raw, i = _read_balanced(src, _skip_ws(src, i), "{", "}")
         return ("chem", chem_raw.strip()), i
-    if cmd in {"text", "mathrm", "textrm", "operatorname", "si", "unit"}:
+    if cmd in _STYLE_UNWRAP_CMDS:
+        body, i = _read_arg(src, i)
+        return ("group", body), i
+    if cmd in {"text", "textrm", "operatorname", "si", "unit"}:
         txt, i = _read_balanced(src, _skip_ws(src, i), "{", "}")
         return ("text", txt), i
     if cmd == "mathbb":
@@ -218,7 +227,7 @@ def _parse_structured_command(cmd: str, src: str, i: int) -> Optional[Tuple[Opti
     if cmd in {"label", "tag"}:
         _, i = _read_balanced(src, _skip_ws(src, i), "{", "}")
         return None, i
-    return (None, i) if cmd in {"notag", "nonumber"} else None
+    return (None, i) if cmd in _LAYOUT_MODIFIER_CMDS else None
 
 
 def _parse_lr_delim(src: str, i: int) -> Tuple[Optional[AstNode], int]:
@@ -296,6 +305,19 @@ def _fold_prescripts(nodes: List[AstNode]) -> List[AstNode]:
     return out
 
 
+def _skip_script_modifiers(src: str, pos: int) -> int:
+    n = len(src)
+    while True:
+        pos = _skip_ws(src, pos)
+        for mod in (r"\limits", r"\nolimits"):
+            end = pos + len(mod)
+            if src.startswith(mod, pos) and (end >= n or not src[end].isalpha()):
+                pos = end
+                break
+        else:
+            return pos
+
+
 def _parse_latex_ast(src: str) -> List[AstNode]:
     nodes: List[AstNode] = []
     pos, n = 0, len(src)
@@ -305,7 +327,7 @@ def _parse_latex_ast(src: str) -> List[AstNode]:
             continue
         sub: Optional[List[AstNode]] = None
         sup: Optional[List[AstNode]] = None
-        while (p2 := _skip_ws(src, pos)) < n and src[p2] in "_^":
+        while (p2 := _skip_script_modifiers(src, pos)) < n and src[p2] in "_^":
             if src[p2] == "_":
                 sub, pos = _read_arg(src, p2 + 1)
             else:

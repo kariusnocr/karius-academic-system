@@ -83,6 +83,19 @@
     }
   }
 
+  function rebuildSelectOptions(selectEl, defaultLabel, values) {
+    if (!selectEl) {
+      return;
+    }
+    const prev = selectEl.value;
+    selectEl.replaceChildren();
+    selectEl.appendChild(el("option", { value: "" }, defaultLabel));
+    values.forEach(function (val) {
+      selectEl.appendChild(el("option", { value: val }, val));
+    });
+    selectEl.value = values.indexOf(prev) !== -1 ? prev : "";
+  }
+
   function renderKgExplorer(state) {
     const data = state.data || {};
     const triples = Array.isArray(data.triples) ? data.triples : [];
@@ -96,11 +109,7 @@
     }
 
     const relations = Array.from(new Set(triples.map(function (t) { return String(t.relation || ""); }).filter(Boolean))).sort();
-    if (relSelect && relSelect.options.length <= 1) {
-      relations.forEach(function (rel) {
-        relSelect.appendChild(el("option", { value: rel }, rel));
-      });
-    }
+    rebuildSelectOptions(relSelect, "All relations", relations);
 
     const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
     const chosenRel = relSelect ? relSelect.value : "";
@@ -363,11 +372,7 @@
     }
 
     const langs = Array.from(new Set(rows.map(function (r) { return String(r.lang || ""); }).filter(Boolean))).sort();
-    if (langSelect && langSelect.options.length <= 1) {
-      langs.forEach(function (lg) {
-        langSelect.appendChild(el("option", { value: lg }, lg));
-      });
-    }
+    rebuildSelectOptions(langSelect, "All languages", langs);
 
     const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
     const lg = langSelect ? langSelect.value : "";
@@ -476,6 +481,9 @@
     });
 
     window.addEventListener("message", function (event) {
+      if (event.source !== window.parent) {
+        return;
+      }
       const msg = event && event.data;
       if (!msg || typeof msg !== "object") {
         return;

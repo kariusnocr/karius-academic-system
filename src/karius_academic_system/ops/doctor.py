@@ -1,4 +1,4 @@
-"""System & Environment Diagnostics (`kas doctor`, KAS v1.0.0 Genesis)."""
+"""System & Environment Diagnostics (`kas doctor`, KAS v2.0.x)."""
 
 from __future__ import annotations
 
@@ -460,7 +460,16 @@ def format_doctor_report(res: Dict[str, Any]) -> str:
 
 
 def main(argv: List[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=f"System diagnostics for Karius Academic System (KAS) v{__version__}.")
+    ap = argparse.ArgumentParser(
+        prog="kas doctor",
+        description=f"System diagnostics for Karius Academic System (KAS) v{__version__}.",
+        epilog=(
+            "subcommands:\n"
+            "  db-snapshot <output.db>   Create an online SQLite snapshot with SHA-256 verification\n"
+            "  db-restore <snapshot.db>  Restore SQLite database after SHA-256 and integrity verification"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("--json", action="store_true", dest="as_json", help="Emit diagnostics as JSON")
     args = ap.parse_args(argv)
     res = run_doctor()

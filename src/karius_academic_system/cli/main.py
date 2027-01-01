@@ -1,4 +1,4 @@
-"""Thin CLI dispatcher `kas` — Karius Academic System (KAS) v1.0.0 (25 Canonical Commands)."""
+"""Thin CLI dispatcher `kas` — Karius Academic System (KAS v2.0.x, 25 Canonical Commands)."""
 
 from __future__ import annotations
 

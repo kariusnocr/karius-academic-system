@@ -51,8 +51,8 @@ from karius_academic_system.store.web_cache_repo import WebCacheRepoMixin
 class StorageDB(WebCacheRepoMixin, SQLiteCore):
     """Unified SQLite WAL + FTS5 storage facade preserving 100% of public method signatures."""
 
-    def __init__(self, path: Optional[Path] = None) -> None:
-        super().__init__(path=path)
+    def __init__(self, path: Optional[Path] = None, *, use_schema_v2: bool = False) -> None:
+        super().__init__(path=path, use_schema_v2=use_schema_v2)
         self._items = ItemsRepo(self)
         self._search = SearchRepo(self)
 

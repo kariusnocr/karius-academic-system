@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.0.0) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v2.0.1) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,33 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
-    tag: "v2.0.0",
+    tag: "v2.0.1",
     date: "2027-01-01",
     badge_vi: "Phát hành Hiện tại",
     badge_en: "Current Release",
+    summary_vi:
+      "Bản vá gia cố toàn diện KAS v2.0.1 khắc phục 47 phát hiện kiểm toán chuyên sâu (9 CRITICAL, 17 HIGH, 16 MEDIUM, 5 LOW) trên bảo mật MCP/OAuth 2.1/SSRF/Merkle/RO-Crate, toàn vẹn dữ liệu SQLite/HippoRAG 2/OMML v2/Dịch IR, CLI, đóng gói PEP 440 và đồng bộ Website/SSOT (giữ nguyên Canonical IR 2.0.0).",
+    summary_en:
+      "KAS v2.0.1 comprehensive hardening patch resolves 47 deep-audit findings (9 CRITICAL, 17 HIGH, 16 MEDIUM, 5 LOW) across MCP/OAuth 2.1/SSRF/Merkle/RO-Crate security, SQLite/HippoRAG 2/OMML v2/IR translation integrity, CLI, PEP 440 packaging, and website/SSOT parity (keeping Canonical IR 2.0.0 unchanged).",
+    bullets_vi: [
+      "Bảo mật & Giao thức (Wave 1A): siết readOnlyHint=false và chặn ghi trái phép dưới chính sách read_only trên kas_web_research/kas_vault_browse; giam đường dẫn Zotero & Experience Vault; chặn DNS-rebinding/CGNAT SSRF (ghim IP kết nối & route Playwright); chặn NUL-byte/symlink Merkle và giữ trạng thái cách ly ASI06 bền vững; chống rò rỉ dữ liệu thô trong RO-Crate; gia cố kiểm định HTML MCP Apps và OAuth 2.1/HTTP Origin.",
+      "Toàn vẹn Dữ liệu, HippoRAG 2 & Khoa học (Wave 1B): sửa vòng lặp nạp lạnh ops/graph_ppr.py; kích hoạt two_tier_hipporag_ppr trên hybrid_search(multi_hop_triples=True) có lọc phạm vi; truyền đủ use_schema_v2 trong StorageDB; gia cố chống Zip-Bomb (header giả/tỷ lệ lồng nhau); chống nhiễm độc Translation Memory & CSV/XLSX formula injection; đánh số phương trình DOCX + thoát ngoặc OMML và thứ tự toán tử SI.",
+      "CLI, Đóng gói & Website (Wave 1C): bổ sung đầy đủ cờ Translation Memory (--use-tm/--verify-tm/--tm-db) trên kas-studio; sửa gọi kas connect trong wheel; phơi bày xuất bản ODT trên studio.builders; sửa lệnh kas db snapshot/restore; chuẩn hóa tên wheel PEP 440 cho pre-release; xóa băm giả trên release-fallback.json và đồng bộ 100% lệnh CLI/MCP trên Website.",
+      "Đồng bộ Phiên bản & Kiểm chứng (Wave 2): đồng bộ Core, 2 plugin chính thức và Digitizer SSOT v2.0.1 (Canonical IR 2.0.0 không đổi), đạt 0 lỗi ruff/mypy, 100% pytest/DocBench/Evo-Memory/SBOM và RQI 100.0/100 (Grade S) không hồi quy so với baseline v2.0.0.",
+    ],
+    bullets_en: [
+      "Security & Protocol Hardening (Wave 1A): enforces readOnlyHint=false and read_only write blocks on kas_web_research/kas_vault_browse; jails Zotero & Experience Vault paths; pins resolved IPs and Playwright context routes against DNS-rebinding/CGNAT SSRF; blocks NUL-byte/symlink Merkle escapes and persists ASI06 quarantine; prevents plaintext experience leaks in RO-Crate; hardens MCP Apps HTML auditing and OAuth 2.1/HTTP origin checks.",
+      "Data Integrity, HippoRAG 2 & Scientific Fidelity (Wave 1B): fixes ops/graph_ppr.py cold-import cycle; wires two_tier_hipporag_ppr with filter enforcement into hybrid_search(multi_hop_triples=True); forwards use_schema_v2 in StorageDB; hardens Zip-Bomb header/ratio caps; guards Translation Memory and CSV/XLSX formula injection; fixes DOCX equation bookmarks, OMML brace escaping, and SI operator precedence.",
+      "CLI, Packaging & Website Parity (Wave 1C): wires --use-tm/--verify-tm/--tm-db on standalone kas-studio; fixes kas connect wheel resolution; exposes ODT in studio.builders; wires kas db snapshot/restore; normalizes PEP 440 pre-release asset names; removes synthetic hashes from release-fallback.json and syncs all website CLI/MCP catalogs.",
+      "Version Parity & Verification (Wave 2): aligns Core, 2 official plugins, and Digitizer SSOT v2.0.1 (keeping Canonical IR 2.0.0 unchanged), achieving 0 ruff/mypy errors, 100% pytest/DocBench/Evo-Memory/SBOM pass, and RQI 100.0/100 (Grade S) with zero delta regressions against v2.0.0 baseline.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.0.1",
+  },
+  {
+    tag: "v2.0.0",
+    date: "2027-01-01",
+    badge_vi: "Phát hành Lớn v2.0",
+    badge_en: "v2.0 Major Release",
     summary_vi:
       "Bản phát hành lớn KAS v2.0.0 hoàn thiện WP-4.1..WP-4.4 & ADR-010: 4 giao diện MCP Apps Sidecars chỉ-đọc (ui://kas/{kg-explorer,bilingual-reviewer,formula-qa,vault-table}.html) đạt kiểm định CSP/XSS & WCAG 2.2 AA, Plugin API v2.2 (9 hooks gồm register_mcp_apps) & Danh mục Plugin Cộng đồng, Opt-In OAuth 2.1 + PKCE S256 (RFC 9728/8707) Team Gateway, lược đồ SQLite schema_v2.py tinh gọn (bỏ 9 bảng di sản trên kho mới + nâng cấp không mất dữ liệu v1.x -> v2.0), Digitizer SSOT v2.0.0 (IR 2.0.0) và khóa một chiều CI <= 600 LOC & CC <= 12.",
     summary_en:

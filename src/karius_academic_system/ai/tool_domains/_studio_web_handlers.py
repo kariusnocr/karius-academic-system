@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
@@ -203,6 +204,7 @@ def _run_web_tier_dispatch(
             allowed_domains=opts.allowed_domains or None,
             denied_domains=opts.denied_domains or None,
             respect_robots=opts.respect_robots,
+            _allow_unresolved_dns=(transport is not None),
         )
         if w2_res.get("ok"):
             out = _format_w2_action_result(
@@ -249,6 +251,56 @@ def _run_web_tier_dispatch(
         res.update(w2_fallback_meta)
     _maybe_save_w1_snapshot(res, url=url, tier_used=str(res["tier_used"]), snapshot_dir=snapshot_dir, transport=transport, opts=opts)
     return res
+
+
+def _fence_outline_fields(outline: Dict[str, Any], source: str) -> Tuple[bool, list[str]]:
+    _, sec_out = fence_untrusted_content(json.dumps(outline, ensure_ascii=False), source=f"{source}/outline")
+    if not sec_out.get("ipi_suspected"):
+        return False, []
+    for field in ("title", "description"):
+        if isinstance(outline.get(field), str) and outline[field]:
+            outline[field], _ = fence_untrusted_content(outline[field], source=f"{source}/outline/{field}")
+    for sec_item in outline.get("sections") or []:
+        if isinstance(sec_item, dict):
+            for sk in ("heading", "preview", "snippet"):
+                if isinstance(sec_item.get(sk), str) and sec_item[sk]:
+                    sec_item[sk], _ = fence_untrusted_content(sec_item[sk], source=f"{source}/outline/{sk}")
+    return True, [str(p) for p in (sec_out.get("matched_patterns") or [])]
+
+
+def _fence_web_result_payload(res: Dict[str, Any], action: str) -> None:
+    """Screen & fence both `markdown` and `outline` web outputs against Indirect Prompt Injection."""
+    merged_patterns: list[str] = []
+    ipi_suspected = False
+    fenced_any = False
+    source = f"kas://web/{action}"
+
+    if isinstance(res.get("markdown"), str) and res["markdown"]:
+        fenced_md, sec_md = fence_untrusted_content(res["markdown"], source=source)
+        fenced_any = True
+        if sec_md.get("ipi_suspected"):
+            ipi_suspected = True
+            res["markdown"] = fenced_md
+            merged_patterns.extend(str(p) for p in (sec_md.get("matched_patterns") or []))
+
+    if isinstance(res.get("outline"), dict):
+        fenced_any = True
+        out_ipi, out_pats = _fence_outline_fields(res["outline"], source)
+        if out_ipi:
+            ipi_suspected = True
+            merged_patterns.extend(out_pats)
+
+    if isinstance(res.get("ipi_check"), dict) and res["ipi_check"].get("ipi_suspected"):
+        ipi_suspected = True
+        merged_patterns.extend(str(p) for p in (res["ipi_check"].get("matched_patterns") or []))
+
+    if fenced_any or ipi_suspected:
+        res["security"] = {
+            "fenced": fenced_any,
+            "source": source,
+            "ipi_suspected": ipi_suspected,
+            "matched_patterns": list(dict.fromkeys(merged_patterns)),
+        }
 
 
 def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -311,11 +363,7 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
         save_path=save_path,
         max_tokens=max_tokens,
     )
-    if isinstance(res.get("markdown"), str) and res["markdown"]:
-        fenced, sec = fence_untrusted_content(res["markdown"], source=f"kas://web/{action}")
-        res["security"] = sec
-        if sec.get("ipi_suspected"):
-            res["markdown"] = fenced
+    _fence_web_result_payload(res, action)
     return apply_token_budget_if_requested(res, args, uri_prefix=f"kas://web/{action}", force=True)
 
 

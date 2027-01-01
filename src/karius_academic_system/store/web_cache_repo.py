@@ -66,8 +66,12 @@ def upsert_web_cache(
     key = url_cache_hash(clean_url)
     domain = (urllib.parse.urlsplit(clean_url).hostname or "").lower()
     now_dt = datetime.now(UTC)
-    fetched_at = now_dt.isoformat()
-    expires_at = (now_dt + timedelta(seconds=max(0, int(ttl_sec)))).isoformat() if int(ttl_sec) > 0 else ""
+    fetched_at = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires_at = (
+        (now_dt + timedelta(seconds=max(0, int(ttl_sec)))).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if int(ttl_sec) > 0
+        else ""
+    )
     outline_json = json.dumps(outline or {}, ensure_ascii=False, sort_keys=True)
     tok_cnt = max(0, int(token_count))
     with lock:

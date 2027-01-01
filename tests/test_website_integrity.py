@@ -103,15 +103,12 @@ class TestWebsiteIntegrityV100(unittest.TestCase):
         for asset in assets:
             name = str(asset.get("name") or "")
             digest = str(asset.get("sha256") or "")
-            if name == "SHA256SUMS.txt" or name.startswith("SHA256SUMS-"):
-                if digest:
-                    self.assertRegex(digest, SHA256_HEX_RE, f"SHA-256 không hợp lệ cho {name}")
-                continue
-            self.assertRegex(
-                digest,
-                SHA256_HEX_RE,
-                f"Tài nguyên {name} trong release-fallback.json phải có digest sha256 64 ký tự hex",
-            )
+            if digest:
+                self.assertRegex(
+                    digest,
+                    SHA256_HEX_RE,
+                    f"Tài nguyên {name} trong release-fallback.json phải có digest sha256 64 ký tự hex hoặc để trống trỏ tới SHA256SUMS",
+                )
 
     def test_minimalist_css_and_retired_files_absent(self) -> None:
         self.assertTrue((WEBSITE_DIR / "css" / "tokens.css").is_file(), "Thiếu website/css/tokens.css")

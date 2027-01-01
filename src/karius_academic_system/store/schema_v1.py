@@ -457,22 +457,10 @@ _GENESIS_BTREE_INDEX_SPECS: Tuple[Tuple[str, Tuple[str, ...], str], ...] = (
     ("doc_chunks", ("embed_model",), "CREATE INDEX IF NOT EXISTS idx_doc_chunks_embed_model ON doc_chunks(embed_model)"),
     ("items", ("parent_path", "name"), "CREATE INDEX IF NOT EXISTS idx_items_parent_name ON items(parent_path, name)"),
     ("items", ("size", "modified_time"), "CREATE INDEX IF NOT EXISTS idx_items_size_mtime ON items(size, modified_time)"),
-    (
-        "documents",
-        ("reading_status", "is_starred", "content_status"),
-        "CREATE INDEX IF NOT EXISTS idx_documents_facets ON documents(reading_status, is_starred, content_status)",
-    ),
+    ("documents", ("reading_status", "is_starred", "content_status"), "CREATE INDEX IF NOT EXISTS idx_documents_facets ON documents(reading_status, is_starred, content_status)"),
     ("doc_chunks", ("chunk_sha256",), "CREATE INDEX IF NOT EXISTS idx_doc_chunks_sha ON doc_chunks(chunk_sha256)"),
-    (
-        "media_segments",
-        ("detected_language", "genre_profile"),
-        "CREATE INDEX IF NOT EXISTS idx_media_segments_lang_genre ON media_segments(detected_language, genre_profile)",
-    ),
-    (
-        "media_segments",
-        ("file_id", "needs_review"),
-        "CREATE INDEX IF NOT EXISTS idx_media_segments_review ON media_segments(file_id, needs_review)",
-    ),
+    ("media_segments", ("detected_language", "genre_profile"), "CREATE INDEX IF NOT EXISTS idx_media_segments_lang_genre ON media_segments(detected_language, genre_profile)"),
+    ("media_segments", ("file_id", "needs_review"), "CREATE INDEX IF NOT EXISTS idx_media_segments_review ON media_segments(file_id, needs_review)"),
 )
 
 
@@ -531,30 +519,49 @@ def apply_genesis_additions(conn: sqlite3.Connection) -> bool:
         if cols and all(col in cols for col in required_cols):
             conn.execute(index_sql)
     conn.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS web_cache (
-            url_hash TEXT PRIMARY KEY, canonical_url TEXT NOT NULL, domain TEXT NOT NULL DEFAULT '',
-            etag TEXT NOT NULL DEFAULT '', last_modified TEXT NOT NULL DEFAULT '',
-            content_type TEXT NOT NULL DEFAULT '', fetched_via TEXT NOT NULL DEFAULT 'static_w0',
-            title TEXT NOT NULL DEFAULT '', outline_json TEXT NOT NULL DEFAULT '{}',
-            markdown_text TEXT NOT NULL DEFAULT '', token_count INTEGER NOT NULL DEFAULT 0,
-            fetched_at TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL DEFAULT ''
-        );
-        CREATE INDEX IF NOT EXISTS idx_web_cache_expires ON web_cache(expires_at);
-        CREATE INDEX IF NOT EXISTS idx_web_cache_domain ON web_cache(domain, fetched_at DESC);
-        """
+        "CREATE TABLE IF NOT EXISTS web_cache ("
+        "url_hash TEXT PRIMARY KEY, canonical_url TEXT NOT NULL, domain TEXT NOT NULL DEFAULT '', "
+        "etag TEXT NOT NULL DEFAULT '', last_modified TEXT NOT NULL DEFAULT '', content_type TEXT NOT NULL DEFAULT '', "
+        "fetched_via TEXT NOT NULL DEFAULT 'static_w0', title TEXT NOT NULL DEFAULT '', outline_json TEXT NOT NULL DEFAULT '{}', "
+        "markdown_text TEXT NOT NULL DEFAULT '', token_count INTEGER NOT NULL DEFAULT 0, "
+        "fetched_at TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL DEFAULT '');"
+        "CREATE INDEX IF NOT EXISTS idx_web_cache_expires ON web_cache(expires_at);"
+        "CREATE INDEX IF NOT EXISTS idx_web_cache_domain ON web_cache(domain, fetched_at DESC);"
     )
     conn.executescript(_V120_ADDITIVE_TABLES_SQL)
     conn.executescript(_V130_ADDITIVE_TABLES_SQL)
     return _upgrade_chunks_fts_formula_column(conn)
 
 
-def auto_upgrade_legacy_db(
-    conn: sqlite3.Connection,
-    db_file: Optional[Path] = None,
-) -> Tuple[bool, bool, bool]:
+_V10_REQUIRED_TABLES = frozenset({
+    "items", "documents", "doc_chunks", "media_segments", "web_cache", "translation_memory",
+    "citation_edges", "kg_triples", "kg_entity_synonyms", "merkle_nodes", "items_fts", "notes_fts",
+})
+
+
+def _detect_existing_v10_fts(conn: sqlite3.Connection) -> Optional[Tuple[bool, bool, bool]]:
+    """Fast-path check for already-current v10 Genesis DBs to skip DDL and `PRAGMA integrity_check`."""
+    rows = conn.execute("SELECT name, sql FROM sqlite_master WHERE type='table'").fetchall()
+    sql_map = {str(r[0]): str(r[1] or "").lower() for r in rows}
+    if not _V10_REQUIRED_TABLES.issubset(sql_map):
+        return None
+    has_chunks_fts = "fts5" in sql_map.get("chunks_fts", "")
+    if has_chunks_fts and "formula_tokens" not in _table_columns(conn, "chunks_fts"):
+        return None
+    if (
+        "formula_count" not in _table_columns(conn, "documents")
+        or "chunk_sha256" not in _table_columns(conn, "doc_chunks")
+        or "needs_review" not in _table_columns(conn, "media_segments")
+    ):
+        return None
+    return "fts5" in sql_map.get("items_fts", ""), has_chunks_fts, "fts5" in sql_map.get("notes_fts", "")
+
+
+def auto_upgrade_legacy_db(conn: sqlite3.Connection, db_file: Optional[Path] = None) -> Tuple[bool, bool, bool]:
     """Bootstrap a fresh Genesis v1.0.0 DB or non-destructively upgrade any legacy v1..v10 DB."""
     current = get_schema_version(conn)
+    if current >= SCHEMA_VERSION and (fast_fts := _detect_existing_v10_fts(conn)) is not None:
+        return fast_fts
     has_items = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'").fetchone())
     if current == 0 and not has_items:
         conn.executescript(GENESIS_SCHEMA_SQL)
@@ -564,7 +571,6 @@ def auto_upgrade_legacy_db(
         conn.commit()
         verify_sqlite_integrity(conn)
         return has_fts5, has_chunks_fts, has_notes_fts
-
     has_fts5 = init_base_schema(conn)
     has_chunks_fts, has_notes_fts = migrate_schema(conn, db_file=db_file)
     upgraded_chunks_fts = apply_genesis_additions(conn)
@@ -577,17 +583,7 @@ def auto_upgrade_legacy_db(
 
 
 __all__ = [
-    "GENESIS_BTREE_INDEXES_SQL",
-    "GENESIS_SCHEMA_SQL",
-    "GENESIS_SCHEMA_TAG",
-    "SCHEMA_VERSION",
-    "SCHEMA_VERSION_V10",
-    "apply_genesis_additions",
-    "apply_schema_v10",
-    "auto_upgrade_legacy_db",
-    "backup_v9_database",
-    "get_schema_version",
-    "init_base_schema",
-    "migrate_schema",
-    "verify_sqlite_integrity",
+    "GENESIS_BTREE_INDEXES_SQL", "GENESIS_SCHEMA_SQL", "GENESIS_SCHEMA_TAG", "SCHEMA_VERSION",
+    "SCHEMA_VERSION_V10", "apply_genesis_additions", "apply_schema_v10", "auto_upgrade_legacy_db",
+    "backup_v9_database", "get_schema_version", "init_base_schema", "migrate_schema", "verify_sqlite_integrity",
 ]

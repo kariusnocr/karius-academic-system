@@ -521,7 +521,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kas_web_research",
         "description": "Duyệt web học thuật phân tầng W0/W1 (/llms.txt, outline -> read_section -> follow_link -> search_in_page -> save_to_vault) và tìm kiếm API OpenAlex/arXiv/Crossref/Europe PMC/Wikipedia kèm chống Redirect-SSRF, lọc Hidden-DOM IPI, cache SQLite & tối ưu token.",
-        "annotations": _ann("Nghiên cứu Web & Học thuật phân tầng (W0/W1)", read_only=True, destructive=False, idempotent=True, open_world=True),
+        "annotations": _ann("Nghiên cứu Web & Học thuật phân tầng (W0/W1)", read_only=False, destructive=False, idempotent=False, open_world=True),
         "inputSchema": {
             "type": "object",
             "properties": {

@@ -41,7 +41,19 @@ _NOISE_ID_CLASS_RE = re.compile(r"(?:^|[\s_-])(cookie|consent|banner|sidebar|bre
 _DISPLAY_MATH_RE = re.compile(r"\$\$(.+?)\$\$|\\\[(.+?)\\\]", re.DOTALL)
 _INLINE_MATH_RE = re.compile(r"\\\((.+?)\\\)|(?<!\\)(?<!\$)\$(?!\$)(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)(?<!\\)\$(?!\$)(?!\d)", re.DOTALL)
 _CODE_LANG_RE = re.compile(r"(?:^|\s)(?:language|lang)-([A-Za-z0-9_+#.-]+)", re.IGNORECASE)
-_HIDDEN_STYLE_RE = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$|\s)|font-size\s*:\s*0(?:px|pt|em|rem|%)?(?:\s*;|\s*$|\s))", re.IGNORECASE)
+_HIDDEN_STYLE_RE = re.compile(
+    r"(?:"
+    r"display\s*:\s*none(?:\s*!important)?(?:\s*;|\s*$|\s)"
+    r"|visibility\s*:\s*hidden(?:\s*!important)?(?:\s*;|\s*$|\s)"
+    r"|opacity\s*:\s*0(?:\.0+)?(?:\s*!important)?(?:\s*;|\s*$|\s)"
+    r"|font-size\s*:\s*0(?:px|pt|em|rem|%)?(?:\s*!important)?(?:\s*;|\s*$|\s)"
+    r"|color\s*:\s*(?:transparent|rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(?:\.0+)?\s*\))(?:\s*!important)?"
+    r"|clip-path\s*:\s*inset\(\s*100%"
+    r"|clip\s*:\s*rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)"
+    r"|(?:left|top|text-indent)\s*:\s*-\d{4,}(?:px|em|rem|%)"
+    r")",
+    re.IGNORECASE,
+)
 _VOID_HTML_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
 
 

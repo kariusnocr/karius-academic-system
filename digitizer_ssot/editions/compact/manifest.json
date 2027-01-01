@@ -1,7 +1,7 @@
 {
   "name": "KAS Digitizer Studio Compact",
   "display_name": "KAS Digitizer Studio Compact",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "distribution": "compact",
   "description": "Eight-file integrated, domain-agnostic academic digitization skill edition with adaptive obstacle diagnostics, faithful Vietnamese/multilingual preservation, IPLCP snapshot preservation, and invariant-aware governance.",
   "license": "Apache-2.0",

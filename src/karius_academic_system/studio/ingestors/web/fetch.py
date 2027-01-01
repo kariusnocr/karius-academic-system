@@ -5,6 +5,7 @@ from __future__ import annotations
 import email
 import email.policy
 import gzip
+import http.client
 import ipaddress
 import re
 import socket
@@ -25,6 +26,9 @@ _VALID_TIERS = frozenset({"w0", "w1", "w2", "auto"})
 _URL_RE = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
 _META_CHARSET_RE = re.compile(rb'charset=["\']?([A-Za-z0-9._-]+)', re.IGNORECASE)
 _TITLE_RE = re.compile(r"<title\b[^>]*>([\s\S]*?)</title>", re.IGNORECASE)
+_NUMERIC_LABEL_RE = re.compile(r"^(?:0x[0-9a-f]+|[0-9]+)$", re.IGNORECASE)
+_NAT64_WELL_KNOWN_NET = ipaddress.IPv6Network("64:ff9b::/96")
+_NAT64_LOCAL_NET = ipaddress.IPv6Network("64:ff9b:1::/48")
 WebTransport = Callable[[str, Dict[str, str], int], Tuple[int, str, Dict[str, str], bytes]]
 
 
@@ -37,15 +41,46 @@ def is_web_url(raw: str) -> bool:
     return parsed.scheme.lower() in {"http", "https"} and bool(parsed.netloc)
 
 
+def _is_noncanonical_ip_literal(host: str) -> bool:
+    """Reject decimal (`2130706433`), hex (`0x7f000001`), octal (`0177.0.0.1`), and short (`127.1`) IP literals."""
+    labels = host.rstrip(".").split(".")
+    if not labels or len(labels) > 4 or not all(_NUMERIC_LABEL_RE.match(lbl) for lbl in labels):
+        return False
+    if len(labels) < 4:
+        return True
+    return any(lbl.lower().startswith("0x") or (len(lbl) > 1 and lbl.startswith("0")) for lbl in labels)
+
+
 def _is_unsafe_ip(ip_str: str) -> bool:
-    ip = ipaddress.ip_address(ip_str)
-    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(ip_str)
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip in _NAT64_WELL_KNOWN_NET:
+            embedded_v4 = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+            if _is_unsafe_ip(str(embedded_v4)):
+                return True
+        elif ip in _NAT64_LOCAL_NET:
+            return True
+    return (
+        (not ip.is_global)
+        or ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
 
 
-def _resolve_and_pin_host(hostname: str) -> Tuple[bool, str]:
-    """Return `(is_private_or_unsafe, pinned_ip)` verifying all resolved addresses against SSRF."""
-    host = (hostname or "").strip().lower().strip("[]")
+def _resolve_and_pin_host(
+    hostname: str, *, allow_private_hosts: bool = False, allow_unresolved: bool = False
+) -> Tuple[bool, str]:
+    """Return `(is_private_or_unsafe, pinned_ip)` failing CLOSED on DNS errors when `allow_private_hosts=False`."""
+    host = (hostname or "").strip().lower().strip("[]").rstrip(".")
     if not host or host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
+        return True, ""
+    if _is_noncanonical_ip_literal(host):
         return True, ""
     try:
         return _is_unsafe_ip(host), host
@@ -59,7 +94,9 @@ def _resolve_and_pin_host(hostname: str) -> Tuple[bool, str]:
                 return True, ""
             pinned = pinned or addr
     except OSError:
-        return False, ""
+        return (False, "") if (allow_private_hosts or allow_unresolved) else (True, "")
+    if not pinned and not (allow_private_hosts or allow_unresolved):
+        return True, ""
     return False, pinned
 
 
@@ -73,7 +110,12 @@ def _domain_matches(host: str, patterns: Sequence[str]) -> bool:
 
 
 def _validate_target_url(
-    url: str, *, allow_private_hosts: bool = False, allowed_domains: Optional[Sequence[str]] = None, denied_domains: Optional[Sequence[str]] = None
+    url: str,
+    *,
+    allow_private_hosts: bool = False,
+    allowed_domains: Optional[Sequence[str]] = None,
+    denied_domains: Optional[Sequence[str]] = None,
+    allow_unresolved: bool = False,
 ) -> str:
     clean = str(url or "").strip()
     if not is_web_url(clean):
@@ -83,31 +125,94 @@ def _validate_target_url(
         raise PermissionError(f"Tên miền `{host}` nằm trong danh sách chặn (`denied_domains`).")
     if allowed_domains and not _domain_matches(host, allowed_domains):
         raise PermissionError(f"Tên miền `{host}` không nằm trong danh sách cho phép (`allowed_domains`).")
-    unsafe, pinned_ip = _resolve_and_pin_host(host)
+    unsafe, pinned_ip = _resolve_and_pin_host(
+        host, allow_private_hosts=allow_private_hosts, allow_unresolved=allow_unresolved
+    )
     if not allow_private_hosts and unsafe:
         raise PermissionError(f"Từ chối truy cập máy chủ cục bộ/nội bộ `{host}` mặc định để chống SSRF.")
     return pinned_ip
 
 
 def validate_public_url(
-    url: str, *, allow_private_hosts: bool = False, allowed_domains: Optional[Sequence[str]] = None, denied_domains: Optional[Sequence[str]] = None
+    url: str,
+    *,
+    allow_private_hosts: bool = False,
+    allowed_domains: Optional[Sequence[str]] = None,
+    denied_domains: Optional[Sequence[str]] = None,
+    allow_unresolved: bool = False,
 ) -> str:
-    """Validate HTTP/HTTPS URL against SSRF private/loopback/link-local hosts and domain policies."""
+    """Validate HTTP/HTTPS URL against SSRF private/loopback/link-local/CGNAT hosts and domain policies."""
     return _validate_target_url(
-        url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains
+        url,
+        allow_private_hosts=allow_private_hosts,
+        allowed_domains=allowed_domains,
+        denied_domains=denied_domains,
+        allow_unresolved=allow_unresolved,
     )
 
 
+def _resolve_pinned_target(host: str, pin_map: Dict[str, str], allow_private_hosts: bool) -> str:
+    host_key = (host or "").strip().lower().strip("[]").rstrip(".")
+    target_ip = pin_map.get(host_key)
+    if target_ip:
+        return target_ip
+    unsafe, resolved_ip = _resolve_and_pin_host(host_key, allow_private_hosts=allow_private_hosts)
+    if not allow_private_hosts and unsafe:
+        raise PermissionError(f"Từ chối kết nối tới `{host}` (chống DNS rebinding / SSRF).")
+    return resolved_ip or host
+
+
+def _make_pinned_http_handler(pin_map: Dict[str, str], allow_private_hosts: bool) -> urllib.request.HTTPHandler:
+    class _PinnedHTTPConnection(http.client.HTTPConnection):
+        def connect(self) -> None:
+            conn_any: Any = self
+            target_ip = _resolve_pinned_target(self.host, pin_map, allow_private_hosts)
+            self.sock = socket.create_connection((target_ip, self.port), self.timeout, conn_any.source_address)
+            if conn_any._tunnel_host:
+                conn_any._tunnel()
+
+    class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+        def http_open(self, req: urllib.request.Request) -> Any:
+            return self.do_open(_PinnedHTTPConnection, req)
+
+    return _PinnedHTTPHandler()
+
+
+def _make_pinned_https_handler(pin_map: Dict[str, str], allow_private_hosts: bool) -> urllib.request.HTTPSHandler:
+    class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+        def connect(self) -> None:
+            conn_any: Any = self
+            target_ip = _resolve_pinned_target(self.host, pin_map, allow_private_hosts)
+            self.sock = socket.create_connection((target_ip, self.port), self.timeout, conn_any.source_address)
+            tunnel_host = conn_any._tunnel_host
+            server_hostname = tunnel_host if tunnel_host else self.host
+            if tunnel_host:
+                conn_any._tunnel()
+            self.sock = conn_any._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+    class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req: urllib.request.Request) -> Any:
+            return self.do_open(_PinnedHTTPSConnection, req)
+
+    return _PinnedHTTPSHandler()
+
+
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Redirect handler enforcing SSRF, domain policy, header stripping, and max hops on 301/302/303/307/308."""
+    """Redirect handler enforcing SSRF, domain policy, DNS pinning, header stripping, and max hops on 3xx."""
 
     def __init__(
-        self, *, allow_private_hosts: bool = False, max_redirects: int = DEFAULT_MAX_REDIRECTS,
-        allowed_domains: Optional[Sequence[str]] = None, denied_domains: Optional[Sequence[str]] = None,
+        self,
+        *,
+        allow_private_hosts: bool = False,
+        max_redirects: int = DEFAULT_MAX_REDIRECTS,
+        allowed_domains: Optional[Sequence[str]] = None,
+        denied_domains: Optional[Sequence[str]] = None,
+        pin_map: Optional[Dict[str, str]] = None,
     ) -> None:
         super().__init__()
         self.allow_private_hosts, self.max_redirects = allow_private_hosts, max(0, int(max_redirects))
         self.allowed_domains, self.denied_domains = tuple(allowed_domains or ()), tuple(denied_domains or ())
+        self.pin_map: Dict[str, str] = pin_map if pin_map is not None else {}
         self.redirect_chain: List[str] = []
         self.last_pinned_ip: str = ""
 
@@ -118,6 +223,10 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             raise PermissionError(f"Vượt quá giới hạn chuyển hướng tối đa ({self.max_redirects} bước) tại `{req.full_url}`.")
         target = urllib.parse.urljoin(req.full_url, str(newurl or "").strip())
         self.last_pinned_ip = _validate_target_url(target, allow_private_hosts=self.allow_private_hosts, allowed_domains=self.allowed_domains, denied_domains=self.denied_domains)
+        if self.last_pinned_ip:
+            host_key = (urllib.parse.urlparse(target).hostname or "").strip().lower().strip("[]").rstrip(".")
+            if host_key:
+                self.pin_map[host_key] = self.last_pinned_ip
         self.redirect_chain.append(target)
         new_req = super().redirect_request(req, fp, code, msg, headers, target)
         if new_req is not None and urllib.parse.urlparse(req.full_url)[:2] != urllib.parse.urlparse(target)[:2]:
@@ -201,12 +310,12 @@ def _fetch_via_transport(
             if len(chain) >= max_redirects:
                 raise PermissionError(f"Vượt quá giới hạn chuyển hướng tối đa ({max_redirects} bước) tại `{cur_url}`.")
             next_url = urllib.parse.urljoin(cur_url, low_headers["location"].strip())
-            pinned_ip = _validate_target_url(next_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+            pinned_ip = _validate_target_url(next_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, allow_unresolved=True)
             chain.append(next_url)
             cur_url = next_url
             continue
         if final_url and final_url != cur_url:
-            pinned_ip = _validate_target_url(final_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+            pinned_ip = _validate_target_url(final_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, allow_unresolved=True)
         return status_code, final_url or cur_url, low_headers, raw, chain, pinned_ip
     raise PermissionError(f"Vượt quá giới hạn chuyển hướng tối đa ({max_redirects} bước) tại `{clean_url}`.")
 
@@ -217,7 +326,7 @@ def check_robots_allowed(
 ) -> bool:
     """Check `robots.txt` permission via stdlib `urllib.robotparser` (defaults to True when absent)."""
     clean = str(url or "").strip()
-    _validate_target_url(clean, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+    _validate_target_url(clean, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, allow_unresolved=(transport is not None))
     parsed = urllib.parse.urlparse(clean)
     robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
     try:
@@ -351,6 +460,48 @@ def _maybe_escalate_and_snapshot(
     return w1_result
 
 
+def _fetch_via_urllib(
+    clean_url: str,
+    req_headers: Dict[str, str],
+    *,
+    timeout_sec: int,
+    max_bytes: int,
+    pinned_ip: str,
+    allow_private_hosts: bool,
+    max_redirects: int,
+    allowed_domains: Optional[Sequence[str]],
+    denied_domains: Optional[Sequence[str]],
+) -> Tuple[int, str, Dict[str, str], bytes, List[str], str]:
+    pin_map: Dict[str, str] = {}
+    init_host = (urllib.parse.urlparse(clean_url).hostname or "").strip().lower().strip("[]").rstrip(".")
+    if init_host and pinned_ip:
+        pin_map[init_host] = pinned_ip
+    handler = _SafeRedirectHandler(
+        allow_private_hosts=allow_private_hosts,
+        max_redirects=max_redirects,
+        allowed_domains=allowed_domains,
+        denied_domains=denied_domains,
+        pin_map=pin_map,
+    )
+    opener = urllib.request.build_opener(
+        handler,
+        _make_pinned_http_handler(pin_map, allow_private_hosts),
+        _make_pinned_https_handler(pin_map, allow_private_hosts),
+    )
+    req = urllib.request.Request(clean_url, headers=req_headers, method="GET")
+    try:
+        with opener.open(req, timeout=timeout_sec) as resp:
+            status_code, final_url = int(getattr(resp, "status", 200) or 200), str(resp.geturl() or clean_url)
+            low_headers = {k.lower(): v for k, v in resp.headers.items()}
+            raw = resp.read(max(1024, int(max_bytes)) + 1)[: max(1024, int(max_bytes))]
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            lh = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
+            return 304, clean_url, lh, b"", list(handler.redirect_chain), handler.last_pinned_ip or pinned_ip
+        raise
+    return status_code, final_url, low_headers, raw, list(handler.redirect_chain), handler.last_pinned_ip or pinned_ip
+
+
 def fetch_web_url(
     url: str, *, timeout_sec: int = 25, max_bytes: int = DEFAULT_MAX_WEB_BYTES, user_agent: str = DEFAULT_USER_AGENT,
     headers: Optional[Dict[str, str]] = None, allow_private_hosts: bool = False, max_redirects: int = DEFAULT_MAX_REDIRECTS,
@@ -364,20 +515,15 @@ def fetch_web_url(
     eff_tier = str(tier or "auto").strip().lower()
     if eff_tier not in _VALID_TIERS:
         raise ValueError(f"Tier không hợp lệ (`{tier}`). Chỉ hỗ trợ: {sorted(_VALID_TIERS)}.")
-    pinned_ip = _validate_target_url(clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+    pinned_ip = _validate_target_url(
+        clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains,
+        denied_domains=denied_domains, allow_unresolved=(transport is not None or browser_runner is not None),
+    )
     if eff_tier == "w2":
         w2_res = _try_fetch_w2(
-            clean_url,
-            timeout_sec=timeout_sec,
-            allow_private_hosts=allow_private_hosts,
-            allowed_domains=allowed_domains,
-            denied_domains=denied_domains,
-            respect_robots=respect_robots,
-            snapshot_dir=snapshot_dir,
-            capture_mhtml=capture_mhtml,
-            guided_actions=guided_actions,
-            browser_runner=browser_runner,
-            allow_network=(transport is None),
+            clean_url, timeout_sec=timeout_sec, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains,
+            denied_domains=denied_domains, respect_robots=respect_robots, snapshot_dir=snapshot_dir,
+            capture_mhtml=capture_mhtml, guided_actions=guided_actions, browser_runner=browser_runner, allow_network=(transport is None),
         )
         if w2_res.get("ok"):
             return _build_w2_fetch_result(clean_url, w2_res, pinned_ip=pinned_ip, spa_detected=False)
@@ -392,19 +538,10 @@ def fetch_web_url(
         status_code, final_url, low_headers, raw, redirect_chain, hop_ip = _fetch_via_transport(clean_url, req_headers, timeout_sec, transport, allow_private_hosts=allow_private_hosts, max_redirects=max_redirects, allowed_domains=allowed_domains, denied_domains=denied_domains)
         pinned_ip = hop_ip or pinned_ip
     else:
-        handler = _SafeRedirectHandler(allow_private_hosts=allow_private_hosts, max_redirects=max_redirects, allowed_domains=allowed_domains, denied_domains=denied_domains)
-        req = urllib.request.Request(clean_url, headers=req_headers, method="GET")
-        try:
-            with urllib.request.build_opener(handler).open(req, timeout=timeout_sec) as resp:
-                status_code, final_url = int(getattr(resp, "status", 200) or 200), str(resp.geturl() or clean_url)
-                low_headers = {k.lower(): v for k, v in resp.headers.items()}
-                raw = resp.read(max(1024, int(max_bytes)) + 1)[: max(1024, int(max_bytes))]
-        except urllib.error.HTTPError as exc:
-            if exc.code == 304:
-                lh = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
-                return WebFetchResult(clean_url, clean_url, 304, lh.get("content-type", ""), "utf-8", b"", "", lh, True, list(handler.redirect_chain), handler.last_pinned_ip or pinned_ip)
-            raise
-        redirect_chain, pinned_ip = list(handler.redirect_chain), handler.last_pinned_ip or pinned_ip
+        status_code, final_url, low_headers, raw, redirect_chain, pinned_ip = _fetch_via_urllib(
+            clean_url, req_headers, timeout_sec=timeout_sec, max_bytes=max_bytes, pinned_ip=pinned_ip,
+            allow_private_hosts=allow_private_hosts, max_redirects=max_redirects, allowed_domains=allowed_domains, denied_domains=denied_domains,
+        )
     if status_code == 304:
         return WebFetchResult(clean_url, final_url, 304, low_headers.get("content-type", ""), "utf-8", b"", "", low_headers, True, redirect_chain, pinned_ip)
     raw = _maybe_decompress(raw, low_headers.get("content-encoding", ""))
@@ -413,19 +550,10 @@ def fetch_web_url(
     res = WebFetchResult(clean_url, final_url, status_code, ct, charset, raw, text, low_headers, False, redirect_chain, pinned_ip, tier_used="w0" if eff_tier == "w0" else "w1")
     if eff_tier in {"auto", "w2"} or snapshot_dir is not None:
         return _maybe_escalate_and_snapshot(
-            res,
-            eff_tier=eff_tier,
-            pinned_ip=pinned_ip,
-            timeout_sec=timeout_sec,
-            allow_private_hosts=allow_private_hosts,
-            allowed_domains=allowed_domains,
-            denied_domains=denied_domains,
-            respect_robots=respect_robots,
-            snapshot_dir=snapshot_dir,
-            capture_mhtml=capture_mhtml,
-            guided_actions=guided_actions,
-            browser_runner=browser_runner,
-            transport=transport,
+            res, eff_tier=eff_tier, pinned_ip=pinned_ip, timeout_sec=timeout_sec, allow_private_hosts=allow_private_hosts,
+            allowed_domains=allowed_domains, denied_domains=denied_domains, respect_robots=respect_robots,
+            snapshot_dir=snapshot_dir, capture_mhtml=capture_mhtml, guided_actions=guided_actions,
+            browser_runner=browser_runner, transport=transport,
         )
     return res
 

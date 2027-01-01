@@ -348,7 +348,7 @@ def test_mcp_kas_web_research_tool_and_studio_cli_estimate(tmp_path: Path, monke
     assert len(schemas) >= 54
     web_schema = next(t for t in schemas if t["name"] == "kas_web_research")
     ann = web_schema["annotations"]
-    assert ann["readOnlyHint"] is True
+    assert ann["readOnlyHint"] is False
     assert ann["openWorldHint"] is True
     assert "destructiveHint" in ann and "idempotentHint" in ann
 

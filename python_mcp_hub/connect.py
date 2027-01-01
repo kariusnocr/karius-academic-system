@@ -20,6 +20,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 HUB_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HUB_DIR.parent
@@ -407,7 +408,14 @@ def _inspect_client_config_health(plat_key: str, path: Path, *, server_name: str
     if entry.get("serverUrl") or entry.get("url"):
         report["transport"] = "http"
         url_val = str(entry.get("serverUrl") or entry.get("url") or "").strip()
-        if not (url_val.startswith(("http://127.0.0.1", "http://localhost"))):
+        parsed_url = urlparse(url_val)
+        is_loopback = (
+            parsed_url.scheme.lower() in {"http", "https"}
+            and (parsed_url.hostname or "").lower() in {"127.0.0.1", "localhost", "::1"}
+            and parsed_url.username is None
+            and parsed_url.password is None
+        )
+        if not is_loopback:
             report["healthy"] = False
             report["issues"].append(f"Non-loopback HTTP MCP URL configured: {url_val}")
             report["remediation"].append(reinstall_cmd)
@@ -504,9 +512,12 @@ def run_doctor(
 def _build_cli_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="kas-connect", description="1-Click Python MCP Hub Connector for Antigravity, OpenAI Codex, Claude Code, Claude Desktop, Cursor, Gemini CLI & Windsurf.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for cmd_name, help_text in (("install", "Atomically install KAS Python MCP Hub into target AI platform config."), ("config", "Print ready-to-paste JSON/TOML config (and CLI add commands).")):
-        p = sub.add_parser(cmd_name, help=help_text)
-        p.add_argument("--platform", choices=list(SUPPORTED_PLATFORMS), default="antigravity")
+    for cmd_name, help_text, aliases in (
+        ("install", "Atomically install KAS Python MCP Hub into target AI platform config.", []),
+        ("config", "Print ready-to-paste JSON/TOML config (and CLI add commands).", ["print"]),
+    ):
+        p = sub.add_parser(cmd_name, aliases=aliases, help=help_text)
+        p.add_argument("--platform", "--client", dest="platform", choices=list(SUPPORTED_PLATFORMS), default="antigravity")
         p.add_argument("--transport", choices=["stdio", "http"], default="stdio")
         p.add_argument("--policy", choices=list(kas_mcp.MCP_CAPABILITY_POLICIES), default="read_only")
         p.add_argument("--progressive", action="store_true", help="Alias for --discovery progressive (~92.5% startup token reduction).")
@@ -520,7 +531,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
             p.add_argument("--config-path", default="")
             p.add_argument("--dry-run", action="store_true")
     p_un = sub.add_parser("uninstall", help="Remove KAS entry from target AI platform config.")
-    p_un.add_argument("--platform", choices=list(SUPPORTED_PLATFORMS), default="antigravity")
+    p_un.add_argument("--platform", "--client", dest="platform", choices=list(SUPPORTED_PLATFORMS), default="antigravity")
     p_un.add_argument("--server-name", default=DEFAULT_SERVER_NAME)
     p_un.add_argument("--project-dir", default="")
     p_un.add_argument("--config-path", default="")
@@ -541,7 +552,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         res = install_platform(args.platform, transport=args.transport, policy=args.policy, progressive=args.progressive, discovery=args.discovery, vault=args.vault, http_port=args.http_port, http_token=args.http_token, server_name=args.server_name, project_dir=proj_dir, config_path=Path(args.config_path) if args.config_path else None, dry_run=args.dry_run)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 1
-    if args.cmd == "config":
+    if args.cmd in {"config", "print"}:
         plat = "claude-code" if args.platform == "all" else args.platform
         entry = build_server_entry(transport=args.transport, policy=args.policy, progressive=args.progressive, discovery=args.discovery, vault=args.vault, http_port=args.http_port, http_token=args.http_token, platform=plat)
         if plat in TOML_PLATFORMS:

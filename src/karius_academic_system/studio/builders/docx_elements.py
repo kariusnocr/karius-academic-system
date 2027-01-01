@@ -252,7 +252,7 @@ def _text_para(
     return _para_xml(run, **kwargs)
 
 
-def _extract_block_eq_meta(blk: DocBlock, latex_expr: str) -> Tuple[str, str, str]:
+def _extract_block_eq_meta(blk: DocBlock, latex_expr: str, *, default_num: bool = True) -> Tuple[str, str, str]:
     """Return `(clean_latex, eq_num, eq_label)` from `FormulaData`, `metadata`/`meta`, and `\\label{...}`."""
     fd = blk.formula_data
     clean_latex, inline_label = extract_equation_label(latex_expr)
@@ -264,16 +264,25 @@ def _extract_block_eq_meta(blk: DocBlock, latex_expr: str) -> Tuple[str, str, st
         meta_dict.update(alt_meta)
     eq_num = ((fd.equation_number if fd else "") or str(meta_dict.get("equation_number") or "")).strip()
     eq_label = (inline_label or str(meta_dict.get("equation_label") or "")).strip()
-    if eq_label and not eq_num:
+    if default_num and eq_label and not eq_num:
         eq_num = "(1)"
     return clean_latex, eq_num, eq_label
 
 
-def _equation_block_xml(blk: DocBlock, theme: DocxTheme, *, bookmark_id: Optional[int] = None) -> str:
+def _equation_block_xml(
+    blk: DocBlock,
+    theme: DocxTheme,
+    *,
+    bookmark_id: Optional[int] = None,
+    bookmark_name: Optional[str] = None,
+    equation_number: Optional[str] = None,
+) -> str:
     """Render `BlockType.EQUATION` as native editable Word OMML `<m:oMathPara>` (1x3 borderless table when numbered/labeled)."""
     fd = blk.formula_data
     raw_latex = (fd.latex if fd and fd.latex else blk.text or (fd.raw if fd else "")).strip()
-    latex_expr, eq_num, eq_label = _extract_block_eq_meta(blk, raw_latex)
+    latex_expr, eq_num, eq_label = _extract_block_eq_meta(blk, raw_latex, default_num=(equation_number is None))
+    if equation_number is not None:
+        eq_num = equation_number.strip()
     omml_para = _safe_omml_xml(latex_expr, display=True)
     if omml_para is None:
         fallback = (fd.unicode_pretty if fd and fd.unicode_pretty else latex_expr) or blk.text
@@ -295,7 +304,7 @@ def _equation_block_xml(blk: DocBlock, theme: DocxTheme, *, bookmark_id: Optiona
         return math_p
 
     num_label = eq_num if eq_num.startswith("(") else f"({eq_num})"
-    bm_name = sanitize_bookmark_name(eq_label or f"eq_{num_label.strip('()')}")
+    bm_name = bookmark_name or sanitize_bookmark_name(eq_label or f"eq_{num_label.strip('()')}")
     bm_id = bookmark_id if bookmark_id is not None else (1000 + (zlib.crc32(f"{bm_name}:{num_label}".encode()) % 900000))
     w_side = int(round(1.6 * DXA_PER_CM))
     w_mid = int(round(12.8 * DXA_PER_CM))

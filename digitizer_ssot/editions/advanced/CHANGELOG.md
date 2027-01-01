@@ -1,5 +1,9 @@
 # Changelog — KAS Digitizer Studio Advanced (`digitizer_ssot`)
 
+## 2.0.1 (Canonical IR 2.0.0)
+- Hardened SSOT patch release `v2.0.1` while keeping Canonical IR `2.0.0` (`digitizer-ir-v2.0.schema.json`) unchanged and 100% backward compatible.
+- Synchronized deterministic 4-channel compiler (`kas_dist_compiler.py --build --verify`), Ruff-clean `validate_package.py`, and KAS `v2.0.1` deep-audit security, data-integrity, RAG, OMML, CLI, and packaging fixes.
+
 ## 2.0.0 (Canonical IR 2.0.0)
 - Bumped SSOT to `v2.0.0` and Canonical IR to `2.0.0` (`digitizer-ir-v2.0.schema.json`, 100% additive & backward compatible with IR `1.2.0`, `1.1.0`, `1.0.0`, `2.3.0`, and `2.2.0`).
 - Added additive IR `2.0.0` contracts for Read-Only MCP Apps Sidecars (`mcp_apps_sidecars` for `ui://kas/*` with strict CSP & WCAG 2.2 AA audit status), clean SQLite `schema_v2_meta` provenance, and `plugin_api_v22_hooks` (9 hooks including `register_mcp_apps`).

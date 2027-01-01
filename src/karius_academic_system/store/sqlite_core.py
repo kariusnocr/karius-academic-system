@@ -91,16 +91,19 @@ class SQLiteCore:
         with self._lock:
             current_ver = get_schema_version(self._conn)
             if self._use_schema_v2 or current_ver >= SCHEMA_V2_VERSION:
-                has_tables = bool(
-                    self._conn.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-                    ).fetchone()
-                )
-                if current_ver == 0 and not has_tables:
-                    self.has_fts5, self.has_chunks_fts, self.has_notes_fts = init_schema_v2(self._conn)
-                else:
-                    upgrade_v1x_to_v2(self._conn, db_path=self.path, create_backup=True)
+                if current_ver >= SCHEMA_V2_VERSION:
                     self._detect_fts_capabilities()
+                else:
+                    has_tables = bool(
+                        self._conn.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                        ).fetchone()
+                    )
+                    if current_ver == 0 and not has_tables:
+                        self.has_fts5, self.has_chunks_fts, self.has_notes_fts = init_schema_v2(self._conn)
+                    else:
+                        upgrade_v1x_to_v2(self._conn, db_path=self.path, create_backup=True)
+                        self._detect_fts_capabilities()
             else:
                 self.has_fts5, self.has_chunks_fts, self.has_notes_fts = auto_upgrade_legacy_db(
                     self._conn, db_file=self.path

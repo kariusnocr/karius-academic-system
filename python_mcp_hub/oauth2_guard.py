@@ -20,6 +20,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import time
@@ -166,9 +167,16 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(padded.encode("ascii"))
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"Forbidden non-finite JSON constant in JWT: {token}")
+
+
 def _decode_jwt_part(segment: str) -> Optional[Dict[str, Any]]:
     try:
-        decoded = json.loads(_b64url_decode(segment).decode("utf-8"))
+        decoded = json.loads(
+            _b64url_decode(segment).decode("utf-8"),
+            parse_constant=_reject_json_constant,
+        )
     except (ValueError, UnicodeDecodeError, binascii.Error, json.JSONDecodeError):
         return None
     return decoded if isinstance(decoded, dict) else None
@@ -243,7 +251,8 @@ def _verify_jws_and_decode(token: str, secret: str) -> Tuple[Optional[Dict[str, 
 
 def _as_numeric_timestamp(val: Any) -> Optional[float]:
     if isinstance(val, (int, float)) and not isinstance(val, bool):
-        return float(val)
+        fval = float(val)
+        return fval if math.isfinite(fval) else None
     return None
 
 

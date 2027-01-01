@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
+from typing import Dict, List, Optional, Tuple
 
 from karius_academic_system import __version__
 from karius_academic_system import core as sc
@@ -18,17 +19,38 @@ from karius_academic_system.core.context import VaultContext
 from karius_academic_system.store.sqlite_core import restore_database, snapshot_database
 
 
-def cmd_connect(argv: List[str]) -> int:
-    """Invoke `python_mcp_hub/connect.py` via subprocess (preserving strict L5 -> L6 DAG isolation)."""
-    repo_root = Path(__file__).resolve().parents[4]
-    connect_script = repo_root / "python_mcp_hub" / "connect.py"
-    if connect_script.is_file():
-        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(repo_root / "src")}
-        proc = subprocess.run([sys.executable, str(connect_script), *argv], env=env, check=False)
-        return int(proc.returncode)
-    from karius_academic_system.ai.mcp_server import main as mcp_main
+def _resolve_connect_invocation(argv: List[str]) -> Optional[Tuple[List[str], Dict[str, str]]]:
+    """Resolve `python_mcp_hub.connect` for both PyPI wheel installs and source checkouts (L5 -> L6 isolated)."""
+    base_env = {**os.environ, "PYTHONUTF8": "1"}
+    if importlib.util.find_spec("python_mcp_hub.connect") is not None:
+        return [sys.executable, "-m", "python_mcp_hub.connect", *argv], base_env
+    here = Path(__file__).resolve()
+    for depth in (4, 3):
+        if len(here.parents) > depth:
+            candidate_root = here.parents[depth]
+            connect_script = candidate_root / "python_mcp_hub" / "connect.py"
+            if connect_script.is_file():
+                env = dict(base_env)
+                src_dir = candidate_root / "src"
+                if src_dir.is_dir():
+                    prev_pp = env.get("PYTHONPATH", "")
+                    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{prev_pp}" if prev_pp else str(src_dir)
+                return [sys.executable, str(connect_script), *argv], env
+    return None
 
-    return mcp_main(argv)
+
+def cmd_connect(argv: List[str]) -> int:
+    """Invoke `python_mcp_hub.connect` via subprocess (preserving strict L5 -> L6 DAG isolation)."""
+    resolved = _resolve_connect_invocation(argv)
+    if resolved is None:
+        sc.log(
+            "[LỖI] Không tìm thấy `python_mcp_hub.connect`. "
+            "Hãy chạy `kas-connect` hoặc cài lại gói `karius-academic-system`."
+        )
+        return 1
+    cmd, env = resolved
+    proc = subprocess.run(cmd, env=env, check=False)
+    return int(proc.returncode)
 
 
 def cmd_mcp(argv: List[str]) -> int:
@@ -37,8 +59,8 @@ def cmd_mcp(argv: List[str]) -> int:
     return mcp_main(argv)
 
 
-def cmd_db_snapshot(argv: List[str]) -> int:
-    ap = argparse.ArgumentParser(prog="kas doctor db-snapshot", description="Tạo bản chụp SQLite trực tuyến kèm SHA-256 và kiểm tra toàn vẹn.")
+def cmd_db_snapshot(argv: List[str], *, prog: str = "kas doctor db-snapshot") -> int:
+    ap = argparse.ArgumentParser(prog=prog, description="Tạo bản chụp SQLite trực tuyến kèm SHA-256 và kiểm tra toàn vẹn.")
     ap.add_argument("output", help="Đường dẫn tệp SQLite snapshot đích (.db)")
     ap.add_argument("--db", dest="db_path", default="", help="Đường dẫn tệp kas.db nguồn (mặc định dùng kho đang hoạt động)")
     ap.add_argument("--json", action="store_true", dest="as_json")
@@ -59,8 +81,8 @@ def cmd_db_snapshot(argv: List[str]) -> int:
     return 0
 
 
-def cmd_db_restore(argv: List[str]) -> int:
-    ap = argparse.ArgumentParser(prog="kas doctor db-restore", description="Khôi phục cơ sở dữ liệu SQLite từ bản chụp sau khi xác minh SHA-256 và toàn vẹn.")
+def cmd_db_restore(argv: List[str], *, prog: str = "kas doctor db-restore") -> int:
+    ap = argparse.ArgumentParser(prog=prog, description="Khôi phục cơ sở dữ liệu SQLite từ bản chụp sau khi xác minh SHA-256 và toàn vẹn.")
     ap.add_argument("snapshot", help="Đường dẫn tệp SQLite snapshot nguồn (.db)")
     ap.add_argument("--db", dest="db_path", default="", help="Đường dẫn tệp kas.db đích (mặc định dùng kho đang hoạt động)")
     ap.add_argument("--sha256", dest="expected_sha256", default="", help="Mã SHA-256 kỳ vọng (tự đọc sidecar .sha256.json nếu bỏ trống)")

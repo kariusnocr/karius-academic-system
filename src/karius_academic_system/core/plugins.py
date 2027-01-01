@@ -203,28 +203,57 @@ def _is_valid_mcp_app_uri(uri: str) -> bool:
     return ".." not in uri and not any(ch.isspace() or ord(ch) < 32 for ch in uri)
 
 
-def _resolve_valid_html_bundle(raw_path: Any) -> Optional[Path]:
+def _has_symlink_component(path: Path, *, root_dir: Optional[Path] = None) -> bool:
+    """Return True if `path` or any ancestor component up to `root_dir` is a symlink."""
+    cur = path
+    stop_at = root_dir.expanduser().resolve() if root_dir is not None else None
+    sys_symlink_roots = {Path("/var"), Path("/tmp"), Path("/etc")}
+    while True:
+        if stop_at is not None:
+            with contextlib.suppress(OSError):
+                if cur.resolve() == stop_at:
+                    return False
+        elif cur in sys_symlink_roots:
+            return False
+        try:
+            if cur.is_symlink():
+                return True
+        except OSError:
+            return True
+        if cur.parent == cur:
+            return False
+        cur = cur.parent
+
+
+def _resolve_valid_html_bundle(raw_path: Any, *, root_dir: Optional[Path] = None) -> Optional[Path]:
     if not isinstance(raw_path, Path) or ".." in raw_path.parts:
         return None
     if raw_path.suffix.lower() != ".html":
         return None
+    if _has_symlink_component(raw_path, root_dir=root_dir):
+        return None
     try:
-        if raw_path.is_symlink():
-            return None
         resolved = raw_path.resolve(strict=True)
     except (OSError, RuntimeError, ValueError):
         return None
-    return resolved if resolved.is_file() else None
+    if not resolved.is_file():
+        return None
+    if root_dir is not None:
+        try:
+            resolved.relative_to(root_dir.expanduser().resolve())
+        except (OSError, ValueError):
+            return None
+    return resolved
 
 
-def _validate_mcp_app_descriptor(desc: Any) -> Optional[McpAppDescriptor]:
+def _validate_mcp_app_descriptor(desc: Any, *, root_dir: Optional[Path] = None) -> Optional[McpAppDescriptor]:
     if not isinstance(desc, McpAppDescriptor) or desc.read_only is not True:
         return None
     uri = str(desc.app_uri or "").strip()
     title = str(desc.title or "").strip()
     if not title or not _is_valid_mcp_app_uri(uri):
         return None
-    resolved = _resolve_valid_html_bundle(desc.html_bundle_path)
+    resolved = _resolve_valid_html_bundle(desc.html_bundle_path, root_dir=root_dir)
     if resolved is None:
         return None
     return McpAppDescriptor(
@@ -450,18 +479,25 @@ class PluginRegistry:
 
     def collect_mcp_apps(self) -> List[McpAppDescriptor]:
         """Thu thập các MCP Apps chỉ-đọc hợp lệ từ plugin đang bật, cô lập lỗi và khử trùng theo `app_uri`."""
+        self.discover(force=False)
+        with self._lock:
+            active_recs = [r for r in self._records.values() if r.loaded and r.enabled and r.instance is not None]
         apps: List[McpAppDescriptor] = []
         seen_uris: Set[str] = set()
-        for inst in self._active_instances():
-            fn = getattr(inst, "register_mcp_apps", None)
+        for rec in active_recs:
+            fn = getattr(rec.instance, "register_mcp_apps", None)
             if not callable(fn):
                 continue
+            plugin_root: Optional[Path] = None
+            if rec.source == "local_dir" and rec.location:
+                loc_p = Path(rec.location)
+                plugin_root = loc_p.parent if loc_p.suffix == ".py" else loc_p
             try:
                 raw_items = list(fn() or [])
             except Exception:
                 continue
             for item in raw_items:
-                valid = _validate_mcp_app_descriptor(item)
+                valid = _validate_mcp_app_descriptor(item, root_dir=plugin_root)
                 if valid is not None and valid.app_uri not in seen_uris:
                     seen_uris.add(valid.app_uri)
                     apps.append(valid)

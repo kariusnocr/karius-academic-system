@@ -1,13 +1,13 @@
 {
-  "version": "2.0.0",
-  "total_canonical": 44,
+  "version": "2.0.1",
+  "total_canonical": 37,
   "total_aliases": 13,
   "entrypoints": [
     {
       "name": "kas",
       "target": "karius_academic_system.cli.main:main",
-      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v2.0.0 (44 lệnh chuẩn + 13 bí danh).",
-      "desc_en": "Primary Karius Academic System v2.0.0 CLI (44 canonical commands + 13 aliases)."
+      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v2.0.1 (37 lệnh chuẩn + 13 bí danh).",
+      "desc_en": "Primary Karius Academic System v2.0.1 CLI (37 canonical commands + 13 aliases)."
     },
     {
       "name": "kas-mcp",
@@ -109,15 +109,15 @@
       ],
       "category": "rag_mcp",
       "read_only": false,
-      "syntax": "kas connect {install,status,doctor,uninstall,print} [--client antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]",
+      "syntax": "kas connect {install,status,doctor,uninstall,config} [--platform antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]",
       "subcommands": [
         "install",
         "status",
         "doctor",
         "uninstall",
-        "print"
+        "config"
       ],
-      "example": "kas connect install --client all && kas connect doctor",
+      "example": "kas connect install --platform all && kas connect doctor",
       "desc_vi": "Cài đặt, kiểm tra (doctor) và quản lý kết nối MCP 2026-07-28 1 lệnh cho Antigravity, OpenAI Codex (TOML), Claude Code/Desktop, Cursor, Gemini CLI và Windsurf.",
       "desc_en": "1-command install, doctor verification, and config management for Antigravity, OpenAI Codex (TOML), Claude Code/Desktop, Cursor, Gemini CLI, and Windsurf."
     },
@@ -126,7 +126,7 @@
       "aliases": [],
       "category": "vaults",
       "read_only": false,
-      "syntax": "kas vault {list,add,use,info,remove,init-structure,import-zotero,sync-merkle,export-archive} [options]",
+      "syntax": "kas vault {list,add,use,info,remove,init-structure,import-zotero,sync-merkle,export-archive,init} [options]",
       "subcommands": [
         "list",
         "add",
@@ -136,7 +136,8 @@
         "init-structure",
         "import-zotero",
         "sync-merkle",
-        "export-archive"
+        "export-archive",
+        "init"
       ],
       "example": "kas vault add \"Tài Liệu Học Tập\" \"D:\\TaiLieu\" && kas vault list",
       "desc_vi": "Quản lý đa kho dữ liệu SQLite WAL (`schema_v2`, nâng cấp không mất dữ liệu `v1.x -> v2.0`), cầu nối Zotero 7 (`import-zotero`), đồng bộ đa thiết bị HLC + Merkle-DAG (`sync-merkle`) và xuất gói lưu trữ FAIR RO-Crate 1.1 (`export-archive --format ro-crate`).",
@@ -229,12 +230,15 @@
       "aliases": [],
       "category": "explorer",
       "read_only": false,
-      "syntax": "kas db {sync,stats,search,index-content} [--nhanh <branch>] [--gioi-han 30] [--noi-dung] [--tat-ca-kho]",
+      "syntax": "kas db {sync,stats,search,index-content,maintain,snapshot,restore} [--nhanh <branch>] [--gioi-han 30] [--noi-dung] [--tat-ca-kho] [--vacuum]",
       "subcommands": [
         "sync",
         "stats",
         "search",
-        "index-content"
+        "index-content",
+        "maintain",
+        "snapshot",
+        "restore"
       ],
       "example": "kas db search \"kinh tế lượng\" --noi-dung --tat-ca-kho",
       "desc_vi": "Quản lý cơ sở dữ liệu SQLite (WAL + FTS5): đồng bộ chỉ mục, xem thống kê, nạp nội dung trích xuất và tìm kiếm toàn văn <20 ms (một kho hoặc xuyên mọi kho).",
@@ -459,98 +463,6 @@
       "desc_en": "Multi-format file reader and batch text/metadata extractor (PDF, DOCX, EPUB, PPTX, XLSX, archives) with caching for FTS5 and RAG."
     },
     {
-      "cmd": "phan-tich",
-      "aliases": [],
-      "category": "digitizer",
-      "read_only": true,
-      "syntax": "kas phan-tich [{phan-tich,goi-y-ten,hoan-tac-ten,trung-noi-dung,tim-noi-dung}] [--nhanh <branch>] [--dinh-dang <csv>] [--tu-dong-doc] [--tu-khoa <q>] [--regex <re>] [--ngon-ngu vi|en] [--co <flag>] [--nguong-hamming 3] [--thuc-thi]",
-      "subcommands": [
-        "phan-tich",
-        "goi-y-ten",
-        "hoan-tac-ten",
-        "trung-noi-dung",
-        "tim-noi-dung"
-      ],
-      "example": "kas phan-tich trung-noi-dung --nguong-hamming 3",
-      "desc_vi": "Phân tích nội dung tài liệu: nhận diện ngôn ngữ, phát hiện trùng nội dung bằng SimHash, lọc cờ cảnh báo (can_ocr, tep_hong) và gợi ý đổi tên chuẩn V6.",
-      "desc_en": "Document content analyzer: language detection, SimHash near-duplicate detection, quality warning flags, full-text filtering, and V6 filename suggestions."
-    },
-    {
-      "cmd": "phan-tich-anh",
-      "aliases": [],
-      "category": "digitizer",
-      "read_only": true,
-      "syntax": "kas phan-tich-anh [{phan-tich,doc,trung-anh,goi-y-ten,hoan-tac-ten,tim-anh}] [muc_tieu] [--nhanh <branch>] [--tu-dong-doc] [--ocr] [--max-mb 25] [--gioi-han 30] [--nguong-hamming 6] [--gom-trung] [--thuc-thi]",
-      "subcommands": [
-        "phan-tich",
-        "doc",
-        "trung-anh",
-        "goi-y-ten",
-        "hoan-tac-ten",
-        "tim-anh"
-      ],
-      "example": "kas phan-tich-anh trung-anh --nguong-hamming 6 --gom-trung",
-      "desc_vi": "Phân tích hình ảnh: chất lượng thị giác, EXIF/GPS, OCR chữ trên ảnh và phát hiện ảnh trùng trực quan (perceptual hash).",
-      "desc_en": "Visual media analyzer: blur/quality checks, EXIF/GPS flags, image OCR, and perceptual-hash visual duplicate detection."
-    },
-    {
-      "cmd": "phan-tich-am-thanh",
-      "aliases": [],
-      "category": "digitizer",
-      "read_only": true,
-      "syntax": "kas phan-tich-am-thanh [{phan-tich,doc,trung-am-thanh,kiem-tra-chuoi,goi-y-ten,hoan-tac-ten}] [muc_tieu] [--nhanh <branch>] [--tu-dong-doc] [--chi-chi-muc] [--max-mb 100] [--nguong-tuong-dong 0.92] [--gom-trung] [--thuc-thi]",
-      "subcommands": [
-        "phan-tich",
-        "doc",
-        "trung-am-thanh",
-        "kiem-tra-chuoi",
-        "goi-y-ten",
-        "hoan-tac-ten"
-      ],
-      "example": "kas phan-tich-am-thanh kiem-tra-chuoi --chi-chi-muc",
-      "desc_vi": "Phân tích tệp âm thanh: đo LUFS, phát hiện khoảng lặng, kiểm tra tính liên tục chuỗi bài nghe và phát hiện trùng lặp bằng vân tay âm học.",
-      "desc_en": "Audio analyzer: LUFS loudness, silence detection, audio series continuity checks, and acoustic fingerprint deduplication."
-    },
-    {
-      "cmd": "phan-tich-video",
-      "aliases": [],
-      "category": "digitizer",
-      "read_only": true,
-      "syntax": "kas phan-tich-video [{phan-tich,doc,trung-video,kiem-tra-khoa-hoc,goi-y-ten,hoan-tac-ten}] [muc_tieu] [--nhanh <branch>] [--tu-dong-doc] [--chi-chi-muc] [--ocr] [--contact-sheet] [--max-mb 250] [--gioi-han 15] [--luong 2] [--nguong-hamming 8] [--gom-trung] [--thuc-thi]",
-      "subcommands": [
-        "phan-tich",
-        "doc",
-        "trung-video",
-        "kiem-tra-khoa-hoc",
-        "goi-y-ten",
-        "hoan-tac-ten"
-      ],
-      "example": "kas phan-tich-video phan-tich --ocr --contact-sheet",
-      "desc_vi": "Phân tích video bài giảng: luồng kỹ thuật, OCR tiêu đề slide từ keyframes, xuất bảng ảnh ghép 3×2 Contact Sheet, kiểm toán khóa học và tìm video trùng pHash.",
-      "desc_en": "Lecture video analyzer: codec/stream inspection, keyframe slide OCR, 3x2 contact sheets, course sequence auditing, and pHash video deduplication."
-    },
-    {
-      "cmd": "ai",
-      "aliases": [],
-      "category": "rag_mcp",
-      "read_only": false,
-      "syntax": "kas ai {status,config,fcc,ask,chat,rag-index,rag-search,related,study} [options]",
-      "subcommands": [
-        "status",
-        "config",
-        "fcc",
-        "ask",
-        "chat",
-        "rag-index",
-        "rag-search",
-        "related",
-        "study"
-      ],
-      "example": "kas ai fcc connect && kas ai rag-index && kas ai study flashcards --topic \"Kinh tế vĩ mô\" --format tsv",
-      "desc_vi": "Trợ lý AI Agent đa nhà cung cấp (hỗ trợ ngoại tuyến & Free Claude Code proxy `fcc-agy`), lập chỉ mục & tìm kiếm lai Hybrid RAG NFC tiếng Việt, See Also và Study Studio 1 chạm (tóm tắt, ma trận CSV, Mermaid mindmap, Anki TSV).",
-      "desc_en": "Multi-provider AI Agent (including zero-key offline mode & Free Claude Code proxy `fcc-agy`), Vietnamese NFC Hybrid RAG vector indexing/search, See Also discovery, and 1-click Study Studio (summaries, CSV matrices, Mermaid mindmaps, Anki TSV flashcards)."
-    },
-    {
       "cmd": "mcp",
       "aliases": [],
       "category": "rag_mcp",
@@ -571,40 +483,6 @@
       "example": "kas mcp install --client antigravity && kas mcp doctor --transport stdio && kas mcp security",
       "desc_vi": "Máy chủ MCP 2026-07-28 (stdio + Loopback HTTP `/mcp` + tùy chọn OAuth 2.1 + PKCE `S256` / RFC 9728 / RFC 8707 Team Gateway), 4 MCP Apps Sidecars chỉ-đọc (`ui://kas/*`), Sampling/Elicitation/Progressive và phòng thủ 3 lớp không đường tắt.",
       "desc_en": "MCP 2026-07-28 server (stdio + loopback HTTP `/mcp` + opt-in OAuth 2.1 + PKCE `S256` / RFC 9728 / RFC 8707 Team Gateway), 4 read-only MCP Apps sidecars (`ui://kas/*`), Sampling/Elicitation/Progressive disclosure, and zero-bypass 3-layer defense."
-    },
-    {
-      "cmd": "github",
-      "aliases": [],
-      "category": "sync_plugins",
-      "read_only": false,
-      "syntax": "kas github [{trang-thai,kiem-tra-bao-mat,day-len,keo-ve,dong-bo-2-chieu,phat-hanh}] [--nhanh-git main] [--thong-diep <msg>] [--the <tag>] [--tao-pr] [--thuc-thi]",
-      "subcommands": [
-        "trang-thai",
-        "kiem-tra-bao-mat",
-        "day-len",
-        "keo-ve",
-        "dong-bo-2-chieu",
-        "phat-hanh"
-      ],
-      "example": "kas github trang-thai && kas github kiem-tra-bao-mat",
-      "desc_vi": "Kiểm tra bảo mật trước commit, đồng bộ mã nguồn hai chiều với GitHub & Google Drive, tạo PR hoặc phát hành phiên bản mới.",
-      "desc_en": "Run pre-push security checks, perform two-way GitHub/Drive repository sync, open PRs, or publish versioned releases."
-    },
-    {
-      "cmd": "trien-khai",
-      "aliases": [],
-      "category": "sync_plugins",
-      "read_only": false,
-      "syntax": "kas trien-khai {danh-sach,tai-ve,day-len,phat-hanh-drive} [--thu-muc <dir>] [--thuc-thi] [--dong-y] [--ep-buoc] [--ghi-de-xung-dot]",
-      "subcommands": [
-        "danh-sach",
-        "tai-ve",
-        "day-len",
-        "phat-hanh-drive"
-      ],
-      "example": "kas trien-khai danh-sach",
-      "desc_vi": "Triển khai và đồng bộ tài liệu hướng dẫn + gói phát hành lên nhánh [03] QUẢN LÝ của kho Google Drive (có kiểm tra SHA-256 và bảo vệ xung đột).",
-      "desc_en": "Deploy and sync documentation and release packages to [03] QUẢN LÝ on Google Drive with SHA-256 verification and conflict guards."
     },
     {
       "cmd": "plugins",
@@ -722,28 +600,17 @@
       ],
       "category": "second_brain_files",
       "read_only": false,
-      "syntax": "kas brain {sync,graph,stats,note,daily,link,path,moc,obsidian-import,obsidian-export,canvas,cards,query,inbox,gaps,graphrag,extract-triples,sync-obsidian} [options]",
+      "syntax": "kas brain {stats,graph,daily,rebuild,systematize,extract-triples,sync-obsidian} [options]",
       "subcommands": [
-        "sync",
-        "graph",
         "stats",
-        "note",
+        "graph",
         "daily",
-        "link",
-        "path",
-        "moc",
-        "obsidian-import",
-        "obsidian-export",
-        "canvas",
-        "cards",
-        "query",
-        "inbox",
-        "gaps",
-        "graphrag",
+        "rebuild",
+        "systematize",
         "extract-triples",
         "sync-obsidian"
       ],
-      "example": "kas brain sync && kas brain graphrag \"phương pháp nghiên cứu\" && kas brain cards due",
+      "example": "kas brain stats && kas brain extract-triples && kas brain sync-obsidian --dry-run",
       "desc_vi": "Hệ sinh thái Second Brain & HippoRAG 2: mạng lưới tri thức [[Wikilinks]], trích xuất bộ ba thực thể (`extract-triples`), GraphRAG 2-hop + MaxSim reranker, Dataview, đồng bộ 2 chiều Obsidian `.base`/`.canvas` (`sync-obsidian`).",
       "desc_en": "Second Brain & HippoRAG 2 engine: [[Wikilinks]] Knowledge Graph, academic triple extraction (`extract-triples`), 2-hop GraphRAG + MaxSim reranker, Dataview, and bidirectional Obsidian `.base`/`.canvas` sync (`sync-obsidian`)."
     },
@@ -811,19 +678,21 @@
       ],
       "category": "rag_mcp",
       "read_only": false,
-      "syntax": "kas experience {list,add,search,sync,draft,approve,bench-evo} [options]",
+      "syntax": "kas experience {init,add,list,get,search,sync,export,drafts,bench-evo} [options]",
       "subcommands": [
-        "list",
+        "init",
         "add",
+        "list",
+        "get",
         "search",
         "sync",
-        "draft",
-        "approve",
+        "export",
+        "drafts",
         "bench-evo"
       ],
       "example": "kas experience search \"omml\" && kas experience bench-evo",
-      "desc_vi": "Kho Kinh nghiệm Tích lũy (Zero-Leak + OWASP ASI06): quản lý bài học Markdown+YAML, nháp phê duyệt, đồng bộ HLC + Merkle-DAG và kiểm chuẩn `bench-evo` (`Evo-Memory Bench`).",
-      "desc_en": "Accumulated Experience Vault (Zero-Leak + OWASP ASI06): manage Markdown+YAML lessons, draft approvals, HLC + Merkle-DAG multi-device sync, and `bench-evo` (`Evo-Memory Bench`) evaluation."
+      "desc_vi": "Kho Kinh nghiệm Tích lũy (Zero-Leak + OWASP ASI06): quản lý bài học Markdown+YAML, nháp phê duyệt (`drafts`), đồng bộ HLC + Merkle-DAG và kiểm chuẩn `bench-evo` (`Evo-Memory Bench`).",
+      "desc_en": "Accumulated Experience Vault (Zero-Leak + OWASP ASI06): manage Markdown+YAML lessons, draft approvals (`drafts`), HLC + Merkle-DAG multi-device sync, and `bench-evo` (`Evo-Memory Bench`) evaluation."
     }
   ]
 }

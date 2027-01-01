@@ -75,7 +75,7 @@ from karius_academic_system.ai.mcp_security import (
     fence_untrusted_content,
     scan_untrusted_content_ipi,
 )
-from karius_academic_system.ai.tools import execute_agent_tool, get_agent_tool_schemas
+from karius_academic_system.ai.tools import _TOOL_EXEC_CTX, execute_agent_tool, get_agent_tool_schemas
 from karius_academic_system.core.naming_rules import get_active_naming_rules
 
 MULTI_AGENT_WORKFLOW_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -85,7 +85,12 @@ MULTI_AGENT_WORKFLOW_PRESETS: Dict[str, Dict[str, Any]] = {
     "study_pipeline": {"title": "Multi-Stage Study Studio Pipeline", "stages": ["source_retriever", "concept_extractor", "citation_fact_checker", "artifact_builder"], "guardrails": ["strict_grounding", "no_outside_extrapolation"]},
     "graph_curator_swarm": {"title": "Second Brain Knowledge Graph Curator Swarm", "stages": ["orphan_detector", "semantic_linker", "contradiction_scanner", "moc_publisher"], "guardrails": ["typed_relations_only", "bidirectional_backlinks"]},
 }
-_CONTENT_RETURNING_MCP_TOOLS = frozenset({"kas_read_document_chunks", "kas_file_read", "kas_hybrid_search", "kas_search", "kas_vault_browse", "kas_brain_graphrag", "kas_brain_node_context", "kas_annotations_manage", "kas_experience_manage"})
+_CONTENT_RETURNING_MCP_TOOLS = frozenset({
+    "kas_read_document_chunks", "kas_file_read", "kas_hybrid_search", "kas_search", "kas_vault_browse",
+    "kas_brain_graphrag", "kas_brain_node_context", "kas_annotations_manage", "kas_experience_manage",
+    "kas_web_research", "kas_cross_vault_search", "kas_related_documents", "kas_brain_dataview",
+    "kas_studio_ocr", "kas_studio_htr", "kas_studio_transcribe", "kas_studio_translate",
+})
 _TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations|note)/(?P<doc_uid>.+)$")
 
 
@@ -134,8 +139,8 @@ def _read_template_resource(uri: str, slug: str, kind: str, doc_uid: str) -> Dic
         if kind == "file":
             if not (doc := db.get_document(doc_uid)):
                 raise KeyError(f"Không tìm thấy tài liệu `{doc_uid}` trong kho `{slug}`.")
-            return {"contents": [{"uri": uri, "mimeType": "application/json", "text": _jdump({"vault": slug, "document": doc})}]}
-        if kind == "content":
+            mime, text = "application/json", _jdump({"vault": slug, "document": doc})
+        elif kind == "content":
             doc, chunks = db.get_document(doc_uid), db.get_doc_chunks(doc_uid, limit=200)
             if not doc and not chunks:
                 raise KeyError(f"Không có nội dung cho `{doc_uid}` trong kho `{slug}`.")
@@ -253,11 +258,21 @@ def _rpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
 
 
 def _is_tool_call_read_only(t_name: str, t_schema: Dict[str, Any], t_args: Dict[str, Any]) -> bool:
+    action = str(t_args.get("action") or "").strip().lower()
+    if t_name == "kas_web_research":
+        return not (
+            action == "save_to_vault"
+            or bool(t_args.get("save_snapshot", False))
+            or bool(str(t_args.get("snapshot_dir") or "").strip())
+        )
+    if t_name == "kas_vault_browse":
+        return not (action == "import_zotero" and not bool(t_args.get("dry_run", True)))
     if bool((t_schema.get("annotations") or {}).get("readOnlyHint", False)):
         return True
-    action = str(t_args.get("action") or "").strip().lower()
     if t_name == "kas_experience_manage":
-        return action in {"get", "list", "search"} or (action == "sync" and bool(t_args.get("dry_run", True)))
+        return action in {"get", "list", "search", "list_drafts"} or (
+            action == "sync" and bool(t_args.get("dry_run", True)) and not str(t_args.get("remote_uri") or "").strip()
+        )
     if t_name == "kas_brain_systematize":
         return (
             action in {"report", "export_diagram"}
@@ -283,7 +298,7 @@ def _check_tool_policy(t_name: str, t_schema: Optional[Dict[str, Any]], t_args: 
     return "", not is_ro
 
 
-def _run_tool_with_progress(t_name: str, clean_args: Dict[str, Any], params: Dict[str, Any], progress_sink: Optional[Callable[[Dict[str, Any]], None]]) -> Dict[str, Any]:
+def _run_tool_with_progress(t_name: str, clean_args: Dict[str, Any], params: Dict[str, Any], progress_sink: Optional[Callable[[Dict[str, Any]], None]], *, eff_policy: str = "read_only") -> Dict[str, Any]:
     raw_pt = (params.get("_meta") or {}).get("progressToken") if isinstance(params.get("_meta"), dict) else None
     prog_token: Optional[Union[str, int]] = raw_pt if isinstance(raw_pt, (str, int)) and not isinstance(raw_pt, bool) else None
     emitted, cb_tok, pt_tok = 0, None, None
@@ -296,16 +311,32 @@ def _run_tool_with_progress(t_name: str, clean_args: Dict[str, Any], params: Dic
             _psink(build_progress_notification(_ptok, prog, total=tot, message=msg))
 
         cb_tok, pt_tok = _MCP_PROGRESS_CALLBACK.set(_emit_cb), _MCP_PROGRESS_TOKEN.set(_ptok)
+    prev_policy = getattr(_TOOL_EXEC_CTX, "mcp_policy", None)
+    _TOOL_EXEC_CTX.mcp_policy = eff_policy
     try:
         out = execute_agent_tool(t_name, clean_args, enforce_vault_jail=True)
         if prog_token is not None and progress_sink is not None and emitted == 0:
             progress_sink(build_progress_notification(prog_token, 1.0, total=1.0, message=f"Completed {t_name}"))
         return out
     finally:
+        _TOOL_EXEC_CTX.mcp_policy = prev_policy
         if cb_tok is not None:
             _MCP_PROGRESS_CALLBACK.reset(cb_tok)
         if pt_tok is not None:
             _MCP_PROGRESS_TOKEN.reset(pt_tok)
+
+
+def _merge_nested_ipi(out: Any, sec_meta: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(out, dict):
+        return sec_meta
+    raw_sec = out.get("security")
+    raw_chk = out.get("ipi_check")
+    nested_sec: Dict[str, Any] = raw_sec if isinstance(raw_sec, dict) else {}
+    nested_chk: Dict[str, Any] = raw_chk if isinstance(raw_chk, dict) else {}
+    if not (nested_sec.get("ipi_suspected") or nested_chk.get("ipi_suspected")):
+        return sec_meta
+    pats = list(dict.fromkeys([*(sec_meta.get("matched_patterns") or []), *(nested_sec.get("matched_patterns") or []), *(nested_chk.get("matched_patterns") or [])]))
+    return {**sec_meta, "ipi_suspected": True, "matched_patterns": pats}
 
 
 def _handle_tools_call(params: Dict[str, Any], eff_policy: str, progress_sink: Optional[Callable[[Dict[str, Any]], None]]) -> Dict[str, Any]:
@@ -326,10 +357,14 @@ def _handle_tools_call(params: Dict[str, Any], eff_policy: str, progress_sink: O
         with sc.StorageDB() as audit_db, audit_db._lock:
             audit_db._conn.executescript(_MCP_AUDIT_SQL)
     clean_args = {k: v for k, v in t_args.items() if k != "_kas_confirm_write"}
-    out = _run_tool_with_progress(t_name, clean_args, params, progress_sink)
+    out = _run_tool_with_progress(t_name, clean_args, params, progress_sink, eff_policy=eff_policy)
     is_err, rendered, sec_meta, ipi_flag = isinstance(out, dict) and out.get("ok") is False, _jdump(out), None, False
-    if not is_err and t_name in _CONTENT_RETURNING_MCP_TOOLS:
-        fenced_text, sec_meta = fence_untrusted_content(rendered, source=f"kas://mcp/tool/{t_name}")
+    has_nested_ipi = isinstance(out, dict) and any(
+        isinstance(sub := out.get(k), dict) and bool(sub.get("ipi_suspected")) for k in ("security", "ipi_check")
+    )
+    if not is_err and (t_name in _CONTENT_RETURNING_MCP_TOOLS or has_nested_ipi):
+        fenced_text, raw_sec = fence_untrusted_content(rendered, source=f"kas://mcp/tool/{t_name}")
+        sec_meta = _merge_nested_ipi(out, raw_sec)
         ipi_flag = bool(sec_meta.get("ipi_suspected"))
         if ipi_flag:
             rendered = fenced_text

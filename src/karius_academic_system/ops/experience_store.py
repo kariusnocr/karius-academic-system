@@ -400,7 +400,7 @@ class ExperienceStore:
                 tmp.unlink(missing_ok=True)
         return {"ok": True, "output_path": str(dest), "exported_count": len(exported), "redactions_applied": total_red, "files": exported}
 
-    def _resolve_remote(self, remote_uri: str, backend: Any | None) -> tuple[Any, str, str]:
+    def _resolve_remote(self, remote_uri: str, backend: Any | None, *, dry_run: bool = False) -> tuple[Any, str, str]:
         uri = (remote_uri or load_app_settings().experience.remote_target or "").strip()
         if backend is not None:
             root_id = uri[9:].strip("/") or "root" if uri.startswith("gdrive://") else str(getattr(backend, "root_id", "root"))
@@ -418,11 +418,16 @@ class ExperienceStore:
                 b = create_backend(kind, root_dir=uri)
                 return b, str(getattr(b, "root_id", default_root)), uri
         local_root = Path(uri[7:] if low.startswith("file://") else uri).expanduser().resolve()
-        local_root.mkdir(parents=True, exist_ok=True)
+        if not dry_run:
+            local_root.mkdir(parents=True, exist_ok=True)
+        elif not local_root.is_dir():
+            return None, "loc:.", str(local_root)
         b = create_backend("local", root_dir=local_root)
         return b, str(getattr(b, "root_id", "loc:.")), str(local_root)
 
     def _collect_remote_files(self, drv: Any, root_id: str, tmp_dir: Path) -> dict[str, dict[str, Any]]:
+        if drv is None:
+            return {}
         remote_map: dict[str, dict[str, Any]] = {}
         for subdir in CATEGORY_DIRS.values():
             if not (folder := drv.find_child(root_id, subdir, folder_only=True)):
@@ -461,82 +466,113 @@ class ExperienceStore:
                 drv.upload(stage, drv.ensure_folder(Path(rel).parts[0], root_id), mime_type="text/markdown")
         return hashlib.sha256(clean.encode("utf-8")).hexdigest(), n_red
 
+    def _load_merkle_quarantined_paths(self, conn: sqlite3.Connection) -> set[str]:
+        q_paths = {str(r["rel_path"]) for r in conn.execute("SELECT rel_path FROM experience_quarantine").fetchall() if r["rel_path"]}
+        with suppress(sqlite3.Error):
+            has_tbl = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='merkle_nodes'").fetchone()
+            if has_tbl:
+                rows = conn.execute("SELECT node_path FROM merkle_nodes WHERE scope='experience' AND is_poisoned_flag=1").fetchall()
+                q_paths.update(str(r[0]) for r in rows if r[0])
+        return q_paths
+
+    def _screen_pulled_remote(
+        self, conn: sqlite3.Connection, rel: str, remote_entry: dict[str, Any], q_paths: set[str], dry_run: bool, report: dict[str, Any]
+    ) -> tuple[bool, str, int]:
+        from karius_academic_system.ops.merkle_sync import scan_sync_payload_safety
+
+        raw_text = remote_entry["bytes"].decode("utf-8", errors="replace")
+        safety = scan_sync_payload_safety(raw_text, node_path=rel)
+        if rel in q_paths or safety.is_poisoned or b"\x00" in remote_entry["bytes"]:
+            pats = list(safety.matched_patterns) or (["merkle_quarantined"] if rel in q_paths else ["poisoned_remote_payload"])
+            report.setdefault("quarantined", []).append({"rel_path": rel, "matched_patterns": pats})
+            if not dry_run:
+                conn.execute("INSERT OR REPLACE INTO experience_quarantine VALUES (?,?,?,?,?)", (
+                    f"remote:{rel}", rel, f"OWASP ASI06 blocked on pull: {', '.join(pats)}", json.dumps(pats, ensure_ascii=False), _utc_now_iso(),
+                ))
+            return False, "", safety.redaction_count
+        clean, n = ExperienceSanitizer.sanitize_text(raw_text)
+        return True, clean, n
+
     def sync_with_remote(
         self, remote_uri: str = "", direction: str = "bidirectional", dry_run: bool = False, backend: Any | None = None
     ) -> dict[str, Any]:
         """Conflict-safe, zero-leak redacted sync with a remote `DriveProtocol` backend."""
         if direction not in VALID_SYNC_DIRECTIONS:
             raise ValueError(f"Invalid sync direction: {direction!r}")
-        drv, root_id, remote_key = self._resolve_remote(remote_uri, backend)
+        drv, root_id, remote_key = self._resolve_remote(remote_uri, backend, dry_run=bool(dry_run))
         report: dict[str, Any] = {
             "ok": True, "remote": remote_key, "direction": direction, "dry_run": bool(dry_run),
-            "pushed": [], "pulled": [], "conflicts": [], "unchanged": [], "redactions_applied": 0,
+            "pushed": [], "pulled": [], "conflicts": [], "unchanged": [], "quarantined": [], "redactions_applied": 0,
         }
         with tempfile.TemporaryDirectory(prefix="kas_exp_sync_") as tmp_s:
             tmp_dir = Path(tmp_s)
             remote_files, local_files = self._collect_remote_files(drv, root_id, tmp_dir), dict(self._iter_markdown_files())
             with self._connect() as conn:
-                base_map = {
-                    str(r["rel_path"]): str(r["synced_sha256"])
-                    for r in conn.execute("SELECT rel_path, synced_sha256 FROM sync_state WHERE remote_key=?", (remote_key,))
-                }
+                q_paths = self._load_merkle_quarantined_paths(conn)
+                base_map = {str(r["rel_path"]): str(r["synced_sha256"]) for r in conn.execute("SELECT rel_path, synced_sha256 FROM sync_state WHERE remote_key=?", (remote_key,))}
                 for rel in sorted(set(local_files) | set(remote_files)):
-                    self._sync_single_rel(
-                        conn, drv, root_id, remote_key, rel, local_files.get(rel),
-                        remote_files.get(rel), base_map.get(rel), direction, dry_run, tmp_dir, report,
-                    )
+                    self._sync_single_rel(conn, drv, root_id, remote_key, rel, local_files.get(rel), remote_files.get(rel), base_map.get(rel), direction, dry_run, tmp_dir, report, q_paths)
                 if not dry_run:
                     conn.commit()
         if not dry_run:
             self._refresh_manifest()
         return report
 
+    def _apply_pull(
+        self, conn: sqlite3.Connection, drv: Any, remote_key: str, rel: str, local_sha: str | None,
+        remote_entry: dict[str, Any], can_push: bool, dry_run: bool, tmp_dir: Path,
+        report: dict[str, Any], eff_q: set[str], now: str,
+    ) -> None:
+        safe_ok, clean, n = self._screen_pulled_remote(conn, rel, remote_entry, eff_q, dry_run, report)
+        if not safe_ok:
+            return
+        clean_sha = hashlib.sha256(clean.encode("utf-8")).hexdigest()
+        if local_sha == clean_sha:
+            report["unchanged"].append(rel)
+        else:
+            if not dry_run:
+                _atomic_write_text(self.experience_dir / rel, clean)
+                if n > 0 and can_push:
+                    stage = tmp_dir / "scrub" / rel
+                    _atomic_write_text(stage, clean)
+                    drv.update(remote_entry["id"], stage, mime_type="text/markdown")
+            report["redactions_applied"], _ = report["redactions_applied"] + n, report["pulled"].append(rel)
+        if not dry_run:
+            conn.execute("INSERT OR REPLACE INTO sync_state VALUES (?,?,?,?)", (remote_key, rel, clean_sha, now))
+
     def _sync_single_rel(
         self, conn: sqlite3.Connection, drv: Any, root_id: str, remote_key: str, rel: str,
         local_path: Path | None, remote_entry: dict[str, Any] | None, base_sha: str | None,
-        direction: str, dry_run: bool, tmp_dir: Path, report: dict[str, Any],
+        direction: str, dry_run: bool, tmp_dir: Path, report: dict[str, Any], q_paths: set[str] | None = None,
     ) -> None:
         local_sha = hashlib.sha256(local_path.read_bytes()).hexdigest() if local_path else None
         remote_sha = str(remote_entry["sha256"]) if remote_entry else None
         now, can_push, can_pull = _utc_now_iso(), direction != "pull", direction != "push"
-
-        def _save(digest: str) -> None:
-            if not dry_run:
-                conn.execute("INSERT OR REPLACE INTO sync_state VALUES (?,?,?,?)", (remote_key, rel, digest, now))
+        eff_q = q_paths if q_paths is not None else set()
 
         if local_sha and remote_sha and local_sha == remote_sha:
             report["unchanged"].append(rel)
-            return _save(local_sha)
+            if not dry_run:
+                conn.execute("INSERT OR REPLACE INTO sync_state VALUES (?,?,?,?)", (remote_key, rel, local_sha, now))
+            return
         if local_path and (remote_entry is None or (base_sha is not None and remote_sha == base_sha)):
             if can_push:
                 digest, n = self._push_redacted(drv, root_id, rel, local_path, remote_entry, tmp_dir, dry_run)
                 report["redactions_applied"], _ = report["redactions_applied"] + n, report["pushed"].append(rel)
-                _save(digest)
+                if not dry_run:
+                    conn.execute("INSERT OR REPLACE INTO sync_state VALUES (?,?,?,?)", (remote_key, rel, digest, now))
             return
         if remote_entry and (local_path is None or (base_sha is not None and local_sha == base_sha)):
             if can_pull:
-                clean, n = ExperienceSanitizer.sanitize_text(remote_entry["bytes"].decode("utf-8", errors="replace"))
-                clean_sha = hashlib.sha256(clean.encode("utf-8")).hexdigest()
-                if local_sha == clean_sha:
-                    report["unchanged"].append(rel)
-                    return _save(clean_sha)
-                if not dry_run:
-                    _atomic_write_text(self.experience_dir / rel, clean)
-                    if n > 0 and can_push:
-                        stage = tmp_dir / "scrub" / rel
-                        _atomic_write_text(stage, clean)
-                        drv.update(remote_entry["id"], stage, mime_type="text/markdown")
-                report["redactions_applied"], _ = report["redactions_applied"] + n, report["pulled"].append(rel)
-                _save(clean_sha)
+                self._apply_pull(conn, drv, remote_key, rel, local_sha, remote_entry, can_push, dry_run, tmp_dir, report, eff_q, now)
             return
         assert remote_entry is not None
-        clean_remote, n = ExperienceSanitizer.sanitize_text(remote_entry["bytes"].decode("utf-8", errors="replace"))
+        safe_ok, clean_remote, n = self._screen_pulled_remote(conn, rel, remote_entry, eff_q, dry_run, report)
+        if not safe_ok:
+            return
         host = _SLUG_RE.sub("-", (socket.gethostname() or "local").lower()).strip("-")[:24] or "local"
         p = Path(rel)
-        c_rel = (
-            f"{p.parent.as_posix()}/{p.stem}.conflict-{host}{p.suffix}"
-            if dry_run else self._write_conflict_copy(rel, clean_remote, host)
-        )
+        c_rel = f"{p.parent.as_posix()}/{p.stem}.conflict-{host}{p.suffix}" if dry_run else self._write_conflict_copy(rel, clean_remote, host)
         report["redactions_applied"] += n
         report["conflicts"].append({"rel_path": rel, "conflict_path": c_rel})
 

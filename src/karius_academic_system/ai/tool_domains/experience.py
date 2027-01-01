@@ -2,11 +2,73 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+import contextlib
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-from karius_academic_system.ai.tool_domains._shared import _ann, _resolve_tool_path
+from karius_academic_system.ai.tool_domains._shared import (
+    _TOOL_EXEC_CTX,
+    _ann,
+    _is_vault_jail_enforced,
+    _resolve_tool_path,
+    active_vault_context,
+)
 
 DOMAIN_NAME = "experience"
+_REMOTE_URI_PREFIXES = ("gdrive://", "webdav://", "http://", "https://", "s3://", "r2://", "minio://", "rclone:")
+
+
+def _approved_experience_roots(kind: str) -> List[Path]:
+    from karius_academic_system.core import config as _cfg
+    from karius_academic_system.core.settings import resolve_experience_cache_dir, resolve_experience_dir
+
+    roots: List[Path] = [_cfg.user_config_dir().expanduser().resolve()]
+    if kind == "cache":
+        roots.append(resolve_experience_cache_dir().expanduser().resolve())
+    else:
+        roots.append(resolve_experience_dir().expanduser().resolve())
+    with contextlib.suppress(Exception):
+        ctx = active_vault_context()
+        if ctx.source_kind == "local" and ctx.root:
+            roots.append(Path(ctx.root).expanduser().resolve())
+        if ctx.data_dir:
+            roots.append(Path(ctx.data_dir).expanduser().resolve())
+    return roots
+
+
+def _validate_jailed_experience_path(raw: Optional[str], *, kind: str) -> Optional[str]:
+    cleaned = str(raw or "").strip()
+    if not cleaned:
+        return None
+    if not _is_vault_jail_enforced():
+        return cleaned
+    target = Path(cleaned).expanduser().resolve()
+    for root in _approved_experience_roots(kind):
+        try:
+            target.relative_to(root)
+            return str(target)
+        except ValueError:
+            continue
+    raise PermissionError(f"Từ chối `{kind}_dir` nằm ngoài thư mục kho/cấu hình KAS được phép: `{cleaned}`")
+
+
+def _validate_jailed_remote_uri(raw_remote: str) -> str:
+    cleaned = str(raw_remote or "").strip()
+    if not cleaned or not _is_vault_jail_enforced():
+        return cleaned
+    from karius_academic_system.core.settings import load_app_settings
+
+    configured = str(load_app_settings().experience.remote_target or "").strip()
+    if cleaned == configured:
+        return cleaned
+    if str(getattr(_TOOL_EXEC_CTX, "mcp_policy", "") or "").strip().lower() == "read_only":
+        raise PermissionError("Chính sách `read_only` từ chối `remote_uri` tùy ý cho `kas_experience_manage`.")
+    low = cleaned.lower()
+    if low.startswith(_REMOTE_URI_PREFIXES):
+        return cleaned
+    local_part = cleaned[7:] if low.startswith("file://") else cleaned
+    _validate_jailed_experience_path(local_part, kind="remote_uri")
+    return cleaned
 
 
 def _str_list(val: Any) -> List[str]:
@@ -58,7 +120,7 @@ def _handle_add_record(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     if not title or not body:
         return {"ok": False, "error": "Cần cung cấp `title` và `body` khi thêm bài học kinh nghiệm."}
     raw_conf = args.get("confidence")
-    return store.add_record(
+    res: Dict[str, Any] = store.record_lesson(
         str(args.get("category") or "decisions").strip(),
         title,
         body,
@@ -69,6 +131,9 @@ def _handle_add_record(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
         related_ids=_str_list(args.get("related_ids")),
         record_id=str(args.get("record_id") or "").strip() or None,
     )
+    if not res.get("ok") and res.get("quarantined") and "error" not in res:
+        res = {**res, "error": str(res.get("reason") or "OWASP ASI06 blocked poisoned experience record.")}
+    return res
 
 
 def _handle_get_record(store: Any, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -114,7 +179,7 @@ _CORE_EXPERIENCE_ACTIONS = {
     "list": _handle_list_records,
     "search": _handle_search_records,
     "sync": lambda store, args: store.sync_with_remote(
-        remote_uri=str(args.get("remote_uri") or ""),
+        remote_uri=_validate_jailed_remote_uri(str(args.get("remote_uri") or "")),
         direction=str(args.get("direction") or "bidirectional"),
         dry_run=bool(args.get("dry_run", True)),
     ),
@@ -126,8 +191,8 @@ def _tool_experience_manage(args: Dict[str, Any]) -> Dict[str, Any]:
     from karius_academic_system.ops.experience_store import ExperienceStore
 
     action = str(args.get("action") or "list").strip().lower()
-    exp_dir = str(args.get("experience_dir") or "").strip() or None
-    cache_dir = str(args.get("cache_dir") or "").strip() or None
+    exp_dir = _validate_jailed_experience_path(args.get("experience_dir"), kind="experience")
+    cache_dir = _validate_jailed_experience_path(args.get("cache_dir"), kind="cache")
     store = ExperienceStore(experience_dir=exp_dir, cache_dir=cache_dir)
 
     if handler := _CORE_EXPERIENCE_ACTIONS.get(action):

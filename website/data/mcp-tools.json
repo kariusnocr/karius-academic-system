@@ -8,7 +8,7 @@
   "server_info": {
     "name": "karius-academic-system",
     "title": "Karius Academic System",
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   "policy_note": {
     "default_policy": "read_only",
@@ -35,14 +35,14 @@
     {
       "id": "stdio",
       "label": "stdio (NDJSON & Content-Length LSP)",
-      "command": "python3 python_mcp_hub/server.py",
+      "command": "python3 python_mcp_hub/server.py serve --stdio --policy read_only",
       "desc_vi": "Giao tiếp JSON-RPC 2.0 chuẩn qua stdin/stdout cho Antigravity, OpenAI Codex, Claude Code, Claude Desktop, Cursor, Gemini CLI và Windsurf.",
       "desc_en": "Standard JSON-RPC 2.0 over stdin/stdout for Antigravity, OpenAI Codex, Claude Code, Claude Desktop, Cursor, Gemini CLI, and Windsurf."
     },
     {
       "id": "cli-connect",
       "label": "1-Command Installer (python_mcp_hub/connect.py)",
-      "command": "python3 python_mcp_hub/connect.py install --client all",
+      "command": "python3 python_mcp_hub/connect.py install --platform all",
       "desc_vi": "Tự động cài đặt cấu hình JSON/TOML chuẩn và kiểm tra doctor cho toàn bộ 7 nền tảng AI trên Windows, macOS và Linux.",
       "desc_en": "Automatically installs JSON/TOML configs and runs end-to-end doctor checks across all 7 AI platforms on Windows, macOS, and Linux."
     }
@@ -56,7 +56,11 @@
           "karius-academic-system": {
             "command": "python3",
             "args": [
-              "python_mcp_hub/server.py"
+              "python_mcp_hub/server.py",
+              "serve",
+              "--stdio",
+              "--policy",
+              "read_only"
             ],
             "env": {
               "PYTHONUTF8": "1",
@@ -70,7 +74,7 @@
     "codex": {
       "label": "OpenAI Codex (TOML)",
       "lang": "TOML · ~/.codex/config.toml",
-      "raw": "# ~/.codex/config.toml (hoặc .codex/config.toml)\n[mcp_servers.karius-academic-system]\ncommand = \"python3\"\nargs = [\"python_mcp_hub/server.py\"]\ncwd = \"/path/to/karius-academic-system\"\nstartup_timeout_sec = 20\ntool_timeout_sec = 120\n\n[mcp_servers.karius-academic-system.env]\nPYTHONUTF8 = \"1\"\nPYTHONIOENCODING = \"utf-8\"\nKAS_MCP_POLICY = \"read_only\"  # default read_only; set \"full_local\" only for opt-in writes\n"
+      "raw": "# ~/.codex/config.toml (hoặc .codex/config.toml)\n[mcp_servers.karius-academic-system]\ncommand = \"python3\"\nargs = [\"python_mcp_hub/server.py\", \"serve\", \"--stdio\", \"--policy\", \"read_only\"]\ncwd = \"/path/to/karius-academic-system\"\nstartup_timeout_sec = 20\ntool_timeout_sec = 120\n\n[mcp_servers.karius-academic-system.env]\nPYTHONUTF8 = \"1\"\nPYTHONIOENCODING = \"utf-8\"\nKAS_MCP_POLICY = \"read_only\"  # default read_only; set \"full_local\" only for opt-in writes\n"
     },
     "claude_code": {
       "label": "Claude Code",
@@ -81,7 +85,11 @@
             "type": "stdio",
             "command": "python3",
             "args": [
-              "python_mcp_hub/server.py"
+              "python_mcp_hub/server.py",
+              "serve",
+              "--stdio",
+              "--policy",
+              "read_only"
             ],
             "env": {
               "PYTHONUTF8": "1",
@@ -100,7 +108,11 @@
           "karius-academic-system": {
             "command": "python3",
             "args": [
-              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+              "/path/to/karius-academic-system/python_mcp_hub/server.py",
+              "serve",
+              "--stdio",
+              "--policy",
+              "read_only"
             ],
             "env": {
               "PYTHONUTF8": "1",
@@ -119,7 +131,11 @@
           "karius-academic-system": {
             "command": "python3",
             "args": [
-              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+              "/path/to/karius-academic-system/python_mcp_hub/server.py",
+              "serve",
+              "--stdio",
+              "--policy",
+              "read_only"
             ],
             "env": {
               "PYTHONUTF8": "1",
@@ -138,7 +154,11 @@
           "karius-academic-system": {
             "command": "python3",
             "args": [
-              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+              "/path/to/karius-academic-system/python_mcp_hub/server.py",
+              "serve",
+              "--stdio",
+              "--policy",
+              "read_only"
             ],
             "env": {
               "PYTHONUTF8": "1",
@@ -157,7 +177,11 @@
           "karius-academic-system": {
             "command": "python3",
             "args": [
-              "/path/to/karius-academic-system/python_mcp_hub/server.py"
+              "/path/to/karius-academic-system/python_mcp_hub/server.py",
+              "serve",
+              "--stdio",
+              "--policy",
+              "read_only"
             ],
             "env": {
               "PYTHONUTF8": "1",
@@ -320,7 +344,7 @@
       "desc_en": "Duyệt thư mục SQLite-first giàu siêu dữ liệu và lọc đa chiều thuần SQL (zero 1,000-row cap) theo thư mục, loại tệp, thẻ, ngôn ngữ, công thức, bộ sưu tập & trạng thái đọc.",
       "annotations": {
         "title": "Duyệt kho & tìm kiếm đa chiều thuần SQL",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
@@ -442,7 +466,7 @@
           }
         }
       },
-      "read_only": true
+      "read_only": false
     },
     {
       "name": "kas_audit",
@@ -2240,9 +2264,9 @@
       "desc_en": "Duyệt web học thuật phân tầng W0/W1 (/llms.txt, outline -> read_section -> follow_link -> search_in_page -> save_to_vault) và tìm kiếm API OpenAlex/arXiv/Crossref/Europe PMC/Wikipedia kèm chống Redirect-SSRF, lọc Hidden-DOM IPI, cache SQLite & tối ưu token.",
       "annotations": {
         "title": "Nghiên cứu Web & Học thuật phân tầng (W0/W1)",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": true,
+        "idempotentHint": false,
         "openWorldHint": true
       },
       "inputSchema": {
@@ -2353,7 +2377,7 @@
           }
         }
       },
-      "read_only": true
+      "read_only": false
     },
     {
       "name": "kas_file_read",

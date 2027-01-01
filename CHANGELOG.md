@@ -4,6 +4,28 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ---
 
+## [2.0.1] - 2027-01-01 (Deep-Audit Hardening Patch — 47 Fixes: 9 CRITICAL, 17 HIGH, 16 MEDIUM, 5 LOW)
+
+### Wave 1A — Security, MCP `2026-07-28`, OAuth 2.1, SSRF, Merkle & RO-Crate Hardening
+- **Read-Only Policy & Path Jailing (`C2`, `C3`):** Đánh dấu `readOnlyHint: false` cho `kas_web_research` và `kas_vault_browse`, chặn toàn bộ hành động ghi/tạo ảnh chụp (`save_to_vault`, `save_snapshot`, `snapshot_dir`, `import_zotero` với `dry_run=False`) dưới chính sách `read_only`; giam đường dẫn Zotero & Kho Kinh nghiệm qua `VaultRootJail`, chặn `dry_run` tạo thư mục ngoài ý muốn và kích hoạt cổng cách ly **OWASP ASI06** ngay khi thêm kinh nghiệm.
+- **Anti-SSRF & DNS Rebinding Defense (`C4`, `H11`):** Chặn dải CGNAT (`100.64.0.0/10`), IP không chuẩn hóa, fail-closed khi phân giải DNS lỗi và ghim trực tiếp IP đã duyệt vào kết nối HTTP (`Host` header giữ nguyên); gắn chặn route/ServiceWorker/redirect trên ngữ cảnh Playwright (`W2`).
+- **Merkle-DAG, RO-Crate & MCP Apps Sidecars (`C5`, `H7`, `H8`, `H9`, `H10`, `M1`..`M6`, `L1`..`L3`):** Chặn NUL-byte, thư mục ẩn và symlink trong đồng bộ Merkle-DAG kèm lưu bền vững cờ cách ly ASI06; chống rò rỉ nội dung kinh nghiệm thô trong gói lưu trữ FAIR RO-Crate 1.1 và đối chiếu chéo metadata/manifest; gia cố kiểm định HTML MCP Apps (`audit_mcp_app_html`), tài nguyên `sidecar_bridge.js`, lan truyền phát hiện IPI trên web research/file resource, cùng kiểm soát `Origin`/session/OAuth 2.1 HTTP.
+
+### Wave 1B — Data Integrity, HippoRAG 2, OMML v2, Translation Memory & Archive Guards
+- **Cold Import & HippoRAG 2 Multi-Hop (`C1`, `H1`, `M9`):** Gỡ vòng lặp nạp lạnh `ops/graph_ppr.py`, nối thực `two_tier_hipporag_ppr` vào `hybrid_search(multi_hop_triples=True)` với bộ lọc nhánh nghiêm ngặt, và tôn trọng `commit=False` để bảo toàn rollback trên `kg_triples_repo`.
+- **SQLite `schema_v2`, Archives & Obsidian (`H2`, `H3`, `M8`, `M11`, `L4`):** Chuyển tiếp đủ cờ `use_schema_v2` trong `StorageDB`, xử lý an toàn thẻ trùng chữ hoa/thường khi nâng cấp `document_tags`, siết chống Zip-Bomb (header giả, giới hạn tệp cùng cấp, tỷ lệ giải nén lồng nhau), chặn path traversal khi xuất thư mục Obsidian và vá các lỗi dự phòng PDF/web_cache/PPR cache.
+- **Scientific Formulas, OMML v2, Translation & Exports (`H4`, `H5`, `H6`, `M7`, `M10`, `M12`):** Chống nhiễm độc Translation Memory & mở khóa thuật ngữ trước kiểm định `AcademicGlossary`, chống formula injection CSV/XLSX (kể cả ký tự trắng đầu ô) & ép kiểu số chặt trên `.xlsx`, đánh số phương trình & bookmark duy nhất trên `.docx`, thoát ngoặc/gỡ macro kiểu trong OMML và sửa ưu tiên toán tử/khoảng trắng hẹp trong kiểm định thứ nguyên SI.
+
+### Wave 1C — CLI, PEP 440 Packaging, Workflows & Website Parity
+- **CLI & Studio Parity (`H12`, `H13`, `H16`, `H17`, `M15`):** Bổ sung đủ cờ `--use-tm`/`--verify-tm`/`--tm-db`/`--no-tm` trên `kas-studio translate`, sửa phân giải `kas connect` khi cài từ wheel (không rơi về `mcp_server`), phơi bày `odt` trong `studio.builders`, nối đầy đủ `kas db snapshot`/`restore` và làm sạch trợ giúp `brain`/`doctor`.
+- **Packaging, Website & SSOT (`C6`..`C9`, `H14`, `H15`, `M13`, `M14`):** Chuẩn hóa tên wheel/sdist PEP 440 cho pre-release (`build_release_assets.py`), đưa `validate_package.py` đạt 0 lỗi `ruff`, xóa sạch chuỗi băm giả trong `website/data/release-fallback.json`, đồng bộ `website/data/{cli-commands,mcp-tools}.json`, và đồng nhất lệnh/chính sách trên `README.md`, `python_mcp_hub/README.md` và trang tài liệu.
+
+### Wave 2 — Version Parity (`v2.0.1`), SSOT `v2.0.1` (`IR 2.0.0`) & Gate 4 Verification
+- Đồng bộ phiên bản **`2.0.1`** xuyên suốt lõi Core, 2 plugin chính thức (`kas-plugin-cloud-backends`, `kas-plugin-publishers`), `digitizer_ssot/` (giữ nguyên **Canonical IR `2.0.0`** không đổi), Website, SBOM CycloneDX 1.5 và GitHub Workflows (`--baseline benchmarks/baselines/v2.0.0.json`).
+- Xác minh toàn bộ Gate 4 (`ruff`, `mypy`, `verify_security_gate.py`, `kas_dist_compiler.py --verify`, `validate_package.py`, `generate_sbom.py --verify-only`, `export_website_catalog.py --check`, `build_release_assets.py --dry-run`, `node --check`, `evo_memory_bench.py`, `pytest`, và `evaluate_release.py` đạt **RQI 100.0/100 Grade S** với `0` hồi quy).
+
+---
+
 ## [2.0.0] - 2027-01-01 (4 Read-Only MCP Apps Sidecars, Plugin API v2.2, Opt-In OAuth 2.1 + PKCE Team Gateway, Clean SQLite `schema_v2`, SSOT v2.0.0 & `LOC <= 600` / `CC <= 12` Release)
 
 ### WP-4.1 — 4 Read-Only MCP Apps Sidecars (`ui://kas/*`, CSP/XSS & WCAG 2.2 AA) (`ADR-010`)
@@ -51,7 +73,7 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 ## [1.2.0] - 2027-01-01 (Publication-Grade OMML v2, 16 Output Formats, Translation Memory, Slide-Align, OpenAlex Graph & Tier W2 Web Release)
 
 ### WP-2.1 — Word OOXML OMML v2 & Scientific Dimensional Fidelity (`ADR-008`)
-- Nâng cấp `studio/core/formulas.py` hỗ trợ phương trình nhiều dòng (`\begin{align}`, `\begin{cases}`) qua `<m:eqArr>` + `<m:eqArrPr>`, ký hiệu Dirac bra-ket / tensor, và kiểm định thứ nguyên đơn vị SI (`check_si_dimensions` qua CLI `kas studio formula --check-si` & MCP `kas_studio_formula`).
+- Nâng cấp `studio/core/formulas.py` hỗ trợ phương trình nhiều dòng (`\begin{align}`, `\begin{cases}`) qua `<m:eqArr>` + `<m:eqArrPr>`, ký hiệu Dirac bra-ket / tensor, và kiểm định thứ nguyên đơn vị SI (`check_si_dimensions` qua `kas studio formula validate` & MCP `kas_studio_formula`).
 - Nâng cấp `studio/builders/docx_elements.py` sinh bảng đánh số phương trình chuẩn xuất bản 1 hàng x 3 cột không viền (`17% / 70% / 13%`, căn phải kèm `<w:bookmarkStart>` cho `\eqref`) tương thích đồng nhất Microsoft Word và LibreOffice Writer.
 
 ### WP-2.2 — Lazy MIT/Apache OCR & Math Adapters + Page-Level PDF Hybrid Router
@@ -62,7 +84,7 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 - Thêm bảng cộng thêm không phá hủy `translation_memory` vào `store/schema_v1.py` khóa theo `(source_sha256, src_lang, dst_lang, glossary_hash)` giúp tra cứu tái dùng O(1) kết hợp cửa sổ ngữ cảnh thuật ngữ liên đoạn qua cờ `kas studio translate --use-tm` và MCP `kas_studio_translate`.
 
 ### WP-2.4 — Slide-to-Transcript Alignment, Dual `.srt`/`.vtt` Subtitles & Optional `SenseVoice`
-- Bổ sung `studio/audio/slide_align.py` khớp slide PDF/PPTX vào mốc `[HH:MM:SS]` trong biên bản gỡ băng, xuất phụ đề song ngữ `.srt`/`.vtt` (`--translate-to`, `--dual-subtitles`), phục chế âm thanh lưu trữ FFmpeg + ẩn danh `--anonymize-pii`, và adapter nạp lười **`SenseVoice`/`FunASR`** (MIT/Apache-2.0) cho âm thanh CJK.
+- Bổ sung `studio/audio/slide_align.py` khớp slide PDF/PPTX vào mốc `[HH:MM:SS]` trong biên bản gỡ băng, xuất phụ đề song ngữ `.srt`/`.vtt` (`build_dual_subtitles_srt`/`build_dual_subtitles_vtt`), phục chế âm thanh lưu trữ FFmpeg (`archival_restore`) + ẩn danh PII (`anonymize_pii`), và adapter nạp lười **`SenseVoice`/`FunASR`** (MIT/Apache-2.0) cho âm thanh CJK.
 
 ### WP-2.5 — OpenAlex 50-DOI Citation Graph (`citation_edges`), Literature Matrix & Visuals+
 - Thêm bảng cộng thêm `citation_edges` và luồng làm giàu trích dẫn theo lô 50 DOI/request trên OpenAlex (`ops/citations.py`, `kas_citations_manage` `enrich_graph` / `literature_matrix`) cùng xuất **Literature Review Matrix** (`.xlsx`/`.docx`).

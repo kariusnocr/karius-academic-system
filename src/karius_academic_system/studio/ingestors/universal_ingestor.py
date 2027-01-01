@@ -308,13 +308,8 @@ def _resolve_safe_dest(dest_root: Path, member_name: str) -> Path:
 
 
 def _stream_zip_entry(
-    zf: zipfile.ZipFile,
-    info: zipfile.ZipInfo,
-    target: Path,
-    state: Dict[str, int],
-    *,
-    max_total_bytes: int,
-    max_ratio: float,
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo, target: Path, state: Dict[str, int],
+    *, max_total_bytes: int, max_ratio: float,
 ) -> None:
     if info.file_size > 0 and (info.file_size / float(max(info.compress_size, 1))) > max_ratio:
         raise ArchiveSecurityError(f"Zip-Bomb compression ratio exceeded on {info.filename!r}.")
@@ -331,6 +326,9 @@ def _stream_zip_entry(
                     raise ArchiveSecurityError(f"Archive decompressed stream exceeds limit ({max_total_bytes} bytes).")
                 if written > 0 and (written / float(max(info.compress_size, 1))) > max_ratio:
                     raise ArchiveSecurityError(f"Zip-Bomb streaming ratio exceeded on {info.filename!r}.")
+                outer_sz = state.get("outer_archive_bytes", 0)
+                if outer_sz > 0 and state["total_bytes"] > 65536 and (state["total_bytes"] / float(outer_sz)) > max_ratio:
+                    raise ArchiveSecurityError(f"Zip-Bomb cumulative archive ratio exceeded on {info.filename!r}.")
                 dst.write(chunk)
     except Exception:
         if target.exists():
@@ -339,17 +337,8 @@ def _stream_zip_entry(
 
 
 def _extract_zip_recursive(
-    zip_path: Path,
-    dest_root: Path,
-    current_dir: Path,
-    depth: int,
-    state: Dict[str, int],
-    extracted: List[Path],
-    *,
-    max_depth: int,
-    max_files: int,
-    max_total_bytes: int,
-    max_ratio: float,
+    zip_path: Path, dest_root: Path, current_dir: Path, depth: int, state: Dict[str, int],
+    extracted: List[Path], *, max_depth: int, max_files: int, max_total_bytes: int, max_ratio: float,
 ) -> None:
     if depth > max_depth:
         raise ArchiveSecurityError(f"Archive nesting depth {depth} exceeds max_depth={max_depth}.")
@@ -384,13 +373,8 @@ def _extract_zip_recursive(
 
 
 def safe_extract_archive(
-    archive_path: Union[str, Path],
-    dest_dir: Union[str, Path],
-    *,
-    max_depth: int = 3,
-    max_files: int = 500,
-    max_total_bytes: int = 100 * 1024 * 1024,
-    max_ratio: float = 100.0,
+    archive_path: Union[str, Path], dest_dir: Union[str, Path], *,
+    max_depth: int = 3, max_files: int = 500, max_total_bytes: int = 100 * 1024 * 1024, max_ratio: float = 100.0,
 ) -> List[Path]:
     """Recursively extract a `.zip` archive inside a sandbox with Zip-Slip, symlink, Zip-Bomb & depth guards."""
     src = Path(archive_path).expanduser().resolve()
@@ -398,7 +382,7 @@ def safe_extract_archive(
         raise FileNotFoundError(f"Archive not found: {src}")
     dest_root = Path(dest_dir).expanduser().resolve()
     dest_root.mkdir(parents=True, exist_ok=True)
-    state: Dict[str, int] = {"file_count": 0, "total_bytes": 0}
+    state: Dict[str, int] = {"file_count": 0, "total_bytes": 0, "outer_archive_bytes": max(src.stat().st_size, 1)}
     extracted: List[Path] = []
     _extract_zip_recursive(
         src, dest_root, dest_root, 0, state, extracted,
@@ -424,14 +408,63 @@ def _ingest_archive_file_bytes(label: str, raw: bytes, blocks: List[DocBlock]) -
         blocks.append(DocBlock(BlockType.CALLOUT, callout_kind="note", text=f"Tệp nhị phân trong kho nén: `{label}` ({len(raw)} bytes)."))
 
 
+def _read_zip_entry_bounded(zf: zipfile.ZipFile, info: zipfile.ZipInfo, remaining_bytes: int, max_ratio: float) -> bytes:
+    """Stream-read a ZIP entry in 64 KB chunks enforcing per-entry ratio and cumulative byte cap."""
+    comp_sz = float(max(info.compress_size, 1))
+    if info.file_size > 0 and (info.file_size / comp_sz) > max_ratio:
+        raise ArchiveSecurityError(f"tỷ lệ nén bất thường (zip-bomb): {info.filename}")
+    if info.file_size > remaining_bytes:
+        raise ArchiveSecurityError(f"vượt giới hạn dung lượng đọc: {info.filename}")
+    chunks, written = [], 0
+    with zf.open(info, "r") as src:
+        while chunk := src.read(65536):
+            written += len(chunk)
+            if written > remaining_bytes:
+                raise ArchiveSecurityError(f"luồng giải nén vượt giới hạn dung lượng: {info.filename}")
+            if (written / comp_sz) > max_ratio:
+                raise ArchiveSecurityError(f"tỷ lệ giải nén thực tế vượt ngưỡng (zip-bomb): {info.filename}")
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _ingest_nested_zip_bytes(
+    name: str, raw: bytes, blocks: List[DocBlock], processed: List[str], warnings: List[str], *,
+    total_read: int, max_entries: int, max_total_bytes: int, max_depth: int, max_ratio: float,
+) -> int:
+    remaining = max_total_bytes - total_read
+    if remaining <= 0:
+        warnings.append(f"Bỏ qua kho nén lồng `{name}` do đã chạm giới hạn dung lượng đọc ({max_total_bytes} bytes).")
+        return total_read
+    with tempfile.TemporaryDirectory(prefix="kas_nested_zip_") as tmp_s:
+        nested_zip = Path(tmp_s) / "nested.zip"
+        nested_zip.write_bytes(raw)
+        try:
+            nested_files = safe_extract_archive(
+                nested_zip, Path(tmp_s) / "out",
+                max_depth=max(0, max_depth - 1), max_files=max(1, max_entries - len(processed)),
+                max_total_bytes=remaining, max_ratio=max_ratio,
+            )
+        except ArchiveSecurityError as exc:
+            warnings.append(f"Từ chối kho nén lồng `{name}`: {exc}")
+            return total_read
+        out_root = (Path(tmp_s) / "out").resolve()
+        for nf in nested_files:
+            if len(processed) >= max_entries:
+                break
+            nf_bytes = nf.read_bytes()
+            if total_read + len(nf_bytes) > max_total_bytes:
+                warnings.append(f"Bỏ qua `{nf.name}` trong `{name}` do vượt giới hạn dung lượng đọc ({max_total_bytes} bytes).")
+                break
+            total_read += len(nf_bytes)
+            rel_lbl = f"{name}!/{nf.resolve().relative_to(out_root).as_posix()}"
+            processed.append(rel_lbl)
+            _ingest_archive_file_bytes(rel_lbl, nf_bytes, blocks)
+    return total_read
+
+
 def extract_zip_archive_to_document(
-    zip_path: Path,
-    *,
-    title: str = "",
-    max_entries: int = 50,
-    max_total_bytes: int = 25 * 1024 * 1024,
-    max_depth: int = 3,
-    max_ratio: float = 100.0,
+    zip_path: Path, *, title: str = "", max_entries: int = 50,
+    max_total_bytes: int = 25 * 1024 * 1024, max_depth: int = 3, max_ratio: float = 100.0,
 ) -> Tuple[CanonicalDocument, List[str]]:
     """Safely inspect `.zip` archives (including nested `.zip` via `safe_extract_archive`) with zip-slip & zip-bomb guards."""
     blocks: List[DocBlock] = []
@@ -448,32 +481,17 @@ def extract_zip_archive_to_document(
             if len(processed) >= max_entries:
                 warnings.append(f"Đạt ngưỡng tối đa {max_entries} tệp đọc từ kho nén.")
                 break
-            if info.file_size > 0 and (info.file_size / float(max(info.compress_size, 1))) > max_ratio:
-                warnings.append(f"Bỏ qua `{info.filename}` do tỷ lệ nén bất thường (zip-bomb).")
+            try:
+                raw = _read_zip_entry_bounded(zf, info, max(0, max_total_bytes - total_read), max_ratio)
+            except (ArchiveSecurityError, zipfile.BadZipFile) as exc:
+                warnings.append(f"Bỏ qua `{info.filename}` ({exc}).")
                 continue
-            if total_read + info.file_size > max_total_bytes:
-                warnings.append(f"Bỏ qua `{info.filename}` do vượt giới hạn dung lượng đọc ({max_total_bytes} bytes).")
-                continue
-            raw = zf.read(info)
             total_read += len(raw)
             if Path(info.filename).suffix.lower() == ".zip":
-                with tempfile.TemporaryDirectory(prefix="kas_nested_zip_") as tmp_s:
-                    nested_zip = Path(tmp_s) / "nested.zip"
-                    nested_zip.write_bytes(raw)
-                    try:
-                        nested_files = safe_extract_archive(
-                            nested_zip, Path(tmp_s) / "out",
-                            max_depth=max(0, max_depth - 1), max_files=max(1, max_entries - len(processed)),
-                            max_total_bytes=max(1, max_total_bytes - total_read), max_ratio=max_ratio,
-                        )
-                    except ArchiveSecurityError as exc:
-                        warnings.append(f"Từ chối kho nén lồng `{info.filename}`: {exc}")
-                        continue
-                    out_root = (Path(tmp_s) / "out").resolve()
-                    for nf in nested_files:
-                        rel_lbl = f"{info.filename}!/{nf.resolve().relative_to(out_root).as_posix()}"
-                        processed.append(rel_lbl)
-                        _ingest_archive_file_bytes(rel_lbl, nf.read_bytes(), blocks)
+                total_read = _ingest_nested_zip_bytes(
+                    info.filename, raw, blocks, processed, warnings, total_read=total_read,
+                    max_entries=max_entries, max_total_bytes=max_total_bytes, max_depth=max_depth, max_ratio=max_ratio,
+                )
                 continue
             processed.append(info.filename)
             _ingest_archive_file_bytes(info.filename, raw, blocks)

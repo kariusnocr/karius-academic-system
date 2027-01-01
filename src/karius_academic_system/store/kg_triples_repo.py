@@ -20,8 +20,8 @@ DbOrConn = Union[sqlite3.Connection, SQLiteCore, Path, str]
 
 _WS_COLLAPSE_RE = re.compile(r"\s+")
 
-_KG_TRIPLES_DDL = """
-CREATE TABLE IF NOT EXISTS kg_triples (
+_KG_TRIPLES_STATEMENTS: Tuple[str, ...] = (
+    """CREATE TABLE IF NOT EXISTS kg_triples (
     triple_id INTEGER PRIMARY KEY AUTOINCREMENT,
     head_entity TEXT NOT NULL, head_type TEXT NOT NULL DEFAULT 'concept',
     relation TEXT NOT NULL, tail_entity TEXT NOT NULL,
@@ -29,17 +29,20 @@ CREATE TABLE IF NOT EXISTS kg_triples (
     chunk_id INTEGER, confidence REAL NOT NULL DEFAULT 0.85,
     extractor TEXT NOT NULL DEFAULT 'host_ai',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_kg_triples_head ON kg_triples(head_entity, relation);
-CREATE INDEX IF NOT EXISTS idx_kg_triples_tail ON kg_triples(tail_entity);
-CREATE INDEX IF NOT EXISTS idx_kg_triples_doc ON kg_triples(doc_uid);
-CREATE TABLE IF NOT EXISTS kg_entity_synonyms (
+)""",
+    "CREATE INDEX IF NOT EXISTS idx_kg_triples_head ON kg_triples(head_entity, relation)",
+    "CREATE INDEX IF NOT EXISTS idx_kg_triples_tail ON kg_triples(tail_entity)",
+    "CREATE INDEX IF NOT EXISTS idx_kg_triples_doc ON kg_triples(doc_uid)",
+)
+
+_KG_SYNONYMS_STATEMENTS: Tuple[str, ...] = (
+    """CREATE TABLE IF NOT EXISTS kg_entity_synonyms (
     entity_a TEXT NOT NULL, entity_b TEXT NOT NULL, cosine_sim REAL NOT NULL,
     space_id TEXT NOT NULL DEFAULT 'local_vi_nfc:256',
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (entity_a, entity_b, space_id)
-);
-"""
+)""",
+)
 
 _SELECT_TRIPLE_COLS = (
     "SELECT triple_id, head_entity, head_type, relation, tail_entity, tail_type, "
@@ -84,10 +87,18 @@ def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
     )
 
 
+def _ensure_table_without_commit(c: sqlite3.Connection, table_name: str, statements: Sequence[str]) -> None:
+    if not _table_exists(c, table_name):
+        for stmt in statements:
+            c.execute(stmt)
+
+
 def ensure_kg_triples_tables(conn: DbOrConn) -> None:
     """Ensure `kg_triples` and `kg_entity_synonyms` tables and indexes exist (idempotent)."""
     with _open_conn(conn) as c:
-        c.executescript(_KG_TRIPLES_DDL)
+        _ensure_table_without_commit(c, "kg_triples", _KG_TRIPLES_STATEMENTS)
+        _ensure_table_without_commit(c, "kg_entity_synonyms", _KG_SYNONYMS_STATEMENTS)
+        c.commit()
 
 
 def _row_to_triple_dict(row: Sequence[Any]) -> Dict[str, Any]:
@@ -167,7 +178,7 @@ def upsert_triples(
         return 0
     written = 0
     with _open_conn(conn) as c:
-        c.executescript(_KG_TRIPLES_DDL)
+        _ensure_table_without_commit(c, "kg_triples", _KG_TRIPLES_STATEMENTS)
         for rec in records:
             rows = c.execute(
                 "SELECT triple_id, confidence, chunk_id FROM kg_triples "
@@ -267,7 +278,7 @@ def upsert_entity_synonyms(
         return 0
     params = [(a, b, sim, sp) for (a, b), sim in canonical.items()]
     with _open_conn(conn) as c:
-        c.executescript(_KG_TRIPLES_DDL)
+        _ensure_table_without_commit(c, "kg_entity_synonyms", _KG_SYNONYMS_STATEMENTS)
         c.executemany(
             "INSERT INTO kg_entity_synonyms (entity_a, entity_b, cosine_sim, space_id) VALUES (?, ?, ?, ?) "
             "ON CONFLICT(entity_a, entity_b, space_id) DO UPDATE SET "

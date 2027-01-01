@@ -63,9 +63,23 @@ def _xml_esc(text: str) -> str:
     return html.escape(_ILLEGAL_XML_RE.sub("", _nfc(text)), quote=True)
 
 
+_STRICT_NUMBER_RE = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+_SIGNED_STRICT_NUMBER_RE = re.compile(r"^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+
+
+def _is_strict_ooxml_number(val: str) -> bool:
+    s = val.strip()
+    if not _STRICT_NUMBER_RE.fullmatch(s):
+        return False
+    try:
+        return math.isfinite(float(s))
+    except ValueError:
+        return False
+
+
 def _is_plain_number(val: str) -> bool:
     s = val.strip()
-    if not s:
+    if not _SIGNED_STRICT_NUMBER_RE.fullmatch(s):
         return False
     try:
         return math.isfinite(float(s))
@@ -77,8 +91,10 @@ def _csv_safe_cell(val: str, *, escape_formulas: bool = True) -> str:
     s = _nfc(val)
     if not escape_formulas or not s:
         return s
-    first = s[0]
-    if first in ("=", "@", "\t", "\r") or (first in ("+", "-") and not _is_plain_number(s)):
+    if s[0] in ("=", "@", "\t", "\r", "\n"):
+        return f"'{s}"
+    stripped = s.lstrip()
+    if stripped and (stripped[0] in ("=", "@") or (stripped[0] in ("+", "-") and not _is_plain_number(stripped))):
         return f"'{s}"
     return s
 
@@ -109,7 +125,7 @@ def _sheet_xml(rows: Sequence[Sequence[str]]) -> str:
         for c_idx, raw_val in enumerate(row, 1):
             ref, text = f"{_col_letter(c_idx)}{r_idx}", _nfc(raw_val)
             st = text.strip()
-            if (_is_plain_number(st) and not st.startswith(("0", "+"))) or st == "0":
+            if _is_strict_ooxml_number(st):
                 cells.append(f'<c r="{ref}" t="n"><v>{st}</v></c>')
             else:
                 cells.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{_xml_esc(text)}</t></is></c>')

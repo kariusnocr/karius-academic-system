@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,12 @@ from karius_academic_system.studio.ingestors import TimeROI, load_checkpoint_jso
 
 
 def test_kas_v1_brand_and_multilingual_engine() -> None:
-    assert __version__ == "2.0.0"
+    expected_ver = str(
+        tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))[
+            "project"
+        ]["version"]
+    )
+    assert __version__ == expected_ver
     assert APP_NAME == BRAND_NAME == "Karius Academic System"
     assert APP_SHORT == BRAND_SHORT == "KAS"
 

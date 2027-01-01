@@ -125,15 +125,15 @@ DEFAULT_EXPERIENCE_COMMAND: Dict[str, Any] = {
     "aliases": ["kinh-nghiem"],
     "category": "rag_mcp",
     "read_only": False,
-    "syntax": "kas experience {list,add,search,sync,draft,approve,bench-evo} [options]",
-    "subcommands": ["list", "add", "search", "sync", "draft", "approve", "bench-evo"],
+    "syntax": "kas experience {init,add,list,get,search,sync,export,drafts,bench-evo} [options]",
+    "subcommands": ["init", "add", "list", "get", "search", "sync", "export", "drafts", "bench-evo"],
     "example": "kas experience search \"omml\" && kas experience bench-evo",
     "desc_vi": (
-        "Kho Kinh nghiệm Tích lũy (Zero-Leak + OWASP ASI06): quản lý bài học Markdown+YAML, nháp phê duyệt, "
+        "Kho Kinh nghiệm Tích lũy (Zero-Leak + OWASP ASI06): quản lý bài học Markdown+YAML, nháp phê duyệt (`drafts`), "
         "đồng bộ HLC + Merkle-DAG và kiểm chuẩn `bench-evo` (`Evo-Memory Bench`)."
     ),
     "desc_en": (
-        "Accumulated Experience Vault (Zero-Leak + OWASP ASI06): manage Markdown+YAML lessons, draft approvals, "
+        "Accumulated Experience Vault (Zero-Leak + OWASP ASI06): manage Markdown+YAML lessons, draft approvals (`drafts`), "
         "HLC + Merkle-DAG multi-device sync, and `bench-evo` (`Evo-Memory Bench`) evaluation."
     ),
 }
@@ -250,8 +250,21 @@ def _introspect_connect_platforms(repo_root: Path) -> Tuple[str, ...]:
     return tuple(getattr(kas_connect, "SUPPORTED_PLATFORMS", ()))
 
 
+def _sync_transports(existing_transports: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    updated: List[Dict[str, Any]] = copy.deepcopy(list(existing_transports))
+    for entry in updated:
+        if not isinstance(entry, dict):
+            continue
+        tid = str(entry.get("id") or "")
+        if tid == "stdio":
+            entry["command"] = "python3 python_mcp_hub/server.py serve --stdio --policy read_only"
+        elif tid == "cli-connect":
+            entry["command"] = "python3 python_mcp_hub/connect.py install --platform all"
+    return updated
+
+
 def _sync_client_configs(existing_configs: Dict[str, Any], repo_root: Path) -> Dict[str, Any]:
-    """Ensure client_configs document `read_only` as default policy with clear opt-in note."""
+    """Ensure client_configs pass `serve --stdio --policy read_only` and `read_only` default env."""
     _ = _introspect_connect_platforms(repo_root)
     updated: Dict[str, Any] = copy.deepcopy(existing_configs)
 
@@ -263,11 +276,19 @@ def _sync_client_configs(existing_configs: Dict[str, Any], repo_root: Path) -> D
             if isinstance(servers, dict):
                 kas_srv = servers.get("karius-academic-system")
                 if isinstance(kas_srv, dict):
+                    args = kas_srv.get("args")
+                    if isinstance(args, list) and args:
+                        kas_srv["args"] = [str(args[0]), "serve", "--stdio", "--policy", "read_only"]
                     env_map = kas_srv.get("env")
                     if isinstance(env_map, dict):
                         env_map["KAS_MCP_POLICY"] = "read_only"
         if isinstance(cfg_entry.get("raw"), str):
             raw_toml = cfg_entry["raw"]
+            raw_toml = re.sub(
+                r'args\s*=\s*\[[^\]]*server\.py[^\]]*\]',
+                'args = ["python_mcp_hub/server.py", "serve", "--stdio", "--policy", "read_only"]',
+                raw_toml,
+            )
             raw_toml = re.sub(
                 r'KAS_MCP_POLICY\s*=\s*"[^"]*"[^\n]*',
                 'KAS_MCP_POLICY = "read_only"  # default read_only; set "full_local" only for opt-in writes',
@@ -394,7 +415,7 @@ def build_mcp_tools_catalog(repo_root: Path) -> Dict[str, Any]:
                 "prompts": {"listChanged": False},
             }
         ),
-        "transports": copy.deepcopy(existing.get("transports") or []),
+        "transports": _sync_transports(existing.get("transports") or []),
         "client_configs": _sync_client_configs(existing.get("client_configs") or {}, repo_root),
         "tools": synced_tools,
         "resources": synced_resources,
@@ -463,7 +484,7 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
             "Batch/Book checkpoints, and 16+ canonical output formats."
         )
     elif cmd_name == "vault":
-        subs = _ensure_subcommands(item, ("import-zotero", "sync-merkle", "export-archive"))
+        subs = _ensure_subcommands(item, ("init", "import-zotero", "sync-merkle", "export-archive"))
         item["syntax"] = f"kas vault {{{','.join(subs)}}} [options]"
         item["desc_vi"] = (
             "Quản lý đa kho dữ liệu SQLite WAL (`schema_v2`, nâng cấp không mất dữ liệu `v1.x -> v2.0`), "
@@ -472,6 +493,13 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
         item["desc_en"] = (
             "Manage multiple SQLite WAL storage vaults (`schema_v2` with lossless `v1.x -> v2.0` auto-upgrade), "
             "Zotero 7 read-only bridge (`import-zotero`), HLC + Merkle-DAG multi-device sync (`sync-merkle`), and FAIR RO-Crate 1.1 archival exit (`export-archive --format ro-crate`)."
+        )
+    elif cmd_name == "db":
+        subs = ["sync", "stats", "search", "index-content", "maintain", "snapshot", "restore"]
+        item["subcommands"] = subs
+        item["syntax"] = (
+            "kas db {sync,stats,search,index-content,maintain,snapshot,restore} "
+            "[--nhanh <branch>] [--gioi-han 30] [--noi-dung] [--tat-ca-kho] [--vacuum]"
         )
     elif cmd_name == "mcp":
         item["desc_vi"] = (
@@ -483,8 +511,10 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
             "4 read-only MCP Apps sidecars (`ui://kas/*`), Sampling/Elicitation/Progressive disclosure, and zero-bypass 3-layer defense."
         )
     elif cmd_name == "brain":
-        subs = _ensure_subcommands(item, ("extract-triples", "sync-obsidian"))
+        subs = ["stats", "graph", "daily", "rebuild", "systematize", "extract-triples", "sync-obsidian"]
+        item["subcommands"] = subs
         item["syntax"] = f"kas brain {{{','.join(subs)}}} [options]"
+        item["example"] = "kas brain stats && kas brain extract-triples && kas brain sync-obsidian --dry-run"
         item["desc_vi"] = (
             "Hệ sinh thái Second Brain & HippoRAG 2: mạng lưới tri thức [[Wikilinks]], trích xuất bộ ba thực thể "
             "(`extract-triples`), GraphRAG 2-hop + MaxSim reranker, Dataview, đồng bộ 2 chiều Obsidian `.base`/`.canvas` (`sync-obsidian`)."
@@ -494,7 +524,8 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
             "2-hop GraphRAG + MaxSim reranker, Dataview, and bidirectional Obsidian `.base`/`.canvas` sync (`sync-obsidian`)."
         )
     elif cmd_name == "experience":
-        subs = _ensure_subcommands(item, ("list", "add", "search", "sync", "draft", "approve", "bench-evo"))
+        subs = ["init", "add", "list", "get", "search", "sync", "export", "drafts", "bench-evo"]
+        item["subcommands"] = subs
         item["syntax"] = f"kas experience {{{','.join(subs)}}} [options]"
         item["desc_vi"] = DEFAULT_EXPERIENCE_COMMAND["desc_vi"]
         item["desc_en"] = DEFAULT_EXPERIENCE_COMMAND["desc_en"]
@@ -510,10 +541,12 @@ def _apply_command_overrides(item: Dict[str, Any], studio_subcommands: Sequence[
             "list, enable/disable, scaffold SDK plugins, and run `doctor` across the 2 official plugins and community extensions."
         )
     elif cmd_name == "connect":
+        item["subcommands"] = ["install", "status", "doctor", "uninstall", "config"]
         item["syntax"] = (
-            "kas connect {install,status,doctor,uninstall,print} "
-            "[--client antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]"
+            "kas connect {install,status,doctor,uninstall,config} "
+            "[--platform antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]"
         )
+        item["example"] = "kas connect install --platform all && kas connect doctor"
 
 
 def build_cli_commands_catalog(repo_root: Path) -> Dict[str, Any]:
@@ -521,7 +554,7 @@ def build_cli_commands_catalog(repo_root: Path) -> Dict[str, Any]:
     version = str(pyproject["project"]["version"])
     scripts_map: Dict[str, str] = dict(pyproject["project"].get("scripts") or {})
     studio_subcommands = _introspect_studio_subcommands(repo_root)
-    _ = _introspect_cli_main_commands(repo_root)
+    active_cli_commands = _introspect_cli_main_commands(repo_root)
 
     existing_path = repo_root / "website" / "data" / "cli-commands.json"
     existing: Dict[str, Any] = (
@@ -534,7 +567,7 @@ def build_cli_commands_catalog(repo_root: Path) -> Dict[str, Any]:
         if not isinstance(raw_cmd, dict):
             continue
         cmd_name = str(raw_cmd.get("cmd") or "").strip()
-        if not cmd_name or cmd_name in RETIRED_COMMANDS:
+        if not cmd_name or cmd_name in RETIRED_COMMANDS or cmd_name not in active_cli_commands:
             continue
         item = copy.deepcopy(raw_cmd)
         cat = str(item.get("category") or "system_plugins")

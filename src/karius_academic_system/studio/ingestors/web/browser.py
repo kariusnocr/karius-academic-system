@@ -10,6 +10,7 @@ import re
 import unicodedata
 import urllib.parse
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
@@ -80,11 +81,11 @@ _DATA_TEX_RE = re.compile(
     r"[\s\S]*?</(?P=tag)>",
     re.IGNORECASE,
 )
-_EXEC_SCRIPT_RE = re.compile(
-    r"<script\b(?![^>]*\btype\s*=\s*['\"](?:application/ld\+json|math/tex)[^'\"]*['\"])[^>]*>[\s\S]*?</script>",
-    re.IGNORECASE,
-)
-_EVENT_HANDLER_ATTR_RE = re.compile(r"\s+on[a-z]{2,20}\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
+_VOID_HTML_TAGS = frozenset({"area", "br", "col", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
+_DROP_HTML_TAGS = frozenset({"iframe", "object", "embed", "base"})
+_SAFE_DATA_SCRIPT_TYPES = ("application/ld+json", "math/tex")
+_CTRL_WS_RE = re.compile(r"[\x00-\x20]+")
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _SLUG_SAFE_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 _MAX_SELECTOR_LEN = 200
 _MAX_GUIDED_ACTIONS = 20
@@ -191,14 +192,10 @@ def validate_guided_actions(guided_actions: Optional[Sequence[Dict[str, Any]]]) 
 
 
 def should_allow_browser_request(
-    request_url: str,
-    resource_type: str = "document",
-    *,
-    allow_private_hosts: bool = False,
-    allowed_domains: Optional[Sequence[str]] = None,
-    denied_domains: Optional[Sequence[str]] = None,
-    blocked_resource_types: Optional[Sequence[str]] = None,
-    extra_blocked_domains: Optional[Sequence[str]] = None,
+    request_url: str, resource_type: str = "document", *, allow_private_hosts: bool = False,
+    allowed_domains: Optional[Sequence[str]] = None, denied_domains: Optional[Sequence[str]] = None,
+    blocked_resource_types: Optional[Sequence[str]] = None, extra_blocked_domains: Optional[Sequence[str]] = None,
+    allow_unresolved_dns: bool = False,
 ) -> Tuple[bool, str]:
     """Playwright route guard enforcing SSRF checks, resource-type filtering, and ad/tracker blocking."""
     clean_url, rtype = str(request_url or "").strip(), str(resource_type or "document").strip().lower()
@@ -206,15 +203,15 @@ def should_allow_browser_request(
         return (rtype == "document" and clean_url == "about:blank"), "disallowed_scheme"
     if not is_web_url(clean_url):
         return False, "invalid_or_non_http_url"
-    try:
-        validate_public_url(clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
-    except (ValueError, PermissionError):
-        return False, "ssrf_or_domain_blocked"
     eff_blocked = BLOCKED_RESOURCE_TYPES if blocked_resource_types is None else frozenset(str(x).lower() for x in blocked_resource_types)
     if rtype in eff_blocked:
         return False, f"blocked_resource_type:{rtype}"
     if is_blocked_tracker_url(clean_url, extra_blocked_domains=extra_blocked_domains):
         return False, "blocked_tracker_domain"
+    try:
+        validate_public_url(clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, allow_unresolved=allow_unresolved_dns)
+    except (ValueError, PermissionError):
+        return False, "ssrf_or_domain_blocked"
     return True, "ok"
 
 
@@ -251,9 +248,75 @@ def summarize_accessibility_tree(snapshot: Any, *, max_nodes: int = 120, max_dep
     return nodes
 
 
+class _ArchivalHTMLSanitizer(HTMLParser):
+    """Stdlib HTMLParser sanitizer stripping active scripts, frames, objects, base, on* handlers & js URIs."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self._out: List[str] = []
+        self._drop_stack: List[str] = []
+
+    @staticmethod
+    def _is_unsafe_attr(key: str, val: str) -> bool:
+        if (key.startswith("on") and len(key) >= 3) or key == "srcdoc":
+            return True
+        norm = _CTRL_WS_RE.sub("", html_lib.unescape(html_lib.unescape(val))).lower()
+        return any(s in norm for s in ("javascript:", "vbscript:", "data:text/html"))
+
+    def handle_starttag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
+        t = tag.lower()
+        if self._drop_stack:
+            if t == self._drop_stack[-1] and t not in _VOID_HTML_TAGS:
+                self._drop_stack.append(t)
+            return
+        amap = {(k or "").lower(): (v or "") for k, v in attrs}
+        if t in _DROP_HTML_TAGS or (t == "meta" and amap.get("http-equiv", "").strip().lower() == "refresh"):
+            if t not in _VOID_HTML_TAGS and t != "base":
+                self._drop_stack.append(t)
+            return
+        if t == "script":
+            stype = amap.get("type", "").strip().lower()
+            if amap.get("src") or not any(stype.startswith(p) for p in _SAFE_DATA_SCRIPT_TYPES):
+                self._drop_stack.append("script")
+                return
+        safe_attrs = [
+            (f' {k}="{html_lib.escape(raw_v or "", quote=True)}"' if raw_v is not None else f" {k}")
+            for raw_k, raw_v in attrs if (k := (raw_k or "").strip()) and not self._is_unsafe_attr(k.lower(), raw_v or "")
+        ]
+        self._out.append(f"<{tag}{''.join(safe_attrs)}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if self._drop_stack:
+            if t == self._drop_stack[-1]:
+                self._drop_stack.pop()
+            return
+        if t not in _VOID_HTML_TAGS and t not in _DROP_HTML_TAGS:
+            self._out.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if not self._drop_stack:
+            self._out.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        if not self._drop_stack:
+            self._out.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        if not self._drop_stack:
+            self._out.append(f"&#{name};")
+
+    def handle_decl(self, decl: str) -> None:
+        if not self._drop_stack:
+            self._out.append(f"<!{decl}>")
+
+
 def _sanitize_archival_html(raw_html: str) -> str:
-    """Strip executable `<script>` tags and inline `on*` handlers while preserving math/JSON-LD."""
-    return unicodedata.normalize("NFC", _EVENT_HANDLER_ATTR_RE.sub("", _EXEC_SCRIPT_RE.sub("", str(raw_html or ""))))
+    """Strip executable `<script>`, `<iframe>`, `<object>`, `<base>`, `on*`, and `javascript:` via HTMLParser."""
+    sanitizer = _ArchivalHTMLSanitizer()
+    sanitizer.feed(str(raw_html or ""))
+    sanitizer.close()
+    return unicodedata.normalize("NFC", "".join(sanitizer._out))
 
 
 def _snapshot_stem_for_url(url: str, digest_hex: str) -> str:
@@ -364,8 +427,10 @@ def _run_playwright_browser(url: str, run_config: Dict[str, Any]) -> Dict[str, A
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         try:
-            context = browser.new_context(user_agent=DEFAULT_USER_AGENT, java_script_enabled=True)
-            page = context.new_page()
+            context = browser.new_context(
+                user_agent=DEFAULT_USER_AGENT, java_script_enabled=True, service_workers="block"
+            )
+            blocked_redirect: List[str] = []
 
             def _on_route(route: Any) -> None:
                 nonlocal blocked_count
@@ -377,8 +442,21 @@ def _run_playwright_browser(url: str, run_config: Dict[str, Any]) -> Dict[str, A
                 else:
                     route.continue_()
 
-            page.route("**/*", _on_route)
+            def _on_response(response: Any) -> None:
+                if int(getattr(response, "status", 0) or 0) in _REDIRECT_STATUSES:
+                    loc = str((getattr(response, "headers", None) or {}).get("location") or "").strip()
+                    if loc:
+                        target = urllib.parse.urljoin(str(getattr(response, "url", "") or url), loc)
+                        allowed, _reason = route_guard(target, "document")
+                        if not allowed:
+                            blocked_redirect.append(target)
+
+            context.route("**/*", _on_route)
+            context.on("response", _on_response)
+            page = context.new_page()
             resp = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            if blocked_redirect:
+                raise PermissionError(f"Blocked unsafe 3xx redirect in W2 browser: `{blocked_redirect[0]}`")
             status_code = int(resp.status) if resp is not None else 200
             resp_ct = str(resp.headers.get("content-type") or "text/html; charset=utf-8") if resp is not None else "text/html; charset=utf-8"
 
@@ -432,10 +510,11 @@ def fetch_url_w2(
     respect_robots: bool = True,
     blocked_resource_types: Optional[Sequence[str]] = None,
     capture_table_screenshots: bool = False,
+    _allow_unresolved_dns: bool = False,
 ) -> Dict[str, Any]:
     """Render a JS/SPA page via optional Tier W2 Playwright with SSRF guard, math recovery & archival snapshot."""
-    clean_url = str(url or "").strip()
-    validate_public_url(clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+    clean_url, allow_unresolved = str(url or "").strip(), (browser_runner is not None or bool(_allow_unresolved_dns))
+    validate_public_url(clean_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, allow_unresolved=allow_unresolved)
     validated_actions = validate_guided_actions(guided_actions)
     pw_available = is_playwright_available()
 
@@ -449,15 +528,12 @@ def fetch_url_w2(
 
     eff_blocked = tuple(BLOCKED_RESOURCE_TYPES if blocked_resource_types is None else blocked_resource_types)
     run_config: Dict[str, Any] = {
-        "guided_actions": validated_actions,
-        "timeout_sec": float(timeout_sec),
-        "capture_mhtml": bool(capture_mhtml),
-        "blocked_resource_types": sorted(eff_blocked),
-        "capture_table_screenshots": bool(capture_table_screenshots),
+        "guided_actions": validated_actions, "timeout_sec": float(timeout_sec), "capture_mhtml": bool(capture_mhtml),
+        "blocked_resource_types": sorted(eff_blocked), "capture_table_screenshots": bool(capture_table_screenshots),
         "snapshot_dir": str(snapshot_dir) if snapshot_dir is not None else None,
         "route_guard": lambda req_url, resource_type="document": should_allow_browser_request(
             req_url, resource_type, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains,
-            denied_domains=denied_domains, blocked_resource_types=eff_blocked,
+            denied_domains=denied_domains, blocked_resource_types=eff_blocked, allow_unresolved_dns=allow_unresolved,
         ),
     }
     raw_result = browser_runner(clean_url, run_config) if browser_runner is not None else _run_playwright_browser(clean_url, run_config)
@@ -465,7 +541,7 @@ def fetch_url_w2(
         raise ValueError("W2 browser_runner must return a dict payload.")
 
     final_url = str(raw_result.get("final_url") or clean_url).strip()
-    validate_public_url(final_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains)
+    validate_public_url(final_url, allow_private_hosts=allow_private_hosts, allowed_domains=allowed_domains, denied_domains=denied_domains, allow_unresolved=allow_unresolved)
     raw_html = str(raw_result.get("html") or "")
     math_html = extract_math_from_dom_html(raw_html)
     title = unicodedata.normalize("NFC", str(raw_result.get("title") or "").strip())

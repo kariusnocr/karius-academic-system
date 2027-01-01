@@ -222,16 +222,19 @@ def _upgrade_document_tags_table(conn: sqlite3.Connection) -> None:
             """
             INSERT INTO document_tags_v10_tmp(doc_uid, tag_id, file_id, tag, source, confidence, created_at)
             SELECT
-                dt.doc_uid,
-                dt.tag_id,
+                MIN(dt.doc_uid),
+                MIN(dt.tag_id),
                 COALESCE(d.item_id, dt.doc_uid, ''),
                 LOWER(COALESCE(t.name, '')),
                 'legacy',
                 1.0,
-                COALESCE(dt.created_at, '')
+                MIN(COALESCE(dt.created_at, ''))
             FROM document_tags dt
             LEFT JOIN documents d ON d.doc_uid = dt.doc_uid
             LEFT JOIN tags t ON t.tag_id = dt.tag_id
+            GROUP BY
+                COALESCE(d.item_id, dt.doc_uid, ''),
+                CASE WHEN COALESCE(t.name, '') != '' THEN LOWER(t.name) ELSE CAST(dt.tag_id AS TEXT) END
             """
         )
     else:

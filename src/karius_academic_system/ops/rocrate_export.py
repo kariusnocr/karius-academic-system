@@ -31,7 +31,12 @@ ROCRATE_CONFORMS_TO_1_1 = "https://w3id.org/ro/crate/1.1"
 METADATA_FILENAME = "ro-crate-metadata.json"
 MANIFEST_FILENAME = "manifest-sha256.txt"
 
-_SKIP_DIRS = frozenset({".git", ".kas_quarantine", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache", "node_modules"})
+_SKIP_DIRS = frozenset({
+    ".git", ".kas_quarantine", ".kas_experience", "__pycache__", ".venv", "venv",
+    ".mypy_cache", ".pytest_cache", ".ruff_cache", "node_modules",
+})
+_SKIP_SECRET_NAMES = frozenset({".env", ".npmrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json", "token.json"})
+_SKIP_SECRET_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
 _EXT_MIME = {".md": "text/markdown", ".bib": "application/x-bibtex", ".json": "application/json", ".canvas": "application/json", ".base": "application/yaml"}
 _WIKILINK_RE = re.compile(r"\[\[([^\]|#\r\n]+)(?:#[^\]|\r\n]+)?(?:\|[^\]\r\n]+)?\]\]")
 _MANIFEST_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s+(.+)$")
@@ -79,18 +84,29 @@ def _safe_note_filename(title: str, note_id: str, used: Set[str]) -> str:
     return cand
 
 
-def _export_vault_documents(vault_root: Path, out_root: Path) -> Tuple[List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Copy vault files under `documents/` enforcing VaultRootJail and NFC paths."""
+def _is_skipped_secret_file(path: Path) -> bool:
+    low = path.name.lower()
+    return low in _SKIP_SECRET_NAMES or low.startswith(".env.") or path.suffix.lower() in _SKIP_SECRET_SUFFIXES
+
+
+def _export_vault_documents(
+    vault_root: Path, out_root: Path, *, skip_experience_dirs: Optional[Sequence[Path]] = None
+) -> Tuple[List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Copy vault files under `documents/` enforcing VaultRootJail, secret filters, and NFC paths."""
     exported_rels: List[str] = []
     doc_nodes: List[Dict[str, Any]] = []
     md_edges: List[Dict[str, Any]] = []
     vault_res, out_res = vault_root.resolve(), out_root.resolve()
+    extra_skip = [p.resolve() for p in (skip_experience_dirs or ())]
 
     for p in sorted(vault_res.rglob("*")):
         if not p.is_file() or p.resolve() == out_res or out_res in p.resolve().parents:
             continue
+        p_res = p.resolve()
+        if any(p_res == sd or sd in p_res.parents for sd in extra_skip):
+            continue
         rel_parts = p.relative_to(vault_res).parts
-        if any(part in _SKIP_DIRS for part in rel_parts) or not _is_contained(vault_res, p):
+        if any(part in _SKIP_DIRS for part in rel_parts) or _is_skipped_secret_file(p) or not _is_contained(vault_res, p):
             continue
         rel_nfc = "/".join(nfc(part) for part in rel_parts)
         crate_rel = f"documents/{rel_nfc}"
@@ -255,18 +271,22 @@ def export_vault_rocrate(
     out_root.mkdir(parents=True, exist_ok=True)
     date_published = now_utc_iso()
 
-    doc_rels, doc_nodes, md_edges = _export_vault_documents(vroot, out_root)
+    exp_path = Path(experience_dir).expanduser().resolve() if experience_dir is not None else None
+    skip_exp_dirs: List[Path] = [vroot / ".kas_experience", vroot / "experience"]
+    if exp_path is not None:
+        skip_exp_dirs.append(exp_path)
+
+    doc_rels, doc_nodes, md_edges = _export_vault_documents(vroot, out_root, skip_experience_dirs=skip_exp_dirs)
     payload_rels: List[str] = list(doc_rels)
     db_graph: Dict[str, Any] = {"notes": [], "links": [], "citation_count": 0}
     if db_path is not None:
         db_rels, db_graph = _export_db_artifacts(Path(db_path).expanduser().resolve(), out_root)
         payload_rels.extend(db_rels)
 
-    exp_path = Path(experience_dir).expanduser().resolve() if experience_dir is not None else None
     exp_rels, redactions_applied = _export_redacted_experience(vroot, out_root, exp_path)
     payload_rels.extend(exp_rels)
 
-    graph_snapshot = {
+    raw_graph_snapshot = {
         "schema": "kas.knowledge_graph.snapshot.v1",
         "exported_at": date_published,
         "vault_name": nfc(title or vroot.name),
@@ -274,6 +294,8 @@ def export_vault_rocrate(
         "edges": [*md_edges, *db_graph["links"]],
         "counts": {"documents": len(doc_rels), "notes": len(db_graph["notes"]), "edges": len(md_edges) + len(db_graph["links"]), "citations": int(db_graph["citation_count"])},
     }
+    graph_snapshot, graph_redactions = sanitize_payload(raw_graph_snapshot)
+    redactions_applied += graph_redactions
     _safe_contained_dest(out_root, "graph.json").write_text(json.dumps(graph_snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     payload_rels.append("graph.json")
 
@@ -390,6 +412,11 @@ def verify_rocrate_archive(crate_dir: Union[Path, str]) -> Dict[str, Any]:
             tampered.append(rel)
         else:
             verified_files += 1
+
+    for meta_rel in sorted(meta_shas):
+        if meta_rel not in manifest_entries:
+            missing.append(meta_rel)
+            errors.append(f"Metadata File entity `{meta_rel}` missing from {MANIFEST_FILENAME}")
 
     unlisted = [
         rel_disk

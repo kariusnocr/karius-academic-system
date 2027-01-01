@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -51,13 +52,39 @@ def read_pyproject_version(repo_root: Path) -> str:
     return str((data.get("project") or {}).get("version") or "").strip()
 
 
+def normalize_pep440_version(version: str) -> str:
+    """Normalize SemVer-style pre-release strings (e.g. `2.0.0-rc.1`) to PEP 440 (`2.0.0rc1`)."""
+    raw = str(version or "").strip().lstrip("v")
+    m = re.match(
+        r"^(\d+\.\d+\.\d+)(?:[-.]?(alpha|a|beta|b|rc|c|pre|preview|dev|post)[-.]?(\d+))?$",
+        raw,
+        re.IGNORECASE,
+    )
+    if not m:
+        return raw
+    base, tag, num = m.group(1), m.group(2), m.group(3)
+    if not tag:
+        return base
+    low = tag.lower()
+    if low in {"alpha", "a"}:
+        return f"{base}a{num}"
+    if low in {"beta", "b"}:
+        return f"{base}b{num}"
+    if low in {"rc", "c", "pre", "preview"}:
+        return f"{base}rc{num}"
+    if low == "dev":
+        return f"{base}.dev{num}"
+    return f"{base}.post{num}"
+
+
 def expected_asset_specs(version: str) -> List[Dict[str, str]]:
     """Return canonical ordered specifications for the exact 10 standardized release assets."""
+    dist_ver = normalize_pep440_version(version)
     return [
-        {"name": f"karius_academic_system-{version}-py3-none-any.whl", "role": "core_wheel", "license_track": "Track-1-Proprietary"},
-        {"name": f"karius_academic_system-{version}.tar.gz", "role": "core_sdist", "license_track": "Track-1-Proprietary"},
-        {"name": f"kas_plugin_cloud_backends-{version}-py3-none-any.whl", "role": "plugin_cloud_backends", "license_track": "Track-1-Proprietary"},
-        {"name": f"kas_plugin_publishers-{version}-py3-none-any.whl", "role": "plugin_publishers", "license_track": "Track-1-Proprietary"},
+        {"name": f"karius_academic_system-{dist_ver}-py3-none-any.whl", "role": "core_wheel", "license_track": "Track-1-Proprietary"},
+        {"name": f"karius_academic_system-{dist_ver}.tar.gz", "role": "core_sdist", "license_track": "Track-1-Proprietary"},
+        {"name": f"kas_plugin_cloud_backends-{dist_ver}-py3-none-any.whl", "role": "plugin_cloud_backends", "license_track": "Track-1-Proprietary"},
+        {"name": f"kas_plugin_publishers-{dist_ver}-py3-none-any.whl", "role": "plugin_publishers", "license_track": "Track-1-Proprietary"},
         {"name": f"kas-digitizer-compact-v{version}.zip", "role": "ssot_compact", "license_track": "Track-2-Apache-2.0"},
         {"name": f"kas-digitizer-advanced-v{version}.zip", "role": "ssot_advanced", "license_track": "Track-2-Apache-2.0"},
         {"name": f"kas-agent-starter-v{version}.zip", "role": "agent_starter", "license_track": "Dual-Track"},
@@ -160,15 +187,16 @@ def _build_agent_starter_zip(repo_root: Path, out_dir: Path, version: str) -> Pa
 
 def _write_dry_run_python_dists(out_dir: Path, version: str) -> None:
     """Create lightweight valid PEP-427/PEP-517 dry-run placeholders when building in dry-run with mismatched version."""
+    dist_ver = normalize_pep440_version(version)
     for dist_name in ("karius_academic_system", "kas_plugin_cloud_backends", "kas_plugin_publishers"):
-        meta = f"Metadata-Version: 2.1\nName: {dist_name.replace('_', '-')}\nVersion: {version}\n".encode()
+        meta = f"Metadata-Version: 2.1\nName: {dist_name.replace('_', '-')}\nVersion: {dist_ver}\n".encode()
         whl_meta = b"Wheel-Version: 1.0\nGenerator: kas-dry-run\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
-        entries = {f"{dist_name}-{version}.dist-info/METADATA": meta, f"{dist_name}-{version}.dist-info/WHEEL": whl_meta}
-        write_deterministic_zip(entries, out_dir / f"{dist_name}-{version}-py3-none-any.whl")
-    sdist_path = out_dir / f"karius_academic_system-{version}.tar.gz"
-    pkg_info = f"Metadata-Version: 2.1\nName: karius-academic-system\nVersion: {version}\n".encode()
+        entries = {f"{dist_name}-{dist_ver}.dist-info/METADATA": meta, f"{dist_name}-{dist_ver}.dist-info/WHEEL": whl_meta}
+        write_deterministic_zip(entries, out_dir / f"{dist_name}-{dist_ver}-py3-none-any.whl")
+    sdist_path = out_dir / f"karius_academic_system-{dist_ver}.tar.gz"
+    pkg_info = f"Metadata-Version: 2.1\nName: karius-academic-system\nVersion: {dist_ver}\n".encode()
     with sdist_path.open("wb") as raw_fh, gzip.GzipFile(filename="", mode="wb", fileobj=raw_fh, mtime=315532800) as gz_fh, tarfile.open(fileobj=gz_fh, mode="w") as tf:
-        ti = tarfile.TarInfo(name=f"karius_academic_system-{version}/PKG-INFO")
+        ti = tarfile.TarInfo(name=f"karius_academic_system-{dist_ver}/PKG-INFO")
         ti.size = len(pkg_info)
         ti.mtime = 315532800
         tf.addfile(ti, io.BytesIO(pkg_info))
@@ -177,7 +205,7 @@ def _write_dry_run_python_dists(out_dir: Path, version: str) -> None:
 def _build_python_dists(repo_root: Path, out_dir: Path, version: str, *, dry_run: bool) -> None:
     proj_ver = read_pyproject_version(repo_root)
     has_build = importlib.util.find_spec("build") is not None
-    if dry_run and (not has_build or proj_ver != version):
+    if dry_run and (not has_build or normalize_pep440_version(proj_ver) != normalize_pep440_version(version)):
         _write_dry_run_python_dists(out_dir, version)
         return
     if not has_build:
@@ -308,8 +336,9 @@ def verify_release_assets(out_dir: Path, version: str) -> List[str]:
 def render_release_notes(manifest: Mapping[str, Any], tag: str) -> str:
     """Render standardized Markdown release notes starting with the 4-row user download table."""
     ver = str(manifest.get("version") or tag.lstrip("v"))
+    dist_ver = normalize_pep440_version(ver)
     ssot_ver = str(manifest.get("ssot_version") or ver)
-    ir_ver = str(manifest.get("ir_version") or "1.0.0")
+    ir_ver = str(manifest.get("ir_version") or "2.0.0")
     rqi = manifest.get("rqi_scorecard") if isinstance(manifest.get("rqi_scorecard"), dict) else {}
 
     lines = [
@@ -319,17 +348,17 @@ def render_release_notes(manifest: Mapping[str, Any], tag: str) -> str:
         "",
         "| Nhóm người dùng | Tệp khuyến nghị | Track bản quyền | Ghi chú sử dụng |",
         "| --- | --- | --- | --- |",
-        f"| **1. Người dùng CLI / MCP / Python** | `karius_academic_system-{ver}-py3-none-any.whl` (+ `.tar.gz`) | Track 1 (Proprietary) | Cài 1 dòng qua `pip` / `uvx`; chạy lõi Pure-Python & MCP 2026-07-28 |",
-        f"| **2. Mở rộng Cloud & Xuất bản** | `kas_plugin_cloud_backends-{ver}-py3-none-any.whl`, `kas_plugin_publishers-{ver}-py3-none-any.whl` | Track 1 (Proprietary) | 2 plugin chính thức: WebDAV/S3/R2/rclone và PPTX/EPUB 3/LaTeX/ODT |",
+        f"| **1. Người dùng CLI / MCP / Python** | `karius_academic_system-{dist_ver}-py3-none-any.whl` (+ `.tar.gz`) | Track 1 (Proprietary) | Cài 1 dòng qua `pip` / `uvx`; chạy lõi Pure-Python & MCP 2026-07-28 |",
+        f"| **2. Mở rộng Cloud & Xuất bản** | `kas_plugin_cloud_backends-{dist_ver}-py3-none-any.whl`, `kas_plugin_publishers-{dist_ver}-py3-none-any.whl` | Track 1 (Proprietary) | 2 plugin chính thức: WebDAV/S3/R2/rclone và PPTX/EPUB 3/LaTeX/ODT |",
         f"| **3. AI Web & Coding IDEs (SSOT)** | `kas-digitizer-compact-v{ver}.zip`, `kas-digitizer-advanced-v{ver}.zip`, `kas-agent-starter-v{ver}.zip` | Track 2 (Apache-2.0) / Dual-Track | Compact (8 skills + 4 prompts), Advanced (23 skills + IR `{ir_ver}`), Starter MCP configs |",
         f"| **4. Kiểm toán & Xác minh Toàn vẹn** | `kas-sbom-v{ver}.cdx.json`, `kas-release-manifest-v{ver}.json`, `SHA256SUMS-v{ver}.txt` | Metadata công khai | CycloneDX 1.5 SBOM (0 AGPL/GPL), manifest máy đọc & SHA-256 |",
         "",
         "## Cài Đặt Nhanh (1 Dòng)",
         "",
         "```bash",
-        f"pip install karius-academic-system=={ver}",
+        f"pip install karius-academic-system=={dist_ver}",
         "# Hoặc chạy trực tiếp không cần cài môi trường cố định:",
-        f"uvx --from karius-academic-system=={ver} kas version",
+        f"uvx --from karius-academic-system=={dist_ver} kas version",
         "```",
         "",
     ]
@@ -351,7 +380,7 @@ def render_release_notes(manifest: Mapping[str, Any], tag: str) -> str:
         "",
         "```bash",
         f"sha256sum -c SHA256SUMS-v{ver}.txt",
-        f"gh attestation verify karius_academic_system-{ver}-py3-none-any.whl --repo kariusnocr/karius-academic-system",
+        f"gh attestation verify karius_academic_system-{dist_ver}-py3-none-any.whl --repo kariusnocr/karius-academic-system",
         "```",
         "",
     ])

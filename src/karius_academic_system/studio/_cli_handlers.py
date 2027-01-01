@@ -392,11 +392,88 @@ def _cmd_formula(args: argparse.Namespace) -> int:
     return 0 if res.get("ok") else 1
 
 
+def _resolve_tm_db_path(args: argparse.Namespace) -> Path | None:
+    if not getattr(args, "use_tm", True):
+        return None
+    explicit = str(getattr(args, "tm_db", "") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    try:
+        from karius_academic_system.core.context import VaultContext
+
+        ctx = VaultContext.active()
+        return ctx.db_path if ctx and ctx.db_path else None
+    except Exception:
+        return None
+
+
+def _persist_packet_to_tm(
+    pkt: Dict[str, Any], tm_db_path: Path | None, *, glossary_hash: str, verify_tm: bool
+) -> int:
+    if tm_db_path is None:
+        return 0
+    from karius_academic_system.store.tm_repo import upsert_translation
+
+    src_lang = str(pkt.get("source_lang") or "en")
+    dst_lang = str(pkt.get("target_lang") or "vi")
+    saved = 0
+    for item in pkt.get("items") or []:
+        locked = str(item.get("locked_text") or "").strip()
+        tr_text = str(item.get("translated_text") or "").strip()
+        if locked and tr_text:
+            upsert_translation(
+                tm_db_path, locked, tr_text, src_lang, dst_lang, glossary_hash, engine="host_ai", verified=verify_tm
+            )
+            saved += 1
+    return saved
+
+
+def _handle_host_ai_translate(
+    doc: CanonicalDocument,
+    args: argparse.Namespace,
+    glossary: Any,
+    tm_db_path: Path | None,
+    glossary_hash: str,
+) -> int:
+    from karius_academic_system.store.tm_repo import batch_lookup_translations
+    from karius_academic_system.studio.core.translator import build_host_ai_packet
+
+    pkt = build_host_ai_packet(doc, source_lang=args.source_lang, target_lang=args.target_lang, glossary=glossary)
+    use_tm = bool(getattr(args, "use_tm", True))
+    tm_hits = 0
+    if use_tm and tm_db_path is not None and pkt["items"]:
+        cached = batch_lookup_translations(
+            tm_db_path, [it["locked_text"] for it in pkt["items"]], args.source_lang, args.target_lang, glossary_hash
+        )
+        for it in pkt["items"]:
+            if it["locked_text"] in cached:
+                it["translated_text"] = cached[it["locked_text"]]
+                it["tm_hit"] = True
+                tm_hits += 1
+    total_items = len(pkt["items"])
+    tm_misses = max(0, total_items - tm_hits)
+    hit_rate = round(tm_hits / total_items, 6) if total_items > 0 else 0.0
+    if args.output:
+        Path(args.output).expanduser().resolve().write_text(json.dumps(pkt, ensure_ascii=False, indent=2), encoding="utf-8")
+    _print_json({
+        "ok": True,
+        "backend": "host_ai",
+        "stage": "packet_ready",
+        "item_count": total_items,
+        "use_tm": use_tm,
+        "tm_hits": tm_hits,
+        "tm_misses": tm_misses,
+        "tm_hit_rate": hit_rate,
+        "packet": pkt,
+    })
+    return 0
+
+
 def _cmd_translate(args: argparse.Namespace) -> int:
+    from karius_academic_system.store.tm_repo import compute_glossary_hash
     from karius_academic_system.studio.core.translator import (
         AcademicGlossary,
         apply_translated_packet,
-        build_host_ai_packet,
         create_translation_backend,
         translate_document,
     )
@@ -411,25 +488,47 @@ def _cmd_translate(args: argparse.Namespace) -> int:
         _print_json({"ok": False, "error": "Cần cung cấp tệp nguồn hoặc `--text`."})
         return 1
 
+    use_tm = bool(getattr(args, "use_tm", True))
+    verify_tm = bool(getattr(args, "verify_tm", False))
+    tm_db_path = _resolve_tm_db_path(args)
+    g_hash = compute_glossary_hash(glossary.terms if glossary else None)
+
     if args.apply_packet:
         pkt = json.loads(Path(args.apply_packet).expanduser().resolve().read_text(encoding="utf-8"))
         out_doc, qa = apply_translated_packet(doc, pkt, mode=args.mode, glossary=glossary)
+        if use_tm and tm_db_path is not None:
+            _persist_packet_to_tm(pkt, tm_db_path, glossary_hash=g_hash, verify_tm=verify_tm)
     elif args.backend == "host_ai":
-        pkt = build_host_ai_packet(doc, source_lang=args.source_lang, target_lang=args.target_lang, glossary=glossary)
-        if args.output:
-            Path(args.output).expanduser().resolve().write_text(json.dumps(pkt, ensure_ascii=False, indent=2), encoding="utf-8")
-        _print_json({"ok": True, "backend": "host_ai", "stage": "packet_ready", "item_count": len(pkt["items"]), "packet": pkt})
-        return 0
+        return _handle_host_ai_translate(doc, args, glossary, tm_db_path, g_hash)
     else:
         kw: Dict[str, Any] = {}
         if args.backend == "ollama":
             kw = {"model": args.model or "qwen2.5:7b", "host": args.host}
         elif args.backend == "openai_compat":
             kw = {"api_key": args.api_key, "base_url": args.base_url, "model": args.model or "gpt-4o-mini", "allow_cloud_egress": args.allow_cloud_egress}
-        out_doc, qa = translate_document(doc, source_lang=args.source_lang, target_lang=args.target_lang, backend=create_translation_backend(args.backend, **kw), mode=args.mode, glossary=glossary)
+        out_doc, qa = translate_document(
+            doc,
+            source_lang=args.source_lang,
+            target_lang=args.target_lang,
+            backend=create_translation_backend(args.backend, **kw),
+            mode=args.mode,
+            glossary=glossary,
+            tm_db_path=tm_db_path,
+            use_tm=use_tm,
+            verify_tm=verify_tm,
+        )
 
     out_path = str(export_document(out_doc, Path(args.output).expanduser().resolve(), fmt=args.format)) if args.output else ""
-    _print_json({"ok": True, "backend": args.backend, "mode": args.mode, "output_path": out_path, "translated_text": out_doc.plain_text(), "qa": qa.to_dict()})
+    _print_json({
+        "ok": True,
+        "backend": args.backend,
+        "mode": args.mode,
+        "use_tm": use_tm,
+        "verify_tm": verify_tm,
+        "output_path": out_path,
+        "translated_text": out_doc.plain_text(),
+        "qa": qa.to_dict(),
+    })
     return 0
 
 

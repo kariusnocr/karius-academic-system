@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dependency-free structural validator for KAS Digitizer Studio SSOT & packages (v1.0.0 Genesis)."""
+"""Dependency-free structural validator for KAS Digitizer Studio SSOT & packages (v2.0.1)."""
 import json
 import pathlib
 import re
@@ -61,12 +61,10 @@ for item in manifest.get("specialist_skills", []):
         warnings.append(f"very short skill: {rel}")
 
 # Verify Compact edition respects its 8-skill budget and Advanced respects its 24-skill ceiling.
-if manifest.get("distribution") == "compact" or "compact" in str(manifest.get("name", "")).lower():
-    if len(names) > 8:
-        errors.append(f"Compact edition exceeded 8-skill budget: {len(names)}")
-elif manifest.get("distribution") == "advanced":
-    if len(names) > 24:
-        errors.append(f"Advanced edition exceeded 24-skill ceiling: {len(names)}")
+if (manifest.get("distribution") == "compact" or "compact" in str(manifest.get("name", "")).lower()) and len(names) > 8:
+    errors.append(f"Compact edition exceeded 8-skill budget: {len(names)}")
+elif manifest.get("distribution") == "advanced" and len(names) > 24:
+    errors.append(f"Advanced edition exceeded 24-skill ceiling: {len(names)}")
 
 # Verify no undeclared skill directories exist in the packaged skills/ folder.
 skills_root = ROOT / "skills"
@@ -105,9 +103,11 @@ for folder in ("schemas", "templates"):
 refs_dir = ROOT / "references"
 if refs_dir.is_dir():
     for ref in refs_dir.glob("*.md"):
-        for target in re.findall(r"\]\(([^)]+)\)", ref.read_text(encoding="utf-8")):
-            if not target.startswith(("http://", "https://", "#")) and not (ref.parent / target).exists():
-                errors.append(f"broken relative link in {ref.name}: {target}")
+        errors.extend(
+            f"broken relative link in {ref.name}: {target}"
+            for target in re.findall(r"\]\(([^)]+)\)", ref.read_text(encoding="utf-8"))
+            if not target.startswith(("http://", "https://", "#")) and not (ref.parent / target).exists()
+        )
 
 for rel in (
     "tests/evaluation-cases.jsonl",

@@ -136,8 +136,9 @@ def test_rag_scale_bench_cli_backward_compat_and_quant_flag() -> None:
 
 def test_digitizer_ssot_v120_ir_110_deterministic_compile_and_validate(tmp_path: pathlib.Path) -> None:
     ssot_root = REPO_ROOT / "digitizer_ssot"
-    assert (ssot_root / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
-    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
+    ssot_ver = (ssot_root / "VERSION").read_text(encoding="utf-8").strip()
+    assert ssot_ver
+    assert (ssot_root / "editions" / "compact" / "VERSION").read_text(encoding="utf-8").strip() == ssot_ver
 
     ir11 = json.loads((ssot_root / "schemas" / "digitizer-ir-v1.1.schema.json").read_text(encoding="utf-8"))
     assert ir11["$id"] == "urn:kas:digitizer-studio:canonical-ir:1.1.0"
@@ -157,26 +158,26 @@ def test_digitizer_ssot_v120_ir_110_deterministic_compile_and_validate(tmp_path:
 
     adv_manifest = json.loads((ssot_root / "editions" / "advanced" / "manifest.json").read_text(encoding="utf-8"))
     compact_manifest = json.loads((ssot_root / "editions" / "compact" / "manifest.json").read_text(encoding="utf-8"))
-    assert adv_manifest["version"] == "2.0.0"
+    assert adv_manifest["version"] == ssot_ver
     assert adv_manifest["schema"]["version"] == "2.0.0"
-    assert compact_manifest["version"] == "2.0.0"
+    assert compact_manifest["version"] == ssot_ver
     assert compact_manifest["architecture"]["canonical_ir_compatibility"] == "2.0.0"
     assert len(compact_manifest["specialist_skills"]) == 8
     assert len(adv_manifest["specialist_skills"]) == 23
 
     boot = _load_module("digitizer_ssot/subprograms_core/kas_project_bootstrap.py", "kas_boot_v120_test")
-    assert boot.SSOT_VERSION == "2.0.0"
+    assert ssot_ver == boot.SSOT_VERSION
     assert boot.CANONICAL_IR_VERSION == "2.0.0"
 
     compiler = _load_module("digitizer_ssot/compiler/kas_dist_compiler.py", "kas_compiler_v120_test")
-    assert compiler.SSOT_VERSION == "2.0.0"
+    assert ssot_ver == compiler.SSOT_VERSION
     assert compiler.CANONICAL_IR_VERSION == "2.0.0"
 
     out_a = tmp_path / "build_a"
     out_b = tmp_path / "build_b"
     sum_a = compiler.compile_all_channels(out_a, verify=True)
     sum_b = compiler.compile_all_channels(out_b, verify=True)
-    assert sum_a["ssot_version"] == "2.0.0"
+    assert sum_a["ssot_version"] == ssot_ver
     assert sum_a["ir_version"] == "2.0.0"
     assert sum_a["channels_compiled"] == 4
     assert sum_a["verified"] is True

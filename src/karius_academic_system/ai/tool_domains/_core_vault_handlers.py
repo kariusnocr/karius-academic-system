@@ -8,7 +8,12 @@ from typing import Any, Dict, List, Literal, Optional
 
 from karius_academic_system import __version__
 from karius_academic_system import core as sc
-from karius_academic_system.ai.tool_domains._shared import active_vault_context, open_active_db
+from karius_academic_system.ai.tool_domains._shared import (
+    _is_vault_jail_enforced,
+    _resolve_tool_path,
+    active_vault_context,
+    open_active_db,
+)
 from karius_academic_system.core.naming_rules import (
     NAMING_PRESETS,
     NamingRuleSet,
@@ -46,8 +51,16 @@ def _browse_import_zotero(ctx: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     att_mode: Literal["link_metadata", "copy_into_vault"] = (
         "copy_into_vault" if str(args.get("attachment_mode") or "").strip() == "copy_into_vault" else "link_metadata"
     )
+    if _is_vault_jail_enforced():
+        db_path = _resolve_tool_path(raw_db)
+        if att_mode == "copy_into_vault":
+            raise PermissionError(
+                "Từ chối `attachment_mode=copy_into_vault` khi bật VaultRootJail để chặn sao chép tệp ngoài kho."
+            )
+    else:
+        db_path = Path(raw_db)
     opts = ZoteroImportOptions(
-        zotero_db_path=Path(raw_db),
+        zotero_db_path=db_path,
         collection_filter=tuple(_str_list(args.get("collection_filter")) or ()),
         attachment_mode=att_mode,
         dry_run=bool(args.get("dry_run", True)),

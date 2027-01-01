@@ -118,7 +118,7 @@ function renderToolsAccordion() {
   const resWrap = document.getElementById("mcpResourcesList");
   if (resWrap) {
     resWrap.replaceChildren();
-    const templates = mcpData.resource_templates || mcpData.resources || [];
+    const templates = [...(mcpData.resources || []), ...(mcpData.resource_templates || [])];
     for (const tpl of templates) {
       const box = document.createElement("div");
       box.className = "mcp-resource-item";

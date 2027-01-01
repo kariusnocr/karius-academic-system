@@ -1,6 +1,6 @@
 # KAS Python AI-Agent & MCP Hub (`python_mcp_hub/`)
 
-Khu trung tâm kết nối **100% bằng Python** — cho phép kéo trực tiếp repository `kariusnocr/karius-academic-system` vào **Antigravity**, **OpenAI Codex**, **Claude Code**, **Claude Desktop**, **Cursor**, **Gemini CLI** và **Windsurf** để sử dụng ngay **50 công cụ MCP `2026-07-28`**, **Digitizer Studio (96 kỹ năng Advanced / 8 kỹ năng Compact, OCR/HTR/ASR/DOCX/PDF/EPUB/LaTeX)**, **File Studio**, **Second Brain**, **Hybrid RAG** và **Đa kho (Local FS & Google Drive API v3)**.
+Khu trung tâm kết nối **100% bằng Python** — cho phép kéo trực tiếp repository `kariusnocr/karius-academic-system` vào **Antigravity**, **OpenAI Codex**, **Claude Code**, **Claude Desktop**, **Cursor**, **Gemini CLI** và **Windsurf** để sử dụng ngay **54 công cụ MCP `2026-07-28`** (+ **4 MCP Apps Sidecars chỉ-đọc `ui://kas/*`**), **Digitizer Studio (23 kỹ năng Advanced / 8 kỹ năng Compact, OCR/HTR/ASR/OMML v2/DOCX/PDF/EPUB/LaTeX/ODT)**, **File Studio**, **Second Brain & HippoRAG 2**, **Unified GraphRAG v2** và **Đa kho (Local FS & Google Drive API v3)**.
 
 > **Ưu điểm:** Không cần biên dịch Flutter/Rust, không cần FastAPI/uvicorn để chạy MCP (dùng 100% thư viện chuẩn Python), tự động thiết lập `PYTHONPATH` nên chạy ngay lập tức sau khi `git clone`.
 
@@ -82,9 +82,9 @@ python3 python_mcp_hub/server.py serve --http --host 127.0.0.1 --port 8765 --pol
 
 | Chính sách (`--policy`) | Mức quyền |
 | :--- | :--- |
-| `read_only` *(mặc định)* | Chỉ đọc, tìm kiếm Hybrid RAG, đọc ghi chú/tài liệu (tất cả nội dung được bọc `<untrusted_vault_data>` & quét IPI). |
-| `safe_write` | Cho phép tạo/sửa ghi chú, chú thích, thẻ FSRS, nhưng chặn công cụ ghi đè/xóa tệp phá hủy. |
-| `full_access` | Mở toàn bộ 50 công cụ (kể cả File Studio ghi tệp & Digitizer Studio xuất tài liệu; vẫn tự hạ cấp về `read_only` nếu phát hiện IPI). |
+| `read_only` *(mặc định)* | Chỉ đọc, tìm kiếm Hybrid RAG, đọc ghi chú/tài liệu và 4 MCP Apps chỉ-đọc (tất cả nội dung được bọc `<untrusted_vault_data>` & quét IPI). |
+| `scoped_write` | Cho phép tạo/sửa ghi chú, chú thích, thẻ FSRS và trích dẫn có kiểm soát, nhưng chặn công cụ ghi đè/xóa tệp phá hủy. |
+| `full_local` | Mở toàn bộ 54 công cụ cục bộ (kể cả File Studio ghi tệp & Digitizer Studio xuất tài liệu; vẫn tự hạ cấp về `read_only` nếu phát hiện IPI). |
 
 Cài đặt tùy chọn OCR/HTR/ASR/Google Drive:
 ```bash

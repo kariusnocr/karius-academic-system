@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import threading
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,9 +21,14 @@ from karius_academic_system.store.sqlite_store import StorageDB
 
 
 def test_unified_kas_v3_brand_and_retired_kss_package() -> None:
+    expected_ver = str(
+        tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))[
+            "project"
+        ]["version"]
+    )
     assert APP_NAME == BRAND_NAME == "Karius Academic System"
     assert APP_SHORT == BRAND_SHORT == "KAS"
-    assert __version__ == "2.0.0"
+    assert __version__ == expected_ver
     assert importlib.util.find_spec("karius_studio_system") is None
     assert importlib.util.find_spec("karius_academic_system.studio.domains") is None
     assert importlib.util.find_spec("karius_academic_system.studio.publish") is None

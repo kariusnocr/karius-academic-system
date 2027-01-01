@@ -223,13 +223,14 @@ def read_pdf_file(path: Path, max_pages: int = 40, enable_ocr: bool = False, ocr
         text = p_text
         used_native = True
 
-    fb_meta, fb_pages, fb_enc, fb_text = _parse_pdf_fallback(path)
-    for k, v in fb_meta.items():
-        meta.setdefault(k, v)
-    pages = pages or fb_pages
-    encrypted = encrypted or fb_enc
-    if not text.strip() and fb_text.strip():
-        text = fb_text
+    if not (used_native and text.strip() and pages > 0):
+        fb_meta, fb_pages, fb_enc, fb_text = _parse_pdf_fallback(path)
+        for k, v in fb_meta.items():
+            meta.setdefault(k, v)
+        pages = pages or fb_pages
+        encrypted = encrypted or fb_enc
+        if not text.strip() and fb_text.strip():
+            text = fb_text
     if encrypted and not text.strip() and "co_mat_khau" not in flags:
         flags.append("co_mat_khau")
 
