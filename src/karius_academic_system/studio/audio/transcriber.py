@@ -393,10 +393,10 @@ def _run_raw_transcription(
     chosen = _select_asr_engine(engine, _is_audio_cloud_egress_allowed(allow_cloud_egress), vision_client, language=language)
     tmp_dir_box: List[Optional[Path]] = [None]
     work_audio = p
-    if (restore_archival or denoise) and find_cli_tool("ffmpeg"):
+    if (restore_archival or denoise) and (ff_bin := find_cli_tool("ffmpeg")):
         td_dn = Path(tempfile.mkdtemp(prefix="kas_asr_"))
         tmp_dir_box[0] = td_dn
-        work_audio = convert_audio_to_wav(p, td_dn / "speech_16k.wav", denoise=denoise, restore_archival=restore_archival)
+        work_audio = convert_audio_to_wav(p, td_dn / "speech_16k.wav", denoise=denoise, restore_archival=restore_archival, ffmpeg_path=ff_bin)
     try:
         segs, det_lang, dur, eng_label = _execute_asr_backend(chosen, work_audio, p, audio_info.duration_sec, language=language, model_size=model_size, max_chunk_sec=max_chunk_sec, max_api_bytes=max_api_bytes, whisper_model_path=whisper_model_path, vision_client=vision_client, domain_terms=domain_terms, glossary_terms=glossary_terms, warnings=warnings, tmp_dir_box=tmp_dir_box, vad_min_silence_ms=vad_min_silence_ms, condition_on_previous_text=condition_on_previous_text, no_speech_threshold=no_speech_threshold, per_segment_lang_detect=per_segment_lang_detect, code_switching=code_switching)
     finally:

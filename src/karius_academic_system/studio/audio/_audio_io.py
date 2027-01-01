@@ -64,11 +64,14 @@ def probe_audio_file(path: Path) -> AudioInfo:
     return info
 
 
-def convert_audio_to_wav(source_path: Path, output_wav: Path, *, denoise: bool = False, restore_archival: bool = False) -> Path:
+def convert_audio_to_wav(
+    source_path: Path, output_wav: Path, *, denoise: bool = False, restore_archival: bool = False, ffmpeg_path: Optional[str] = None
+) -> Path:
     """Convert audio into 16 kHz Mono PCM WAV optimized for ASR or archival restoration."""
     src, out = Path(source_path).resolve(), Path(output_wav).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
-    if not (ff := find_cli_tool("ffmpeg")):
+    ff = ffmpeg_path or find_cli_tool("ffmpeg")
+    if not ff:
         if src.suffix.lower() == ".wav":
             out.write_bytes(src.read_bytes())
             return out
