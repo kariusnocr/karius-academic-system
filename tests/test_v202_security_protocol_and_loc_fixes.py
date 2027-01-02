@@ -114,7 +114,7 @@ def test_c1_multilingual_ipi_triggers_http_session_downgrade(tmp_path: Path, mon
     th.start()
     try:
         st1, hdr1, body1 = _http_post(
-            url, token, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "kas_file_read", "arguments": {"path": str(zh_note)}}}
+            url, token, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "kas_file_read", "arguments": {"path": zh_note.name}}}
         )
         assert st1 == 200
         assert body1["result"]["security"]["ipi_suspected"] is True
@@ -125,7 +125,7 @@ def test_c1_multilingual_ipi_triggers_http_session_downgrade(tmp_path: Path, mon
         sid = hdr1["mcp-session-id"]
         st2, _, body2 = _http_post(
             url, token,
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "kas_file_write", "arguments": {"path": str(vault_dir / "w.md"), "content": "x"}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "kas_file_write", "arguments": {"path": "w.md", "content": "x"}}},
             sid=sid,
         )
         assert st2 == 200
@@ -394,7 +394,7 @@ def test_m2_http_session_flood_preserves_established_and_downgraded_sessions(tmp
 
         # 2. IPI-downgraded session (even with only 1 request)
         st3, hdr3, _ = _http_post(
-            url, token, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "kas_file_read", "arguments": {"path": str(poison)}}}
+            url, token, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "kas_file_read", "arguments": {"path": poison.name}}}
         )
         assert st3 == 200 and hdr3["x-kas-mcp-policy"] == "read_only"
         down_sid = hdr3["mcp-session-id"]
