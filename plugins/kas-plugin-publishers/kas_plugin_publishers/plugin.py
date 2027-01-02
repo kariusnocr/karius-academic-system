@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
+from karius_academic_system.ai.tool_domains._shared import _resolve_tool_path
 from karius_academic_system.core.plugins import KasPlugin
 from kas_plugin_publishers.epub_builder import build_epub, verify_epub
 from kas_plugin_publishers.latex_builder import LATEX_TEMPLATES, build_latex, verify_latex
@@ -25,7 +26,7 @@ def _handle_publishers_verify(args: Dict[str, Any]) -> Dict[str, Any]:
     raw_path = str(args.get("path") or "").strip()
     if not raw_path:
         return {"ok": False, "error": "Thiếu tham số `path`."}
-    p = Path(raw_path)
+    p = _resolve_tool_path(raw_path)
     fmt = str(args.get("format") or p.suffix.lstrip(".")).strip().lower()
     if fmt == "epub":
         return verify_epub(p)
@@ -42,7 +43,7 @@ class PublishersPlugin(KasPlugin):
     """Plugin xuất bản tài liệu thuần Python cho Digitizer Studio: EPUB 3.3, PPTX 16:9 OOXML và LaTeX/BibTeX."""
 
     name: str = "kas-publishers"
-    version: str = "2.0.1"
+    version: str = "2.0.2"
     description: str = (
         "Pure-Python academic publishers (EPUB 3.3 OCF, PowerPoint PPTX PresentationML, "
         "Vietnamese Academic LaTeX/BibTeX, OpenDocument ODT) for KAS Digitizer Studio."

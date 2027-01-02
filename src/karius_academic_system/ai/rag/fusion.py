@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import array
+import hashlib
 import heapq
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
@@ -9,6 +11,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from karius_academic_system.ai.rag.chunker import format_timestamp_hms, infer_source_kind
 from karius_academic_system.ai.rag.embedder import (
     _SUMPROD,
+    LOCAL_EMBED_DIM,
     LOCAL_EMBED_MODEL,
     _cached_numpy_batch_cosine,
     cosine_similarity,
@@ -89,6 +92,21 @@ def resolve_filter_scope(
     return effective_ids, excluded_ids, False
 
 
+def _find_local_v2_space(handle: StorageDB) -> Tuple[str, int]:
+    spaces = handle.list_embedding_spaces()
+    local_spaces = [
+        sp
+        for sp in spaces
+        if str(sp.get("provider") or "").strip().lower() == "local_tfidf"
+        or str(sp.get("model") or "").strip() == LOCAL_EMBED_MODEL
+    ]
+    chosen = next((sp for sp in local_spaces if sp.get("active")), None) or (local_spaces[0] if local_spaces else None)
+    if chosen is None:
+        return "", LOCAL_EMBED_DIM
+    dim_val = int(chosen.get("dim") or 0)
+    return str(chosen.get("space_id") or "").strip(), (dim_val if dim_val > 0 else LOCAL_EMBED_DIM)
+
+
 def _resolve_query_embedding(
     handle: StorageDB,
     query: str,
@@ -102,21 +120,40 @@ def _resolve_query_embedding(
     eff_provider = (provider or "local_tfidf").strip().lower()
     eff_model = model
     target_space_id = str(space_id or "").strip()
+    local_dim = LOCAL_EMBED_DIM
 
     if target_space_id and eff_provider == "local_tfidf" and not eff_model:
         for sp in handle.list_embedding_spaces():
             if sp["space_id"] == target_space_id:
-                eff_provider = str(sp.get("provider") or "local_tfidf")
+                eff_provider = str(sp.get("provider") or "local_tfidf").strip().lower()
                 raw_mdl = str(sp.get("model") or "")
                 eff_model = raw_mdl.split(":", 1)[1] if raw_mdl.startswith(f"{eff_provider}:") else raw_mdl
+                if eff_provider == "local_tfidf" and int(sp.get("dim") or 0) > 0:
+                    local_dim = int(sp["dim"])
                 break
+    elif not target_space_id and eff_provider == "local_tfidf" and not eff_model:
+        target_space_id, local_dim = _find_local_v2_space(handle)
 
     if eff_provider != "local_tfidf":
         used_model, vecs = embed_texts(
             [query], provider=eff_provider, model=eff_model, base_url=base_url, api_key=api_key, allow_fallback=True
         )
-        return used_model, (vecs[0] if vecs else local_tfidf_embed(query)), target_space_id
-    return LOCAL_EMBED_MODEL, local_tfidf_embed(query), target_space_id
+        return used_model, (vecs[0] if vecs else local_tfidf_embed(query, dim=local_dim)), target_space_id
+    return LOCAL_EMBED_MODEL, local_tfidf_embed(query, dim=local_dim), target_space_id
+
+
+def _build_vector_cache_key(
+    handle: StorageDB,
+    scope: str,
+    branch: Optional[str],
+    matched_cids: Sequence[int],
+    matched_blobs: Sequence[Any],
+    q_len: int,
+) -> Tuple[Any, ...]:
+    db_key = f":memory:{id(handle._conn)}" if str(handle.path) == ":memory:" else str(handle.path)
+    cid_digest = hashlib.blake2b(array.array("q", matched_cids).tobytes(), digest_size=12).digest()
+    fp = (bytes(matched_blobs[0][:8]), bytes(matched_blobs[len(matched_blobs) // 2][:8]), bytes(matched_blobs[-1][:8]))
+    return (db_key, scope, branch or "", len(matched_cids), cid_digest, q_len, fp)
 
 
 def _score_v2_space_vectors(
@@ -134,8 +171,7 @@ def _score_v2_space_vectors(
     matched_blobs = [vr["vector"] for vr in v2_rows if vr.get("vector")]
     if not matched_blobs:
         return []
-    fp = (bytes(matched_blobs[0][:8]), bytes(matched_blobs[len(matched_blobs) // 2][:8]), bytes(matched_blobs[-1][:8]))
-    ckey = (str(handle.path), f"v2:{target_space_id}", branch or "", len(matched_cids), matched_cids[0], matched_cids[-1], len(query_vec), fp)
+    ckey = _build_vector_cache_key(handle, f"v2:{target_space_id}", branch, matched_cids, matched_blobs, len(query_vec))
     sims = _cached_numpy_batch_cosine(query_vec, matched_blobs, cache_key=ckey)
     return [(sim, cid) for cid, sim in zip(matched_cids, sims, strict=False) if sim > 0.01]
 
@@ -165,8 +201,7 @@ def _score_legacy_vectors(
 
     q_len = len(query_vec)
     if matched_blobs:
-        fp = (bytes(matched_blobs[0][:8]), bytes(matched_blobs[len(matched_blobs) // 2][:8]), bytes(matched_blobs[-1][:8]))
-        ckey = (str(handle.path), f"legacy:{used_model}", branch or "", len(matched_cids), matched_cids[0], matched_cids[-1], q_len, fp)
+        ckey = _build_vector_cache_key(handle, f"legacy:{used_model}", branch, matched_cids, matched_blobs, q_len)
         for cid, sim in zip(matched_cids, _cached_numpy_batch_cosine(query_vec, matched_blobs, cache_key=ckey), strict=False):
             if sim > 0.01:
                 scored.append((sim, cid))

@@ -58,6 +58,16 @@ _BUILTIN_BY_ID: Dict[str, Tuple[str, str, str, str, str]] = {s[0]: s for s in _B
 
 _FORBIDDEN_TAGS = frozenset({"iframe", "base", "object", "embed", "form"})
 _MEDIA_TAGS = frozenset({"img", "video", "audio", "source"})
+_CSP_NONE_ONLY_DIRECTIVES: Tuple[str, ...] = ("worker-src", "child-src", "frame-src", "object-src")
+_FORBIDDEN_DATA_MIMES: Tuple[str, ...] = (
+    "data:text/html",
+    "data:image/svg+xml",
+    "data:application/xhtml+xml",
+    "data:text/javascript",
+    "data:application/javascript",
+    "data:text/xml",
+    "data:application/xml",
+)
 _SAFE_LOCAL_SRC_RE = re.compile(r"^[A-Za-z0-9._-]+\.js$")
 _SHA256_TOKEN_RE = re.compile(r"^'sha256-[A-Za-z0-9+/]+=*'$")
 _EXTERNAL_URL_RE = re.compile(r"^(?:https?:|//)", re.IGNORECASE)
@@ -88,6 +98,20 @@ def _parse_csp_directives(csp_raw: str) -> Tuple[Dict[str, Set[str]], List[str]]
     return directives, errors
 
 
+def _audit_script_tokens(directive: str, toks: Set[str]) -> List[str]:
+    violations: List[str] = []
+    if not toks:
+        return [f"CSP {directive} must not be empty"]
+    if "'unsafe-inline'" in toks or "'unsafe-eval'" in toks:
+        violations.append(f"CSP {directive} must not allow 'unsafe-inline' or 'unsafe-eval'")
+    violations.extend(
+        f"CSP {directive} forbids token `{tok}` (only 'self' or sha256 hashes allowed)"
+        for tok in sorted(toks)
+        if tok != "'self'" and not _SHA256_TOKEN_RE.match(tok)
+    )
+    return violations
+
+
 def _audit_csp_list(csp_contents: List[str]) -> List[str]:
     if not csp_contents:
         return ["Missing Content-Security-Policy <meta> tag"]
@@ -101,12 +125,15 @@ def _audit_csp_list(csp_contents: List[str]) -> List[str]:
     script_toks = directives.get("script-src")
     if not script_toks:
         violations.append("Missing required CSP directive: script-src 'self'")
-        return violations
-    if "'unsafe-inline'" in script_toks or "'unsafe-eval'" in script_toks:
-        violations.append("CSP script-src must not allow 'unsafe-inline' or 'unsafe-eval'")
-    for tok in sorted(script_toks):
-        if tok != "'self'" and not _SHA256_TOKEN_RE.match(tok):
-            violations.append(f"CSP script-src forbids token `{tok}` (only 'self' or sha256 hashes allowed)")
+    else:
+        violations.extend(_audit_script_tokens("script-src", script_toks))
+    if "script-src-attr" in directives and directives["script-src-attr"] != {"'none'"}:
+        violations.append("CSP script-src-attr must equal 'none'")
+    if "script-src-elem" in directives:
+        violations.extend(_audit_script_tokens("script-src-elem", directives["script-src-elem"]))
+    for dname in _CSP_NONE_ONLY_DIRECTIVES:
+        if dname in directives and directives[dname] != {"'none'"}:
+            violations.append(f"CSP {dname} must equal 'none'")
     return violations
 
 
@@ -143,8 +170,9 @@ class _McpAppHtmlAuditor(HTMLParser):
             self._add("Forbidden javascript: URI scheme")
         if "vbscript:" in norm:
             self._add("Forbidden vbscript: URI scheme")
-        if "data:text/html" in norm:
-            self._add("Forbidden data:text/html URI scheme")
+        for bad_mime in _FORBIDDEN_DATA_MIMES:
+            if bad_mime in norm:
+                self._add(f"Forbidden {bad_mime} URI scheme")
 
     def _inspect_tag_attrs(self, t: str, amap: Dict[str, str]) -> None:
         if t == "html" and amap.get("lang"):
@@ -178,6 +206,14 @@ class _McpAppHtmlAuditor(HTMLParser):
                 self._add("Forbidden external CDN <script src=...>")
             elif not _SAFE_LOCAL_SRC_RE.match(src):
                 self._add(f"Unsafe script src path: {src}")
+
+    def handle_startendtag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        if tag.lower() == "script":
+            self._add("Forbidden self-closing <script /> tag")
+            for raw_k, raw_v in attrs:
+                self._check_attr_value((raw_k or "").lower().strip(), (raw_v or "").strip())
+            return
+        super().handle_startendtag(tag, attrs)
 
     def handle_starttag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
         t = tag.lower()

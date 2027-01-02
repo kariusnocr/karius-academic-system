@@ -1,6 +1,6 @@
-# Tài Liệu Karius Academic System (`KAS v1.0.0`)
+# Tài Liệu Karius Academic System (`KAS v2.0.2`)
 
-Cổng tra cứu tài liệu chính thức cho **Karius Academic System (`v1.0.0` Genesis)** — nền tảng tri thức học thuật 100% thuần Python AI-Platform-First gồm 3 Trụ cột cốt lõi, Kho Kinh nghiệm Tích lũy, máy chủ MCP `2026-07-28`, SQLite WAL hợp nhất, Công thức Toán-Lý-Hóa OMML, Dịch thuật Đa ngôn ngữ IR, Phương tiện Học thuật và Digitizer SSOT `v1.0.0`.
+Cổng tra cứu tài liệu chính thức cho **Karius Academic System (`v2.0.2`)** — nền tảng tri thức học thuật 100% thuần Python AI-Platform-First gồm 3 Trụ cột cốt lõi, 4 MCP Apps Sidecars chỉ-đọc (`ui://kas/*`), Kho Kinh nghiệm Tích lũy (`HLC + Merkle-DAG + OWASP ASI06`), máy chủ MCP `2026-07-28`, SQLite WAL tinh gọn (`schema_v2.py`), Công thức Toán-Lý-Hóa OMML v2, Dịch thuật Đa ngôn ngữ IR + Translation Memory, Phương tiện Học thuật+, HippoRAG 2 và Digitizer SSOT `v2.0.2` (`IR 2.0.0`, Apache-2.0).
 
 ---
 
@@ -9,7 +9,7 @@ Cổng tra cứu tài liệu chính thức cho **Karius Academic System (`v1.0.0
 | Tài liệu | Nội dung chính |
 | :--- | :--- |
 | [`USER_GUIDE.md`](USER_GUIDE.md) | Cài đặt, kết nối 1 lệnh cho các nền tảng AI, 3 Trụ cột (Thiết lập/Duyệt Kho, Số hóa/Công thức OMML/Dịch thuật/Phương tiện/Gỡ băng bài giảng, Mạng lưới Tri thức GraphRAG v2), Kho Kinh nghiệm Tích lũy và 2 plugin chính thức. |
-| [`../README.md`](../README.md) | Tổng quan nhanh `KAS v1.0.0`, Quickstart 2 phút, bản đồ mã nguồn, 2 plugin tùy chọn và giấy phép Dual-Track. |
+| [`../README.md`](../README.md) | Tổng quan nhanh `KAS v2.0.2`, Quickstart 2 phút, bản đồ mã nguồn, 2 plugin tùy chọn và giấy phép Dual-Track. |
 
 ---
 
@@ -22,7 +22,7 @@ Cổng tra cứu tài liệu chính thức cho **Karius Academic System (`v1.0.0
 | [`adr/README.md`](adr/README.md) | Bộ 6 Quyết định Kiến trúc Khởi nguyên (`ADR-001`..`ADR-006`) cho `KAS v1.0.0`. |
 | [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md) | Hướng dẫn nhà phát triển: cấu trúc 7 tầng, chuẩn mã sạch (`<= 850 LOC`, `CC <= 18`), `VaultContext` DI, `schema_v1.py`, phát triển Plugin API v2.1 và kiểm thử CI. |
 | [`../AGENTS.md`](../AGENTS.md) | Hiến chương kỹ thuật, quy trình bắt buộc, bất biến bảo mật MCP 3 lớp, Zero-Leak Experience Gate và Quality Gates. |
-| [`../digitizer_ssot/README.md`](../digitizer_ssot/README.md) | Đặc tả Digitizer SSOT `v1.0.0` (Apache-2.0, Canonical IR `1.0.0`), ấn bản Compact và Advanced. |
+| [`../digitizer_ssot/README.md`](../digitizer_ssot/README.md) | Đặc tả Digitizer SSOT `v2.0.2` (Apache-2.0, Canonical IR `2.0.0`), ấn bản Compact và Advanced. |
 | [`../python_mcp_hub/README.md`](../python_mcp_hub/README.md) | Chi tiết máy chủ MCP `2026-07-28` (`stdio` + loopback HTTP `/mcp`), `connect.py` và chẩn đoán kết nối. |
 
 ---

@@ -218,7 +218,7 @@ def test_delta_regression_detects_all_5_ratchet_violations() -> None:
     baseline = json.loads((REPO_ROOT / "benchmarks" / "baselines" / "v1.0.0.json").read_text(encoding="utf-8"))
 
     regressed = _healthy_metrics()
-    regressed["cold_import_ms"] = baseline["cold_import_ms"] + 5.0
+    regressed["cold_import_ms"] = max(25.5, baseline["cold_import_ms"] + 5.0)
     regressed["docbench_pass_rate"] = 0.95
     regressed["rag_vi_combined_mrr10"] = 0.85
     regressed["src_max_loc"] = 655

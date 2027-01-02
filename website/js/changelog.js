@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.0.1) — Release Timeline & Live Newer-Release Enhancement
+ * Karius Academic System (KAS v2.0.2) — Release Timeline & Live Newer-Release Enhancement
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -13,10 +13,33 @@ const GITHUB_RELEASES_URL =
 
 const STATIC_RELEASES = [
   {
-    tag: "v2.0.1",
-    date: "2027-01-01",
+    tag: "v2.0.2",
+    date: "2027-01-02",
     badge_vi: "Phát hành Hiện tại",
     badge_en: "Current Release",
+    summary_vi:
+      "Bản vá gia cố vòng 2 KAS v2.0.2 khắc phục 36 phát hiện kiểm toán chuyên sâu (8 CRITICAL, 14 HIGH, 10 MEDIUM, 4 LOW) trên bảo mật MCP/IPI 10 ngôn ngữ/CSP Level 3/Anti-DoS/Workflows, toàn vẹn dữ liệu SQLite/HippoRAG 2/MaxSim/Readers/OMML v2/Builders, đối xứng 100% danh mục CLI & RQI và khả năng thích ứng Website (giữ nguyên Canonical IR 2.0.0).",
+    summary_en:
+      "KAS v2.0.2 Round-2 deep-audit hardening patch resolves 36 findings (8 CRITICAL, 14 HIGH, 10 MEDIUM, 4 LOW) across 10-language IPI/CSP Level 3/Anti-DoS/GitHub Workflows security, SQLite/HippoRAG 2/MaxSim/Readers/OMML v2/Builders integrity, 100% CLI catalog & RQI parity, and Website resilience (keeping Canonical IR 2.0.0 unchanged).",
+    bullets_vi: [
+      "Bảo mật, Giao thức & Workflows (Wave 1A): quét IPI đầy đủ 8 ngôn ngữ ngoài Việt–Anh + lọc ký tự vô hình U+2060..U+2069 + tự hạ cấp HTTP bảo vệ trước tràn phiên; lọc tham số nội bộ gạch dưới, chặn private-host/ghi web_cache dưới read_only và cắt token trước khi bọc <untrusted_vault_data>; giam kas_publishers_verify & rclone URI; nâng cấp kiểm định MCP Apps lên CSP Level 3 + chặn <script /> và data: nguy hiểm; chống bom nén gzip/deflate & khung stdio âm/quá cỡ; loại bỏ nội suy ${{ }} trong run: và mở rộng cổng AST <= 600 LOC.",
+      "Toàn vẹn Dữ liệu, HippoRAG 2, Readers & Builders (Wave 1B): gia cố schema_v2/_sqlite_ops/items_repo/search_repo/kg_triples_repo (snapshot/undo & dọn FTS5/vector); tinh chỉnh bộ lọc phạm vi, HippoRAG 2/MaxSim/KG và Zotero 7 EAV; lọc ký tự điều khiển XML bất hợp lệ xuyên suốt bộ đọc, OMML v2 và các trình xuất bản (DOCX/XLSX/ODT/EPUB/PPTX/PDF), đồng thời trung hòa thoát khối verbatim/lstlisting trên LaTeX.",
+      "CLI Catalog, RQI, SSOT & Website (Wave 1C): tách export_website_catalog.py <= 480 LOC và khớp 100% lệnh/lệnh con/ví dụ cli-commands.json với argparse thực; sửa trần nạp lạnh & chấm điểm hiệu năng p95 trong evaluate_release.py; xác minh hợp đồng schema v1.0.0 của kas_project_bootstrap.py; bổ sung khớp tài nguyên bất biến phiên bản resolveReleaseAsset/data-asset-kind, thống nhất điều hướng 820px + .nav-backdrop và bảo toàn tiêu điểm bàn phím MCP tabs.",
+      "Đồng bộ Phiên bản & Kiểm chứng (Wave 2): đồng bộ Core, 2 plugin chính thức và Digitizer SSOT v2.0.2 (Canonical IR 2.0.0 không đổi), SBOM CycloneDX 1.5, danh mục Website và GitHub Workflows đối chiếu baseline v2.0.1.",
+    ],
+    bullets_en: [
+      "Security, Protocol & Workflows (Wave 1A): completes 8 non-EN/VI IPI languages + U+2060..U+2069 invisible-control stripping + flood-resilient HTTP read_only downgrade; strips MCP underscore internals, blocks private hosts and read_only web_cache writes, and applies token budgets before <untrusted_vault_data> fencing; jails kas_publishers_verify & rclone URIs; enforces CSP Level 3, self-closing <script />, and dangerous data: MIME blocks; caps gzip/deflate bombs & stdio framing; eliminates ${{ }} in workflow run: blocks and expands the AST <= 600 LOC gate.",
+      "Data Integrity, HippoRAG 2, Readers & Builders (Wave 1B): hardens schema_v2/_sqlite_ops/items_repo/search_repo/kg_triples_repo snapshot, undo, and FTS5/vector cleanup; improves filter scope, HippoRAG 2/MaxSim/KG, and Zotero 7 EAV reliability; strips illegal XML control chars across readers, OMML v2, and DOCX/XLSX/ODT/EPUB/PPTX/PDF builders; neutralizes LaTeX verbatim/lstlisting breakouts.",
+      "CLI Catalog, RQI, SSOT & Website (Wave 1C): splits export_website_catalog.py (<= 480 LOC) and aligns 100% of cli-commands.json commands, subcommands, and examples with real argparse parsers; fixes cold-import delta cap and zero-p95 scoring in evaluate_release.py; verifies kas_project_bootstrap.py v1.0.0 schemas; adds version-agnostic resolveReleaseAsset/data-asset-kind matching, unified 820px nav + .nav-backdrop, and roving-tabIndex MCP tab focus preservation.",
+      "Version Parity & Verification (Wave 2): aligns Core, 2 official plugins, and Digitizer SSOT v2.0.2 (keeping Canonical IR 2.0.0 unchanged), CycloneDX 1.5 SBOM, website catalogs, and GitHub Workflows against the v2.0.1 baseline.",
+    ],
+    url: "https://github.com/kariusnocr/karius-academic-system/releases/tag/v2.0.2",
+  },
+  {
+    tag: "v2.0.1",
+    date: "2027-01-01",
+    badge_vi: "Bản vá Gia cố",
+    badge_en: "Patch Release",
     summary_vi:
       "Bản vá gia cố toàn diện KAS v2.0.1 khắc phục 47 phát hiện kiểm toán chuyên sâu (9 CRITICAL, 17 HIGH, 16 MEDIUM, 5 LOW) trên bảo mật MCP/OAuth 2.1/SSRF/Merkle/RO-Crate, toàn vẹn dữ liệu SQLite/HippoRAG 2/OMML v2/Dịch IR, CLI, đóng gói PEP 440 và đồng bộ Website/SSOT (giữ nguyên Canonical IR 2.0.0).",
     summary_en:

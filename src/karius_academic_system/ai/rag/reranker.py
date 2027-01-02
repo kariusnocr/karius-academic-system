@@ -8,26 +8,22 @@ import unicodedata
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 from karius_academic_system import core as sc
-from karius_academic_system.ai.rag.embedder import _STOPWORDS_NFC, _dispatch_post_json, _tokenize_ascii, _tokenize_nfc
+from karius_academic_system.ai.rag.embedder import _NON_SPACE_SCRIPT_RE, _STOPWORDS_NFC, _dispatch_post_json, _tokenize_ascii, _tokenize_nfc
+from karius_academic_system.foundation.multilingual import tokenize_multilingual
 from karius_academic_system.ops.kg.weights import KG_RELATION_WEIGHTS, get_relation_weight
 from karius_academic_system.store.sqlite_store import StorageDB
 
 DEFAULT_OLLAMA_RERANKER_MODEL = "bge-reranker-v2-m3"
 
 _LATEX_TO_UNICODE: Dict[str, str] = {
-    r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\delta": "δ", r"\epsilon": "ε", r"\varepsilon": "ε",
-    r"\zeta": "ζ", r"\eta": "η", r"\theta": "θ", r"\vartheta": "θ", r"\iota": "ι", r"\kappa": "κ",
-    r"\lambda": "λ", r"\mu": "μ", r"\nu": "ν", r"\xi": "ξ", r"\pi": "π", r"\rho": "ρ", r"\sigma": "σ",
-    r"\tau": "τ", r"\upsilon": "υ", r"\phi": "φ", r"\varphi": "φ", r"\chi": "χ", r"\psi": "ψ", r"\omega": "ω",
-    r"\Gamma": "Γ", r"\Delta": "Δ", r"\Theta": "Θ", r"\Lambda": "Λ", r"\Xi": "Ξ", r"\Pi": "Π",
-    r"\Sigma": "Σ", r"\Phi": "Φ", r"\Psi": "Ψ", r"\Omega": "Ω",
-    r"\hbar": "ℏ", r"\nabla": "∇", r"\partial": "∂", r"\sum": "∑", r"\int": "∫", r"\iint": "∬",
-    r"\iiint": "∭", r"\oint": "∮", r"\prod": "∏", r"\infty": "∞", r"\pm": "±", r"\mp": "∓",
-    r"\times": "×", r"\cdot": "·", r"\div": "÷", r"\leq": "≤", r"\le": "≤", r"\geq": "≥", r"\ge": "≥",
-    r"\neq": "≠", r"\ne": "≠", r"\approx": "≈", r"\equiv": "≡", r"\propto": "∝", r"\to": "→",
-    r"\rightarrow": "→", r"\Rightarrow": "⇒", r"\leftrightarrow": "↔", r"\Leftrightarrow": "⇔",
-    r"\in": "∈", r"\notin": "∉", r"\subset": "⊂", r"\supset": "⊃", r"\cup": "∪", r"\cap": "∩",
-    r"\forall": "∀", r"\exists": "∃", r"\sqrt": "√", r"\degree": "°", r"\angstrom": "Å",
+    r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\delta": "δ", r"\epsilon": "ε", r"\varepsilon": "ε", r"\zeta": "ζ", r"\eta": "η",
+    r"\theta": "θ", r"\vartheta": "θ", r"\iota": "ι", r"\kappa": "κ", r"\lambda": "λ", r"\mu": "μ", r"\nu": "ν", r"\xi": "ξ",
+    r"\pi": "π", r"\rho": "ρ", r"\sigma": "σ", r"\tau": "τ", r"\upsilon": "υ", r"\phi": "φ", r"\varphi": "φ", r"\chi": "χ", r"\psi": "ψ", r"\omega": "ω",
+    r"\Gamma": "Γ", r"\Delta": "Δ", r"\Theta": "Θ", r"\Lambda": "Λ", r"\Xi": "Ξ", r"\Pi": "Π", r"\Sigma": "Σ", r"\Phi": "Φ", r"\Psi": "Ψ", r"\Omega": "Ω",
+    r"\hbar": "ℏ", r"\nabla": "∇", r"\partial": "∂", r"\sum": "∑", r"\int": "∫", r"\iint": "∬", r"\iiint": "∭", r"\oint": "∮", r"\prod": "∏", r"\infty": "∞",
+    r"\pm": "±", r"\mp": "∓", r"\times": "×", r"\cdot": "·", r"\div": "÷", r"\leq": "≤", r"\le": "≤", r"\geq": "≥", r"\ge": "≥", r"\neq": "≠", r"\ne": "≠",
+    r"\approx": "≈", r"\equiv": "≡", r"\propto": "∝", r"\to": "→", r"\rightarrow": "→", r"\Rightarrow": "⇒", r"\leftrightarrow": "↔", r"\Leftrightarrow": "⇔",
+    r"\in": "∈", r"\notin": "∉", r"\subset": "⊂", r"\supset": "⊃", r"\cup": "∪", r"\cap": "∩", r"\forall": "∀", r"\exists": "∃", r"\sqrt": "√", r"\degree": "°", r"\angstrom": "Å",
 }
 _UNICODE_MATH_CHARS: FrozenSet[str] = frozenset(_LATEX_TO_UNICODE.values()) | frozenset({"⋅", "µ"})
 _LATEX_LAYOUT_MACROS: FrozenSet[str] = frozenset({
@@ -78,9 +74,7 @@ class _SciToken(NamedTuple):
     phrase_group: int = -1
 
 
-def _build_bidirectional_glossary(
-    extra: Optional[Mapping[str, Any]] = None,
-) -> Tuple[Dict[str, FrozenSet[str]], Tuple[Tuple[str, str], ...]]:
+def _build_bidirectional_glossary(extra: Optional[Mapping[str, Any]] = None) -> Tuple[Dict[str, FrozenSet[str]], Tuple[Tuple[str, str], ...]]:
     """Build NFC-safe bidirectional cross-lingual glossary lookup and multi-word phrase pairs."""
     raw_map: Dict[str, Set[str]] = {}
 
@@ -153,12 +147,7 @@ def _span_inside(spans: Sequence[Tuple[int, int]], s: int, e: int) -> bool:
     return any(cs <= s and e <= ce for cs, ce in spans)
 
 
-def _collect_regex_formula_tokens(
-    nfc_text: str,
-    push_fn: Callable[[str, str, int], None],
-    captured: List[Tuple[int, int]],
-    word_blocked: List[Tuple[int, int]],
-) -> None:
+def _collect_regex_formula_tokens(nfc_text: str, push_fn: Callable[[str, str, int], None], captured: List[Tuple[int, int]], word_blocked: List[Tuple[int, int]]) -> None:
     has_bs, has_eq, is_ascii = "\\" in nfc_text, "=" in nfc_text, nfc_text.isascii()
     for idx_r, (pat, kind, grp, exclusive) in enumerate(_REGEX_EXTRACTORS):
         if (idx_r < 3 and not has_bs) or (idx_r == 3 and not has_eq) or (idx_r == 6 and is_ascii):
@@ -218,6 +207,19 @@ def _extract_phrase_tokens(lower_nfc: str, glossary_phrases: Sequence[Tuple[str,
     return out, spans
 
 
+def _append_non_space_tokens(lower_nfc: str, tokens: List[_SciToken], seen_word_pos: Set[Tuple[int, str]]) -> None:
+    cursor_by_tok: Dict[str, int] = {}
+    for mtok in tokenize_multilingual(lower_nfc):
+        if not mtok or mtok in _STOPWORDS_NFC or not _NON_SPACE_SCRIPT_RE.search(mtok):
+            continue
+        pos = lower_nfc.find(mtok, cursor_by_tok.get(mtok, 0))
+        pos = max(0, lower_nfc.find(mtok)) if pos < 0 else pos
+        cursor_by_tok[mtok] = pos + 1
+        if (pos, mtok) not in seen_word_pos:
+            seen_word_pos.add((pos, mtok))
+            tokens.append(_SciToken(mtok, "term", mtok, sc.strip_accents(mtok), pos, -1))
+
+
 def tokenize_scientific_terms(text: str, *, glossary_phrases: Sequence[Tuple[str, str]] = _DEFAULT_GLOSSARY_PHRASES) -> List[_SciToken]:
     """NFC-safe tokenizer for STEM formulas, SI units, Greek/LaTeX symbols, and bilingual VN-EN terms."""
     nfc_text = unicodedata.normalize("NFC", text or "")
@@ -227,6 +229,7 @@ def tokenize_scientific_terms(text: str, *, glossary_phrases: Sequence[Tuple[str
     lower_nfc = nfc_text.lower()
     p_tokens, phrase_spans = _extract_phrase_tokens(lower_nfc, glossary_phrases)
     tokens.extend(p_tokens)
+    seen_word_pos: Set[Tuple[int, str]] = set()
     for m in _WORD_NFC_RE.finditer(lower_nfc):
         if (m.start() > 0 and nfc_text[m.start() - 1] == "\\") or any(cs <= m.start() and m.end() <= ce for cs, ce in captured):
             continue
@@ -235,6 +238,9 @@ def tokenize_scientific_terms(text: str, *, glossary_phrases: Sequence[Tuple[str
             continue
         gid = next((pg for ps, pe, pg in phrase_spans if ps <= m.start() and m.end() <= pe), -1)
         tokens.append(_SciToken(word, "term", word, sc.strip_accents(word), m.start(), gid))
+        seen_word_pos.add((m.start(), word))
+    if _NON_SPACE_SCRIPT_RE.search(lower_nfc):
+        _append_non_space_tokens(lower_nfc, tokens, seen_word_pos)
     tokens.sort(key=lambda t: (t.pos, 0 if t.kind != "term" else 1))
     return [_SciToken(t.text, t.kind, t.canon, t.ascii_fold, idx, t.phrase_group) for idx, t in enumerate(tokens)]
 
@@ -308,12 +314,7 @@ def _compute_proximity_bonus(matched_pos_lists: Sequence[Sequence[int]], total_q
     return 0.0 if avg_gap > 12.0 else 0.08 * (1.0 - avg_gap / 13.0) * min(1.0, len(matched_pos_lists) / total_query_tokens)
 
 
-def _score_tokens_maxsim(
-    q_tokens: Sequence[_SciToken],
-    doc_idx: _DocTokenIndex,
-    glossary_map: Mapping[str, FrozenSet[str]],
-    idf_map: Optional[Mapping[str, float]] = None,
-) -> Tuple[float, List[str]]:
+def _score_tokens_maxsim(q_tokens: Sequence[_SciToken], doc_idx: _DocTokenIndex, glossary_map: Mapping[str, FrozenSet[str]], idf_map: Optional[Mapping[str, float]] = None) -> Tuple[float, List[str]]:
     if not q_tokens:
         return 0.0, []
     matches = [_match_single_token(qt, doc_idx, glossary_map) for qt in q_tokens]
@@ -362,14 +363,8 @@ def _extract_candidate_text(cand: Mapping[str, Any], text_key: str) -> str:
 
 
 def late_interaction_rerank(
-    query: str,
-    candidates: Sequence[Dict[str, Any]],
-    *,
-    top_k: Optional[int] = None,
-    text_key: str = "text",
-    score_key: str = "score",
-    alpha: float = 0.45,
-    bilingual_glossary: Optional[Mapping[str, Any]] = None,
+    query: str, candidates: Sequence[Dict[str, Any]], *, top_k: Optional[int] = None,
+    text_key: str = "text", score_key: str = "score", alpha: float = 0.45, bilingual_glossary: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Rerank candidates using ColBERT-style Late-Interaction MaxSim blended with normalized base retrieval score."""
     if not candidates:
@@ -429,10 +424,7 @@ def _load_kg_degree_map(handle: StorageDB, doc_keys: Set[str]) -> Dict[str, floa
     return degrees
 
 
-def _ollama_rerank_scores(
-    query: str, hits: Sequence[Dict[str, Any]], *, model: str = DEFAULT_OLLAMA_RERANKER_MODEL,
-    base_url: str = "http://localhost:11434", timeout: int = 15,
-) -> Optional[List[float]]:
+def _ollama_rerank_scores(query: str, hits: Sequence[Dict[str, Any]], *, model: str = DEFAULT_OLLAMA_RERANKER_MODEL, base_url: str = "http://localhost:11434", timeout: int = 15) -> Optional[List[float]]:
     """Optional local Ollama reranker hook (`bge-reranker-v2-m3`); returns `None` when unreachable."""
     if not hits:
         return []
@@ -485,9 +477,7 @@ def _compute_phrase_boost(q_nfc: str, q_ascii: str, has_diacritics: bool, full_n
     return 0.0
 
 
-def _compute_diacritic_boost(
-    has_diacritics: bool, q_nfc_set: Set[str], q_ascii_set: Set[str], q_nfc_bigrams: Set[str], full_nfc: str,
-) -> float:
+def _compute_diacritic_boost(has_diacritics: bool, q_nfc_set: Set[str], q_ascii_set: Set[str], q_nfc_bigrams: Set[str], full_nfc: str) -> float:
     doc_nfc_tokens = _tokenize_nfc(full_nfc)
     doc_ascii_tokens = _tokenize_ascii(full_nfc)
     if has_diacritics and q_nfc_set:
@@ -501,12 +491,7 @@ def _compute_diacritic_boost(
     return (0.014 * (len(q_ascii_set & set(doc_ascii_tokens)) / len(q_ascii_set))) if q_ascii_set else 0.0
 
 
-def _apply_plugin_rerankers(
-    query: str,
-    reranked: List[Dict[str, Any]],
-    reranker: Optional[str],
-    reranker_mode: str,
-) -> List[Dict[str, Any]]:
+def _apply_plugin_rerankers(query: str, reranked: List[Dict[str, Any]], reranker: Optional[str], reranker_mode: str) -> List[Dict[str, Any]]:
     plugin_rerankers = _collect_plugin_rerankers()
     if not plugin_rerankers:
         return reranked
@@ -529,30 +514,19 @@ def _apply_plugin_rerankers(
 
 
 def rerank_hits(
-    query: str,
-    hits: Sequence[Dict[str, Any]],
-    *,
-    db: Optional[StorageDB] = None,
-    reranker: Optional[str] = None,
-    ollama_base_url: str = "http://localhost:11434",
+    query: str, hits: Sequence[Dict[str, Any]], *, db: Optional[StorageDB] = None,
+    reranker: Optional[str] = None, ollama_base_url: str = "http://localhost:11434",
 ) -> List[Dict[str, Any]]:
     """Stage 2 Reranker: phrase match + Vietnamese NFC fidelity + KG weights + Ollama & Plugin hooks."""
     if not hits:
         return []
-
     q_nfc = sc.nfc(query or "").strip().lower()
     q_ascii = sc.strip_accents(q_nfc).lower()
     has_diacritics = q_nfc != q_ascii
     q_nfc_tokens = _tokenize_nfc(q_nfc)
-    q_nfc_set = set(q_nfc_tokens)
-    q_ascii_set = set(_tokenize_ascii(q_nfc))
+    q_nfc_set, q_ascii_set = set(q_nfc_tokens), set(_tokenize_ascii(q_nfc))
     q_nfc_bigrams = {f"{q_nfc_tokens[i]}_{q_nfc_tokens[i + 1]}" for i in range(len(q_nfc_tokens) - 1)}
-
-    kg_degrees: Dict[str, float] = {}
-    if db is not None:
-        doc_keys = {str(k) for h in hits for k in (h.get("doc_uid"), h.get("item_id")) if k}
-        kg_degrees = _load_kg_degree_map(db, doc_keys)
-
+    kg_degrees = _load_kg_degree_map(db, {str(k) for h in hits for k in (h.get("doc_uid"), h.get("item_id")) if k}) if db is not None else {}
     reranker_mode = str(reranker or "vietnamese_deterministic").strip().lower()
     reranked: List[Dict[str, Any]] = []
     for raw_hit in hits:
@@ -560,16 +534,12 @@ def rerank_hits(
         stage1 = float(item.get("rrf_score") or 0.0)
         body = str(item.get("text_content") or item.get("snippet") or "")
         title_str = f"{item.get('name', '')} {item.get('heading', '')}".strip()
-        full_nfc = sc.nfc(f"{title_str}\n{body}").lower()
-        full_ascii = sc.strip_accents(full_nfc).lower()
-        title_nfc = sc.nfc(title_str).lower()
-        title_ascii = sc.strip_accents(title_nfc).lower()
-
+        full_nfc, title_nfc = sc.nfc(f"{title_str}\n{body}").lower(), sc.nfc(title_str).lower()
+        full_ascii, title_ascii = sc.strip_accents(full_nfc).lower(), sc.strip_accents(title_nfc).lower()
         p_boost = _compute_phrase_boost(q_nfc, q_ascii, has_diacritics, full_nfc, full_ascii, title_nfc, title_ascii)
         d_boost = _compute_diacritic_boost(has_diacritics, q_nfc_set, q_ascii_set, q_nfc_bigrams, full_nfc)
         kg_raw = max(kg_degrees.get(str(item.get("doc_uid") or ""), 0.0), kg_degrees.get(str(item.get("item_id") or ""), 0.0))
         kg_boost = min(0.012, 0.004 * math.log1p(kg_raw)) if kg_raw > 0.0 else 0.0
-
         item["stage1_score"] = round(stage1, 6)
         item["rerank_score"] = round(stage1 + p_boost + d_boost + kg_boost, 6)
         item["reranker_used"] = "vietnamese_deterministic"

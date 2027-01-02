@@ -8,13 +8,31 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from karius_academic_system.ai.mcp_security import fence_untrusted_content
+from karius_academic_system.ai.mcp_security import fence_untrusted_content, scan_untrusted_content_ipi
 from karius_academic_system.ai.token_budget import TokenBudgetPolicy, compress_tool_payload
-from karius_academic_system.ai.tool_domains._shared import _resolve_tool_path, active_vault_context, open_active_db
+from karius_academic_system.ai.tool_domains._shared import (
+    _TOOL_EXEC_CTX,
+    _is_vault_jail_enforced,
+    _resolve_tool_path,
+    active_vault_context,
+    open_active_db,
+)
 from karius_academic_system.foundation.multilingual import detect_multilingual_ipi
 from karius_academic_system.foundation.token_utils import estimate_tokens, truncate_to_token_budget
 
 _VALID_WEB_TIERS = frozenset({"w0", "w1", "w2", "auto"})
+
+
+def _extract_internal_callable(args: Dict[str, Any], key: str) -> Any:
+    """Only accept test/internal callable injections when NOT running under MCP vault jail."""
+    if _is_vault_jail_enforced():
+        return None
+    raw_val = args.get(key)
+    return raw_val if callable(raw_val) else None
+
+
+def _current_mcp_policy() -> str:
+    return str(getattr(_TOOL_EXEC_CTX, "mcp_policy", "") or "").strip().lower()
 
 
 def apply_token_budget_if_requested(
@@ -184,8 +202,8 @@ def _run_web_tier_dispatch(
     from karius_academic_system.studio.ingestors.web.browser import fetch_url_w2
     from karius_academic_system.studio.ingestors.web.scholar_search import browse_web_page
 
-    transport = args.get("_transport")
-    browser_runner = args.get("_browser_runner")
+    transport = _extract_internal_callable(args, "_transport")
+    browser_runner = _extract_internal_callable(args, "_browser_runner")
     guided_actions = args.get("guided_actions")
     snapshot_dir = _resolve_snapshot_dir(args, save_snapshot=save_snapshot)
     focus_query = str(args.get("focus_query") or args.get("query") or "")
@@ -226,8 +244,9 @@ def _run_web_tier_dispatch(
         }
 
     db = None
-    with contextlib.suppress(Exception):
-        db = open_active_db()
+    if _current_mcp_policy() != "read_only":
+        with contextlib.suppress(Exception):
+            db = open_active_db()
     try:
         res = browse_web_page(
             url,
@@ -268,17 +287,42 @@ def _fence_outline_fields(outline: Dict[str, Any], source: str) -> Tuple[bool, l
     return True, [str(p) for p in (sec_out.get("matched_patterns") or [])]
 
 
-def _fence_web_result_payload(res: Dict[str, Any], action: str) -> None:
-    """Screen & fence both `markdown` and `outline` web outputs against Indirect Prompt Injection."""
-    merged_patterns: list[str] = []
-    ipi_suspected = False
+def _collect_pre_budget_ipi(res: Dict[str, Any]) -> Tuple[bool, list[str]]:
+    """Capture IPI findings before token truncation so truncated tails still trigger fencing."""
+    patterns: list[str] = []
+    suspected = False
+    if isinstance(res.get("ipi_check"), dict) and res["ipi_check"].get("ipi_suspected"):
+        suspected = True
+        patterns.extend(str(p) for p in (res["ipi_check"].get("matched_patterns") or []))
+    for field in ("markdown", "outline", "results"):
+        val = res.get(field)
+        if not val:
+            continue
+        blob = val if isinstance(val, str) else json.dumps(val, ensure_ascii=False)
+        chk = scan_untrusted_content_ipi(blob)
+        if chk.get("ipi_suspected"):
+            suspected = True
+            patterns.extend(str(p) for p in (chk.get("matched_patterns") or []))
+    return suspected, list(dict.fromkeys(patterns))
+
+
+def _fence_web_result_payload(
+    res: Dict[str, Any],
+    action: str,
+    *,
+    pre_ipi: bool = False,
+    pre_patterns: Optional[list[str]] = None,
+) -> None:
+    """Screen & fence web outputs against Indirect Prompt Injection AFTER token budgeting."""
+    merged_patterns: list[str] = list(pre_patterns or [])
+    ipi_suspected = bool(pre_ipi)
     fenced_any = False
     source = f"kas://web/{action}"
 
     if isinstance(res.get("markdown"), str) and res["markdown"]:
         fenced_md, sec_md = fence_untrusted_content(res["markdown"], source=source)
         fenced_any = True
-        if sec_md.get("ipi_suspected"):
+        if sec_md.get("ipi_suspected") or pre_ipi:
             ipi_suspected = True
             res["markdown"] = fenced_md
             merged_patterns.extend(str(p) for p in (sec_md.get("matched_patterns") or []))
@@ -315,7 +359,7 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
     policy = TokenBudgetPolicy.from_args(args)
     allow_egress = bool(args.get("allow_web_egress", False)) and not policy.offline_only
     max_tokens = min(policy.max_context_tokens, max(120, int(args.get("max_tokens") or policy.max_context_tokens)))
-    transport = args.get("_transport")
+    transport = _extract_internal_callable(args, "_transport")
 
     if action == "search_academic":
         query = str(args.get("query") or "").strip()
@@ -330,15 +374,28 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
             allow_web_egress=allow_egress,
             transport=transport,
         )
-        return apply_token_budget_if_requested(res, args, uri_prefix="kas://web/search_academic", force=True)
+        pre_ipi, pre_pats = _collect_pre_budget_ipi(res)
+        budgeted = apply_token_budget_if_requested(res, args, uri_prefix="kas://web/search_academic", force=True)
+        if pre_ipi:
+            _fence_web_result_payload(budgeted, action, pre_ipi=pre_ipi, pre_patterns=pre_pats)
+        return budgeted
 
     url = str(args.get("url") or "").strip()
     if not url:
         return {"ok": False, "error": "Cần cung cấp `url` cho `kas_web_research`."}
 
+    jailed = _is_vault_jail_enforced()
+    req_private = bool(args.get("allow_private_hosts", False))
+    if jailed and _current_mcp_policy() != "full_local":
+        if req_private:
+            return {"ok": False, "policy_denied": True, "error": "Từ chối `allow_private_hosts=True` qua MCP để chống SSRF."}
+        eff_allow_private = False
+    else:
+        eff_allow_private = req_private
+
     opts = WebBrowseOptions(
         allow_web_egress=allow_egress,
-        allow_private_hosts=bool(args.get("allow_private_hosts", False)),
+        allow_private_hosts=eff_allow_private,
         respect_robots=bool(args.get("respect_robots", True)),
         prefer_llms_txt=bool(args.get("prefer_llms_txt", True)),
         use_cache=bool(args.get("use_cache", True)),
@@ -363,8 +420,10 @@ def _tool_web_research(args: Dict[str, Any]) -> Dict[str, Any]:
         save_path=save_path,
         max_tokens=max_tokens,
     )
-    _fence_web_result_payload(res, action)
-    return apply_token_budget_if_requested(res, args, uri_prefix=f"kas://web/{action}", force=True)
+    pre_ipi, pre_pats = _collect_pre_budget_ipi(res)
+    budgeted = apply_token_budget_if_requested(res, args, uri_prefix=f"kas://web/{action}", force=True)
+    _fence_web_result_payload(budgeted, action, pre_ipi=pre_ipi, pre_patterns=pre_pats)
+    return budgeted
 
 
 __all__ = ["_tool_web_research", "apply_token_budget_if_requested", "maybe_handle_preflight"]

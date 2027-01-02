@@ -1,4 +1,4 @@
-# KAS Digitizer Studio — Advanced Edition (`v2.0.1`, 23 Core Specialist Skills)
+# KAS Digitizer Studio — Advanced Edition (`v2.0.2`, 23 Core Specialist Skills)
 
 > **License:** `Apache-2.0` (see `LICENSE-NOTICE.md`) · **Canonical IR:** `2.0.0` (`1.2.0`/`1.1.0`/`1.0.0`/`2.3.0`/`2.2.0`-compatible) · **Loading:** Progressive on-demand
 

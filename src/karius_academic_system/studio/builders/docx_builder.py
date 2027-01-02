@@ -7,7 +7,6 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-from xml.sax.saxutils import escape
 
 from karius_academic_system.studio.builders.docx_elements import (
     CALLOUT_COLORS,
@@ -29,6 +28,7 @@ from karius_academic_system.studio.builders.docx_elements import (
     _styles_xml,
     _table_xml,
     _text_para,
+    _xml_escape,
 )
 from karius_academic_system.studio.core.formulas import sanitize_bookmark_name
 from karius_academic_system.studio.core.ir import (
@@ -138,7 +138,7 @@ def _render_special_block(blk: DocBlock, state: _DocxBuildState) -> Optional[str
     if bt == BlockType.CODE:
         return "".join(
             _para_xml(
-                f'<w:r>{_rpr_xml(t.font_code, size_pt=9.5, color_hex="1E293B")}<w:t xml:space="preserve">{escape(ln_txt)}</w:t></w:r>',
+                f'<w:r>{_rpr_xml(t.font_code, size_pt=9.5, color_hex="1E293B")}<w:t xml:space="preserve">{_xml_escape(ln_txt)}</w:t></w:r>',
                 align="left", left_indent_dxa=int(0.4 * DXA_PER_CM), space_after_pt=1.0, line_mult=1.1, shading_hex="F1F5F9",
             )
             for ln_txt in ((blk.text or "").splitlines() or [""])
@@ -225,7 +225,7 @@ def _write_docx_zip(
     media_entries: List[Tuple[str, str, Path]],
 ) -> None:
     header_xml = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="{W_NS}">{_text_para(hdr_label, theme, size_pt=9.5, italic=True, color_hex=theme.muted_hex, align="right", space_after_pt=4.0)}</w:hdr>'
-    ftr_prefix = f"{escape(footer_text.strip())} — Trang " if footer_text.strip() else "Trang "
+    ftr_prefix = f"{_xml_escape(footer_text.strip())} — Trang " if footer_text.strip() else "Trang "
     ftr_sz = 9.5 if footer_text.strip() else 10.0
     footer_xml = (
         f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="{W_NS}">'

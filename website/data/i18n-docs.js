@@ -1,11 +1,11 @@
 /**
- * Karius Academic System (KAS v2.0.1) — Docs Hub Bilingual Dictionary (VI / EN)
+ * Karius Academic System (KAS v2.0.2) — Docs Hub Bilingual Dictionary (VI / EN)
  */
 
 export const PAGE_DICT = {
   vi: {
     "meta.docs.title":
-      "Tài liệu KAS v2.0.1 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP Apps, OAuth 2.1 & Plugin API v2.2",
+      "Tài liệu KAS v2.0.2 — Quickstart, CLI Explorer, Chuẩn V6/V7, MCP Apps, OAuth 2.1 & Plugin API v2.2",
     "meta.docs.description":
       "Hướng dẫn kết nối nhanh 2 phút cho 7 nền tảng AI, trình khám phá lệnh CLI kas, quy ước Chuẩn V6/V7, MCP 2026-07-28 + 4 MCP Apps Sidecars + Opt-In OAuth 2.1, SQLite schema_v2 và Plugin API v2.2 (9 hooks & Danh mục Plugin Cộng đồng).",
 
@@ -17,8 +17,8 @@ export const PAGE_DICT = {
     "docs.tocPlugins": "5. Plugin API v2.2 (9 Hooks)",
     "docs.tocFaq": "6. Giấy phép & FAQ",
 
-    "docs.kicker": "TÀI LIỆU KỸ THUẬT · KAS v2.0.1",
-    "docs.h1": "Tài liệu Vận hành KAS v2.0.1",
+    "docs.kicker": "TÀI LIỆU KỸ THUẬT · KAS v2.0.2",
+    "docs.h1": "Tài liệu Vận hành KAS v2.0.2",
     "docs.lead":
       "Tra cứu nhanh lệnh CLI, quy ước Chuẩn V6/V7, cấu hình MCP 2026-07-28 kèm 4 MCP Apps Sidecars chỉ-đọc (ui://kas/*), Opt-In OAuth 2.1 + PKCE Team Gateway, Kho Kinh nghiệm (kas://experience/context) và Plugin API v2.2 (9 hooks, 2 plugin chính thức & Danh mục Plugin Cộng đồng).",
 
@@ -63,20 +63,20 @@ export const PAGE_DICT = {
     "docs.plugCatCommScope": "Tiêu chuẩn gửi duyệt: đặt tên kas-plugin-*, 0 phụ thuộc AGPL/GPL, trần LOC <= 600 & CC <= 12, mọi register_mcp_apps bắt buộc chỉ-đọc (CSP & WCAG 2.2 AA).",
 
     "docs.faqTitle": "6. Giấy phép Dual-Track & Câu hỏi thường gặp",
-    "docs.faq1Q": "Giấy phép Dual-Track của KAS v2.0.1 áp dụng ra sao?",
+    "docs.faq1Q": "Giấy phép Dual-Track của KAS v2.0.2 áp dụng ra sao?",
     "docs.faq1A":
-      "Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v2.0.1 (Canonical IR 2.0.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.",
+      "Track 1 (Proprietary — LICENSE) bảo hộ mã nguồn lõi src/, python_mcp_hub/, plugins/ (2 plugin chính thức), scripts/ và website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) mở hoàn toàn Digitizer SSOT v2.0.2 (Canonical IR 2.0.0, 100% stdlib) với 0 phụ thuộc AGPL/GPL.",
     "docs.faq2Q": "Tác tử AI gọi MCP hoặc mở MCP Apps có thể làm hỏng tài liệu gốc hay lộ bí mật không?",
     "docs.faq2A":
       "Không. Cổng MCP mặc định chạy ở chế độ read_only trên 127.0.0.1, chặn thoát thư mục bằng VaultRootJail, bọc dữ liệu bằng <untrusted_vault_data> chống IPI 10 ngôn ngữ + BiDi, 4 MCP Apps Sidecars chỉ-đọc kiểm định CSP (default-src 'none', connect-src 'none', script-src 'self') & WCAG 2.2 AA, OAuth 2.1 + PKCE chỉ bật tường minh, và Kho Kinh nghiệm qua ExperienceSanitizer Zero-Leak + cách ly OWASP ASI06.",
-    "docs.faq3Q": "KAS v2.0.1 chạy trên môi trường nào và có nâng cấp mượt từ v1.x không?",
+    "docs.faq3Q": "KAS v2.0.2 chạy trên môi trường nào và có nâng cấp mượt từ v1.x không?",
     "docs.faq3A":
       "100% thuần Python 3.11+ trên Windows 10/11, macOS và Linux; kết nối trực tiếp vào Antigravity, OpenAI Codex, Claude Code/Desktop, Cursor, Gemini CLI và Windsurf. Kho mới dùng SQLite schema_v2 tinh gọn (bỏ 9 bảng di sản), còn mọi kho v1.x cũ tự động nâng cấp không mất dữ liệu.",
   },
 
   en: {
     "meta.docs.title":
-      "KAS v2.0.1 Docs — Quickstart, CLI Explorer, V6/V7, MCP Apps, OAuth 2.1 & Plugin API v2.2",
+      "KAS v2.0.2 Docs — Quickstart, CLI Explorer, V6/V7, MCP Apps, OAuth 2.1 & Plugin API v2.2",
     "meta.docs.description":
       "2-minute setup for 7 AI platforms, searchable CLI explorer, Chuẩn V6/V7 naming rules, MCP 2026-07-28 + 4 Read-Only MCP Apps Sidecars + Opt-In OAuth 2.1, clean SQLite schema_v2, and Plugin API v2.2 (9 hooks & Community Plugin Catalog).",
 
@@ -88,8 +88,8 @@ export const PAGE_DICT = {
     "docs.tocPlugins": "5. Plugin API v2.2 (9 Hooks)",
     "docs.tocFaq": "6. License & FAQ",
 
-    "docs.kicker": "TECHNICAL DOCUMENTATION · KAS v2.0.1",
-    "docs.h1": "KAS v2.0.1 Operator Documentation",
+    "docs.kicker": "TECHNICAL DOCUMENTATION · KAS v2.0.2",
+    "docs.h1": "KAS v2.0.2 Operator Documentation",
     "docs.lead":
       "Search CLI commands, Chuẩn V6/V7 rules, MCP 2026-07-28 configs with 4 Read-Only MCP Apps Sidecars (ui://kas/*), Opt-In OAuth 2.1 + PKCE Team Gateway, the Accumulated Experience Vault (kas://experience/context), and Plugin API v2.2 (9 hooks, 2 official plugins & Community Plugin Catalog).",
 
@@ -134,9 +134,9 @@ export const PAGE_DICT = {
     "docs.plugCatCommScope": "Verified submission criteria: kas-plugin-* naming, zero AGPL/GPL dependencies, <= 600 LOC & CC <= 12 ceilings, and strictly read-only register_mcp_apps bundles (CSP & WCAG 2.2 AA).",
 
     "docs.faqTitle": "6. Dual-Track License & FAQ",
-    "docs.faq1Q": "How does KAS v2.0.1 Dual-Track Licensing work?",
+    "docs.faq1Q": "How does KAS v2.0.2 Dual-Track Licensing work?",
     "docs.faq1A":
-      "Track 1 (Proprietary — LICENSE) covers core runtime code in src/, python_mcp_hub/, plugins/ (2 official plugins), scripts/, and website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) open-sources Digitizer SSOT v2.0.1 (Canonical IR 2.0.0, 100% stdlib) with zero AGPL/GPL dependencies.",
+      "Track 1 (Proprietary — LICENSE) covers core runtime code in src/, python_mcp_hub/, plugins/ (2 official plugins), scripts/, and website/. Track 2 (Apache-2.0 — digitizer_ssot/LICENSE) open-sources Digitizer SSOT v2.0.2 (Canonical IR 2.0.0, 100% stdlib) with zero AGPL/GPL dependencies.",
     "docs.faq2Q": "Can an AI agent calling MCP tools or MCP Apps corrupt vault files or leak secrets?",
     "docs.faq2A":
       "No. The MCP gateway defaults to loopback 127.0.0.1 read_only, enforces VaultRootJail path boundaries, wraps vault data in <untrusted_vault_data> with 10-language + BiDi IPI detection, audits all 4 read-only MCP Apps sidecars for strict CSP (default-src 'none', connect-src 'none', script-src 'self') & WCAG 2.2 AA, keeps OAuth 2.1 + PKCE opt-in, and filters Experience Vault writes through Zero-Leak ExperienceSanitizer + OWASP ASI06 quarantine.",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -15,7 +16,8 @@ from karius_academic_system.ai.tool_domains._shared import (
 )
 
 DOMAIN_NAME = "experience"
-_REMOTE_URI_PREFIXES = ("gdrive://", "webdav://", "http://", "https://", "s3://", "r2://", "minio://", "rclone:")
+_REMOTE_URI_PREFIXES = ("gdrive://", "webdav://", "http://", "https://", "s3://", "r2://", "minio://")
+_RCLONE_REMOTE_RE = re.compile(r"^rclone:([A-Za-z0-9][A-Za-z0-9._-]{1,63}):(.*)$")
 
 
 def _approved_experience_roots(kind: str) -> List[Path]:
@@ -52,6 +54,21 @@ def _validate_jailed_experience_path(raw: Optional[str], *, kind: str) -> Option
     raise PermissionError(f"Từ chối `{kind}_dir` nằm ngoài thư mục kho/cấu hình KAS được phép: `{cleaned}`")
 
 
+def _validate_jailed_rclone_uri(cleaned: str, configured: str, mcp_policy: str) -> str:
+    match = _RCLONE_REMOTE_RE.match(cleaned)
+    if match is None:
+        raise PermissionError(f"Định danh `rclone:` không hợp lệ hoặc có thể trỏ đường dẫn cục bộ: `{cleaned}`")
+    remote_path = match.group(2)
+    segments = [seg for seg in remote_path.replace("\\", "/").split("/") if seg]
+    if "\x00" in remote_path or any(seg == ".." for seg in segments):
+        raise PermissionError(f"Từ chối đường dẫn traversal trong `rclone:`: `{cleaned}`")
+    if cleaned != configured and mcp_policy != "full_local":
+        raise PermissionError(
+            "Từ chối `rclone:` tùy ý chưa được cấu hình sẵn qua MCP (yêu cầu `experience.remote_target` hoặc `KAS_MCP_POLICY=full_local`)."
+        )
+    return cleaned
+
+
 def _validate_jailed_remote_uri(raw_remote: str) -> str:
     cleaned = str(raw_remote or "").strip()
     if not cleaned or not _is_vault_jail_enforced():
@@ -59,11 +76,14 @@ def _validate_jailed_remote_uri(raw_remote: str) -> str:
     from karius_academic_system.core.settings import load_app_settings
 
     configured = str(load_app_settings().experience.remote_target or "").strip()
+    mcp_policy = str(getattr(_TOOL_EXEC_CTX, "mcp_policy", "") or "").strip().lower()
+    low = cleaned.lower()
+    if low.startswith("rclone:"):
+        return _validate_jailed_rclone_uri(cleaned, configured, mcp_policy)
     if cleaned == configured:
         return cleaned
-    if str(getattr(_TOOL_EXEC_CTX, "mcp_policy", "") or "").strip().lower() == "read_only":
+    if mcp_policy == "read_only":
         raise PermissionError("Chính sách `read_only` từ chối `remote_uri` tùy ý cho `kas_experience_manage`.")
-    low = cleaned.lower()
     if low.startswith(_REMOTE_URI_PREFIXES):
         return cleaned
     local_part = cleaned[7:] if low.startswith("file://") else cleaned

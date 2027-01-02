@@ -1,6 +1,6 @@
 # Định Hướng Phát Triển Chiến Lược & Đặc Tả Kỹ Thuật Toàn Diện: Karius Academic System (`KAS v1.1 -> v2.0`)
 
-> **Trạng thái:** Tài liệu định hướng chiến lược và đặc tả kỹ thuật chuẩn mực của kho chính thức `kariusnocr/karius-academic-system` cho chu kỳ 12–18 tháng (`v1.1.0 -> v2.0.0`), xây dựng trên nền tảng khởi nguyên **`KAS v1.0.0` Genesis**. **Cập nhật tiến độ:** Toàn bộ 4 chặng lộ trình — `KAS v1.1.0` (`ADR-007`, `WP-1.1..WP-1.8`), `KAS v1.2.0` (`ADR-008`, `WP-2.1..WP-2.8`), `KAS v1.3.0` (`ADR-009`, `WP-3.1..WP-3.5`) và **`KAS v2.0.0`** (`ADR-010`, `WP-4.1..WP-4.4`, `Gate 4`) — đã hoàn thành phát hành.  
+> **Trạng thái:** Tài liệu định hướng chiến lược và đặc tả kỹ thuật chuẩn mực của kho chính thức `kariusnocr/karius-academic-system` cho chu kỳ 12–18 tháng (`v1.1.0 -> v2.0.0`), xây dựng trên nền tảng khởi nguyên **`KAS v1.0.0` Genesis**. **Cập nhật tiến độ:** Toàn bộ 4 chặng lộ trình — `KAS v1.1.0` (`ADR-007`, `WP-1.1..WP-1.8`), `KAS v1.2.0` (`ADR-008`, `WP-2.1..WP-2.8`), `KAS v1.3.0` (`ADR-009`, `WP-3.1..WP-3.5`) và **`KAS v2.0.0`** (`ADR-010`, `WP-4.1..WP-4.4`, `Gate 4`) — đã hoàn thành phát hành (bản vá gia cố hiện hành: **`KAS v2.0.2`**).  
 > **Tài liệu liên quan:** [`KAS_ARCHITECTURE.md`](architecture/KAS_ARCHITECTURE.md) · [`ADR-001`..`ADR-010`](adr/README.md) · [`AGENTS.md`](../AGENTS.md) · [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md) · [`USER_GUIDE.md`](USER_GUIDE.md)
 
 ---

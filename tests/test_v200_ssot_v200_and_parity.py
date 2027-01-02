@@ -151,7 +151,7 @@ def test_loc600_and_cc12_ratchet_enforced_across_src() -> None:
 def test_kas_v200_version_parity_across_core_plugins_website_and_workflows() -> None:
     root_pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     expected = str(root_pyproject["project"]["version"])
-    assert expected == "2.0.1"
+    assert expected == "2.0.2"
     assert __version__ == expected
     assert (REPO_ROOT / "digitizer_ssot" / "VERSION").read_text(encoding="utf-8").strip() == expected
 
@@ -205,4 +205,4 @@ def test_kas_v200_version_parity_across_core_plugins_website_and_workflows() -> 
 
     rel_wf = (REPO_ROOT / ".github" / "workflows" / "release-ai-hub.yml").read_text(encoding="utf-8")
     assert f"v{expected}" in rel_wf
-    assert "benchmarks/baselines/v2.0.0.json" in rel_wf
+    assert "benchmarks/baselines/v2.0.1.json" in rel_wf

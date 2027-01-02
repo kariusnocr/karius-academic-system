@@ -89,8 +89,13 @@ def execute_agent_tool(
         return {"ok": False, "error": f"Công cụ không tồn tại: `{name}`", "available_tools": sorted(tmap)}
     prev_jail = bool(getattr(_TOOL_EXEC_CTX, "enforce_vault_jail", False))
     _TOOL_EXEC_CTX.enforce_vault_jail = bool(enforce_vault_jail)
+    call_args = (
+        {k: v for k, v in (arguments or {}).items() if not str(k).startswith("_")}
+        if enforce_vault_jail
+        else dict(arguments or {})
+    )
     try:
-        return fn(dict(arguments or {}))
+        return fn(call_args)
     except PermissionError as exc:
         return {"ok": False, "path_denied": True, "error": str(exc)}
     except Exception as exc:

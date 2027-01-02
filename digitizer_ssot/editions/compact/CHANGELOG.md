@@ -1,4 +1,7 @@
-# Changelog — KAS Digitizer Studio Compact (`v2.0.1`)
+# Changelog — KAS Digitizer Studio Compact (`v2.0.2`)
+
+## 2.0.2 (Canonical IR 2.0.0)
+- Synchronized Compact edition (`8 skills`) to SSOT `v2.0.2` while keeping Canonical IR `2.0.0` unchanged and 100% backward compatible with IR `1.2.0`/`1.1.0`/`1.0.0`.
 
 ## 2.0.1 (Canonical IR 2.0.0)
 - Synchronized Compact edition (`8 skills`) to SSOT `v2.0.1` while keeping Canonical IR `2.0.0` unchanged and 100% backward compatible with IR `1.2.0`/`1.1.0`/`1.0.0`.

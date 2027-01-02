@@ -1,13 +1,13 @@
 {
-  "version": "2.0.1",
+  "version": "2.0.2",
   "total_canonical": 37,
   "total_aliases": 13,
   "entrypoints": [
     {
       "name": "kas",
       "target": "karius_academic_system.cli.main:main",
-      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v2.0.1 (37 lệnh chuẩn + 13 bí danh).",
-      "desc_en": "Primary Karius Academic System v2.0.1 CLI (37 canonical commands + 13 aliases)."
+      "desc_vi": "Giao diện dòng lệnh chính của Karius Academic System v2.0.2 (37 lệnh chuẩn + 13 bí danh).",
+      "desc_en": "Primary Karius Academic System v2.0.2 CLI (37 canonical commands + 13 aliases)."
     },
     {
       "name": "kas-mcp",
@@ -109,7 +109,7 @@
       ],
       "category": "rag_mcp",
       "read_only": false,
-      "syntax": "kas connect {install,status,doctor,uninstall,config} [--platform antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]",
+      "syntax": "kas connect {install,status,doctor,uninstall,config|print} [--platform antigravity|codex|claude-code|claude-desktop|cursor|gemini-cli|windsurf|all] [--all-installed]",
       "subcommands": [
         "install",
         "status",
@@ -219,7 +219,7 @@
       ],
       "category": "explorer",
       "read_only": true,
-      "syntax": "kas duyet [path] [--sort name|size|modified|type] [--desc] [--loc/--filter <q>] [--xem/--preview] [--tai-drive] [--json]",
+      "syntax": "kas duyet [path] [--sort name|size|modified|type] [--desc] [--loc/--filter <q>] [--json]",
       "subcommands": [],
       "example": "kas duyet \"[01] HỌC THUẬT\" --sort size --desc",
       "desc_vi": "Duyệt cây thư mục, lọc, sắp xếp và xem trước nội dung/mục lục tệp tin trực tiếp trong kho hiện hành.",
@@ -287,24 +287,25 @@
       "aliases": [],
       "category": "v6_academic",
       "read_only": false,
-      "syntax": "kas chuan-hoa [--plan] [--execute/--thuc-thi] [--dong-y] [--categories <csv>] [--branch/--nhanh <branch>] [--kem-bang] [--limit N] [--workers/--luong N]",
+      "syntax": "kas chuan-hoa [--text \"<str>\" [--json] | <input> -o <output> [--mode auto|ocr|htr|asr|generic] [--format auto|md|docx|pdf] [--remove-fillers]]",
       "subcommands": [],
-      "example": "kas chuan-hoa --plan && kas chuan-hoa --execute",
-      "desc_vi": "Lập kế hoạch và thực thi đổi tên chuẩn hóa hàng loạt theo Chuẩn V6 có checkpoint phục hồi và Sổ cái Hoàn tác.",
-      "desc_en": "Plan and execute batch V6 naming normalization with resumable checkpoints and Unified Undo Journal logging."
+      "example": "kas chuan-hoa --text \"H2O ở 25 °C\" --json && kas chuan-hoa ./ocr_raw.md -o ./clean.md",
+      "desc_vi": "Chuẩn hóa Unicode NFC an toàn công thức khoa học/SI (`--text`) hoặc chuẩn hóa tệp tài liệu OCR/HTR/ASR qua bộ máy Digitizer Studio (`normalize`).",
+      "desc_en": "NFC-safe scientific/SI text normalization (`--text`) or OCR/HTR/ASR document normalization via Digitizer Studio (`normalize`)."
     },
     {
       "cmd": "rules",
       "aliases": [],
       "category": "v6_academic",
       "read_only": false,
-      "syntax": "kas rules {show,presets,apply-preset,set,test,export,import,reset} [options]",
+      "syntax": "kas rules {show,presets,apply-preset,set,test,catalog-profiles,export,import,reset} [options]",
       "subcommands": [
         "show",
         "presets",
         "apply-preset",
         "set",
         "test",
+        "catalog-profiles",
         "export",
         "import",
         "reset"
@@ -316,24 +317,30 @@
     {
       "cmd": "danh-muc",
       "aliases": [],
-      "category": "v6_academic",
+      "category": "second_brain_files",
       "read_only": false,
-      "syntax": "kas danh-muc [--nhanh <branch>] [--do-sau 99] [--do-sau-tu 0] [--chi-thay-doi] [--tiep-tuc] [--toan-bo] [--tao-moi] [--sua-ten-bang] [--chuan-hoa-v7] [--chi-doi-ten] [--che-do-danh-muc smart|full] [--gom-ve-danh-sach] [--thuc-thi] [--dong-y] [--luong 12] [--xuat-cuc-bo <path>]",
-      "subcommands": [],
-      "example": "kas danh-muc --chi-thay-doi --che-do-danh-muc smart --thuc-thi",
-      "desc_vi": "Động cơ sinh, cập nhật và tinh gọn bảng Danh Mục Hệ Thống V7 (.xlsx/Google Sheets) theo chế độ Smart Pruning hoặc Full.",
-      "desc_en": "Generate, update, and prune V7 System Catalog spreadsheets (.xlsx/Google Sheets) using Smart Pruning or Full mode."
+      "syntax": "kas danh-muc {list,create,add,remove,sync-links} [options]",
+      "subcommands": [
+        "list",
+        "create",
+        "add",
+        "remove",
+        "sync-links"
+      ],
+      "example": "kas danh-muc list --json && kas danh-muc create \"Triết học\" --desc \"Tài liệu nền tảng\"",
+      "desc_vi": "Quản lý bộ sưu tập ảo (Virtual Collections) trong SQLite và đồng bộ cạnh `part_of` vào đồ thị tri thức `knowledge_links`.",
+      "desc_en": "Manage SQLite Virtual Collections and synchronize `part_of` edges into the `knowledge_links` Knowledge Graph table."
     },
     {
       "cmd": "danh-muc-chuan",
       "aliases": [],
       "category": "v6_academic",
       "read_only": false,
-      "syntax": "kas danh-muc-chuan [kas danh-muc options...]",
+      "syntax": "kas danh-muc-chuan [--profile academic_v7|iso_archival_v8|johnny_decimal_v8|bilingual_academic_v8|posix_flat_v8] [--nhanh <branch>] [--toi-da 40] [--json]",
       "subcommands": [],
-      "example": "kas danh-muc-chuan --thuc-thi",
-      "desc_vi": "Lệnh rút gọn để lập và thực thi chuẩn hóa Chuẩn Danh Mục V7 (đổi tên bảng không trùng lặp + tinh gọn thông minh).",
-      "desc_en": "Shorthand for kas danh-muc --chuan-hoa-v7 to plan and apply V7 catalog deduplication and smart pruning."
+      "example": "kas danh-muc-chuan --profile iso_archival_v8 --json",
+      "desc_vi": "Lệnh rút gọn của `kas dat-ten danh-muc` để lập kế hoạch phân loại & chuẩn hóa tên danh mục V8.",
+      "desc_en": "Shorthand for `kas dat-ten danh-muc` to generate V8 catalog taxonomy and naming plans."
     },
     {
       "cmd": "trung-lap",
@@ -406,22 +413,35 @@
       ],
       "category": "digitizer",
       "read_only": false,
-      "syntax": "kas so-hoa {inspect|phan-tich,plan|lap-ke-hoach,process-unit|xu-ly-don-vi,process-rolling|cuon-chieu,reaudit-unit|hau-kiem,confirm-unit|xac-nhan,split-unit|chia-nho,merge-units|gop-don-vi,assemble-master|tong-hop,sync-code|sao-luu-ma} [options]",
+      "syntax": "kas so-hoa {engines,inspect,estimate,ocr,htr,transcribe,web,universal,normalize,build,searchable-pdf,qa,pipeline,batch,book,review,lexicon,to-brain,formula,translate,diagram,table,chart} <input> [options]",
       "subcommands": [
+        "engines",
         "inspect",
-        "plan",
-        "process-unit",
-        "process-rolling",
-        "reaudit-unit",
-        "confirm-unit",
-        "split-unit",
-        "merge-units",
-        "assemble-master",
-        "sync-code"
+        "estimate",
+        "ocr",
+        "htr",
+        "transcribe",
+        "web",
+        "universal",
+        "normalize",
+        "build",
+        "searchable-pdf",
+        "qa",
+        "pipeline",
+        "batch",
+        "book",
+        "review",
+        "lexicon",
+        "to-brain",
+        "formula",
+        "translate",
+        "diagram",
+        "table",
+        "chart"
       ],
-      "example": "kas so-hoa plan --input sach_scan.pdf --work-dir ./work --scan-toc && kas so-hoa process-rolling --work-dir ./work",
-      "desc_vi": "Phân hệ số hóa & chuyển đổi tài liệu đa định dạng (PDF scan/EPUB/DJVU) sang Word .docx chuẩn học thuật Times New Roman có QA hậu kiểm từng đơn vị và ghép bản hoàn chỉnh.",
-      "desc_en": "Academic document digitization pipeline converting scanned PDFs/EPUB/DJVU into structured Times New Roman .docx units with QA re-audit and master assembly."
+      "example": "kas so-hoa pipeline ./sach_scan.pdf --out-dir ./outputs --formats docx,md",
+      "desc_vi": "Bí danh tiếng Việt gọi trực tiếp KAS Digitizer Studio (`kas studio`): OCR/HTR/ASR, Web/Universal Ingestor, công thức OMML v2 + SI, dịch IR kèm Translation Memory và xuất 16+ định dạng.",
+      "desc_en": "Vietnamese alias dispatching directly to KAS Digitizer Studio (`kas studio`): OCR/HTR/ASR, Web/Universal Ingestor, OMML v2 + SI formulas, IR translation with Translation Memory, and 16+ export formats."
     },
     {
       "cmd": "ocr",
@@ -467,7 +487,7 @@
       "aliases": [],
       "category": "rag_mcp",
       "read_only": false,
-      "syntax": "kas mcp {serve,config,install,uninstall,status,doctor,tools,templates,audit,security} [--client antigravity|antigravity-http|antigravity-fcc|claude|cursor|http] [--policy read_only|scoped_write|full_local] [--progressive] [--port 8765]",
+      "syntax": "kas mcp {serve,config,install,uninstall,status,doctor,tools,templates,audit,security} [--client generic|antigravity|antigravity-http|claude|cursor|http] [--policy read_only|scoped_write|full_local] [--progressive] [--port 8765]",
       "subcommands": [
         "serve",
         "config",
@@ -489,30 +509,33 @@
       "aliases": [],
       "category": "system_plugins",
       "read_only": false,
-      "syntax": "kas plugins {list,reload,enable,disable,scaffold,doctor} [name]",
+      "syntax": "kas plugins {list,reload,enable,disable,scaffold,doctor,install} [name]",
       "subcommands": [
         "list",
         "reload",
         "enable",
         "disable",
         "scaffold",
-        "doctor"
+        "doctor",
+        "install"
       ],
       "example": "kas plugins scaffold my_exporter && kas plugins list",
-      "desc_vi": "Quản lý hệ sinh thái Plugin API v2.2 (9 hooks gồm `register_mcp_apps` chỉ-đọc `ui://...`): liệt kê, bật/tắt, tạo khung SDK (`scaffold`) và chẩn đoán (`doctor`) cho 2 plugin chính thức cùng plugin cộng đồng.",
-      "desc_en": "Manage Plugin API v2.2 ecosystem (9 fault-isolated hooks including read-only `register_mcp_apps` for `ui://...`): list, enable/disable, scaffold SDK plugins, and run `doctor` across the 2 official plugins and community extensions."
+      "desc_vi": "Quản lý hệ sinh thái Plugin API v2.2 (9 hooks gồm `register_mcp_apps` chỉ-đọc `ui://...`): liệt kê, bật/tắt, tạo khung SDK (`scaffold`), cài plugin nội bộ (`install`) và chẩn đoán (`doctor`).",
+      "desc_en": "Manage Plugin API v2.2 ecosystem (9 fault-isolated hooks including read-only `register_mcp_apps` for `ui://...`): list, enable/disable, scaffold SDK plugins, install local plugins (`install`), and run `doctor`."
     },
     {
       "cmd": "settings",
       "aliases": [],
       "category": "system_plugins",
       "read_only": false,
-      "syntax": "kas settings {show,set,reset,check-update} [key] [value] [--json]",
+      "syntax": "kas settings {show,set,reset,check-update,db-snapshot,db-restore} [options]",
       "subcommands": [
         "show",
         "set",
         "reset",
-        "check-update"
+        "check-update",
+        "db-snapshot",
+        "db-restore"
       ],
       "example": "kas settings show --json && kas settings set theme light",
       "desc_vi": "Xem, cập nhật từng tham số cài đặt ứng dụng, khôi phục mặc định hoặc kiểm tra phiên bản phát hành mới nhất trên GitHub Releases.",
@@ -540,8 +563,11 @@
       "aliases": [],
       "category": "system_plugins",
       "read_only": true,
-      "syntax": "kas doctor [--json]",
-      "subcommands": [],
+      "syntax": "kas doctor [db-snapshot|db-restore] [--json]",
+      "subcommands": [
+        "db-snapshot",
+        "db-restore"
+      ],
       "example": "kas doctor --json",
       "desc_vi": "Chẩn đoán toàn diện môi trường KAS: Python, công cụ hệ thống, trạng thái SQLite/FTS5/sqlite-vec, backend Drive và các động cơ tùy chọn (ocrmypdf, docling, markitdown, faster_whisper).",
       "desc_en": "Run a full environment diagnostic covering Python, system tools, SQLite/FTS5/sqlite-vec, Drive backends, and optional engines (ocrmypdf, docling, markitdown, faster_whisper)."
@@ -565,8 +591,8 @@
       "syntax": "kas version",
       "subcommands": [],
       "example": "kas version",
-      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.0.0), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
-      "desc_en": "Print the installed KAS version (v2.0.0), active vault, data directory, and active storage backend."
+      "desc_vi": "Hiển thị phiên bản KAS hiện hành (v2.0.2), kho đang kích hoạt, thư mục dữ liệu và backend kết nối.",
+      "desc_en": "Print the installed KAS version (v2.0.2), active vault, data directory, and active storage backend."
     },
     {
       "cmd": "file",
@@ -575,22 +601,22 @@
       ],
       "category": "second_brain_files",
       "read_only": false,
-      "syntax": "kas file {info,read,create,write,replace,diff,revisions,restore,convert,batch-replace} <path> [options]",
+      "syntax": "kas file {open,create,write,search,replace,diff,format,history,restore,convert} <path> [options]",
       "subcommands": [
-        "info",
-        "read",
+        "open",
         "create",
         "write",
+        "search",
         "replace",
         "diff",
-        "revisions",
+        "format",
+        "history",
         "restore",
-        "convert",
-        "batch-replace"
+        "convert"
       ],
-      "example": "kas file read \"GhiChu/tong-hop.md\" && kas file revisions \"GhiChu/tong-hop.md\"",
-      "desc_vi": "KAS File Studio: đọc, tạo mới, chỉnh sửa đa định dạng (Markdown/Code/JSON/YAML/CSV/TSV/XLSX/DOCX, xem PDF/EPUB/PPTX phân trang, ZIP/Hex), tìm & thay thế Regex, Diff, Snapshot lịch sử & khôi phục an toàn với bảo vệ xung đột SHA-256.",
-      "desc_en": "KAS File Studio: universal multi-format file reader & editor (Markdown/Code/JSON/YAML/CSV/TSV/XLSX/DOCX, paginated PDF/EPUB/PPTX, ZIP/Hex), Regex find/replace, unified diff, revision snapshots & restore with SHA-256 conflict protection."
+      "example": "kas file open \"GhiChu/tong-hop.md\" && kas file history \"GhiChu/tong-hop.md\"",
+      "desc_vi": "KAS File Studio: mở/đọc, tạo mới, ghi nguyên tử, tìm/thay thế Regex, Diff, kiểm cú pháp/định dạng, xem lịch sử phiên bản (`history`), khôi phục snapshot và chuyển đổi đa định dạng.",
+      "desc_en": "KAS File Studio: open/read, create, atomic write, Regex search/replace, unified diff, syntax validate/format, snapshot version history (`history`), restore, and multi-format conversion."
     },
     {
       "cmd": "brain",
@@ -659,17 +685,16 @@
       ],
       "category": "v6_academic",
       "read_only": false,
-      "syntax": "kas dat-ten {thu,lo,chuan,danh-muc,catalog-profiles} [options]",
+      "syntax": "kas dat-ten {chuan,thu,danh-muc,lo} [options]",
       "subcommands": [
-        "thu",
-        "lo",
         "chuan",
+        "thu",
         "danh-muc",
-        "catalog-profiles"
+        "lo"
       ],
-      "example": "kas dat-ten thu \"giao_trinh_triet_hoc_vnu.pdf\" && kas dat-ten catalog-profiles",
-      "desc_vi": "Pipeline Đặt tên AI & Chuẩn V8/Danh mục: gợi ý tên học thuật từ nội dung tài liệu, lập kế hoạch phân loại danh mục thông minh và xem trước theo lô an toàn.",
-      "desc_en": "AI Naming & V8 Catalog Taxonomy Pipeline: suggest academic names from file content, plan smart catalog taxonomy, and preview safe batch renames."
+      "example": "kas dat-ten thu \"giao_trinh_triet_hoc_vnu.pdf\" && kas dat-ten chuan --json",
+      "desc_vi": "Pipeline Đặt tên AI 6 tầng & Chuẩn Danh mục V8: xem cấu hình chuẩn (`chuan`), thử tên tệp/thư mục (`thu`), lập kế hoạch danh mục (`danh-muc`) và xử lý theo lô an toàn (`lo`).",
+      "desc_en": "6-tier AI Naming & V8 Catalog Taxonomy Pipeline: inspect active standards (`chuan`), preview single targets (`thu`), plan catalog taxonomy (`danh-muc`), and run safe batch renames (`lo`)."
     },
     {
       "cmd": "experience",

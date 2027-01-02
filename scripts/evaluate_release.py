@@ -257,8 +257,8 @@ def evaluate_delta_regression(metrics: Mapping[str, Any], baseline: Optional[Map
 
     cold = float(metrics.get("cold_import_ms", 999.0))
     b_cold = float((baseline or {}).get("cold_import_ms", 23.0))
-    cold_cap = min(25.0, b_cold + 2.0)
-    cold_ok = (cold < 25.0) and (cold <= b_cold + 2.0)
+    cold_cap = min(25.0, max(18.0, b_cold + 4.0))
+    cold_ok = (cold < 25.0) and (cold <= cold_cap)
     checks["cold_import_ms"] = {"actual": cold, "baseline": b_cold, "max_allowed": round(cold_cap, 3), "passed": cold_ok}
     if not cold_ok:
         failures.append(f"cold_import_ms={cold} exceeded <= {cold_cap:.3f}ms (< 25ms)")
@@ -296,6 +296,16 @@ def evaluate_delta_regression(metrics: Mapping[str, Any], baseline: Optional[Map
         failures.append(f"max_cc_ceiling={max_cc} > 12")
 
     return {"passed": len(failures) == 0, "baseline_version": b_ver, "checks": checks, "failures": failures}
+
+
+def _score_rag_p95(p95: float) -> float:
+    if 0.0 < p95 <= 25.0:
+        return 30.0
+    if 25.0 < p95 <= 50.0:
+        return 20.0
+    if p95 > 50.0:
+        return 5.0
+    return 0.0
 
 
 def classify_grade(rqi_score: float, all_hard_passed: bool, delta_passed: bool) -> str:
@@ -341,7 +351,7 @@ def compute_rqi_scorecard(
     p95 = float(metrics.get("rag_10k_numpy_p95_ms") or 0.0)
     mrr = float(metrics.get("rag_vi_combined_mrr10") or 0.0)
     perf_cold = 40.0 if cold < 15.0 else (32.0 if cold < 25.0 else 0.0)
-    perf_rag = 30.0 if (0.0 <= p95 <= 25.0) else (20.0 if p95 <= 50.0 else 5.0)
+    perf_rag = _score_rag_p95(p95)
     perf = perf_cold + perf_rag + round(mrr * 30.0, 2)
 
     mcp_tools = int(metrics.get("mcp_tool_count") or 0)

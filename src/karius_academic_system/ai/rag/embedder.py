@@ -176,7 +176,11 @@ def invalidate_vector_cache(db_path: Optional[Union[str, Path]] = None) -> None:
             _VECTOR_MATRIX_CACHE.clear()
             return
         prefix = str(db_path)
-        for k in [k for k in _VECTOR_MATRIX_CACHE if k and k[0] == prefix]:
+        for k in [
+            k
+            for k in _VECTOR_MATRIX_CACHE
+            if k and (k[0] == prefix or (prefix == ":memory:" and str(k[0]).startswith(":memory:")))
+        ]:
             _VECTOR_MATRIX_CACHE.pop(k, None)
 
 

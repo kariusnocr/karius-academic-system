@@ -89,6 +89,7 @@ class _HttpSessionState:
         self.lock = threading.Lock()
         self.unlocked_domains: List[str] = []
         self.downgraded_by_ipi = False
+        self.request_count = 0
         self.protocol_session = kas_mcp.McpProtocolSession(
             transport="http", enable_sampling=enable_sampling, enable_elicitation=enable_elicitation
         )
@@ -181,9 +182,19 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
         super().__init__(server_address, _KasMcpHttpHandler)
 
     def evict_expired_sessions(self, now: float) -> None:
-        expired = [k for k, st in self.sessions.items() if (now - st.last_seen) >= self.eff_session_ttl]
-        for k in expired:
+        for k in [k for k, st in self.sessions.items() if (now - st.last_seen) >= self.eff_session_ttl]:
             self.sessions.pop(k, None)
+
+    def _evict_one_session(self) -> None:
+        if not self.sessions:
+            return
+        newest = next(reversed(self.sessions))
+        victim = next((k for k, s in self.sessions.items() if k != newest and s.request_count <= 1 and not s.downgraded_by_ipi), None)
+        if victim is None and self.eff_max_sessions > 2:
+            victim = next((k for k, s in self.sessions.items() if s.request_count <= 1 and not s.downgraded_by_ipi), None)
+        if victim is None:
+            victim = next((k for k, s in self.sessions.items() if not s.downgraded_by_ipi), None)
+        self.sessions.pop(victim, None) if victim is not None else self.sessions.popitem(last=False)
 
     def acquire_session(self, sid: str, *, owner_subject: str = "") -> Optional[_HttpSessionState]:
         with self.sessions_lock:
@@ -194,20 +205,18 @@ class _KasMcpHttpServer(ThreadingHTTPServer):
                 if session is None:
                     return None
                 session.last_seen = now
+                session.request_count += 1
                 self.sessions.move_to_end(sid)
                 return session
             while len(self.sessions) >= self.eff_max_sessions:
-                self.sessions.popitem(last=False)
+                self._evict_one_session()
             new_sid = f"mcp_{secrets.token_hex(16)}"
             session = _HttpSessionState(
-                new_sid,
-                self.eff_policy,
-                self.eff_mode,
-                owner_subject=owner_subject,
-                enable_sampling=self.eff_enable_sampling,
-                enable_elicitation=self.eff_enable_elicitation,
+                new_sid, self.eff_policy, self.eff_mode, owner_subject=owner_subject,
+                enable_sampling=self.eff_enable_sampling, enable_elicitation=self.eff_enable_elicitation,
             )
             session.last_seen = now
+            session.request_count = 1
             self.sessions[new_sid] = session
             return session
 

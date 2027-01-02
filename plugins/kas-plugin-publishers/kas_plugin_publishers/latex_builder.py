@@ -39,8 +39,33 @@ _LATEX_SPECIAL = {
 }
 
 
+_LATEX_CODE_BREAKOUT_RE = re.compile(r"\\end\{(verbatim|lstlisting)\}")
+_MATH_ENV_PREFIXES = (
+    r"\begin{align",
+    r"\begin{gather",
+    r"\begin{multline",
+    r"\begin{equation",
+    r"\begin{eqnarray",
+    r"\begin{flalign",
+)
+
+
 def _tex_escape(text: str) -> str:
     return "".join(_LATEX_SPECIAL.get(ch, ch) for ch in (text or ""))
+
+
+def _sanitize_latex_code(code: str) -> str:
+    """Neutralize verbatim/lstlisting closing directives inside raw code blocks."""
+    return _LATEX_CODE_BREAKOUT_RE.sub(r"\\end\\{\1\\}", code or "")
+
+
+def _render_latex_equation(blk: DocBlock, *, beamer: bool = False) -> str:
+    expr = (blk.text or (blk.formula_data.latex if blk.formula_data else "")).strip()
+    if expr.startswith(_MATH_ENV_PREFIXES):
+        return expr
+    if beamer:
+        return f"\\[\n{expr}\n\\]"
+    return "\\begin{equation*}\n" + expr + "\n\\end{equation*}"
 
 
 def _runs_to_tex(runs: Sequence[InlineRun], fallback_text: str, footnote_map: Dict[str, str]) -> str:
@@ -96,8 +121,12 @@ def _build_bibtex(citations: Sequence[str]) -> str:
 
 
 def _render_latex_tabular(table_data: Any) -> List[str]:
-    rows = table_data.rows
-    ncols = max(len(r) for r in rows)
+    rows = getattr(table_data, "rows", None) or []
+    if not rows:
+        return []
+    ncols = max((len(r) for r in rows), default=0)
+    if ncols <= 0:
+        return []
     out = [f"\\begin{{tabular}}{{{'l' * ncols}}}", r"\toprule"]
     for ri, row in enumerate(rows):
         padded = list(row) + [""] * (ncols - len(row))
@@ -145,9 +174,9 @@ def _build_latex_beamer(
             lines.append(f"\\begin{{frame}}{{{title}}}")
             cur_frame_open = True
         if bt == BlockType.EQUATION:
-            lines.append(f"\\[\n{blk.text.strip()}\n\\]")
+            lines.append(_render_latex_equation(blk, beamer=True))
         elif bt == BlockType.CODE:
-            lines.append("\\begin{verbatim}\n" + blk.text + "\n\\end{verbatim}")
+            lines.append("\\begin{verbatim}\n" + _sanitize_latex_code(blk.text) + "\n\\end{verbatim}")
         elif bt == BlockType.TABLE and blk.table_data and blk.table_data.rows:
             lines.extend(_render_latex_tabular(blk.table_data))
         else:
@@ -165,10 +194,13 @@ def _render_latex_structured_block(blk: DocBlock) -> List[str]:
         spk = f"{blk.speaker}: " if blk.speaker else ""
         return [f"\\textbf{{{_tex_escape(ts + spk)}}}{_tex_escape(blk.text)}\n"]
     if bt == BlockType.TABLE and blk.table_data and blk.table_data.rows:
+        tab_lines = _render_latex_tabular(blk.table_data)
+        if not tab_lines:
+            return []
         t_lines = [r"\begin{table}[htbp]", r"\centering"]
         if blk.table_data.caption:
             t_lines.append(f"\\caption{{{_tex_escape(blk.table_data.caption)}}}")
-        t_lines.extend(_render_latex_tabular(blk.table_data))
+        t_lines.extend(tab_lines)
         t_lines.append(r"\end{table}")
         return t_lines
     if bt == BlockType.MEDIA and blk.media_asset and blk.media_asset.image_path:
@@ -203,9 +235,9 @@ def _render_latex_block(blk: DocBlock, tpl: str, fn_map: Dict[str, str]) -> List
         lbl = _tex_escape((blk.callout_kind or "note").upper())
         return [f"\\begin{{quote}}\n\\textbf{{{lbl}:}} {_tex_escape(blk.text)}\n\\end{{quote}}"]
     if bt == BlockType.CODE:
-        return ["\\begin{lstlisting}\n" + blk.text + "\n\\end{lstlisting}"]
+        return ["\\begin{lstlisting}\n" + _sanitize_latex_code(blk.text) + "\n\\end{lstlisting}"]
     if bt == BlockType.EQUATION:
-        return ["\\begin{equation*}\n" + blk.text.strip() + "\n\\end{equation*}"]
+        return [_render_latex_equation(blk, beamer=False)]
     return _render_latex_structured_block(blk)
 
 

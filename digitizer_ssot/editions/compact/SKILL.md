@@ -40,6 +40,9 @@ A self-contained, multi-domain skill pack optimized for platforms that limit the
 - **Evaluation:** apply static, unit, contract, integration, security and regression checks proportionate to task risk.
 - **Observability:** record sanitized task and tool outcomes without secrets or unnecessary sensitive payloads.
 
+## 2.0.2 & Canonical IR 2.0.0 — Round-2 Hardened Patch Release (100% Backward Compatible with IR 1.2.0 / 1.1.0 / 1.0.0)
+- **Round-2 Hardened Parity & Stdlib Isolation:** Synchronized Compact (`8 skills`) to KAS `v2.0.2` while preserving Canonical IR `2.0.0` contracts (`mcp_apps_sidecars`, `schema_v2_meta`, `plugin_api_v22_hooks`), verified v1.0.0 bootstrap manifest/evolution schemas, and all 36 Round-2 security, data/RAG, builder, CLI, and website fixes.
+
 ## 2.0.1 & Canonical IR 2.0.0 — Hardened Patch Release (100% Backward Compatible with IR 1.2.0 / 1.1.0 / 1.0.0)
 - **Hardened Parity & Read-Only MCP Apps Sidecars:** Synchronized Compact (`8 skills`) to KAS `v2.0.1` while preserving Canonical IR `2.0.0` contracts (`mcp_apps_sidecars`, `schema_v2_meta`, `plugin_api_v22_hooks`) and all security/data-integrity fixes.
 

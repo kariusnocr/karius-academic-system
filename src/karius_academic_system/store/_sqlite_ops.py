@@ -228,7 +228,11 @@ def restore_database(snapshot_path: Path, target_db: Path, *, expected_sha256: s
         for suffix in ("-wal", "-shm"):
             with contextlib.suppress(OSError):
                 Path(f"{target}{suffix}").unlink(missing_ok=True)
-        os.replace(tmp_restore, target)
+        try:
+            os.replace(tmp_restore, target)
+        except PermissionError:
+            _sqlite_backup_file(tmp_restore, target)
+            _verify_sqlite_integrity(target)
     finally:
         with contextlib.suppress(OSError):
             tmp_restore.unlink(missing_ok=True)

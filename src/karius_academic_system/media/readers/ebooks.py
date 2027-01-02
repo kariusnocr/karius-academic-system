@@ -23,10 +23,23 @@ from karius_academic_system.media.readers.text import (
     decode_bytes_smart,
 )
 
+MAX_READER_ZIP_ENTRY_BYTES = 32 * 1024 * 1024
+
 _RTF_SKIP_DESTS = frozenset({
     "fonttbl", "colortbl", "stylesheet", "info", "pict", "object",
     "header", "footer", "fldinst", "themedata", "colorschememapping",
 })
+
+
+def _read_zip_entry_bounded(zf: zipfile.ZipFile, name: str, max_bytes: int = MAX_READER_ZIP_ENTRY_BYTES) -> bytes:
+    info = zf.getinfo(name)
+    if info.file_size > max_bytes:
+        raise ValueError(f"ZIP entry `{name}` exceeds max allowed size ({max_bytes} bytes).")
+    with zf.open(info, "r") as fh:
+        data = fh.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"ZIP entry `{name}` payload exceeds max allowed size ({max_bytes} bytes).")
+    return data
 
 
 def _parse_opf_xml(xml_bytes: bytes) -> Tuple[Dict[str, Any], Dict[str, str], List[str]]:
@@ -64,7 +77,7 @@ def _resolve_epub_spine_files(zf: zipfile.ZipFile, names: List[str]) -> Tuple[st
     opf_path = ""
     if "META-INF/container.xml" in names:
         opf_path = next(
-            (el.attrib.get("full-path", "") for el in ET.fromstring(zf.read("META-INF/container.xml")).iter() if _xml_local_name(el.tag) == "rootfile" and el.attrib.get("full-path")),
+            (el.attrib.get("full-path", "") for el in ET.fromstring(_read_zip_entry_bounded(zf, "META-INF/container.xml")).iter() if _xml_local_name(el.tag) == "rootfile" and el.attrib.get("full-path")),
             "",
         )
     if not opf_path or opf_path not in names:
@@ -73,7 +86,7 @@ def _resolve_epub_spine_files(zf: zipfile.ZipFile, names: List[str]) -> Tuple[st
     meta: Dict[str, Any] = {}
     ordered_files: List[str] = []
     if opf_path and opf_path in names:
-        meta, manifest, spine = _parse_opf_xml(zf.read(opf_path))
+        meta, manifest, spine = _parse_opf_xml(_read_zip_entry_bounded(zf, opf_path))
         opf_dir = str(Path(opf_path).parent).replace("\\", "/")
         opf_dir = "" if opf_dir == "." else opf_dir
         for idref in spine:
@@ -97,8 +110,9 @@ def extract_epub_chapters(path: Path, *, max_chapters: int = 80, max_chars: int 
         total_chars = 0
         limit = max_chapters if max_chapters > 0 else len(ordered_files)
         for idx, ch_path in enumerate(ordered_files[:limit], 1):
+            raw_bytes = _read_zip_entry_bounded(zf, ch_path)
             try:
-                raw_html, _ = decode_bytes_smart(zf.read(ch_path))
+                raw_html, _ = decode_bytes_smart(raw_bytes)
                 p = _HTMLTextExtractor()
                 p.feed(raw_html)
                 ch_txt = p.get_text()
@@ -161,25 +175,33 @@ def _parse_mobi_exth(rec0: bytes, meta: Dict[str, Any]) -> None:
     exth_map = {100: "author", 101: "publisher", 103: "description", 104: "isbn", 105: "subject", 503: "title", 524: "language"}
     if len(rec0) < 24 or rec0[16:20] != b"MOBI":
         return
-    mobi_len = struct.unpack(">I", rec0[20:24])[0]
-    if len(rec0) >= 92:
-        off, ln = struct.unpack(">II", rec0[84:92])
-        if ln > 0 and off + ln <= len(rec0) and (fn := rec0[off : off + ln].decode("utf-8", errors="ignore").strip()):
-            meta["title"] = fn
-    exth_off = 16 + mobi_len
-    if len(rec0) < 132 or not (struct.unpack(">I", rec0[128:132])[0] & 0x40) or rec0[exth_off : exth_off + 4] != b"EXTH":
+    try:
+        mobi_len = struct.unpack(">I", rec0[20:24])[0]
+        if len(rec0) >= 92:
+            off, ln = struct.unpack(">II", rec0[84:92])
+            if ln > 0 and off + ln <= len(rec0) and (fn := rec0[off : off + ln].decode("utf-8", errors="ignore").strip()):
+                meta["title"] = fn
+        exth_off = 16 + mobi_len
+        if (
+            len(rec0) < 132
+            or len(rec0) < exth_off + 12
+            or not (struct.unpack(">I", rec0[128:132])[0] & 0x40)
+            or rec0[exth_off : exth_off + 4] != b"EXTH"
+        ):
+            return
+        pos = exth_off + 12
+        for _ in range(struct.unpack(">I", rec0[exth_off + 8 : exth_off + 12])[0]):
+            if pos + 8 > len(rec0):
+                break
+            rtype, rlen = struct.unpack(">II", rec0[pos : pos + 8])
+            if rlen < 8 or pos + rlen > len(rec0):
+                break
+            val = rec0[pos + 8 : pos + rlen].decode("utf-8", errors="ignore").strip()
+            pos += rlen
+            if val and rtype in exth_map:
+                meta[exth_map[rtype]] = val[:600] if rtype == 103 else val
+    except struct.error:
         return
-    pos = exth_off + 12
-    for _ in range(struct.unpack(">I", rec0[exth_off + 8 : exth_off + 12])[0]):
-        if pos + 8 > len(rec0):
-            break
-        rtype, rlen = struct.unpack(">II", rec0[pos : pos + 8])
-        if rlen < 8 or pos + rlen > len(rec0):
-            break
-        val = rec0[pos + 8 : pos + rlen].decode("utf-8", errors="ignore").strip()
-        pos += rlen
-        if val and rtype in exth_map:
-            meta[exth_map[rtype]] = val[:600] if rtype == 103 else val
 
 
 def read_mobi_file(path: Path) -> Dict[str, Any]:
@@ -189,16 +211,18 @@ def read_mobi_file(path: Path) -> Dict[str, Any]:
         return _err(e)
     if len(raw) < 78 or raw[60:68] not in (b"BOOKMOBI", b"TEXtREAd"):
         return _err()
-    pdb_title = raw[:32].split(b"\x00", 1)[0].decode("utf-8", errors="ignore").strip()
-    num_records = struct.unpack(">H", raw[76:78])[0]
-    if num_records == 0 or len(raw) < 78 + num_records * 8:
-        return _err(metadata={"title": pdb_title} if pdb_title else None)
-    offsets = [struct.unpack(">I", raw[78 + i * 8 : 82 + i * 8])[0] for i in range(num_records)] + [len(raw)]
-    rec0 = raw[offsets[0] : offsets[1]]
-    if len(rec0) < 16:
-        return _err()
-
-    compression, _, text_length, text_rec_count, _, encryption, _ = struct.unpack(">HHIHHHH", rec0[:16])
+    try:
+        pdb_title = raw[:32].split(b"\x00", 1)[0].decode("utf-8", errors="ignore").strip()
+        num_records = struct.unpack(">H", raw[76:78])[0]
+        if num_records == 0 or len(raw) < 78 + num_records * 8:
+            return _err(metadata={"title": pdb_title} if pdb_title else None)
+        offsets = [struct.unpack(">I", raw[78 + i * 8 : 82 + i * 8])[0] for i in range(num_records)] + [len(raw)]
+        rec0 = raw[offsets[0] : offsets[1]]
+        if len(rec0) < 16:
+            return _err()
+        compression, _, text_length, text_rec_count, _, encryption, _ = struct.unpack(">HHIHHHH", rec0[:16])
+    except struct.error as exc:
+        return _err(exc)
     meta: Dict[str, Any] = {"title": pdb_title} if pdb_title else {}
     _parse_mobi_exth(rec0, meta)
     if encryption != 0:
@@ -252,7 +276,7 @@ def read_djvu_file(path: Path) -> Dict[str, Any]:
         return _err("Không phải tệp DjVu hợp lệ.")
     if shutil.which("djvutxt"):
         try:
-            proc = subprocess.run(["djvutxt", str(path)], capture_output=True, text=True, timeout=60)
+            proc = subprocess.run(["djvutxt", str(Path(path).resolve())], capture_output=True, text=True, timeout=60)
             if proc.returncode == 0 and (norm := _normalize_extracted_text(proc.stdout or "")):
                 return _res("ok", metadata={"format": "djvu"}, text=norm)
         except Exception:
@@ -277,7 +301,8 @@ def _decode_rtf_word(s: str, i: int, uc_skip: int, skip_group: bool, out: List[s
     if word == "u" and param:
         cp = int(param)
         if not skip_group:
-            out.append(chr(cp + 65536 if cp < 0 else cp))
+            code = cp + 65536 if cp < 0 else cp
+            out.append(chr(code) if 0 <= code <= 0x10FFFF else "\ufffd")
         for _ in range(uc_skip):
             if i >= n:
                 break
@@ -336,7 +361,8 @@ def extract_rtf_plain_text(raw_rtf: str) -> str:
             if not skip_group:
                 out.append(ch)
             i += 1
-    return re.sub(r"\n{3,}", "\n\n", "".join(out)).strip()
+    decoded = "".join(out).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return re.sub(r"\n{3,}", "\n\n", decoded).strip()
 
 
 def read_rtf_file(path: Path) -> Dict[str, Any]:

@@ -79,6 +79,16 @@ _SCHEMA_V2_ADDITIVE_INDEX_SPECS: Tuple[Tuple[str, Tuple[str, ...], str], ...] = 
         "CREATE INDEX IF NOT EXISTS idx_kg_synonyms_b ON kg_entity_synonyms(entity_b, space_id)",
     ),
     (
+        "kg_triples",
+        ("head_entity",),
+        "CREATE INDEX IF NOT EXISTS idx_kg_triples_head_low ON kg_triples(LOWER(head_entity))",
+    ),
+    (
+        "kg_triples",
+        ("tail_entity",),
+        "CREATE INDEX IF NOT EXISTS idx_kg_triples_tail_low ON kg_triples(LOWER(tail_entity))",
+    ),
+    (
         "mcp_audit_log",
         ("ipi_flagged", "ts_utc"),
         "CREATE INDEX IF NOT EXISTS idx_mcp_audit_ipi ON mcp_audit_log(ipi_flagged, ts_utc DESC)",

@@ -8,7 +8,7 @@
   "server_info": {
     "name": "karius-academic-system",
     "title": "Karius Academic System",
-    "version": "2.0.1"
+    "version": "2.0.2"
   },
   "policy_note": {
     "default_policy": "read_only",

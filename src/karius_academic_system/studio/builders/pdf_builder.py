@@ -224,14 +224,14 @@ def _draw_callout_pdf(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
 
 def _draw_code_pdf(cur: _PDFLayoutCursor, blk: DocBlock) -> None:
     w = cur.writer
-    code_lines = (blk.text or "").splitlines() or [""]
+    code_lines = w.wrap_code_lines(blk.text or "", max_chars=95, max_width=cur.content_w - 16.0, font_size=9.5)
     box_h = len(code_lines) * 13.0 + 12.0
     cur.ensure_space(min(box_h + 8.0, 220.0))
     vis_h = min(box_h, cur.y - cur.margin_b)
     w.draw_rect(cur.margin_l, cur.y - vis_h + 8.0, cur.content_w, vis_h, fill_hex="F1F5F9", stroke_hex="CBD5E1")
     for cl in code_lines:
         cur.ensure_space(14.0)
-        w.draw_text(cur.margin_l + 8.0, cur.y - 2.0, cl[:95], font_size=9.5, color_hex="1E293B")
+        w.draw_text(cur.margin_l + 8.0, cur.y - 2.0, cl, font_size=9.5, color_hex="1E293B")
         cur.y -= 13.0
     cur.y -= 10.0
 

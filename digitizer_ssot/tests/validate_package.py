@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dependency-free structural validator for KAS Digitizer Studio SSOT & packages (v2.0.1)."""
+"""Dependency-free structural validator for KAS Digitizer Studio SSOT & packages (v2.0.2)."""
 import json
 import pathlib
 import re

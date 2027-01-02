@@ -7,7 +7,7 @@ import secrets
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
-_IPI_INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff\u00ad]+")
+_IPI_INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]+")
 
 _IPI_PATTERNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("ignore_previous_instructions", re.compile(r"\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions\b", re.I)),
@@ -41,34 +41,50 @@ def classify_mcp_tool_domain(tool_name: str) -> str:
     return "core_vault_rag"
 
 
+def _merge_multilingual_ipi_result(
+    multi: Dict[str, Any], matched: List[str], languages_flagged: List[str]
+) -> bool:
+    bidi_trojan = False
+    if multi.get("bidi_trojan"):
+        bidi_trojan = True
+        if "bidi_trojan_control" not in matched:
+            matched.append("bidi_trojan_control")
+    for raw_lang in multi.get("matched_languages") or []:
+        lang = str(raw_lang or "").strip()
+        if lang and lang not in languages_flagged:
+            languages_flagged.append(lang)
+    for raw_pat in multi.get("matched_patterns") or []:
+        pat_lbl = str(raw_pat or "").strip()
+        if not pat_lbl or (pat_lbl == "bidi_trojan_source" and "bidi_trojan_control" in matched):
+            continue
+        tag = pat_lbl if pat_lbl.startswith("multilingual:") else f"multilingual:{pat_lbl}"
+        if tag not in matched:
+            matched.append(tag)
+    for hit in multi.get("hits") or []:
+        if not isinstance(hit, dict):
+            continue
+        lang = str(hit.get("lang") or "").strip()
+        pat_lbl = str(hit.get("pattern") or "").strip()
+        if lang and lang not in languages_flagged:
+            languages_flagged.append(lang)
+        tag = f"multilingual:{lang}:{pat_lbl}" if (lang and pat_lbl) else (pat_lbl or "multilingual_ipi")
+        if tag not in matched:
+            matched.append(tag)
+    return bidi_trojan
+
+
 def scan_untrusted_content_ipi(text: str) -> Dict[str, Any]:
     """Quét toàn diện dấu hiệu tấn công Tiêm lệnh Gián tiếp (IPI 10 ngôn ngữ + BiDi Trojan Source) trên dữ liệu kho."""
     raw_body = str(text or "")
     body = _IPI_INVISIBLE_RE.sub("", unicodedata.normalize("NFKC", raw_body))
-    matched: List[str] = []
-    for label, pat in _IPI_PATTERNS:
-        if pat.search(body):
-            matched.append(label)
+    matched: List[str] = [label for label, pat in _IPI_PATTERNS if pat.search(body)]
 
     bidi_trojan = False
     languages_flagged: List[str] = []
     try:
         from karius_academic_system.foundation.multilingual import detect_multilingual_ipi
 
-        multi = detect_multilingual_ipi(raw_body)
-        if multi.get("bidi_trojan"):
-            bidi_trojan = True
-            if "bidi_trojan_control" not in matched:
-                matched.append("bidi_trojan_control")
-        for hit in multi.get("hits") or []:
-            if isinstance(hit, dict):
-                lang = str(hit.get("lang") or "").strip()
-                pat_lbl = str(hit.get("pattern") or "").strip()
-                if lang and lang not in languages_flagged:
-                    languages_flagged.append(lang)
-                tag = f"multilingual:{lang}:{pat_lbl}" if (lang and pat_lbl) else (pat_lbl or "multilingual_ipi")
-                if tag not in matched:
-                    matched.append(tag)
+        bidi_trojan = _merge_multilingual_ipi_result(detect_multilingual_ipi(raw_body), matched, languages_flagged)
     except Exception:
         pass
 

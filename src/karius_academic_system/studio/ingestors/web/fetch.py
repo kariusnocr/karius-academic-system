@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import email
 import email.policy
-import gzip
 import http.client
 import ipaddress
 import re
@@ -281,20 +280,32 @@ def _decode_web_bytes(raw: bytes, content_type: str = "") -> Tuple[str, str]:
     return raw.decode("utf-8", errors="replace"), "utf-8"
 
 
-def _maybe_decompress(raw: bytes, content_encoding: str) -> bytes:
+def _decompress_bounded(raw: bytes, wbits: int, max_bytes: int) -> Optional[bytes]:
+    decomp = zlib.decompressobj(wbits)
+    try:
+        out = decomp.decompress(raw, max_bytes + 1)
+        if len(out) > max_bytes or decomp.unconsumed_tail:
+            return out[:max_bytes]
+        rem = max_bytes - len(out)
+        if rem > 0:
+            out += decomp.flush(rem)
+        return out[:max_bytes]
+    except zlib.error:
+        return None
+
+
+def _maybe_decompress(raw: bytes, content_encoding: str, *, max_bytes: int = DEFAULT_MAX_WEB_BYTES) -> bytes:
+    limit = max(1, int(max_bytes))
     enc = (content_encoding or "").lower().strip()
     if "gzip" in enc or raw[:2] == b"\x1f\x8b":
-        try:
-            return gzip.decompress(raw)
-        except OSError:
-            return raw
+        res = _decompress_bounded(raw, 16 + zlib.MAX_WBITS, limit)
+        return res if res is not None else raw[:limit]
     if "deflate" in enc:
         for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
-            try:
-                return zlib.decompress(raw, wbits)
-            except zlib.error:
-                continue
-    return raw
+            res = _decompress_bounded(raw, wbits, limit)
+            if res is not None:
+                return res
+    return raw[:limit]
 
 
 def _fetch_via_transport(
@@ -544,7 +555,7 @@ def fetch_web_url(
         )
     if status_code == 304:
         return WebFetchResult(clean_url, final_url, 304, low_headers.get("content-type", ""), "utf-8", b"", "", low_headers, True, redirect_chain, pinned_ip)
-    raw = _maybe_decompress(raw, low_headers.get("content-encoding", ""))
+    raw = _maybe_decompress(raw, low_headers.get("content-encoding", ""), max_bytes=max_bytes)
     ct = low_headers.get("content-type", "text/html; charset=utf-8")
     text, charset = _decode_web_bytes(raw, ct)
     res = WebFetchResult(clean_url, final_url, status_code, ct, charset, raw, text, low_headers, False, redirect_chain, pinned_ip, tier_used="w0" if eff_tier == "w0" else "w1")

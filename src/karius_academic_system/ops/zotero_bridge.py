@@ -7,6 +7,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, Literal, Sequence
@@ -23,6 +24,8 @@ _YEAR_RE = re.compile(r"\b(1[5-9]\d{2}|20\d{2})\b")
 _ARXIV_RE = re.compile(r"(?:arXiv\s*[:/]\s*|arxiv\.org/(?:abs|pdf)/)(\d{4}\.\d{4,5}(?:v\d+)?)", re.I)
 _INVALID_FN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 _WIN_RESERVED = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))})
+_WIN_DRIVE_URI_RE = re.compile(r"^/([A-Za-z]:)(?:/|\\|$)")
+_WIN_DRIVE_NETLOC_RE = re.compile(r"^[A-Za-z]:$")
 _SQL_BATCH_SIZE = 400
 
 
@@ -49,30 +52,56 @@ def _try_connect_uri(uri: str) -> sqlite3.Connection:
         raise
 
 
+def _has_active_wal(src: Path) -> bool:
+    wal = src.parent / f"{src.name}-wal"
+    with contextlib.suppress(OSError):
+        return wal.is_file() and wal.stat().st_size > 0
+    return False
+
+
+def _create_zotero_snapshot(src: Path) -> tuple[Path, Path]:
+    tmp_dir = Path(tempfile.mkdtemp(prefix="kas_zotero_snap_"))
+    try:
+        snap_db = tmp_dir / src.name
+        shutil.copyfile(src, snap_db)
+        for suffix in ("-wal", "-shm"):
+            sidecar = src.parent / f"{src.name}{suffix}"
+            if sidecar.is_file():
+                with contextlib.suppress(OSError):
+                    shutil.copyfile(sidecar, tmp_dir / sidecar.name)
+        return tmp_dir, snap_db
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+
+
 @contextlib.contextmanager
 def _open_zotero_readonly(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open Zotero SQLite read-only, falling back to an atomic temp snapshot if locked."""
+    """Open Zotero SQLite read-only, snapshotting active WAL sidecars first so uncheckpointed frames are never skipped."""
     src = Path(db_path).expanduser().resolve()
     if not src.is_file():
         raise FileNotFoundError(f"Zotero database not found: {src}")
     conn: sqlite3.Connection | None = None
     tmp_dir: Path | None = None
     try:
-        try:
-            conn = _try_connect_uri(f"file:{src.as_posix()}?mode=ro&immutable=1")
-        except (sqlite3.Error, OSError):
-            tmp_dir = Path(tempfile.mkdtemp(prefix="kas_zotero_snap_"))
-            snap_db = tmp_dir / src.name
-            shutil.copyfile(src, snap_db)
-            for suffix in ("-wal", "-shm"):
-                sidecar = src.parent / f"{src.name}{suffix}"
-                if sidecar.is_file():
-                    with contextlib.suppress(OSError):
-                        shutil.copyfile(sidecar, tmp_dir / sidecar.name)
+        if _has_active_wal(src):
+            tmp_dir, snap_db = _create_zotero_snapshot(src)
             try:
                 conn = _try_connect_uri(f"file:{snap_db.as_posix()}?mode=ro")
-            except sqlite3.Error:
-                conn = _try_connect_uri(f"file:{snap_db.as_posix()}?mode=ro&immutable=1")
+            except (sqlite3.Error, OSError):
+                try:
+                    conn = _try_connect_uri(f"file:{src.as_posix()}?mode=ro")
+                except (sqlite3.Error, OSError):
+                    conn = _try_connect_uri(f"file:{snap_db.as_posix()}?mode=ro&immutable=1")
+        else:
+            try:
+                conn = _try_connect_uri(f"file:{src.as_posix()}?mode=ro&immutable=1")
+            except (sqlite3.Error, OSError):
+                tmp_dir, snap_db = _create_zotero_snapshot(src)
+                try:
+                    conn = _try_connect_uri(f"file:{snap_db.as_posix()}?mode=ro")
+                except (sqlite3.Error, OSError):
+                    conn = _try_connect_uri(f"file:{snap_db.as_posix()}?mode=ro&immutable=1")
         yield conn
     finally:
         if conn is not None:
@@ -92,23 +121,60 @@ def _sanitize_filename(raw_name: str, fallback_stem: str) -> str:
     return f"{stem[: max(16, 160 - len(suffix))]}{suffix}"
 
 
+def _resolve_contained_rel(base: Path, rel: str) -> Path | None:
+    if not rel:
+        return None
+    with contextlib.suppress(OSError, ValueError):
+        base_res = base.resolve()
+        cand = (base_res / rel).resolve()
+        cand.relative_to(base_res)
+        return cand
+    return None
+
+
+def _resolve_attachments_prefix(rel: str, zotero_dir: Path) -> Path | None:
+    cand = _resolve_contained_rel(zotero_dir, rel)
+    if cand is not None and cand.is_file():
+        return cand
+    alt = _resolve_contained_rel(zotero_dir / "attachments", rel)
+    return alt if (alt is not None and alt.is_file()) else cand
+
+
+def _resolve_file_uri(raw: str) -> Path | None:
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme.lower() != "file":
+        return None
+    netloc = urllib.parse.unquote(parsed.netloc or "")
+    path_part = urllib.parse.unquote(parsed.path or "")
+    if netloc and netloc.lower() != "localhost":
+        fs_path = f"{netloc}{path_part}" if _WIN_DRIVE_NETLOC_RE.match(netloc) else f"//{netloc}{path_part}"
+    else:
+        fs_path = path_part[1:] if _WIN_DRIVE_URI_RE.match(path_part) else path_part
+    if not fs_path:
+        return None
+    with contextlib.suppress(OSError):
+        cand = Path(fs_path)
+        return cand.resolve() if cand.is_absolute() else cand
+    return None
+
+
 def _resolve_attachment_path(raw_path: str, zotero_dir: Path, att_key: str) -> Path | None:
     raw = str(raw_path or "").strip()
     if not raw:
         return None
     if raw.startswith("storage:"):
-        rel = raw[len("storage:") :].lstrip("/\\")
-        if not rel or not att_key:
-            return None
-        with contextlib.suppress(OSError, ValueError):
-            base = (zotero_dir / "storage" / att_key).resolve()
-            cand = (base / rel).resolve()
-            cand.relative_to(base)
-            return cand
-        return None
+        base = _resolve_contained_rel(zotero_dir / "storage", att_key) if att_key else None
+        return _resolve_contained_rel(base, urllib.parse.unquote(raw[len("storage:") :]).lstrip("/\\")) if base is not None else None
+    if raw.startswith("attachments:"):
+        return _resolve_attachments_prefix(urllib.parse.unquote(raw[len("attachments:") :]).lstrip("/\\"), zotero_dir)
+    if raw.lower().startswith("file://"):
+        return _resolve_file_uri(raw)
     with contextlib.suppress(OSError):
         cand = Path(raw).expanduser()
-        return cand.resolve() if cand.is_absolute() else None
+        if cand.is_absolute() and cand.exists():
+            return cand.resolve()
+        cand_u = Path(urllib.parse.unquote(raw)).expanduser()
+        return cand_u.resolve() if cand_u.is_absolute() else None
     return None
 
 

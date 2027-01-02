@@ -1,9 +1,9 @@
 ---
 name: storage-suite-context
-description: Reference context for Karius Academic System (KAS v2.0.x) — 100% Pure-Python AI-Platform-First Knowledge Platform with 3 Core Pillars (Clean SQLite schema_v2 Vault Explorer & RO-Crate 1.1, Digitization/Lecture Audio/OMML v2 Formulas/Multilingual IR Translation + TM/Academic Visuals+, HippoRAG 2 Knowledge Network & MaxSim Reranker), 4 Read-Only MCP Apps Sidecars (ui://kas/*), Opt-In OAuth 2.1 + PKCE Team Gateway, Accumulated Experience Vault (HLC + Merkle-DAG + OWASP ASI06), Strict 7-Layer DAG (<= 600 LOC, CC <= 12), MCP 2026-07-28 (54 Core Tools), Digitizer SSOT v2.0.0 (IR 2.0.0, Apache-2.0), Plugin API v2.2 (9 hooks, 2 Official Plugins), 25 CLI commands, 1-Click Connectors, and Official Website (`website/`).
+description: Reference context for Karius Academic System (KAS v2.0.2) — 100% Pure-Python AI-Platform-First Knowledge Platform with 3 Core Pillars (Clean SQLite schema_v2 Vault Explorer & RO-Crate 1.1, Digitization/Lecture Audio/OMML v2 Formulas/Multilingual IR Translation + TM/Academic Visuals+, HippoRAG 2 Knowledge Network & MaxSim Reranker), 4 Read-Only MCP Apps Sidecars (ui://kas/*), Opt-In OAuth 2.1 + PKCE Team Gateway, Accumulated Experience Vault (HLC + Merkle-DAG + OWASP ASI06), Strict 7-Layer DAG (<= 600 LOC, CC <= 12), MCP 2026-07-28 (54 Core Tools), Digitizer SSOT v2.0.2 (IR 2.0.0, Apache-2.0), Plugin API v2.2 (9 hooks, 2 Official Plugins), 25 CLI commands, 1-Click Connectors, and Official Website (`website/`).
 ---
 
-# Karius Academic System (`KAS v2.0.x`) — AI-Platform-First Context
+# Karius Academic System (`KAS v2.0.2`) — AI-Platform-First Context
 
 - **Repository:** `kariusnocr/karius-academic-system` (`ADR-001`..`ADR-010`).
 - **Architecture (`docs/architecture/KAS_ARCHITECTURE.md`):** 100% Pure-Python 3.11+ AI-Agent platform on a strict 7-layer acyclic import DAG (`L0`..`L6`), `<= 600 LOC`/file ceiling, `CC <= 12`, `< 30 ms` cold import, frozen `VaultContext` DI (zero mutable `sc.*` globals), pulled directly into Antigravity, OpenAI Codex, Claude Code/Desktop, Cursor, Gemini CLI / Gems, ChatGPT, and Windsurf.
@@ -17,6 +17,6 @@ description: Reference context for Karius Academic System (KAS v2.0.x) — 100% 
   - `python_mcp_hub/connect.py` (`kas-connect`): 1-click atomic JSON/TOML installer (`install --platform all`), `config`, `status`, and `doctor --all-installed` for `antigravity`, `codex`, `codex-project`, `claude-code`, `claude-code-project`, `claude-desktop`, `cursor`, `gemini-cli`, `windsurf`, `all`.
   - `cli/` (`kas`, `kas-studio`, `kas-digitizer`): Thin dispatcher exposing 25 canonical commands.
   - `plugins/`: Exactly 2 official Plugin API `v2.2` (`9` hooks including `register_mcp_apps`) packages: `kas-plugin-cloud-backends` and `kas-plugin-publishers`.
-  - `digitizer_ssot/`: Apache-2.0 SSOT `v2.0.0` (Canonical IR `2.0.0`, 23 Advanced / 8 Compact skills, 100% stdlib compiler).
+  - `digitizer_ssot/`: Apache-2.0 SSOT `v2.0.2` (Canonical IR `2.0.0`, 23 Advanced / 8 Compact skills, 100% stdlib compiler).
   - `website/`: Static GitHub Pages bilingual VI/EN portal (auto-synced via `scripts/export_website_catalog.py`).
 - **Dual-Track License:** Root `LICENSE` (`Proprietary` for `src/`, `python_mcp_hub/`, `plugins/`, `scripts/`, `website/`) + `Apache-2.0` for `digitizer_ssot/` (`THIRD_PARTY_NOTICES.md` & CycloneDX 1.5 SBOM, zero AGPL/GPL).

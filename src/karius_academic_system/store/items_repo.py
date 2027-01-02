@@ -21,6 +21,10 @@ from karius_academic_system.store.fts import (
 from karius_academic_system.store.sqlite_core import SQLiteCore
 
 
+def _escape_like(val: str) -> str:
+    return str(val or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class ItemsRepo:
     """Repository for folders, items, O(1) delta sync, SQL GROUP BY stats, and documents/chunks."""
 
@@ -107,14 +111,14 @@ class ItemsRepo:
         """Export SQLite tables back into the canonical `storage_index` dict."""
         with self._lock:
             if branch:
-                prefix = branch.rstrip("/") + "/"
+                prefix_like = _escape_like(branch.rstrip("/")) + "/%"
                 f_rows = self._conn.execute(
-                    "SELECT path, id, depth FROM folders WHERE path = ? OR path LIKE ?", (branch, prefix + "%")
+                    "SELECT path, id, depth FROM folders WHERE path = ? OR path LIKE ? ESCAPE '\\'", (branch, prefix_like)
                 ).fetchall()
                 i_rows = self._conn.execute(
                     "SELECT id, parent_path, name, mime_type, size, modified_time, extra_json "
-                    "FROM items WHERE parent_path = ? OR parent_path LIKE ?",
-                    (branch, prefix + "%"),
+                    "FROM items WHERE parent_path = ? OR parent_path LIKE ? ESCAPE '\\'",
+                    (branch, prefix_like),
                 ).fetchall()
             else:
                 f_rows = self._conn.execute("SELECT path, id, depth FROM folders").fetchall()
@@ -205,10 +209,30 @@ class ItemsRepo:
                 raise
         return {"ok": True, "id": iid, "parent_path": clean_parent, "name": nm, "is_folder": is_folder}
 
+    @staticmethod
+    def _delete_doc_uid_dependents(cur: sqlite3.Cursor, doc_uids: Sequence[str], item_ids: Sequence[str]) -> None:
+        iph = ",".join("?" for _ in item_ids)
+        with contextlib.suppress(sqlite3.OperationalError):
+            cur.execute(f"DELETE FROM annotations WHERE item_id IN ({iph})", item_ids)
+        if not doc_uids:
+            return
+        dph = ",".join("?" for _ in doc_uids)
+        for sql, params in (
+            (f"DELETE FROM document_tags WHERE doc_uid IN ({dph})", doc_uids),
+            (f"DELETE FROM kg_triples WHERE doc_uid IN ({dph})", doc_uids),
+            (f"DELETE FROM knowledge_links WHERE (source_kind = 'doc' AND source_id IN ({dph})) OR (target_kind = 'doc' AND target_id IN ({dph}))", [*doc_uids, *doc_uids]),
+            (f"DELETE FROM annotations WHERE doc_uid IN ({dph})", doc_uids),
+            (f"DELETE FROM collection_items WHERE doc_uid IN ({dph})", doc_uids),
+            (f"DELETE FROM citations WHERE doc_uid IN ({dph})", doc_uids),
+        ):
+            with contextlib.suppress(sqlite3.OperationalError):
+                cur.execute(sql, params)
+
     def _delete_item_cascade(self, cur: sqlite3.Cursor, item_ids: Sequence[str]) -> None:
         for start in range(0, len(item_ids), 400):
             batch = list(item_ids[start : start + 400])
             ph = ",".join("?" for _ in batch)
+            doc_uids = [str(r[0]) for r in cur.execute(f"SELECT doc_uid FROM documents WHERE item_id IN ({ph})", batch).fetchall() if r[0]]
             cids = [(int(r[0]),) for r in cur.execute(f"SELECT chunk_id FROM doc_chunks WHERE item_id IN ({ph})", batch).fetchall()]
             if cids:
                 if self._core.has_sqlite_vec:
@@ -219,6 +243,7 @@ class ItemsRepo:
                 cur.execute(f"DELETE FROM chunks_fts WHERE item_id IN ({ph})", batch)
             cur.execute(f"DELETE FROM doc_chunks WHERE item_id IN ({ph})", batch)
             cur.execute(f"DELETE FROM documents WHERE item_id IN ({ph})", batch)
+            self._delete_doc_uid_dependents(cur, doc_uids, batch)
             cur.execute(f"DELETE FROM media_segments WHERE file_id IN ({ph})", batch)
             cur.execute(f"DELETE FROM document_tags WHERE file_id IN ({ph})", batch)
             cur.execute(f"DELETE FROM items_fts WHERE item_id IN ({ph})", batch)
@@ -257,10 +282,10 @@ class ItemsRepo:
 
                 del_folders = 0
                 for fp in dict.fromkeys(folder_paths):
-                    prefix = fp.rstrip("/") + "/"
-                    desc = cur.execute("SELECT id FROM items WHERE parent_path = ? OR parent_path LIKE ?", (fp, prefix + "%")).fetchall()
+                    prefix_like = _escape_like(fp.rstrip("/")) + "/%"
+                    desc = cur.execute("SELECT id FROM items WHERE parent_path = ? OR parent_path LIKE ? ESCAPE '\\'", (fp, prefix_like)).fetchall()
                     target_item_ids.extend(str(r[0]) for r in desc)
-                    del_folders += max(0, int(cur.execute("DELETE FROM folders WHERE path = ? OR path LIKE ?", (fp, prefix + "%")).rowcount or 0))
+                    del_folders += max(0, int(cur.execute("DELETE FROM folders WHERE path = ? OR path LIKE ? ESCAPE '\\'", (fp, prefix_like)).rowcount or 0))
 
                 unique_ids = list(dict.fromkeys(target_item_ids))
                 self._delete_item_cascade(cur, unique_ids)

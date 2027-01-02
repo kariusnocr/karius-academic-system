@@ -83,10 +83,21 @@ def _parse_yaml_val(raw: str) -> Any:
     return (float(val) if "." in val else int(val)) if _YAML_NUM_RE.match(val) else val
 
 
+def _is_yaml_seq_line(text: str) -> bool:
+    return text == "-" or text.startswith("- ")
+
+
+def _has_nested_yaml_value(lines: List[Tuple[int, str]], idx: int, parent_indent: int) -> bool:
+    return idx < len(lines) and (
+        lines[idx][0] > parent_indent
+        or (lines[idx][0] == parent_indent and _is_yaml_seq_line(lines[idx][1]))
+    )
+
+
 def _parse_yaml_seq(lines: List[Tuple[int, str]], idx: int, base_indent: int) -> Tuple[List[Any], int]:
     items: List[Any] = []
     n = len(lines)
-    while idx < n and lines[idx][0] >= base_indent and (lines[idx][1] == "-" or lines[idx][1].startswith("- ")):
+    while idx < n and lines[idx][0] >= base_indent and _is_yaml_seq_line(lines[idx][1]):
         indent, text = lines[idx]
         rest, idx = text[1:].strip(), idx + 1
         if not rest:
@@ -108,21 +119,20 @@ def _parse_yaml_seq(lines: List[Tuple[int, str]], idx: int, base_indent: int) ->
 def _parse_yaml_map(lines: List[Tuple[int, str]], idx: int, base_indent: int) -> Tuple[Dict[str, Any], int]:
     out: Dict[str, Any] = {}
     n = len(lines)
-    while idx < n and lines[idx][0] == base_indent and not (lines[idx][1] == "-" or lines[idx][1].startswith("- ")):
+    while idx < n and lines[idx][0] == base_indent and not _is_yaml_seq_line(lines[idx][1]):
         indent, text = lines[idx]
         kv = _split_yaml_kv(text)
         idx += 1
         if kv is not None:
             k, v_str = kv
-            out[k], idx = (_parse_yaml_val(v_str), idx) if v_str else (_parse_yaml_node(lines, idx, lines[idx][0]) if (idx < n and lines[idx][0] > indent) else (None, idx))
+            out[k], idx = (_parse_yaml_val(v_str), idx) if v_str else (_parse_yaml_node(lines, idx, lines[idx][0]) if _has_nested_yaml_value(lines, idx, indent) else (None, idx))
     return out, idx
 
 
 def _parse_yaml_node(lines: List[Tuple[int, str]], idx: int, base_indent: int) -> Tuple[Any, int]:
     if idx >= len(lines):
         return {}, idx
-    t = lines[idx][1]
-    return _parse_yaml_seq(lines, idx, base_indent) if (t == "-" or t.startswith("- ")) else _parse_yaml_map(lines, idx, base_indent)
+    return _parse_yaml_seq(lines, idx, base_indent) if _is_yaml_seq_line(lines[idx][1]) else _parse_yaml_map(lines, idx, base_indent)
 
 
 def _yaml_quote_scalar(val: Any) -> str:
@@ -167,10 +177,17 @@ def _dump_yaml_lines(obj: Any, indent: int = 0) -> List[str]:
 
 def _read_source_text(source: Union[Path, str]) -> str:
     if isinstance(source, Path):
-        return source.read_text(encoding="utf-8", errors="replace") if source.is_file() else ""
+        with contextlib.suppress(OSError):
+            if source.is_file():
+                return source.read_text(encoding="utf-8", errors="replace")
+        return ""
     raw_str = str(source or "")
-    p = Path(raw_str) if ("\n" not in raw_str and "\r" not in raw_str and raw_str.strip()) else None
-    return p.read_text(encoding="utf-8", errors="replace") if (p is not None and p.is_file()) else raw_str
+    if "\n" not in raw_str and "\r" not in raw_str and raw_str.strip():
+        p = Path(raw_str)
+        with contextlib.suppress(OSError):
+            if p.is_file():
+                return p.read_text(encoding="utf-8", errors="replace")
+    return raw_str
 
 
 # -- Obsidian `.base` (Obsidian Bases) Bidirectional Sync -------------------
@@ -335,34 +352,38 @@ def _merge_canvas_nodes(cur_nodes: List[Dict[str, Any]], incoming_nodes: Sequenc
 
 def _merge_canvas_edges(cur_nodes: Sequence[Dict[str, Any]], cur_edges: List[Dict[str, Any]], incoming_links: Sequence[Dict[str, Any]], id_map: Dict[str, str], taken_ids: Set[str]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     node_lookup = {str(n["id"]): n for n in cur_nodes if n.get("id")}
-    kas_pairs: Set[Tuple[str, str]] = set()
+    kas_keys: Set[Tuple[str, str, str]] = set()
     exported: List[Dict[str, Any]] = []
-    existing_pairs = {(str(e.get("fromNode") or ""), str(e.get("toNode") or "")) for e in cur_edges}
+    existing_keys: Set[Tuple[str, str, str]] = {
+        (str(e.get("fromNode") or ""), str(e.get("toNode") or ""), nfc(str(e.get("label") or "")).strip().lower())
+        for e in cur_edges
+    }
 
     for kl in incoming_links:
         src_k, dst_k = str(kl.get("fromNode") or kl.get("source") or "").strip(), str(kl.get("toNode") or kl.get("target") or "").strip()
         src, dst = id_map.get(src_k, src_k), id_map.get(dst_k, dst_k)
         if src not in node_lookup or dst not in node_lookup or src == dst:
             continue
-        kas_pairs.add((src, dst))
-        if (src, dst) not in existing_pairs:
-            lbl = str(kl.get("label") or kl.get("relation") or "").strip()
+        lbl = str(kl.get("label") or kl.get("relation") or "").strip()
+        edge_key = (src, dst, nfc(lbl).strip().lower())
+        kas_keys.add(edge_key)
+        if edge_key not in existing_keys:
             eobj: Dict[str, Any] = {"id": _canvas_hex_id(f"edge:{src}->{dst}:{lbl}", taken_ids), "fromNode": src, "toNode": dst, "toEnd": str(kl.get("toEnd") or "arrow")}
             if lbl:
                 eobj["label"] = nfc(lbl)
             if col := str(kl.get("color") or "").strip():
                 eobj["color"] = col
             cur_edges.append(eobj)
-            existing_pairs.add((src, dst))
+            existing_keys.add(edge_key)
             exported.append(eobj)
 
     imported = [
-        {"id": str(ce.get("id") or ""), "fromNode": pair[0], "toNode": pair[1],
-         "from_ref": str(node_lookup[pair[0]].get("file") or node_lookup[pair[0]].get("text") or node_lookup[pair[0]].get("label") or pair[0]),
-         "to_ref": str(node_lookup[pair[1]].get("file") or node_lookup[pair[1]].get("text") or node_lookup[pair[1]].get("label") or pair[1]),
+        {"id": str(ce.get("id") or ""), "fromNode": key[0], "toNode": key[1],
+         "from_ref": str(node_lookup[key[0]].get("file") or node_lookup[key[0]].get("text") or node_lookup[key[0]].get("label") or key[0]),
+         "to_ref": str(node_lookup[key[1]].get("file") or node_lookup[key[1]].get("text") or node_lookup[key[1]].get("label") or key[1]),
          "label": str(ce.get("label") or ""), "relation": str(ce.get("label") or "related"), "color": ce.get("color")}
         for ce in cur_edges
-        if (pair := (str(ce.get("fromNode") or ""), str(ce.get("toNode") or "")))[0] in node_lookup and pair[1] in node_lookup and pair not in kas_pairs
+        if (key := (str(ce.get("fromNode") or ""), str(ce.get("toNode") or ""), nfc(str(ce.get("label") or "")).strip().lower()))[0] in node_lookup and key[1] in node_lookup and key not in kas_keys
     ]
     return imported, exported
 

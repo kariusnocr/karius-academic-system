@@ -206,7 +206,11 @@ def _detect_zip_magic(path: Path) -> str:
             for marker, fmt in (("word/document.xml", "docx"), ("ppt/presentation.xml", "pptx"), ("xl/workbook.xml", "xlsx"), ("META-INF/container.xml", "epub")):
                 if marker in names:
                     return fmt
-            if ("mimetype" in names and "epub" in zf.read("mimetype").decode("ascii", errors="ignore")) or any(n.lower().endswith(".opf") for n in names):
+            if "mimetype" in names:
+                with zf.open("mimetype", "r") as fh:
+                    if "epub" in fh.read(256).decode("ascii", errors="ignore"):
+                        return "epub"
+            if any(n.lower().endswith(".opf") for n in names):
                 return "epub"
     except Exception:
         pass
@@ -385,7 +389,7 @@ def read_image_file(path: Path, enable_ocr: bool = False) -> Dict[str, Any]:
 
     if enable_ocr and shutil.which("tesseract"):
         try:
-            proc = subprocess.run(["tesseract", str(path), "stdout", "-l", "vie+eng"], capture_output=True, text=True, timeout=35)
+            proc = subprocess.run(["tesseract", str(Path(path).resolve()), "stdout", "-l", "vie+eng"], capture_output=True, text=True, timeout=35)
             if proc.returncode == 0 and (norm_o := _normalize_extracted_text(proc.stdout or "")):
                 text = norm_o
                 flags.append("da_ocr")
@@ -415,7 +419,7 @@ def _probe_ffprobe_media(path: Path) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     if not shutil.which("ffprobe"):
         return meta, extra
     try:
-        proc = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(path)], capture_output=True, text=True, timeout=30)
+        proc = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(Path(path).resolve())], capture_output=True, text=True, timeout=30)
         if proc.returncode != 0 or not proc.stdout.strip():
             return meta, extra
         info = json.loads(proc.stdout)
@@ -466,15 +470,17 @@ def extract_zip_entries(path: Path, *, max_entries: int = 500, deep_test: bool =
         if deep_test and not encrypted and zf.testzip() is not None:
             corrupted = True
         if inner_path and inner_path in zf.namelist():
-            inner_content, inner_encoding = decode_bytes_smart(zf.read(inner_path)[:max_inner_bytes])
+            with zf.open(inner_path, "r") as fh:
+                inner_content, inner_encoding = decode_bytes_smart(fh.read(max_inner_bytes))
     return {"entries": entries, "file_names": file_names, "uncompressed_bytes": uncompressed, "encrypted": encrypted, "corrupted": corrupted, "inner_path": inner_path, "inner_content": inner_content, "inner_encoding": inner_encoding}
 
 
 def _read_7z_entries(path: Path, deep_test: bool) -> Tuple[List[str], int, bool, bool]:
     entries: List[str] = []
     uncompressed, encrypted, corrupted = 0, False, False
+    resolved_str = str(Path(path).resolve())
     try:
-        proc = subprocess.run(["7z", "l", "-slt", str(path)], capture_output=True, text=True, timeout=45)
+        proc = subprocess.run(["7z", "l", "-slt", "--", resolved_str], capture_output=True, text=True, timeout=45)
         if proc.returncode != 0:
             return [], 0, False, True
         curr_p, is_dir = "", False
@@ -486,11 +492,11 @@ def _read_7z_entries(path: Path, deep_test: bool) -> Tuple[List[str], int, bool,
             elif ln.startswith("Size = ") and not is_dir:
                 if (val := ln[7:].strip()).isdigit():
                     uncompressed += int(val)
-                if curr_p and curr_p != str(path):
+                if curr_p and curr_p not in {resolved_str, str(path)}:
                     entries.append(curr_p)
             elif ln.startswith("Encrypted = +"):
                 encrypted = True
-        if deep_test and not encrypted and subprocess.run(["7z", "t", str(path)], capture_output=True, text=True, timeout=60).returncode != 0:
+        if deep_test and not encrypted and subprocess.run(["7z", "t", "--", resolved_str], capture_output=True, text=True, timeout=60).returncode != 0:
             corrupted = True
     except Exception:
         corrupted = True

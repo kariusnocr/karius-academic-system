@@ -4,6 +4,30 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ---
 
+## [2.0.2] - 2027-01-02 (Round-2 Deep-Audit Hardening Patch — 36 Fixes: 8 CRITICAL, 14 HIGH, 10 MEDIUM, 4 LOW)
+
+### Wave 1A — Security, MCP `2026-07-28`, CSP Level 3, Anti-DoS, Workflows & Expanded AST Gate
+- **10-Language IPI Detection & HTTP Auto-Downgrade (`C1`, `M1`, `M2`):** Hoàn thiện quét Indirect Prompt Injection trên đủ 8 ngôn ngữ ngoài Việt–Anh (`zh`, `ja`, `ko`, `ru`, `ar`, `fr`, `de`, `es`), lọc ký tự vô hình `U+2060..U+2069` trước khi khớp mẫu, tự động hạ cấp phiên HTTP sang `read_only`, bảo vệ phiên đã thiết lập và phiên bị hạ cấp trước tấn công tràn phiên (session-flood eviction), đồng thời áp sàng lọc + bọc `<untrusted_vault_data>` cho `kas://experience/context` và `kas://active/mcp-audit` khi phát hiện tiêm nhiễm.
+- **MCP Tool Boundary, `VaultRootJail` & `rclone` Guard (`C2`, `C3`, `M5`):** Tự động lọc bỏ mọi tham số nội bộ có tiền tố gạch dưới (`_transport`, `_browser_runner`) tại ranh giới MCP, chặn `allow_private_hosts=True` dưới chính sách `read_only`/`scoped_write`, không ghi SQLite `web_cache` dưới chế độ `read_only`, cắt ngân sách token trước khi bọc `<untrusted_vault_data>` để luôn giữ nguyên thẻ đóng, đưa `kas_publishers_verify` vào `VaultRootJail`, chặn giả mạo đường dẫn cục bộ / traversal / đầu gạch nối (`-`) trên `rclone:` URI và chuẩn hóa đường dẫn tuyệt đối.
+- **MCP Apps CSP Level 3 & Anti-DoS Framing (`C4`, `C5`):** Gia cố `audit_mcp_app_html()` kiểm soát chặt các chỉ thị CSP Level 3 (`script-src-attr`, `script-src-elem`, `worker-src`, `child-src`, `frame-src`, `object-src`), chặn thẻ tự đóng `<script />` và các lược đồ `data:` nguy hiểm (`image/svg+xml`, `application/xhtml+xml`, `text/javascript`, `application/xml`); khóa giới hạn chống bom giải nén gzip/deflate (`max_bytes`) và chống `Content-Length` âm/quá cỡ trên luồng MCP `stdio`.
+- **GitHub Workflows Hardening, LOC Split & Expanded Gate (`C7`, `C8`):** Loại bỏ hoàn toàn nội suy `${{ }}` bên trong khối `run:` và ép kiểm định regex SemVer tag trên `.github/workflows/{release-ai-hub,publish-pypi}.yml`; tách nhỏ các mô-đun vượt trần `<= 600 LOC` trên `plugins/` và `scripts/`, mở rộng `scripts/verify_security_gate.py` kiểm soát trần LOC/biến `sc.*`/cô lập 100% stdlib của `digitizer_ssot/`, và hỗ trợ song song IR `2.0.0` / `2.2.0` trên `scripts/kas_digitizer_worker.py`.
+
+### Wave 1B — SQLite Data Integrity, HippoRAG 2 / MaxSim, Unified Readers, OMML v2 & Document Builders
+- **SQLite `schema_v2`, Snapshot/Undo & Repo Integrity:** Gia cố `_sqlite_ops.py`, `items_repo.py`, `search_repo.py`, `kg_triples_repo.py` và `schema_v2.py` bảo đảm nhất quán sao lưu/khôi phục nguyên tử, hoàn tác `file_edit`/`file_create`, dọn sạch chỉ mục FTS5/vector và toàn vẹn bảng bộ ba tri thức.
+- **HippoRAG 2, MaxSim Reranker, KG & Zotero 7 Bridge:** Tinh chỉnh chuẩn hóa bộ lọc phạm vi `resolve_filter_scope` (`tags`/`exclude_tags`/`lang`/`collection_id`), độ chính xác truy hồi/tái xếp hạng `ai/rag/{chunker,embedder,fusion,reranker}.py`, thuật toán đồ thị `ops/kg/*` và độ ổn định cầu nối Zotero 7 EAV (`ops/zotero_bridge.py`).
+- **Readers, OMML v2 & Document Builders Hardening:** Bổ sung lọc ký tự điều khiển XML bất hợp lệ (`_ILLEGAL_XML_RE`) xuyên suốt bộ chuyển đổi `formula_omml.py`, bộ đọc `media/readers/{pdf,ooxml,ebooks,text}.py` và toàn bộ trình xuất bản (`docx`, `xlsx`, `odt`, `epub`, `pptx`, `pdf`, `pdf_a`, `bib`), vô hiệu hóa thoát khối `\end{verbatim}`/`\end{lstlisting}` và xử lý môi trường toán học trên `latex_builder.py`, cùng gia cố bộ dịch IR và `preflight.py`.
+
+### Wave 1C — CLI Catalog Parity, RQI Evaluator, SSOT Bootstrap Contract & Website Resilience
+- **CLI Catalog & Parser Parity (`C8`, `H14`):** Tách `scripts/export_website_catalog.py` + `scripts/_website_catalog_data.py` (`<= 480 LOC`/tệp) và đối chiếu 100% lệnh, lệnh con, bí danh và ví dụ chạy thực trong `website/data/cli-commands.json` khớp chính xác với bộ phân tích `argparse` thực (`file`, `so-hoa`, `dat-ten`, `rules`, `plugins`, `danh-muc`, `mcp`, `version`).
+- **RQI Evaluator & SSOT Contract (`M6`, `M7`):** Sửa trần hồi quy nạp lạnh (`cold_cap = 18.0 ms` cho baseline dưới 1 ms, chặn cứng `< 25.0 ms`) và không chấm tối đa điểm hiệu năng khi `rag_10k_numpy_p95_ms <= 0` trong `scripts/evaluate_release.py`; xác minh hợp đồng `schema_version = "1.0.0"` và `CANONICAL_IR_VERSION = "2.0.0"` của `digitizer_ssot/subprograms_core/kas_project_bootstrap.py`.
+- **Website Asset Resolution & Accessibility (`M8`, `M9`, `L2`, `L3`):** Bổ sung khớp tài nguyên bất biến phiên bản `resolveReleaseAsset` + `data-asset-kind` trên `website/download.html` và `website/js/releases.js`, đồng nhất điểm ngắt điều hướng `820px` + lớp phủ `.nav-backdrop` trên `website/js/nav.js` & `website/css/style.css`, bảo toàn tiêu điểm bàn phím (`roving tabIndex`) trên `website/js/mcp-config.js`, và chuẩn hóa tiêu đề phiên bản toàn bộ `website/js/*.js`.
+
+### Wave 2 — Version Parity (`v2.0.2`), SSOT `v2.0.2` (`IR 2.0.0`) & Gate Verification
+- Đồng bộ phiên bản **`2.0.2`** xuyên suốt lõi Core, 2 plugin chính thức (`kas-plugin-cloud-backends`, `kas-plugin-publishers`), `digitizer_ssot/` (giữ nguyên **Canonical IR `2.0.0`** không đổi), Website, SBOM CycloneDX 1.5 và GitHub Workflows (đối chiếu `--baseline benchmarks/baselines/v2.0.1.json`).
+- Xác minh toàn bộ bộ kiểm định `kas_dist_compiler.py --verify`, `validate_package.py`, `export_website_catalog.py --check`, `generate_sbom.py --verify-only`, `node --check` 100% tệp JS, 100% đối xứng từ điển VI/EN và hợp lệ JSON.
+
+---
+
 ## [2.0.1] - 2027-01-01 (Deep-Audit Hardening Patch — 47 Fixes: 9 CRITICAL, 17 HIGH, 16 MEDIUM, 5 LOW)
 
 ### Wave 1A — Security, MCP `2026-07-28`, OAuth 2.1, SSRF, Merkle & RO-Crate Hardening

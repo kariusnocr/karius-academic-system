@@ -26,7 +26,7 @@ _LATEX_SYMBOLS: Dict[str, str] = {
     "equiv": "≡", "sim": "∼", "simeq": "≃", "cong": "≅", "propto": "∝", "ll": "≪", "gg": "≫",
     "subset": "⊂", "subseteq": "⊆", "supset": "⊃", "supseteq": "⊇", "in": "∈", "notin": "∉",
     "ni": "∋", "cup": "∪", "cap": "∩", "emptyset": "∅", "varnothing": "∅",
-    "forall": "∀", "exists": "∃", "neg": "¬", "lnot": "¬", "wedge": "∧", "vee": "∨",
+    "forall": "∀", "exists": "∃", "neg": "¬", "lnot": "¬", "land": "∧", "lor": "∨", "wedge": "∧", "vee": "∨",
     "to": "→", "rightarrow": "→", "leftarrow": "←", "leftrightarrow": "↔", "mapsto": "↦",
     "implies": "⇒", "iff": "⇔", "Rightarrow": "⇒", "Leftarrow": "⇐", "Leftrightarrow": "⇔",
     "rightleftharpoons": "⇌", "infty": "∞", "partial": "∂", "nabla": "∇", "hbar": "ℏ",
@@ -56,6 +56,7 @@ _MATRIX_DELIMS: Dict[str, Tuple[str, str]] = {
     "Bmatrix": ("{", "}"), "Vmatrix": ("‖", "‖"),
 }
 _LABEL_RE = re.compile(r"\\label\{([^}]+)\}")
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]+")
 _CHEM_RE = re.compile(
     r"(<=>|<->|->|<-|\s+|[+()\[\]]|(?<![A-Za-z0-9)\]])\d+|\^\{[^}]+\}|\^\d*[+-]"
     r"|\^[0-9a-zA-Z+-]+|_\{[^}]+\}|_\d+|[A-Z][a-z]?|\d+)"
@@ -230,18 +231,19 @@ def _parse_structured_command(cmd: str, src: str, i: int) -> Optional[Tuple[Opti
     return (None, i) if cmd in _LAYOUT_MODIFIER_CMDS else None
 
 
-def _parse_lr_delim(src: str, i: int) -> Tuple[Optional[AstNode], int]:
+def _parse_lr_delim(cmd: str, src: str, i: int) -> Tuple[Optional[AstNode], int]:
     n, i = len(src), _skip_ws(src, i)
     if i >= n:
         return None, i
+    tag = "left_delim" if cmd == "left" else "right_delim"
     if src[i] == "\\" and i + 1 < n:
         if src[i + 1].isalpha():
             j = i + 1
             while j < n and src[j].isalpha():
                 j += 1
-            return ("op", _LATEX_SYMBOLS.get(src[i + 1 : j], src[i + 1 : j])), j
-        return ("op", src[i + 1]), i + 2
-    return ("op", "" if src[i] == "." else src[i]), i + 1
+            return (tag, _LATEX_SYMBOLS.get(src[i + 1 : j], src[i + 1 : j])), j
+        return (tag, src[i + 1]), i + 2
+    return (tag, "" if src[i] == "." else src[i]), i + 1
 
 
 def _parse_command(src: str, pos: int) -> Tuple[Optional[AstNode], int]:
@@ -266,7 +268,7 @@ def _parse_command(src: str, pos: int) -> Tuple[Optional[AstNode], int]:
     if cmd == "begin":
         return _parse_begin_env(src, i)
     if cmd in {"left", "right"}:
-        return _parse_lr_delim(src, i)
+        return _parse_lr_delim(cmd, src, i)
     mapped = _LATEX_SYMBOLS.get(cmd)
     return (("ident" if mapped.isalpha() else "op", mapped) if mapped is not None else ("ident", cmd)), i
 
@@ -318,6 +320,40 @@ def _skip_script_modifiers(src: str, pos: int) -> int:
             return pos
 
 
+def _fold_delims(nodes: List[AstNode]) -> List[AstNode]:
+    """Fold matched `\\left D1 ... \\right D2` pairs into `<m:d>` delimiter nodes."""
+    stack: List[Tuple[str, List[AstNode]]] = []
+    cur: List[AstNode] = []
+    for node in nodes:
+        if node[0] == "left_delim":
+            stack.append((node[1], cur))
+            cur = []
+            continue
+        is_right = node[0] == "right_delim"
+        is_right_script = node[0] == "script" and isinstance(node[1], tuple) and node[1][0] == "right_delim"
+        if (is_right or is_right_script) and stack:
+            beg, prev = stack.pop()
+            end_sym = node[1] if is_right else node[1][1]
+            delim_node: AstNode = ("braket", beg, end_sym, [cur], "")
+            prev.append(delim_node if is_right else ("script", delim_node, node[2], node[3]))
+            cur = prev
+        elif is_right:
+            if node[1]:
+                cur.append(("op", node[1]))
+        elif is_right_script:
+            base: AstNode = ("op", node[1][1]) if node[1][1] else ("group", [])
+            cur.append(("script", base, node[2], node[3]))
+        else:
+            cur.append(node)
+    while stack:
+        beg, prev = stack.pop()
+        if beg:
+            prev.append(("op", beg))
+        prev.extend(cur)
+        cur = prev
+    return cur
+
+
 def _parse_latex_ast(src: str) -> List[AstNode]:
     nodes: List[AstNode] = []
     pos, n = 0, len(src)
@@ -338,7 +374,7 @@ def _parse_latex_ast(src: str) -> List[AstNode]:
             nodes.append(("script", atom, sub, sup))
         else:
             nodes.append(atom)
-    return _fold_prescripts(nodes)
+    return _fold_delims(_fold_prescripts(nodes))
 
 
 def _chem_to_ast(expr: str) -> List[AstNode]:
@@ -370,8 +406,9 @@ def _chem_to_ast(expr: str) -> List[AstNode]:
 
 
 def _omml_run(text: str) -> str:
-    sp = ' xml:space="preserve"' if (text.startswith(" ") or text.endswith(" ")) else ""
-    return f"<m:r><m:t{sp}>{html.escape(text)}</m:t></m:r>" if text else ""
+    cleaned = _ILLEGAL_XML_RE.sub("", text or "")
+    sp = ' xml:space="preserve"' if (cleaned.startswith(" ") or cleaned.endswith(" ")) else ""
+    return f"<m:r><m:t{sp}>{html.escape(cleaned)}</m:t></m:r>" if cleaned else ""
 
 
 def _omml_script(base: str, sub_n: Any, sup_n: Any) -> str:

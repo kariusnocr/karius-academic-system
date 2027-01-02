@@ -24,7 +24,7 @@ _TIMESTAMP_RANGE_RE = re.compile(
     r"\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(?:[-–—~→]|to)\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?"
 )
 _SCENE_LINE_RE = re.compile(r"^\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]")
-_FORMULA_TOKEN_RE = re.compile(r"<<KAS_FORMULA_\d{4}>>")
+_FORMULA_TOKEN_RE = re.compile(r"<<KAS_FORMULA_\d{4,}>>")
 
 
 def compute_chunk_sha256(name: str, heading: str, text_content: str) -> str:

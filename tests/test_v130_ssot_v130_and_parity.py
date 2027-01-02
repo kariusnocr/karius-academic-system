@@ -178,4 +178,4 @@ def test_kas_v130_version_parity_across_core_plugins_website_and_workflows() -> 
 
     rel_wf = (REPO_ROOT / ".github" / "workflows" / "release-ai-hub.yml").read_text(encoding="utf-8")
     assert f"v{expected}" in rel_wf
-    assert "benchmarks/baselines/v2.0.0.json" in rel_wf
+    assert "benchmarks/baselines/v2.0.1.json" in rel_wf

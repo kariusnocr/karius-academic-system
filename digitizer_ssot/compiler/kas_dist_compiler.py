@@ -29,7 +29,7 @@ import xml.sax.saxutils as saxutils
 import zipfile
 from typing import Any, Dict, List, Sequence
 
-SSOT_VERSION = "2.0.1"
+SSOT_VERSION = "2.0.2"
 CANONICAL_IR_VERSION = "2.0.0"
 SSOT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = SSOT_ROOT.parent

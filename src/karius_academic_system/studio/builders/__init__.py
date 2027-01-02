@@ -6,6 +6,16 @@ import importlib
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+from karius_academic_system.studio.builders.data_biblio_builder import (
+    build_bibtex,
+    build_csl_json,
+    build_csv,
+    build_pdf_a,
+    build_ris,
+    build_svg,
+    build_tsv,
+    build_xlsx,
+)
 from karius_academic_system.studio.builders.docx_builder import DOCX_THEMES, build_docx, verify_docx
 from karius_academic_system.studio.builders.markup_builder import build_html, build_markdown, build_subtitles
 from karius_academic_system.studio.builders.pdf_builder import build_pdf, build_searchable_pdf, verify_pdf
@@ -14,19 +24,45 @@ from karius_academic_system.studio.core.ir import CanonicalDocument
 
 _PUBLISHERS_INSTALL_HINT = "pip install -e plugins/kas-plugin-publishers"
 
-CORE_EXPORT_FORMATS = ("docx", "pdf", "md", "html", "srt", "vtt", "json", "second_brain")
+CORE_EXPORT_FORMATS = (
+    "docx",
+    "pdf",
+    "pdf_a",
+    "md",
+    "html",
+    "srt",
+    "vtt",
+    "xlsx",
+    "csv",
+    "tsv",
+    "bib",
+    "ris",
+    "csl_json",
+    "svg",
+    "json",
+    "second_brain",
+)
 EXTENDED_EXPORT_FORMATS = ("pptx", "epub", "tex", "odt")
 SUPPORTED_EXPORT_FORMATS = (
     "docx",
     "pdf",
+    "pdf_a",
     "pptx",
     "epub",
     "tex",
+    "latex",
     "odt",
     "md",
     "html",
     "srt",
     "vtt",
+    "xlsx",
+    "csv",
+    "tsv",
+    "bib",
+    "ris",
+    "csl_json",
+    "svg",
     "json",
     "second_brain",
 )
@@ -148,6 +184,49 @@ def _export_plugin_document(
     return None
 
 
+def _resolve_auto_format(out: Path) -> str:
+    low_name = out.name.lower()
+    if low_name.endswith(".csl.json"):
+        return "csl_json"
+    if low_name.endswith(".pdfa.pdf"):
+        return "pdf_a"
+    ext = out.suffix.lower().lstrip(".")
+    alias_map = {"markdown": "md", "latex": "tex", "bibtex": "bib", "csljson": "csl_json", "pdfa": "pdf_a"}
+    return alias_map.get(ext, ext or "docx")
+
+
+def _export_data_biblio_document(
+    doc: CanonicalDocument, out: Path, target_fmt: str, options: Dict[str, Any]
+) -> Optional[Path]:
+    if target_fmt == "xlsx":
+        return build_xlsx(doc, out)
+    if target_fmt == "csv":
+        return build_csv(doc, out, escape_formulas=bool(options.get("escape_formulas", True)))
+    if target_fmt == "tsv":
+        return build_tsv(doc, out, escape_formulas=bool(options.get("escape_formulas", True)))
+    if target_fmt in {"bib", "bibtex"}:
+        return build_bibtex(doc, out, citations=options.get("citations"))
+    if target_fmt == "ris":
+        return build_ris(doc, out, citations=options.get("citations"))
+    if target_fmt in {"csl_json", "csljson"}:
+        return build_csl_json(doc, out, citations=options.get("citations"))
+    if target_fmt in {"pdf_a", "pdfa"}:
+        return build_pdf_a(
+            doc,
+            out,
+            conformance=str(options.get("conformance", "2b")),
+            include_cover=bool(options.get("include_cover", True)),
+            include_toc=bool(options.get("include_toc", True)),
+            header_text=str(options.get("header_text", "")),
+            footer_text=str(options.get("footer_text", "")),
+            watermark=str(options.get("watermark", "")),
+            citations=options.get("citations"),
+        )
+    if target_fmt == "svg":
+        return build_svg(doc, out)
+    return None
+
+
 def export_document(
     doc: CanonicalDocument,
     output_path: Path,
@@ -155,15 +234,16 @@ def export_document(
     fmt: str = "auto",
     **options: Any,
 ) -> Path:
-    """Xuất `CanonicalDocument` sang định dạng đích (lõi: `docx`, `pdf`, `md`, `html`, `srt`, `vtt`, `json`, `second_brain`; plugin: `pptx`, `epub`, `tex`, `odt`)."""
+    """Xuất `CanonicalDocument` sang định dạng đích (lõi + dữ liệu/trích dẫn + plugin)."""
     out = Path(output_path)
     target_fmt = fmt.lower().lstrip(".")
     if target_fmt == "auto":
-        ext = out.suffix.lower().lstrip(".")
-        target_fmt = "md" if ext == "markdown" else ("tex" if ext == "latex" else (ext or "docx"))
+        target_fmt = _resolve_auto_format(out)
 
     if (plugin_out := _export_plugin_document(doc, out, target_fmt, options)) is not None:
         return plugin_out
+    if (data_out := _export_data_biblio_document(doc, out, target_fmt, options)) is not None:
+        return data_out
     if target_fmt == "docx":
         return build_docx(
             doc,
@@ -224,6 +304,9 @@ __all__ = [
     "LATEX_TEMPLATES",
     "PPTX_THEMES",
     "SUPPORTED_EXPORT_FORMATS",
+    "build_bibtex",
+    "build_csl_json",
+    "build_csv",
     "build_docx",
     "build_epub",
     "build_html",
@@ -231,9 +314,14 @@ __all__ = [
     "build_markdown",
     "build_odt",
     "build_pdf",
+    "build_pdf_a",
     "build_pptx",
+    "build_ris",
     "build_searchable_pdf",
     "build_subtitles",
+    "build_svg",
+    "build_tsv",
+    "build_xlsx",
     "export_document",
     "export_to_second_brain",
     "get_optional_publisher_verifier",

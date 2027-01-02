@@ -1,5 +1,9 @@
 # Changelog — KAS Digitizer Studio Advanced (`digitizer_ssot`)
 
+## 2.0.2 (Canonical IR 2.0.0)
+- Hardened SSOT Round-2 patch release `v2.0.2` while keeping Canonical IR `2.0.0` (`digitizer-ir-v2.0.schema.json`) unchanged and 100% backward compatible.
+- Verified `kas_project_bootstrap.py` v1.0.0 manifest/evolution-packet schema parity, dual IR `2.0.0`/`2.2.0` worker support, expanded Apache-2.0 stdlib isolation gate, and KAS `v2.0.2` Round-2 deep-audit security, data/RAG, builder, CLI, and website fixes.
+
 ## 2.0.1 (Canonical IR 2.0.0)
 - Hardened SSOT patch release `v2.0.1` while keeping Canonical IR `2.0.0` (`digitizer-ir-v2.0.schema.json`) unchanged and 100% backward compatible.
 - Synchronized deterministic 4-channel compiler (`kas_dist_compiler.py --build --verify`), Ruff-clean `validate_package.py`, and KAS `v2.0.1` deep-audit security, data-integrity, RAG, OMML, CLI, and packaging fixes.

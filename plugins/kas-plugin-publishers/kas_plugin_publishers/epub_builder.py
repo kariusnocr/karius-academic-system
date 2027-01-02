@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import mimetypes
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import UTC, datetime
@@ -96,8 +97,11 @@ figcaption { font-size: 0.86em; color: #475569; font-style: italic; margin-top: 
 """
 
 
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]+")
+
+
 def _esc(val: str) -> str:
-    return html.escape(val or "", quote=True)
+    return html.escape(_ILLEGAL_XML_RE.sub("", str(val or "")), quote=True)
 
 
 def _runs_to_xhtml(runs: Sequence[InlineRun], fallback_text: str) -> str:

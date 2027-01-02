@@ -92,6 +92,8 @@ _CONTENT_RETURNING_MCP_TOOLS = frozenset({
     "kas_studio_ocr", "kas_studio_htr", "kas_studio_transcribe", "kas_studio_translate",
 })
 _TEMPLATE_URI_RE = re.compile(r"^kas://vault/(?P<slug>[^/]+)/(?P<kind>file|content|annotations|note)/(?P<doc_uid>.+)$")
+MAX_STDIO_FRAME_BYTES = 8 * 1024 * 1024
+MAX_STDIO_LINE_BYTES = 65536
 
 
 def _jdump(obj: Any) -> str:
@@ -163,33 +165,31 @@ def _read_template_resource(uri: str, slug: str, kind: str, doc_uid: str) -> Dic
     return {"contents": [{"uri": uri, "mimeType": mime, "text": fenced_text, "security": sec_meta}]}
 
 
+def _screen_json_resource(uri: str, rendered: str, *, extra_sec: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    ipi = scan_untrusted_content_ipi(rendered)
+    base_sec = dict(extra_sec or {})
+    if ipi.get("ipi_suspected"):
+        fenced, fsec = fence_untrusted_content(rendered, source=uri)
+        return {"contents": [{"uri": uri, "mimeType": "application/json", "text": fenced, "security": {**base_sec, **fsec, "fenced": True, "ipi_suspected": True}}]}
+    return {"contents": [{"uri": uri, "mimeType": "application/json", "text": rendered, "security": {**base_sec, "fenced": False, "ipi_suspected": False}}]}
+
+
 def _read_experience_context_resource(uri: str) -> Dict[str, Any]:
     from karius_academic_system.ops.experience_store import ExperienceStore
 
-    parsed = urllib.parse.urlparse(uri)
-    qs = urllib.parse.parse_qs(parsed.query)
+    qs = urllib.parse.parse_qs(urllib.parse.urlparse(uri).query)
     topic = (qs.get("topic") or [""])[0]
     try:
         raw_limit = int((qs.get("limit") or ["5"])[0])
     except (TypeError, ValueError):
         raw_limit = 5
-    limit = max(1, min(20, raw_limit))
-    payload = ExperienceStore().query_experience_context(topic, limit=limit)
+    payload = ExperienceStore().query_experience_context(topic, limit=max(1, min(20, raw_limit)))
     rendered = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-    return {
-        "contents": [{
-            "uri": uri,
-            "mimeType": "application/json",
-            "text": rendered,
-            "security": {
-                "fenced": False,
-                "zero_leak": True,
-                "owasp_asi06_filtered": True,
-                "quarantined_blocked": int(payload.get("quarantined_blocked", 0)),
-                "ipi_suspected": False,
-            },
-        }]
-    }
+    return _screen_json_resource(
+        uri,
+        rendered,
+        extra_sec={"zero_leak": True, "owasp_asi06_filtered": True, "quarantined_blocked": int(payload.get("quarantined_blocked", 0))},
+    )
 
 
 def _read_mcp_resource(uri: str) -> Dict[str, Any]:
@@ -200,7 +200,7 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
         rules, source = get_active_naming_rules()
         return {"contents": [{"uri": uri, "mimeType": "application/json", "text": _jdump({"source": source, "rules": rules.to_dict()})}]}
     if uri == "kas://active/mcp-audit":
-        return {"contents": [{"uri": uri, "mimeType": "application/json", "text": _jdump({"security": get_mcp_security_status(), "recent_audit": list_mcp_audit_log(limit=25)})}]}
+        return _screen_json_resource(uri, _jdump({"security": get_mcp_security_status(), "recent_audit": list_mcp_audit_log(limit=25)}))
     if uri == "kas://experience/lessons":
         from karius_academic_system.ops.experience_store import ExperienceStore
 
@@ -219,14 +219,15 @@ def _read_mcp_resource(uri: str) -> Dict[str, Any]:
 
 def _mcp_prompts() -> List[Dict[str, Any]]:
     _a = lambda n, d, req=False: {"name": n, "description": d, "required": req}  # noqa: E731
-    return [
-        {"name": "kas_audit_advisor", "description": "Kiểm toán toàn kho và đề xuất chuẩn hóa tên (`vault_hygiene_swarm`).", "arguments": [_a("branch", "Nhánh thư mục"), _a("workflow_mode", "single_agent | vault_hygiene_swarm")]},
-        {"name": "kas_organize_vault", "description": "Phân tích cấu trúc, dung lượng và gợi ý preset đặt tên.", "arguments": [_a("workflow_mode", "single_agent | orchestrator_workers")]},
-        {"name": "kas_study", "description": "Study Studio: summary, matrix, mindmap hoặc flashcards có trích dẫn.", "arguments": [_a("kind", "summary | matrix | mindmap | flashcards"), _a("topic", "Chủ đề", True), _a("branch", "Nhánh"), _a("count", "Số thẻ"), _a("workflow_mode", "single_agent | study_pipeline")]},
-        {"name": "kas_study_guide", "description": "Tổng hợp hướng dẫn ôn tập (tóm tắt + mind map + flashcards).", "arguments": [_a("topic", "Chủ đề", True), _a("workflow_mode", "single_agent | study_pipeline")]},
-        {"name": "kas_research_synthesis", "description": "Hybrid RAG và lập ma trận so sánh tài liệu (`orchestrator_workers` / `review_swarm`).", "arguments": [_a("question", "Câu hỏi nghiên cứu", True), _a("workflow_mode", "single_agent | orchestrator_workers | review_swarm"), _a("max_workers", "Số worker tối đa")]},
-        {"name": "kas_second_brain_synthesis", "description": "Kiểm toán sức khỏe Second Brain, nối Orphans & tạo MOC (`graph_curator_swarm`).", "arguments": [_a("topic", "Chủ đề hoặc #tag"), _a("workflow_mode", "single_agent | graph_curator_swarm")]},
-    ]
+    specs = (
+        ("kas_audit_advisor", "Kiểm toán toàn kho và đề xuất chuẩn hóa tên (`vault_hygiene_swarm`).", [_a("branch", "Nhánh thư mục"), _a("workflow_mode", "single_agent | vault_hygiene_swarm")]),
+        ("kas_organize_vault", "Phân tích cấu trúc, dung lượng và gợi ý preset đặt tên.", [_a("workflow_mode", "single_agent | orchestrator_workers")]),
+        ("kas_study", "Study Studio: summary, matrix, mindmap hoặc flashcards có trích dẫn.", [_a("kind", "summary | matrix | mindmap | flashcards"), _a("topic", "Chủ đề", True), _a("branch", "Nhánh"), _a("count", "Số thẻ"), _a("workflow_mode", "single_agent | study_pipeline")]),
+        ("kas_study_guide", "Tổng hợp hướng dẫn ôn tập (tóm tắt + mind map + flashcards).", [_a("topic", "Chủ đề", True), _a("workflow_mode", "single_agent | study_pipeline")]),
+        ("kas_research_synthesis", "Hybrid RAG và lập ma trận so sánh tài liệu (`orchestrator_workers` / `review_swarm`).", [_a("question", "Câu hỏi nghiên cứu", True), _a("workflow_mode", "single_agent | orchestrator_workers | review_swarm"), _a("max_workers", "Số worker tối đa")]),
+        ("kas_second_brain_synthesis", "Kiểm toán sức khỏe Second Brain, nối Orphans & tạo MOC (`graph_curator_swarm`).", [_a("topic", "Chủ đề hoặc #tag"), _a("workflow_mode", "single_agent | graph_curator_swarm")]),
+    )
+    return [{"name": n, "description": d, "arguments": a} for n, d, a in specs]
 
 
 def _get_mcp_prompt(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
@@ -260,25 +261,15 @@ def _rpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
 def _is_tool_call_read_only(t_name: str, t_schema: Dict[str, Any], t_args: Dict[str, Any]) -> bool:
     action = str(t_args.get("action") or "").strip().lower()
     if t_name == "kas_web_research":
-        return not (
-            action == "save_to_vault"
-            or bool(t_args.get("save_snapshot", False))
-            or bool(str(t_args.get("snapshot_dir") or "").strip())
-        )
+        return not (action == "save_to_vault" or bool(t_args.get("save_snapshot", False)) or bool(str(t_args.get("snapshot_dir") or "").strip()))
     if t_name == "kas_vault_browse":
         return not (action == "import_zotero" and not bool(t_args.get("dry_run", True)))
     if bool((t_schema.get("annotations") or {}).get("readOnlyHint", False)):
         return True
     if t_name == "kas_experience_manage":
-        return action in {"get", "list", "search", "list_drafts"} or (
-            action == "sync" and bool(t_args.get("dry_run", True)) and not str(t_args.get("remote_uri") or "").strip()
-        )
+        return action in {"get", "list", "search", "list_drafts"} or (action == "sync" and bool(t_args.get("dry_run", True)) and not str(t_args.get("remote_uri") or "").strip())
     if t_name == "kas_brain_systematize":
-        return (
-            action in {"report", "export_diagram"}
-            or (action == "auto_link" and bool(t_args.get("dry_run", True)))
-            or (action in {"extract_triples", "sync_obsidian"} and bool(t_args.get("dry_run", False)))
-        )
+        return action in {"report", "export_diagram"} or (action == "auto_link" and bool(t_args.get("dry_run", True))) or (action in {"extract_triples", "sync_obsidian"} and bool(t_args.get("dry_run", False)))
     if t_name == "kas_citations_manage":
         return action in {"list", "extract", "export_bibtex"} or (action == "resolve" and not str(t_args.get("save_for") or t_args.get("doc_uid") or "").strip())
     if t_name == "kas_collections_manage":
@@ -356,7 +347,7 @@ def _handle_tools_call(params: Dict[str, Any], eff_policy: str, progress_sink: O
     if is_mut and os.environ.get("KAS_MCP_AUDIT_STRICT") == "1":
         with sc.StorageDB() as audit_db, audit_db._lock:
             audit_db._conn.executescript(_MCP_AUDIT_SQL)
-    clean_args = {k: v for k, v in t_args.items() if k != "_kas_confirm_write"}
+    clean_args = {k: v for k, v in t_args.items() if not str(k).startswith("_")}
     out = _run_tool_with_progress(t_name, clean_args, params, progress_sink, eff_policy=eff_policy)
     is_err, rendered, sec_meta, ipi_flag = isinstance(out, dict) and out.get("ok") is False, _jdump(out), None, False
     has_nested_ipi = isinstance(out, dict) and any(
@@ -472,7 +463,7 @@ def verify_mcp_connection(transport: str = "stdio", http_port: int = 8765, timeo
 
 
 def _read_stdio_frame(stdin: Any) -> Optional[Tuple[bytes, bool]]:
-    while (line := stdin.readline()):
+    while (line := stdin.readline(MAX_STDIO_LINE_BYTES)):
         if not (stripped := line.strip()):
             continue
         if stripped.lower().startswith(b"content-length:"):
@@ -480,9 +471,17 @@ def _read_stdio_frame(stdin: Any) -> Optional[Tuple[bytes, bool]]:
                 length = int(stripped.split(b":", 1)[1].strip())
             except ValueError:
                 continue
-            while (hdr := stdin.readline()) and hdr not in (b"\r\n", b"\n"):
+            while (hdr := stdin.readline(MAX_STDIO_LINE_BYTES)) and hdr not in (b"\r\n", b"\n"):
                 pass
+            if length <= 0:
+                continue
+            if length > MAX_STDIO_FRAME_BYTES:
+                return None
             return stdin.read(length), True
+        if len(line) >= MAX_STDIO_LINE_BYTES and not line.endswith(b"\n"):
+            while (rest := stdin.readline(MAX_STDIO_LINE_BYTES)) and not rest.endswith(b"\n"):
+                pass
+            continue
         return stripped, False
     return None
 
@@ -576,19 +575,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 __all__ = [
-    "JOB_STATUSES", "JobCancelledError", "JobContext", "MCP_CAPABILITY_POLICIES", "MCP_DEFAULT_SERVER_NAME",
-    "MCP_DOMAINS", "MCP_PROTOCOL_VERSION", "MULTI_AGENT_WORKFLOW_PRESETS", "McpClientCapabilities",
-    "McpProtocolSession", "ResumableLocalJobRunner",
+    "JOB_STATUSES", "JobCancelledError", "JobContext", "MAX_STDIO_FRAME_BYTES", "MAX_STDIO_LINE_BYTES",
+    "MCP_CAPABILITY_POLICIES", "MCP_DEFAULT_SERVER_NAME", "MCP_DOMAINS", "MCP_PROTOCOL_VERSION",
+    "MULTI_AGENT_WORKFLOW_PRESETS", "McpClientCapabilities", "McpProtocolSession", "ResumableLocalJobRunner",
     "SUPPORTED_PROTOCOL_VERSIONS", "_IPI_INVISIBLE_RE", "_IPI_PATTERNS", "_JOB_ID_RE", "_MCP_AUDIT_SQL",
     "_MCP_PROGRESS_CALLBACK", "_MCP_PROGRESS_TOKEN", "_PROGRESSIVE_BOOTSTRAP_NAMES", "_ProgressFn",
     "_is_mutating_mcp_target", "_record_mcp_audit", "_resolve_discovery_mode", "_resolve_mcp_policy",
     "_tool_domain", "_utc_iso_now", "build_elicitation_request", "build_progress_notification",
-    "build_sampling_request", "classify_mcp_tool_domain",
-    "emit_mcp_progress", "fence_untrusted_content", "generate_mcp_client_config", "get_active_progress_token",
-    "get_job_runner", "get_mcp_client_paths", "get_mcp_client_status", "get_mcp_security_status",
-    "get_progressive_bootstrap_tools", "handle_mcp_http", "handle_mcp_jsonrpc", "install_mcp_client",
-    "invoke_client_elicitation", "invoke_client_sampling",
-    "list_mcp_audit_log", "main", "negotiate_protocol_version", "parse_client_capabilities",
-    "scan_untrusted_content_ipi",
-    "serve_mcp_stdio", "uninstall_mcp_client", "verify_mcp_connection",
+    "build_sampling_request", "classify_mcp_tool_domain", "emit_mcp_progress", "fence_untrusted_content",
+    "generate_mcp_client_config", "get_active_progress_token", "get_job_runner", "get_mcp_client_paths",
+    "get_mcp_client_status", "get_mcp_security_status", "get_progressive_bootstrap_tools",
+    "handle_mcp_http", "handle_mcp_jsonrpc", "install_mcp_client", "invoke_client_elicitation",
+    "invoke_client_sampling", "list_mcp_audit_log", "main", "negotiate_protocol_version",
+    "parse_client_capabilities", "scan_untrusted_content_ipi", "serve_mcp_stdio",
+    "uninstall_mcp_client", "verify_mcp_connection",
 ]

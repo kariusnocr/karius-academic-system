@@ -5,8 +5,10 @@ __pycache__/
 
 # Packaging / build outputs
 build/
+**/build/
 dist/
 *.egg-info/
+**/*.egg-info/
 .eggs/
 *.spec.bak
 

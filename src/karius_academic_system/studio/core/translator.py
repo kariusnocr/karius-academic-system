@@ -41,6 +41,40 @@ _STRUCTURAL_LOCK_RE = re.compile(
 )
 _EXISTING_LOCK_RE = re.compile(r"<<KAS_LOCK_(\d{4,})>>")
 VALID_OUTPUT_MODES = frozenset({"translated_only", "bilingual_interlinear", "bilingual_side_by_side"})
+_OUTPUT_MODE_ALIASES: Dict[str, str] = {"translate_only": "translated_only"}
+
+
+def _normalize_output_mode(mode: str) -> str:
+    raw = str(mode or "translated_only").strip()
+    norm = _OUTPUT_MODE_ALIASES.get(raw, raw)
+    if norm not in VALID_OUTPUT_MODES:
+        raise ValueError(f"Unsupported translation mode {mode!r}; expected one of {sorted(VALID_OUTPUT_MODES)}")
+    return norm
+
+
+def _block_translatable_markdown(blk: DocBlock) -> str:
+    """Serialize `blk.runs` into Markdown so inline formulas, code, URLs, styles & footnotes are locked/preserved."""
+    if not blk.runs:
+        return blk.plain_text().strip()
+    parts: List[str] = []
+    for run in blk.runs:
+        if run.footnote_ref:
+            parts.append(f"[^{run.footnote_ref}]")
+        elif run.latex:
+            lx = run.latex.strip()
+            has_delims = (lx.startswith("$") and lx.endswith("$")) or (lx.startswith(r"\(") and lx.endswith(r"\)"))
+            parts.append(lx if has_delims else f"${lx}$")
+        elif run.code:
+            parts.append(f"`{run.text}`")
+        elif run.hyperlink:
+            parts.append(f"[{run.text}]({run.hyperlink})")
+        elif run.bold:
+            parts.append(f"**{run.text}**")
+        elif run.italic:
+            parts.append(f"*{run.text}*")
+        else:
+            parts.append(run.text)
+    return "".join(parts).strip()
 
 
 @dataclass
@@ -219,7 +253,7 @@ def build_host_ai_packet(
             if blk.media_asset.caption.strip():
                 items.append(_make_packet_item(f"{bid}:caption", "media_caption", blk.block_type, blk.media_asset.caption, glossary, locks_store))
             continue
-        if txt := blk.plain_text().strip():
+        if txt := _block_translatable_markdown(blk):
             items.append(_make_packet_item(bid, "block", blk.block_type, txt, glossary, locks_store))
     items.extend(
         _make_packet_item(f"fn:{fn.footnote_id}", "footnote", BlockType.FOOTNOTE, fn.text, glossary, locks_store)
@@ -284,8 +318,7 @@ def build_translated_document(
     source_lang: str, target_lang: str, mode: str = "translated_only", translated_title: str = "",
 ) -> CanonicalDocument:
     """Assemble final `CanonicalDocument` in `translated_only`, `bilingual_interlinear`, or `bilingual_side_by_side` mode."""
-    if mode not in VALID_OUTPUT_MODES:
-        raise ValueError(f"Unsupported translation mode {mode!r}; expected one of {sorted(VALID_OUTPUT_MODES)}")
+    mode = _normalize_output_mode(mode)
     meta = copy.deepcopy(original_doc.metadata)
     meta.language = target_lang if mode == "translated_only" else f"{source_lang}+{target_lang}"
     if translated_title:
@@ -315,6 +348,7 @@ def apply_translated_packet(
     doc: CanonicalDocument, packet: Dict[str, Any], *, mode: str = "translated_only", glossary: Optional[AcademicGlossary] = None
 ) -> Tuple[CanonicalDocument, TranslationQA]:
     """Reconstruct a `CanonicalDocument` from a filled Host-AI / backend translation packet + run QA."""
+    mode = _normalize_output_mode(mode)
     source_lang, target_lang = str(packet.get("source_lang") or doc.metadata.language or "en"), str(packet.get("target_lang") or "vi")
     active_glossary = glossary
     if active_glossary is None and isinstance(packet.get("glossary"), dict) and packet["glossary"]:
@@ -478,6 +512,7 @@ def translate_document(
     tm_verified_only: bool = False, max_context_terms: int = 12,
 ) -> Tuple[CanonicalDocument, TranslationQA]:
     """Translate a `CanonicalDocument` end-to-end with SQLite O(1) TM cache & cross-paragraph context window."""
+    mode = _normalize_output_mode(mode)
     packet, g_hash = build_host_ai_packet(doc, source_lang=source_lang, target_lang=target_lang, glossary=glossary), compute_glossary_hash(glossary.terms if glossary else None)
     with open_tm_connection(tm_conn, tm_db_path, use_tm=use_tm) as active_conn:
         tm_hits, miss_items, prev_pairs = _prefill_packet_from_tm(packet, active_conn, source_lang=source_lang, target_lang=target_lang, glossary_hash=g_hash, verified_only=tm_verified_only, verify_tm=verify_tm)

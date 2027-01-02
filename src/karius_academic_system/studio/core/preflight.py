@@ -42,9 +42,10 @@ AUDIO_GENRE_CATALOG: Tuple[Tuple[str, str, str], ...] = (
 )
 LANG_TRANSLATE_CATALOG: Tuple[Tuple[str, str, str], ...] = (
     ("keep_original", "Giữ nguyên ngôn ngữ gốc", "NFC-Safe và khóa công thức"), ("auto_multilingual", "Đa ngôn ngữ & chuyển mã (auto)", "99+ ngôn ngữ / 16 hệ chữ"),
-    ("translate_only", "Dịch toàn văn sang ngôn ngữ đích", "Giữ cấu trúc IR, công thức và chú thích"), ("bilingual_side_by_side", "Song ngữ đối chiếu 2 cột", "Gốc và bản dịch đặt song song"),
+    ("translated_only", "Dịch toàn văn sang ngôn ngữ đích", "Giữ cấu trúc IR, công thức và chú thích"), ("bilingual_side_by_side", "Song ngữ đối chiếu 2 cột", "Gốc và bản dịch đặt song song"),
     ("bilingual_interlinear", "Song ngữ xen dòng / Phụ đề kép", "Mỗi đoạn gốc kèm bản dịch bên dưới"),
 )
+_LANG_TRANSLATE_ALIASES: Dict[str, str] = {"translate_only": "translated_only"}
 OUTPUT_FORMAT_CATALOG: Dict[str, Tuple[str, str]] = {
     "docx": ("DOCX (Word OMML)", "OMML chỉnh sửa được"), "pdf": ("PDF tìm kiếm", "PDF chuẩn đọc/lưu trữ"), "html": ("HTML5 + MathML", "1 tệp tự chứa, MathML & RTL"),
     "md": ("Markdown + YAML", "UTF-8 NFC kèm LaTeX"), "xlsx": ("Excel XLSX", "Bảng nhiều sheet"), "csv": ("CSV (UTF-8 BOM)", "Tương thích Excel Windows"),
@@ -231,6 +232,8 @@ def compile_answers_to_pipeline_options(q: PreflightQuestionnaire, answers: Mapp
         if qid not in VALID_QUESTION_IDS:
             raise ValueError(f"Unknown or disallowed preflight question_id: {qid!r}")
         vals = [raw_val] if isinstance(raw_val, str) else list(raw_val)
+        if qid == "lang_translate":
+            vals = [_LANG_TRANSLATE_ALIASES.get(v, v) if isinstance(v, str) else v for v in vals]
         allowed = ALLOWED_OPTION_IDS[qid] & ({o.option_id for o in q_by_id[qid].options} if qid in q_by_id else ALLOWED_OPTION_IDS[qid])
         if not vals or any(not isinstance(v, str) or v not in allowed for v in vals):
             raise ValueError(f"Disallowed or injected option_id {vals!r} for question_id={qid!r}")
@@ -239,7 +242,7 @@ def compile_answers_to_pipeline_options(q: PreflightQuestionnaire, answers: Mapp
         resolved[qid] = vals
     is_av = q.detected_kind in {"audio", "video"}
     lang_mode, priv = (resolved.get("lang_translate") or ["auto_multilingual" if is_av else "keep_original"])[0], set(resolved.get("privacy_post") or [])
-    return {"detected_kind": q.detected_kind, "audio_genre" if is_av else "content_genre": (resolved.get("audio_genre" if is_av else "content_genre") or [q.predicted_genre])[0], "lang_translate": lang_mode, "translation_mode": lang_mode if lang_mode in {"translate_only", "bilingual_side_by_side", "bilingual_interlinear"} else "", "formats": list(resolved.get("output_formats") or ["docx", "md"]), "engine_tier": (resolved.get("engine_tier") or ["local_fast"])[0], "allow_cloud_egress": False, "dry_run": "dry_run_preview" in priv, "anonymize_pii": "anonymize_pii" in priv, "align_slides": "align_slides" in priv, "restore_archival": "restore_archival" in priv, "index_vault_graphrag": "index_vault_graphrag" in priv}
+    return {"detected_kind": q.detected_kind, "audio_genre" if is_av else "content_genre": (resolved.get("audio_genre" if is_av else "content_genre") or [q.predicted_genre])[0], "lang_translate": lang_mode, "translation_mode": lang_mode if lang_mode in {"translated_only", "bilingual_side_by_side", "bilingual_interlinear"} else "", "formats": list(resolved.get("output_formats") or ["docx", "md"]), "engine_tier": (resolved.get("engine_tier") or ["local_fast"])[0], "allow_cloud_egress": False, "dry_run": "dry_run_preview" in priv, "anonymize_pii": "anonymize_pii" in priv, "align_slides": "align_slides" in priv, "restore_archival": "restore_archival" in priv, "index_vault_graphrag": "index_vault_graphrag" in priv}
 
 
 def questionnaire_to_mcp_elicitation_schema(q: PreflightQuestionnaire) -> Dict[str, Any]:

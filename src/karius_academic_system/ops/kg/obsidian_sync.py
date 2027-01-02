@@ -129,8 +129,8 @@ class KGObsidianSyncMixin:
         term, target_clean = nfc(matched_term or target_title).strip(), nfc(target_title).strip()
         if not term or not target_clean:
             raise ValueError("Thiếu từ khóa cần chuyển thành liên kết.")
-        fm_match = _kgp._FRONTMATTER_RE.match(body)
-        offset = fm_match.end() if fm_match else 0
+        fm, body_part = _kgp.parse_yaml_frontmatter(body)
+        offset = (len(body) - len(body_part)) if fm else 0
         body_part = body[offset:]
         m = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE).search(self._mask_wikilinks_view(body_part))
         if not m:
@@ -171,19 +171,42 @@ class KGObsidianSyncMixin:
             return {"ok": True, "saved": False, "title": clean_title, "body_md": body_md, "note_count": len(notes), "doc_count": len(docs)}
         return {"ok": True, "saved": True, "note": self.upsert_note(clean_title, body_md, note_type="moc", tags=moc_tags, folder_path="MOC"), "note_count": len(notes), "doc_count": len(docs)}
 
+    @staticmethod
+    def _is_safe_vault_md(root: Path, candidate: Path) -> bool:
+        try:
+            resolved = candidate.resolve(strict=True)
+            return resolved.is_file() and resolved.is_relative_to(root)
+        except OSError:
+            return False
+
+    def _find_existing_obsidian_note_id(self, rel: str, folder_clean: str, title: str) -> Optional[str]:
+        with self.db._lock:
+            existing = self.db._conn.execute(
+                "SELECT note_id FROM notes WHERE obsidian_rel_path = ? LIMIT 1",
+                (rel,),
+            ).fetchone()
+            if existing is None:
+                existing = self.db._conn.execute(
+                    "SELECT note_id FROM notes WHERE (obsidian_rel_path IS NULL OR obsidian_rel_path = '') "
+                    "AND COALESCE(folder_path, '') = ? AND LOWER(title) = LOWER(?) LIMIT 1",
+                    (folder_clean, title),
+                ).fetchone()
+        return str(existing["note_id"]) if existing else None
+
     def rebuild_graph(self, *, scan_vault_md: bool = False) -> Dict[str, Any]:
         """Quét lại toàn bộ Ghi chú, Highlight (và tùy chọn tệp `.md` trong kho cục bộ) để tái lập `knowledge_links` & `notes_fts`."""
         imported_md = 0
-        if scan_vault_md and (act := sc.active_vault()) and act.source_kind == "local" and (root := Path(act.root)).is_dir():
+        if scan_vault_md and (act := sc.active_vault()) and act.source_kind == "local" and (root := Path(act.root).expanduser().resolve()).is_dir():
             skip_dirs = {".git", ".obsidian", ".kas_quarantine", "__pycache__", "node_modules"}
             for md_file in root.rglob("*.md"):
-                if any(part in skip_dirs for part in md_file.parts):
+                if any(part in skip_dirs for part in md_file.relative_to(root).parts) or not self._is_safe_vault_md(root, md_file):
                     continue
                 with contextlib.suppress(OSError):
-                    rel, folder = md_file.relative_to(root).as_posix(), md_file.parent.relative_to(root).as_posix()
-                    with self.db._lock:
-                        existing = self.db._conn.execute("SELECT note_id FROM notes WHERE obsidian_rel_path = ? OR LOWER(title) = LOWER(?) LIMIT 1", (rel, md_file.stem)).fetchone()
-                    self.upsert_note(md_file.stem, md_file.read_text(encoding="utf-8", errors="replace"), folder_path="" if folder == "." else folder, obsidian_rel_path=rel, note_id=str(existing["note_id"]) if existing else None)
+                    rel = nfc(md_file.relative_to(root).as_posix())
+                    folder = nfc(md_file.parent.relative_to(root).as_posix())
+                    folder_clean = "" if folder == "." else folder
+                    existing_id = self._find_existing_obsidian_note_id(rel, folder_clean, md_file.stem)
+                    self.upsert_note(md_file.stem, md_file.read_text(encoding="utf-8", errors="replace"), folder_path=folder_clean, obsidian_rel_path=rel, note_id=existing_id)
                     imported_md += 1
         maps, note_edges = self._build_resolution_maps(), 0
         with self.db._lock:
@@ -223,7 +246,8 @@ class KGObsidianSyncMixin:
                 raise ValueError(f"Resolved note export path escapes Obsidian root: {p}")
             target_dir.mkdir(parents=True, exist_ok=True)
             raw_body = str(full.get("body_md") or "").strip()
-            if not _kgp._FRONTMATTER_RE.match(raw_body):
+            existing_fm, _ = _kgp.parse_yaml_frontmatter(raw_body)
+            if not existing_fm:
                 fm_lines = ["---", f'note_id: "{full["note_id"]}"', f'type: "{full.get("note_type", "permanent")}"']
                 fm_lines.extend(line for cond, line in ((full.get("doc_uid"), f'doc_uid: "{full.get("doc_uid")}"'), (full.get("aliases"), "aliases: [" + ", ".join(f'"{a}"' for a in (full.get("aliases") or [])) + "]"), (full.get("tags"), "tags: [" + ", ".join(full.get("tags") or []) + "]")) if cond)
                 content = "\n".join([*fm_lines, f'updated_at: "{full.get("updated_at", "")}"', "---\n"]) + f"# {full['title']}\n\n{raw_body}\n"
@@ -257,16 +281,17 @@ class KGObsidianSyncMixin:
         skip_dirs = {".obsidian", ".git", ".trash", ".kas_quarantine"}
         imported_ids: List[str] = []
         for p in sorted(root.rglob("*.md")):
-            if any(part in skip_dirs for part in p.parts):
+            if any(part in skip_dirs for part in p.relative_to(root).parts) or not self._is_safe_vault_md(root, p):
                 continue
-            rel, folder = p.relative_to(root).as_posix(), p.parent.relative_to(root).as_posix()
+            rel = nfc(p.relative_to(root).as_posix())
+            folder = nfc(p.parent.relative_to(root).as_posix())
+            folder_clean = "" if folder == "." else folder
             body = p.read_text(encoding="utf-8", errors="replace")
             fm, _ = _kgp.parse_yaml_frontmatter(body)
             title = str(fm.get("title") or p.stem).strip()
-            with self.db._lock:
-                existing = self.db._conn.execute("SELECT note_id FROM notes WHERE obsidian_rel_path = ? OR LOWER(title) = LOWER(?) LIMIT 1", (rel, title)).fetchone()
-            nid = str(existing["note_id"]) if existing else (str(fm.get("note_id") or "").strip() or None)
-            imported_ids.append(str(self.upsert_note(title, body, folder_path="" if folder == "." else folder, obsidian_rel_path=rel, note_id=nid)["note_id"]))
+            existing_id = self._find_existing_obsidian_note_id(rel, folder_clean, title)
+            nid = existing_id if existing_id else (str(fm.get("note_id") or "").strip() or None)
+            imported_ids.append(str(self.upsert_note(title, body, folder_path=folder_clean, obsidian_rel_path=rel, note_id=nid)["note_id"]))
         return {"ok": True, "source_dir": str(root), "imported_count": len(imported_ids), "note_ids": imported_ids, "graph": self.rebuild_graph(scan_vault_md=False)}
 
 

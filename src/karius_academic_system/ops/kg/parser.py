@@ -68,7 +68,10 @@ _INLINE_TAG_RE = re.compile(r"(?<![A-Za-z0-9_/#])#([A-Za-z0-9_\u00C0-\u1EF9][A-Z
 _HEX_COLOR_RE = re.compile(r"^[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 _BLOCK_ID_RE = re.compile(r"(?:^|\s)\^([A-Za-z0-9_-]{2,48})\s*$", re.MULTILINE)
-_FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|\Z)")
+_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|\Z)")
+_YAML_FM_KV_RE = re.compile(r"^([A-Za-z0-9_.\-\u00C0-\u1EF9][A-Za-z0-9_.\- \u00C0-\u1EF9]*)\s*:(?:\s+(.*)|\s*)$")
+_YAML_FM_SEQ_RE = re.compile(r"^\s*-\s+(.*)$")
+_YAML_FM_CONT_RE = re.compile(r"^\s+\S")
 
 
 def normalize_key(text: str) -> str:
@@ -125,11 +128,29 @@ def _parse_yaml_scalar(raw: str) -> Any:
     return nfc(val)
 
 
+def _is_valid_frontmatter_block(block: str) -> bool:
+    """Validate that a leading `--- ... ---` block is real YAML frontmatter, not a Markdown horizontal rule."""
+    raw_lines = block.splitlines()
+    if not raw_lines or not raw_lines[0].strip():
+        return False
+    has_kv = False
+    for raw_line in raw_lines:
+        line = raw_line.rstrip()
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _YAML_FM_KV_RE.match(line):
+            has_kv = True
+        elif not (_YAML_FM_SEQ_RE.match(line) or _YAML_FM_CONT_RE.match(line)):
+            return False
+    return has_kv
+
+
 def parse_yaml_frontmatter(body_md: str) -> Tuple[Dict[str, Any], str]:
     """Phân tích khối YAML frontmatter chuẩn Obsidian (`--- ... ---`) thuần Python không cần PyYAML."""
     text = nfc(body_md or "")
     m = _FRONTMATTER_RE.match(text)
-    if not m:
+    if not m or not _is_valid_frontmatter_block(m.group(1)):
         return {}, text
     block = m.group(1)
     rest = text[m.end() :]
@@ -139,7 +160,7 @@ def parse_yaml_frontmatter(body_md: str) -> Tuple[Dict[str, Any], str]:
         line = raw_line.rstrip()
         if not line.strip() or line.strip().startswith("#"):
             continue
-        list_m = re.match(r"^\s*-\s+(.*)$", line)
+        list_m = _YAML_FM_SEQ_RE.match(line)
         if list_m and cur_list_key is not None:
             item = _parse_yaml_scalar(list_m.group(1))
             if not isinstance(props.get(cur_list_key), list):
@@ -147,16 +168,12 @@ def parse_yaml_frontmatter(body_md: str) -> Tuple[Dict[str, Any], str]:
             if item != "":
                 props[cur_list_key].append(item)
             continue
-        kv_m = re.match(r"^([A-Za-z0-9_\-\u00C0-\u1EF9]+)\s*:\s*(.*)$", line)
+        kv_m = _YAML_FM_KV_RE.match(line)
         if kv_m:
             k = kv_m.group(1).strip().lower()
-            v_raw = kv_m.group(2).strip()
-            if not v_raw:
-                props[k] = []
-                cur_list_key = k
-            else:
-                props[k] = _parse_yaml_scalar(v_raw)
-                cur_list_key = None
+            v_raw = (kv_m.group(2) or "").strip()
+            props[k] = _parse_yaml_scalar(v_raw) if v_raw else []
+            cur_list_key = None if v_raw else k
         else:
             cur_list_key = None
     return props, rest

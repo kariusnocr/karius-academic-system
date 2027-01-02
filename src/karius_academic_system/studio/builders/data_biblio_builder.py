@@ -32,7 +32,7 @@ from karius_academic_system.studio.core.formulas import latex_to_unicode_pretty
 from karius_academic_system.studio.core.ir import BlockType, CanonicalDocument, TranscriptSegment
 
 ODT_MIMETYPE = "application/vnd.oasis.opendocument.text"
-_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]+")
 _BAD_SHEET_CHARS_RE = re.compile(r"[\[\]:*?/\\]")
 _YEAR_RE = re.compile(r"\b(1[89]\d{2}|20\d{2})\b")
 _DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
@@ -109,7 +109,7 @@ def _col_letter(col_idx: int) -> str:
 
 
 def _sanitize_sheet_name(raw: str, used: set[str], fallback: str) -> str:
-    cleaned = _BAD_SHEET_CHARS_RE.sub("_", _nfc(raw).strip()).strip("'")[:31] or fallback
+    cleaned = _BAD_SHEET_CHARS_RE.sub("_", _ILLEGAL_XML_RE.sub("", _nfc(raw)).strip()).strip("'")[:31] or fallback
     cand, idx = cleaned, 2
     while cand.lower() in used:
         suffix = f"_{idx}"

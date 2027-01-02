@@ -1,6 +1,6 @@
-# CLAUDE.md — Karius Academic System (`KAS v2.0.1`) Guide for Claude Code
+# CLAUDE.md — Karius Academic System (`KAS v2.0.2`) Guide for Claude Code
 
-This repository is the **100% Pure-Python AI-Platform-First Academic Knowledge Platform** (`KAS v2.0.1`): 3 Core Pillars, 4 Read-Only MCP Apps Sidecars (`ui://kas/*`, CSP & WCAG 2.2 AA), Plugin API `v2.2` (`9` hooks including `register_mcp_apps`), Opt-In OAuth 2.1 + PKCE (`S256`) + RFC 9728/8707 Team Gateway, Clean SQLite WAL (`schema_v2.py` with lossless `v1.x -> v2.0` auto-upgrade), Accumulated Experience Vault (`HLC + Merkle-DAG` + OWASP ASI06 Quarantine), MCP `2026-07-28` (`54` core tools, `11` resources, `kas://experience/context`), HippoRAG 2 + Late-Interaction MaxSim Reranker, Obsidian `.base`/`.canvas` 2-Way Sync, FAIR `RO-Crate 1.1` Export, Zotero 7 EAV Bridge, Scientific Formulas OMML v2, Multilingual IR Translation + SQLite Translation Memory, Digitizer SSOT `v2.0.1` (`IR 2.0.0`), and 2 Official Plugins.
+This repository is the **100% Pure-Python AI-Platform-First Academic Knowledge Platform** (`KAS v2.0.2`): 3 Core Pillars, 4 Read-Only MCP Apps Sidecars (`ui://kas/*`, CSP & WCAG 2.2 AA), Plugin API `v2.2` (`9` hooks including `register_mcp_apps`), Opt-In OAuth 2.1 + PKCE (`S256`) + RFC 9728/8707 Team Gateway, Clean SQLite WAL (`schema_v2.py` with lossless `v1.x -> v2.0` auto-upgrade), Accumulated Experience Vault (`HLC + Merkle-DAG` + OWASP ASI06 Quarantine), MCP `2026-07-28` (`54` core tools, `11` resources, `kas://experience/context`), HippoRAG 2 + Late-Interaction MaxSim Reranker, Obsidian `.base`/`.canvas` 2-Way Sync, FAIR `RO-Crate 1.1` Export, Zotero 7 EAV Bridge, Scientific Formulas OMML v2, Multilingual IR Translation + SQLite Translation Memory, Digitizer SSOT `v2.0.2` (`IR 2.0.0`), and 2 Official Plugins.
 
 ## Quick Commands
 - Connect MCP (user or project): `python3 python_mcp_hub/connect.py install --platform claude-code` (project `.mcp.json` is pre-configured at repository root; use `--platform all` for all 7 AI platforms).
@@ -29,7 +29,7 @@ This repository is the **100% Pure-Python AI-Platform-First Academic Knowledge P
 - `L6` Delivery & Ecosystem:
   - `python_mcp_hub/`: Stdlib MCP `2026-07-28` server (`stdio` + loopback HTTP `/mcp` + opt-in OAuth 2.1 + PKCE) and 1-click `connect.py`.
   - `plugins/`: 2 official Plugin API `v2.2` plugins (`kas-plugin-cloud-backends`, `kas-plugin-publishers`).
-  - `digitizer_ssot/`: Apache-2.0 SSOT `v2.0.1` (Canonical IR `2.0.0`, 23 Advanced / 8 Compact skills, 100% stdlib compiler).
+  - `digitizer_ssot/`: Apache-2.0 SSOT `v2.0.2` (Canonical IR `2.0.0`, 23 Advanced / 8 Compact skills, 100% stdlib compiler).
   - `benchmarks/`, `scripts/`, `website/`, `docs/` (`architecture/KAS_ARCHITECTURE.md`, `adr/ADR-001..010`).
 
 ## Mandatory Invariants (`ADR-001`..`ADR-010`)

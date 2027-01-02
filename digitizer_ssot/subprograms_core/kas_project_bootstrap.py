@@ -21,7 +21,7 @@ import shutil
 import unicodedata
 from typing import Any, Dict, List, Sequence, Tuple
 
-SSOT_VERSION = "2.0.1"
+SSOT_VERSION = "2.0.2"
 CANONICAL_IR_VERSION = "2.0.0"
 
 # Mandatory redaction patterns aligned with AGENTS.md Section 5 & Rule 04.

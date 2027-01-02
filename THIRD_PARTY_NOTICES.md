@@ -1,6 +1,6 @@
 # Third-Party Notices & License Compliance — Karius Academic System (KAS)
 
-This document summarizes the licenses of core and optional third-party libraries used by **Karius Academic System (KAS v1.0.0)**.
+This document summarizes the licenses of core and optional third-party libraries used by **Karius Academic System (KAS v2.0.2)**.
 
 ## 1. Zero-Dependency MCP Runtime
 - `python_mcp_hub/server.py` and `python_mcp_hub/connect.py` run using **100% Python 3.11+ Standard Library** (`http.server`, `tomllib`, `sqlite3`, `json`, `hmac`, `zipfile`) — zero web framework dependencies (`fastapi`/`uvicorn` removed).

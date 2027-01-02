@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.0.0) — Navigation, Copy-to-Clipboard & Accessible UI Utilities
+ * Karius Academic System (KAS v2.0.2) — Navigation, Copy-to-Clipboard & Accessible UI Utilities
  */
 
 let navInitialized = false;
@@ -468,7 +468,7 @@ function setupMobileDrawer() {
   document.addEventListener("kas:i18nready", onLangSync);
 
   window.addEventListener("resize", () => {
-    if (window.innerWidth > 860 && nav.dataset.open === "true") {
+    if (window.innerWidth > 820 && nav.dataset.open === "true") {
       setOpen(false);
     }
   });

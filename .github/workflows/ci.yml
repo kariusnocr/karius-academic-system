@@ -1,4 +1,4 @@
-name: Karius Academic System CI (KAS v2.0.1)
+name: Karius Academic System CI (KAS v2.0.2)
 
 on:
   push:
@@ -56,7 +56,7 @@ jobs:
           ruff check src python_mcp_hub tests scripts plugins digitizer_ssot/subprograms_core digitizer_ssot/compiler digitizer_ssot/tests benchmarks/kas_vn_docbench benchmarks/evo_memory_bench.py benchmarks/rag_scale_bench.py examples
           mypy src python_mcp_hub plugins
 
-      - name: Verify Digitizer SSOT v2.0.1, KAS-VN-DocBench, RAG Scale & Evo-Memory Benchmarks
+      - name: Verify Digitizer SSOT v2.0.2, KAS-VN-DocBench, RAG Scale & Evo-Memory Benchmarks
         run: |
           python3 digitizer_ssot/compiler/kas_dist_compiler.py --verify
           python3 digitizer_ssot/tests/validate_package.py
@@ -172,7 +172,7 @@ jobs:
           mypy src python_mcp_hub plugins
           python python_mcp_hub/connect.py doctor
 
-      - name: Verify Digitizer SSOT v2.0.1, KAS-VN-DocBench, RAG Scale & Evo-Memory Benchmarks on Windows
+      - name: Verify Digitizer SSOT v2.0.2, KAS-VN-DocBench, RAG Scale & Evo-Memory Benchmarks on Windows
         env:
           PYTHONPATH: src
         run: |

@@ -572,6 +572,22 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 /* 9. Responsive Breakpoints, Reduced Motion & Print
    -------------------------------------------------------------------------- */
+.nav-backdrop {
+  position: fixed;
+  inset: var(--header-h) 0 0 0;
+  z-index: calc(var(--z-drawer) - 1);
+  background: rgba(15, 23, 42, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease), visibility var(--dur) var(--ease);
+}
+.nav-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
 @media (max-width: 820px) {
   #mobileNavToggle { display: inline-flex; }
   .primary-nav {
@@ -608,7 +624,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 @media print {
-  .skip-link, .site-header, .toast-region, .copy-btn, #mobileNavToggle, #themeToggleBtn, #langToggleBtn { display: none !important; }
+  .skip-link, .site-header, .nav-backdrop, .toast-region, .copy-btn, #mobileNavToggle, #themeToggleBtn, #langToggleBtn { display: none !important; }
   body { background: #ffffff; color: #14181f; }
   .card, .table-wrap, .code-block { break-inside: avoid; }
 }

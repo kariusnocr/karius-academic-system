@@ -214,7 +214,7 @@ def test_m13_pep440_release_asset_specs_and_workflows() -> None:
     assert "evo_memory_bench.py" in eval_src
 
     pypi_wf = (REPO_ROOT / ".github" / "workflows" / "publish-pypi.yml").read_text(encoding="utf-8")
-    assert 'default: "v2.0.1-rc.1"' in pypi_wf
+    assert 'default: "v2.0.2-rc.1"' in pypi_wf
     assert "normalize_pep440_version" in pypi_wf
 
     rel_wf = (REPO_ROOT / ".github" / "workflows" / "release-ai-hub.yml").read_text(encoding="utf-8")

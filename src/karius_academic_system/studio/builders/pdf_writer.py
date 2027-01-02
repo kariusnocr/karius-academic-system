@@ -234,6 +234,40 @@ class _PurePDFWriter:
             out.append(cur)
         return out
 
+    def wrap_code_lines(
+        self,
+        text: str,
+        *,
+        max_chars: int = 95,
+        max_width: Optional[float] = None,
+        font_size: float = 9.5,
+    ) -> List[str]:
+        """Soft-wrap long code lines onto continuation lines without truncating characters."""
+        cap = max(8, int(max_chars))
+        wrapped: List[str] = []
+        for raw_line in (text or "").splitlines() or [""]:
+            rem = raw_line.replace("\t", "    ")
+            if not rem:
+                wrapped.append("")
+                continue
+            while len(rem) > cap or (max_width is not None and self.measure(rem, font_size) > max_width):
+                limit = min(len(rem), cap)
+                if max_width is not None:
+                    while limit > 1 and self.measure(rem[:limit], font_size) > max_width:
+                        limit -= 1
+                cut = limit
+                if limit < len(rem):
+                    sp = rem.rfind(" ", max(1, limit // 2), limit + 1)
+                    if sp > 0:
+                        cut = sp
+                wrapped.append(rem[:cut].rstrip() if cut < len(rem) and rem[cut : cut + 1] == " " else rem[:cut])
+                rem = rem[cut:].lstrip(" ") if cut < len(rem) and rem[cut : cut + 1] == " " else rem[cut:]
+                if not rem:
+                    break
+            if rem:
+                wrapped.append(rem)
+        return wrapped or [""]
+
     def encode_text(self, text: str, *, bold: bool = False) -> str:
         ttf = self.ttf_bold if bold else self.ttf_reg
         used = self.used_gids_bold if bold else self.used_gids_reg

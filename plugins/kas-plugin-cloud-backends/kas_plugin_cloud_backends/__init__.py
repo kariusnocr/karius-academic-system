@@ -18,7 +18,7 @@ from kas_plugin_cloud_backends.cloud_backends import (
 )
 from kas_plugin_cloud_backends.plugin import CloudBackendsPlugin, create_plugin
 
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 
 __all__ = [
     "CloudBackendsPlugin",

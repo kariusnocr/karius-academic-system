@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "karius-academic-system"
-version = "2.0.1"
+version = "2.0.2"
 description = "Karius Academic System (KAS) — Lean Pure-Python AI-Agent Knowledge, MCP 2026-07-28, Multi-Vault, Hybrid RAG v2, 16-Script Multilingual & Digitizer Studio Platform"
 readme = "README.md"
 requires-python = ">=3.11"

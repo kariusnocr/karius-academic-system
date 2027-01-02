@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.0.1) — Connect Hub, Live GitHub Releases & Unified SHA-256 Asset Table
+ * Karius Academic System (KAS v2.0.2) — Connect Hub, Live GitHub Releases & Unified SHA-256 Asset Table
  */
 
 import { registerDict, getLang } from "./i18n.js";
@@ -120,7 +120,7 @@ function renderOsBanner(os, release) {
   const banner = document.getElementById("osDetectBanner");
   if (!banner) return;
   const lang = getLang();
-  const tag = release?.tag_name || "v2.0.1";
+  const tag = release?.tag_name || "v2.0.2";
 
   const osLabel = {
     windows: "Windows (PowerShell · Python 3.11+)",
@@ -136,8 +136,8 @@ function renderOsBanner(os, release) {
   const sub =
     os === "android"
       ? lang === "en"
-        ? "Use the Apache-2.0 Digitizer SSOT v2.0.1 Compact pack inside mobile Chat AI."
-        : "Dùng gói Digitizer SSOT v2.0.1 Compact (Apache-2.0) ngay trên ứng dụng Chat AI."
+        ? "Use the Apache-2.0 Digitizer SSOT v2.0.2 Compact pack inside mobile Chat AI."
+        : "Dùng gói Digitizer SSOT v2.0.2 Compact (Apache-2.0) ngay trên ứng dụng Chat AI."
       : lang === "en"
       ? "100% Pure Python 3.11+ · 4 Read-Only MCP Apps · Plugin API v2.2 · MCP 2026-07-28 · 1-command connect for 7 AI platforms."
       : "100% Python 3.11+ · 4 MCP Apps chỉ-đọc · Plugin API v2.2 · MCP 2026-07-28 · Kết nối 1 lệnh cho 7 nền tảng AI.";
@@ -172,11 +172,53 @@ function selectPlatformTab(os) {
   if (tab && typeof tab.click === "function") tab.click();
 }
 
+const ASSET_KIND_PATTERNS = {
+  "ssot-compact": /^kas-digitizer-compact-v.+\.zip$/i,
+  "ssot-advanced": /^kas-digitizer-advanced-v.+\.zip$/i,
+  "agent-starter": /^kas-agent-starter-v.+\.zip$/i,
+  sha256sums: /^SHA256SUMS-v.+\.txt$/i,
+  sbom: /^kas-sbom-v.+\.cdx\.json$/i,
+  "release-manifest": /^kas-release-manifest-v.+\.json$/i,
+  "core-wheel": /^karius_academic_system-.+\.whl$/i,
+  "core-sdist": /^karius_academic_system-.+\.tar\.gz$/i,
+};
+
+const VERSION_TAG_SUFFIX_RE = /-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/;
+
+export function resolveReleaseAsset(release, assetLinkName, assetKind = "") {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  if (assets.length === 0) return null;
+
+  const assetMap = new Map(assets.map((a) => [a.name, a]));
+  const attr = String(assetLinkName || "").trim();
+  if (attr && assetMap.has(attr)) {
+    return assetMap.get(attr);
+  }
+
+  const rawTag = String(release?.tag_name || "").trim();
+  if (attr && rawTag) {
+    const normalizedTag = rawTag.startsWith("v") ? rawTag : `v${rawTag}`;
+    const rewritten = attr.replace(VERSION_TAG_SUFFIX_RE, `-${normalizedTag}`);
+    if (rewritten !== attr && assetMap.has(rewritten)) {
+      return assetMap.get(rewritten);
+    }
+  }
+
+  const kindKey = String(assetKind || "").trim().toLowerCase();
+  const kindPattern = ASSET_KIND_PATTERNS[kindKey];
+  if (kindPattern) {
+    const matched = assets.find((a) => kindPattern.test(String(a?.name || "")));
+    if (matched) return matched;
+  }
+
+  return null;
+}
+
 function renderReleaseBindings(release) {
   const badge = document.getElementById("releaseVersionBadge");
   if (badge) {
     const lang = getLang();
-    const dateStr = release.published_at ? release.published_at.slice(0, 10) : "2027-01-01";
+    const dateStr = release.published_at ? release.published_at.slice(0, 10) : "2027-01-02";
     badge.textContent = `${release.tag_name} · ${dateStr} · ${
       release.isLive
         ? lang === "en"
@@ -188,11 +230,27 @@ function renderReleaseBindings(release) {
     }`;
   }
 
-  const assetMap = new Map((release.assets || []).map((a) => [a.name, a]));
-  document.querySelectorAll("[data-asset-link]").forEach((el) => {
-    const asset = assetMap.get(el.getAttribute("data-asset-link"));
-    if (asset?.browser_download_url) el.setAttribute("href", asset.browser_download_url);
+  document.querySelectorAll("[data-asset-link], [data-asset-kind]").forEach((el) => {
+    const requestedName = el.getAttribute("data-asset-link") || "";
+    const assetKind = el.getAttribute("data-asset-kind") || "";
+    const asset = resolveReleaseAsset(release, requestedName, assetKind);
+    if (asset?.browser_download_url) {
+      el.setAttribute("href", asset.browser_download_url);
+      if (
+        asset.name &&
+        (el.textContent?.trim() === requestedName || VERSION_TAG_SUFFIX_RE.test(el.textContent || ""))
+      ) {
+        el.textContent = asset.name;
+      }
+    }
   });
+
+  const shaCmd = document.getElementById("shaVerifyCmd");
+  if (shaCmd) {
+    const shaAsset = resolveReleaseAsset(release, `SHA256SUMS-${release.tag_name}.txt`, "sha256sums");
+    const shaName = shaAsset?.name || `SHA256SUMS-${release.tag_name}.txt`;
+    shaCmd.textContent = `sha256sum -c ${shaName} --ignore-missing`;
+  }
 
   const tbody = document.getElementById("allAssetsTbody");
   if (!tbody) return;
@@ -258,8 +316,10 @@ async function boot() {
   document.addEventListener("kas:i18nready", rerenderOnLang);
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
-} else {
-  void boot();
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
+  } else {
+    void boot();
+  }
 }

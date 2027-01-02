@@ -158,12 +158,43 @@ def _iter_runtime_imports(
     return found
 
 
-def check_layer_dag(root: Path = ROOT) -> List[str]:
-    """Check A: AST 7-Layer Acyclic Import DAG across `src/karius_academic_system/`."""
-    pkg_root = root / "src" / "karius_academic_system"
-    if not pkg_root.is_dir():
+_LOC_SCAN_ROOTS: Tuple[str, ...] = ("src/karius_academic_system", "python_mcp_hub", "plugins", "scripts", "digitizer_ssot")
+_SC_GLOBAL_SCAN_ROOTS: Tuple[str, ...] = ("src/karius_academic_system", "python_mcp_hub", "plugins", "scripts")
+
+
+def _check_digitizer_ssot_stdlib_only(root: Path) -> List[str]:
+    """Enforce Apache-2.0 isolation: `digitizer_ssot/` must be 100% stdlib with zero `karius_academic_system` imports."""
+    ssot_root = root / "digitizer_ssot"
+    if not ssot_root.is_dir():
         return []
     errors: List[str] = []
+    for py_file in sorted(ssot_root.rglob("*.py")):
+        if set(py_file.relative_to(ssot_root).parts) & SKIP_DIRS:
+            continue
+        rel = py_file.relative_to(ssot_root).as_posix()
+        is_pkg = py_file.name == "__init__.py"
+        mod_rel = rel[: -len("/__init__.py")] if rel.endswith("/__init__.py") else rel[:-3]
+        src_mod = f"digitizer_ssot.{mod_rel.replace('/', '.')}"
+        try:
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        except SyntaxError as exc:
+            errors.append(f"[DAG] SyntaxError parsing digitizer_ssot/{rel}: {exc}")
+            continue
+        for lineno, tgt_mod, _cls, _fn in _iter_runtime_imports(tree, src_mod=src_mod, is_pkg=is_pkg):
+            top = tgt_mod.split(".", 1)[0]
+            if top == "karius_academic_system":
+                errors.append(f"[DAG] digitizer_ssot/{rel}:{lineno} must not import `{tgt_mod}` (Apache-2.0 isolation)")
+            elif top not in sys.stdlib_module_names and top != "__future__":
+                errors.append(f"[DAG] digitizer_ssot/{rel}:{lineno} imports non-stdlib module `{tgt_mod}`")
+    return errors
+
+
+def check_layer_dag(root: Path = ROOT) -> List[str]:
+    """Check A: AST 7-Layer Acyclic Import DAG across `src/karius_academic_system/` + `digitizer_ssot/` stdlib isolation."""
+    pkg_root = root / "src" / "karius_academic_system"
+    errors: List[str] = _check_digitizer_ssot_stdlib_only(root)
+    if not pkg_root.is_dir():
+        return errors
     for py_file in sorted(pkg_root.rglob("*.py")):
         if set(py_file.relative_to(pkg_root).parts) & SKIP_DIRS:
             continue
@@ -195,18 +226,19 @@ def check_layer_dag(root: Path = ROOT) -> List[str]:
 
 
 def check_file_loc_ceiling(root: Path = ROOT, *, max_loc: int = DEFAULT_MAX_LOC) -> List[str]:
-    """Check B: Assert 0 Python files in `src/karius_academic_system/` exceed `max_loc` (default 650 LOC)."""
-    pkg_root = root / "src" / "karius_academic_system"
-    if not pkg_root.is_dir():
-        return []
+    """Check B: Assert 0 Python files across core, hub, plugins, scripts & digitizer_ssot exceed `max_loc`."""
     errors: List[str] = []
-    for py_file in sorted(pkg_root.rglob("*.py")):
-        if set(py_file.relative_to(pkg_root).parts) & SKIP_DIRS:
+    for scan_rel in _LOC_SCAN_ROOTS:
+        scan_root = root / scan_rel
+        if not scan_root.is_dir():
             continue
-        loc = len(py_file.read_text(encoding="utf-8", errors="ignore").splitlines())
-        if loc > max_loc:
-            rel = py_file.relative_to(root).as_posix()
-            errors.append(f"[LOC_CEILING] {rel} has {loc} LOC (exceeds <= {max_loc} LOC ceiling)")
+        for py_file in sorted(scan_root.rglob("*.py")):
+            if set(py_file.relative_to(scan_root).parts) & SKIP_DIRS:
+                continue
+            loc = len(py_file.read_text(encoding="utf-8", errors="ignore").splitlines())
+            if loc > max_loc:
+                rel = py_file.relative_to(root).as_posix()
+                errors.append(f"[LOC_CEILING] {rel} has {loc} LOC (exceeds <= {max_loc} LOC ceiling)")
     return errors
 
 
@@ -221,32 +253,32 @@ def _collect_core_aliases(tree: ast.AST) -> set[str]:
 
 
 def check_zero_mutable_sc_globals(root: Path = ROOT) -> List[str]:
-    """Check B2: Assert 0 mutable `sc.{ROOT_NAME, ROOT_ID, CONFIG, VAULT_SOURCE_KIND, VAULT_ROOT, VAULT_SLUG}` reads."""
-    pkg_root = root / "src" / "karius_academic_system"
-    if not pkg_root.is_dir():
-        return []
+    """Check B2: Assert 0 mutable `sc.*` global reads across `src/`, `python_mcp_hub/`, `plugins/`, and `scripts/`."""
     errors: List[str] = []
-    for py_file in sorted(pkg_root.rglob("*.py")):
-        if set(py_file.relative_to(pkg_root).parts) & SKIP_DIRS:
+    for scan_rel in _SC_GLOBAL_SCAN_ROOTS:
+        scan_root = root / scan_rel
+        if not scan_root.is_dir():
             continue
-        rel = py_file.relative_to(pkg_root).as_posix()
-        if rel == "core/config.py":
-            continue
-        try:
-            tree = ast.parse(py_file.read_text(encoding="utf-8"))
-        except SyntaxError as exc:
-            errors.append(f"[MUTABLE_GLOBAL] SyntaxError parsing src/karius_academic_system/{rel}: {exc}")
-            continue
-        aliases = _collect_core_aliases(tree)
-        errors.extend(
-            f"[MUTABLE_GLOBAL] Forbidden mutable global access {node.value.id}.{node.attr} "
-            f"in src/karius_academic_system/{rel}:{node.lineno}"
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Attribute)
-            and node.attr in MUTABLE_SC_GLOBALS
-            and isinstance(node.value, ast.Name)
-            and node.value.id in aliases
-        )
+        for py_file in sorted(scan_root.rglob("*.py")):
+            if set(py_file.relative_to(scan_root).parts) & SKIP_DIRS:
+                continue
+            full_rel = py_file.relative_to(root).as_posix()
+            if full_rel == "src/karius_academic_system/core/config.py":
+                continue
+            try:
+                tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            except SyntaxError as exc:
+                errors.append(f"[MUTABLE_GLOBAL] SyntaxError parsing {full_rel}: {exc}")
+                continue
+            aliases = _collect_core_aliases(tree)
+            errors.extend(
+                f"[MUTABLE_GLOBAL] Forbidden mutable global access {node.value.id}.{node.attr} in {full_rel}:{node.lineno}"
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Attribute)
+                and node.attr in MUTABLE_SC_GLOBALS
+                and isinstance(node.value, ast.Name)
+                and node.value.id in aliases
+            )
     return errors
 
 

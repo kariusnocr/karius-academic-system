@@ -163,9 +163,10 @@ def _probe_poppler_pdf(path: Path, max_pages: int) -> Tuple[Dict[str, Any], int,
     meta: Dict[str, Any] = {}
     flags: List[str] = []
     pages, encrypted, text, used_poppler = 0, False, "", False
+    resolved_path = str(Path(path).resolve())
     if shutil.which("pdfinfo"):
         with contextlib.suppress(Exception):
-            proc = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=30)
+            proc = subprocess.run(["pdfinfo", resolved_path], capture_output=True, text=True, timeout=30)
             if proc.returncode == 0:
                 used_poppler = True
                 meta, pages, encrypted = _parse_pdfinfo_stdout(proc.stdout)
@@ -174,7 +175,7 @@ def _probe_poppler_pdf(path: Path, max_pages: int) -> Tuple[Dict[str, Any], int,
                 flags.append("co_mat_khau")
     if shutil.which("pdftotext") and "co_mat_khau" not in flags:
         with contextlib.suppress(Exception):
-            cmd = ["pdftotext", "-enc", "UTF-8", "-q", *(["-l", str(max_pages)] if max_pages > 0 else []), str(path), "-"]
+            cmd = ["pdftotext", "-enc", "UTF-8", "-q", *(["-l", str(max_pages)] if max_pages > 0 else []), resolved_path, "-"]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if proc.returncode == 0:
                 used_poppler, text = True, proc.stdout or ""
@@ -189,10 +190,13 @@ def _ocr_pdf_pages(path: Path, max_ocr_pages: int = 5) -> str:
         return ""
     tmp_dir = Path(tempfile.mkdtemp(prefix="kas_pdf_ocr_"))
     try:
-        subprocess.run(["pdftoppm", "-png", "-r", "150", "-f", "1", "-l", str(max_ocr_pages), str(path), str(tmp_dir / "pg")], capture_output=True, timeout=90, check=False)
+        subprocess.run(
+            ["pdftoppm", "-png", "-r", "150", "-f", "1", "-l", str(max_ocr_pages), str(Path(path).resolve()), str((tmp_dir / "pg").resolve())],
+            capture_output=True, timeout=90, check=False,
+        )
         chunks: List[str] = []
         for img in sorted(tmp_dir.glob("pg*.png")):
-            proc = subprocess.run(["tesseract", str(img), "stdout", "-l", "vie+eng"], capture_output=True, text=True, timeout=45)
+            proc = subprocess.run(["tesseract", str(img.resolve()), "stdout", "-l", "vie+eng"], capture_output=True, text=True, timeout=45)
             if proc.returncode == 0 and proc.stdout:
                 chunks.append(proc.stdout)
         return "\n".join(chunks)

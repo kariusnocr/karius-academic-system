@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import struct
 import xml.etree.ElementTree as ET
 import zlib
@@ -9,6 +10,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape
+
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]+")
+
+
+def _xml_escape(text: Any) -> str:
+    """Strip illegal XML 1.0 control characters and escape XML special characters."""
+    return escape(_ILLEGAL_XML_RE.sub("", str(text or "")), {'"': "&quot;"})
 
 from karius_academic_system.studio.core.formulas import (
     OMML_NS,
@@ -128,12 +136,14 @@ def _rpr_xml(
     i = "<w:i/><w:iCs/>" if italic else ""
     u = '<w:u w:val="single"/>' if underline else ""
     va = '<w:vertAlign w:val="superscript"/>' if superscript else ('<w:vertAlign w:val="subscript"/>' if subscript else "")
-    shd = f'<w:shd w:val="clear" w:color="auto" w:fill="{shading_hex}"/>' if shading_hex else ""
+    shd = f'<w:shd w:val="clear" w:color="auto" w:fill="{_xml_escape(shading_hex)}"/>' if shading_hex else ""
+    ef = _xml_escape(font_name)
+    ec = _xml_escape(color_hex)
     return (
         "<w:rPr>"
-        f'<w:rFonts w:ascii="{font_name}" w:hAnsi="{font_name}" w:eastAsia="{font_name}" w:cs="{font_name}"/>'
+        f'<w:rFonts w:ascii="{ef}" w:hAnsi="{ef}" w:eastAsia="{ef}" w:cs="{ef}"/>'
         f"{b}{i}{u}"
-        f'<w:color w:val="{color_hex}"/>'
+        f'<w:color w:val="{ec}"/>'
         f'<w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>'
         f"{va}{shd}</w:rPr>"
     )
@@ -141,7 +151,7 @@ def _rpr_xml(
 
 def _safe_omml_xml(latex_expr: str, *, display: bool) -> Optional[str]:
     """Generate and validate Word OOXML OMML (`<m:oMath>` or `<m:oMathPara>`); return `None` on invalid XML."""
-    expr = (latex_expr or "").strip()
+    expr = _ILLEGAL_XML_RE.sub("", latex_expr or "").strip()
     if not expr:
         return None
     try:
@@ -175,7 +185,7 @@ def _runs_xml(
                 out.append(omml)
                 continue
             rpr_m = _rpr_xml("Cambria Math", size_pt=base_size_pt, italic=True, color_hex=base_color)
-            out.append(f'<w:r>{rpr_m}<w:t xml:space="preserve">{escape(r.text or r.latex)}</w:t></w:r>')
+            out.append(f'<w:r>{rpr_m}<w:t xml:space="preserve">{_xml_escape(r.text or r.latex)}</w:t></w:r>')
             continue
         font = theme.font_code if r.code else theme.font_body
         sz = max(9.5, base_size_pt - 1.5) if r.code else base_size_pt
@@ -185,7 +195,7 @@ def _runs_xml(
             underline=r.underline, color_hex=col, superscript=r.superscript, subscript=r.subscript,
             shading_hex="EEF2F6" if r.code else "",
         )
-        out.append(f'<w:r>{rpr}<w:t xml:space="preserve">{escape(r.text)}</w:t></w:r>')
+        out.append(f'<w:r>{rpr}<w:t xml:space="preserve">{_xml_escape(r.text)}</w:t></w:r>')
     return "".join(out)
 
 
@@ -248,7 +258,7 @@ def _text_para(
 ) -> str:
     sz = size_pt if size_pt is not None else theme.body_size_pt
     fn = font_override or theme.font_body
-    run = f'<w:r>{_rpr_xml(fn, size_pt=sz, bold=bold, italic=italic, color_hex=color_hex)}<w:t xml:space="preserve">{escape(text or "")}</w:t></w:r>'
+    run = f'<w:r>{_rpr_xml(fn, size_pt=sz, bold=bold, italic=italic, color_hex=color_hex)}<w:t xml:space="preserve">{_xml_escape(text or "")}</w:t></w:r>'
     return _para_xml(run, **kwargs)
 
 
@@ -315,9 +325,9 @@ def _equation_block_xml(
         "</w:tblBorders>"
     )
     num_run = (
-        f'<w:bookmarkStart w:id="{bm_id}" w:name="{escape(bm_name)}"/>'
+        f'<w:bookmarkStart w:id="{bm_id}" w:name="{_xml_escape(bm_name)}"/>'
         f'<w:r>{_rpr_xml(theme.font_body, size_pt=theme.body_size_pt, color_hex=theme.muted_hex)}'
-        f'<w:t xml:space="preserve">{escape(num_label)}</w:t></w:r>'
+        f'<w:t xml:space="preserve">{_xml_escape(num_label)}</w:t></w:r>'
         f'<w:bookmarkEnd w:id="{bm_id}"/>'
     )
     num_p = _para_xml(num_run, align="right", space_before_pt=6.0, space_after_pt=6.0)
@@ -362,7 +372,7 @@ def _table_xml(tdata: TableData, theme: DocxTheme, table_num: int, *, apa7: bool
         from karius_academic_system.studio.visuals.tables import render_table_docx_xml
 
         raw_tbl = render_table_docx_xml(tdata, table_num=table_num, font_name=theme.font_body, lang=lang)
-        clean_tbl = raw_tbl.replace(f' xmlns:w="{W_NS}"', "")
+        clean_tbl = _ILLEGAL_XML_RE.sub("", raw_tbl.replace(f' xmlns:w="{W_NS}"', ""))
         cap_xml = ""
         if tdata.caption.strip():
             lbl = f"Bảng {table_num}" if lang.lower().startswith("vi") else f"Table {table_num}"

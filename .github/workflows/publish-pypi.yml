@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to route (e.g. v2.0.1-rc.1 for TestPyPI, v2.0.1 for PyPI)"
+        description: "Release tag to route (e.g. v2.0.2-rc.1 for TestPyPI, v2.0.2 for PyPI)"
         required: true
-        default: "v2.0.1-rc.1"
+        default: "v2.0.2-rc.1"
 
 permissions:
   contents: read
@@ -28,11 +28,18 @@ jobs:
 
       - name: Resolve publication channel (TestPyPI vs PyPI)
         id: route
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG}"
           else
             TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "Invalid release tag format: ${TAG}" >&2
+            exit 1
           fi
           if [[ "${TAG}" == *"-rc"* ]] || [[ "${TAG}" == *"-beta"* ]] || [[ "${TAG}" == *"-alpha"* ]] || [[ "${TAG}" == *"-"* ]]; then
             IS_PRE="true"

@@ -46,6 +46,10 @@ def _normalize_ext_list(value: Optional[Union[str, Sequence[str]]]) -> List[str]
     return list(dict.fromkeys(out))
 
 
+def _escape_like(val: str) -> str:
+    return str(val or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _tag_exists_sql(negate: bool) -> str:
     prefix = "NOT EXISTS" if negate else "EXISTS"
     return (
@@ -53,7 +57,7 @@ def _tag_exists_sql(negate: bool) -> str:
         "WHERE ((dt.file_id = i.id AND dt.tag != '') "
         "OR (d.doc_uid IS NOT NULL AND dt.doc_uid = d.doc_uid AND dt.tag_id IS NOT NULL)) "
         "AND (LOWER(CASE WHEN dt.tag != '' THEN dt.tag ELSE COALESCE(tg.name, '') END) = ? "
-        "OR LOWER(CASE WHEN dt.tag != '' THEN dt.tag ELSE COALESCE(tg.name, '') END) LIKE ?))"
+        "OR LOWER(CASE WHEN dt.tag != '' THEN dt.tag ELSE COALESCE(tg.name, '') END) LIKE ? ESCAPE '\\'))"
     )
 
 
@@ -98,11 +102,11 @@ class SearchRepo:
         )
         params: List[Any] = [fts_expr]
         if branch:
-            sql += "AND (i.parent_path = ? OR i.parent_path LIKE ?) "
-            params.extend([branch, branch.rstrip("/") + "/%"])
+            sql += "AND (i.parent_path = ? OR i.parent_path LIKE ? ESCAPE '\\') "
+            params.extend([branch, _escape_like(branch.rstrip("/")) + "/%"])
         if mime_prefix:
-            sql += "AND i.mime_type LIKE ? "
-            params.append(mime_prefix + "%")
+            sql += "AND i.mime_type LIKE ? ESCAPE '\\' "
+            params.append(_escape_like(mime_prefix) + "%")
         sql += "ORDER BY bm25(items_fts) LIMIT ?"
         params.append(max(1, int(limit)))
 
@@ -110,10 +114,10 @@ class SearchRepo:
             try:
                 rows = self._conn.execute(sql, params).fetchall()
             except sqlite3.OperationalError:
-                like = f"%{q_clean}%"
+                like = f"%{_escape_like(q_clean)}%"
                 rows = self._conn.execute(
                     "SELECT id, parent_path, name, mime_type, size, modified_time "
-                    "FROM items WHERE name_ascii LIKE ? OR parent_path LIKE ? LIMIT ?",
+                    "FROM items WHERE name_ascii LIKE ? ESCAPE '\\' OR parent_path LIKE ? ESCAPE '\\' LIMIT ?",
                     (like, like, max(1, int(limit))),
                 ).fetchall()
         return [dict(r) for r in rows]
@@ -127,11 +131,11 @@ class SearchRepo:
         lim = max(1, int(limit))
         where_extra, extra_params = "", []
         if branch:
-            where_extra += " AND (i.parent_path = ? OR i.parent_path LIKE ?)"
-            extra_params += [branch, branch.rstrip("/") + "/%"]
+            where_extra += " AND (i.parent_path = ? OR i.parent_path LIKE ? ESCAPE '\\')"
+            extra_params += [branch, _escape_like(branch.rstrip("/")) + "/%"]
         if mime_prefix:
-            where_extra += " AND i.mime_type LIKE ?"
-            extra_params.append(mime_prefix + "%")
+            where_extra += " AND i.mime_type LIKE ? ESCAPE '\\'"
+            extra_params.append(_escape_like(mime_prefix) + "%")
 
         rows: List[sqlite3.Row] = []
         with self._lock:
@@ -148,8 +152,8 @@ class SearchRepo:
                 except sqlite3.OperationalError:
                     rows = []
             if not rows and not self._core.has_chunks_fts:
-                conds = " AND ".join("(c.text_ascii LIKE ? OR c.formula_tokens LIKE ?)" for _ in tokens[:8])
-                like_params: List[Any] = [val for t in tokens[:8] for val in (f"%{t}%", f"%{t}%")]
+                conds = " AND ".join("(c.text_ascii LIKE ? ESCAPE '\\' OR c.formula_tokens LIKE ? ESCAPE '\\')" for _ in tokens[:8])
+                like_params: List[Any] = [val for t in tokens[:8] for val in (f"%{_escape_like(t)}%", f"%{_escape_like(t)}%")]
                 sql = (
                     "SELECT i.id, i.parent_path, i.name, i.mime_type, i.size, i.modified_time, "
                     "c.chunk_id, c.chunk_index, c.page_no, c.heading, c.text_content, 0.0 AS score "
@@ -193,8 +197,8 @@ class SearchRepo:
                         params.append(f_expr)
             clauses.append("(" + " OR ".join(sub_parts) + ")")
             return
-        like = f"%{strip_accents(q_raw).lower()}%"
-        clauses.append("(i.name_ascii LIKE ? OR i.parent_path LIKE ?)")
+        like = f"%{_escape_like(strip_accents(q_raw).lower())}%"
+        clauses.append("(i.name_ascii LIKE ? ESCAPE '\\' OR i.parent_path LIKE ? ESCAPE '\\')")
         params.extend([like, like])
 
     def _append_file_type_clauses(
@@ -202,28 +206,28 @@ class SearchRepo:
     ) -> None:
         exts = _normalize_ext_list(ext)
         if exts:
-            clauses.append("(" + " OR ".join("LOWER(i.name) LIKE ?" for _ in exts) + ")")
-            params.extend(f"%{e}" for e in exts)
+            clauses.append("(" + " OR ".join("LOWER(i.name) LIKE ? ESCAPE '\\'" for _ in exts) + ")")
+            params.extend(f"%{_escape_like(e)}" for e in exts)
         cat = (ext_category or "").strip().lower()
         if cat:
             cat_exts = _CATEGORY_TO_EXTS.get(cat)
             if cat_exts:
-                clauses.append("(" + " OR ".join("LOWER(i.name) LIKE ?" for _ in cat_exts) + ")")
-                params.extend(f"%{e}" for e in cat_exts)
+                clauses.append("(" + " OR ".join("LOWER(i.name) LIKE ? ESCAPE '\\'" for _ in cat_exts) + ")")
+                params.extend(f"%{_escape_like(e)}" for e in cat_exts)
             elif cat == "other":
                 known = sorted(EXT_CATEGORY_MAP.keys())
-                clauses.append("(" + " AND ".join("LOWER(i.name) NOT LIKE ?" for _ in known) + ")")
-                params.extend(f"%{e}" for e in known)
+                clauses.append("(" + " AND ".join("LOWER(i.name) NOT LIKE ? ESCAPE '\\'" for _ in known) + ")")
+                params.extend(f"%{_escape_like(e)}" for e in known)
             else:
                 clauses.append("1 = 0")
         mt = (mime_type or "").strip().lower()
         if mt:
             if mt.endswith("/*"):
-                clauses.append("LOWER(i.mime_type) LIKE ?")
-                params.append(mt[:-1] + "%")
+                clauses.append("LOWER(i.mime_type) LIKE ? ESCAPE '\\'")
+                params.append(_escape_like(mt[:-1]) + "%")
             elif mt.endswith("/"):
-                clauses.append("LOWER(i.mime_type) LIKE ?")
-                params.append(mt + "%")
+                clauses.append("LOWER(i.mime_type) LIKE ? ESCAPE '\\'")
+                params.append(_escape_like(mt) + "%")
             else:
                 clauses.append("LOWER(i.mime_type) = ?")
                 params.append(mt)
@@ -234,11 +238,11 @@ class SearchRepo:
         for raw_tag in _normalize_str_list(tags):
             if norm := media_repo.normalize_tag_value(raw_tag):
                 clauses.append(_tag_exists_sql(negate=False))
-                params.extend([norm, norm + "/%"])
+                params.extend([norm, _escape_like(norm) + "/%"])
         for raw_tag in _normalize_str_list(exclude_tags):
             if norm := media_repo.normalize_tag_value(raw_tag):
                 clauses.append(_tag_exists_sql(negate=True))
-                params.extend([norm, norm + "/%"])
+                params.extend([norm, _escape_like(norm) + "/%"])
 
     @staticmethod
     def _append_index_and_size_clauses(
@@ -294,14 +298,14 @@ class SearchRepo:
     ) -> None:
         if lang.strip():
             lg = lang.strip().lower()
-            clauses.append("(LOWER(COALESCE(d.language, '')) = ? OR LOWER(COALESCE(d.language, '')) LIKE ?)")
-            params.extend([lg, lg + "-%"])
+            clauses.append("(LOWER(COALESCE(d.language, '')) = ? OR LOWER(COALESCE(d.language, '')) LIKE ? ESCAPE '\\')")
+            params.extend([lg, _escape_like(lg) + "-%"])
         if collection_id.strip():
             clauses.append("EXISTS (SELECT 1 FROM collection_items ci WHERE ci.col_id = ? AND ci.doc_uid = d.doc_uid)")
             params.append(collection_id.strip())
         if author.strip():
-            clauses.append("LOWER(COALESCE(c.authors_json, '')) LIKE ?")
-            params.append(f"%{author.strip().lower()}%")
+            clauses.append("LOWER(COALESCE(c.authors_json, '')) LIKE ? ESCAPE '\\'")
+            params.append(f"%{_escape_like(author.strip().lower())}%")
         if year is not None:
             clauses.append("COALESCE(c.year, 0) = ?")
             params.append(int(year))
@@ -348,8 +352,8 @@ class SearchRepo:
         params: List[Any] = [FOLDER_MIME]
         if folder_prefix.strip():
             fp = folder_prefix.strip().rstrip("/")
-            clauses.append("(i.parent_path = ? OR i.parent_path LIKE ?)")
-            params.extend([fp, fp + "/%"])
+            clauses.append("(i.parent_path = ? OR i.parent_path LIKE ? ESCAPE '\\')")
+            params.extend([fp, _escape_like(fp) + "/%"])
         self._append_query_clause(clauses, params, query)
         self._append_file_type_clauses(clauses, params, ext=ext, ext_category=ext_category, mime_type=mime_type)
         self._append_tag_clauses(clauses, params, tags=tags, exclude_tags=exclude_tags)
@@ -470,8 +474,8 @@ class SearchRepo:
     ) -> List[Tuple[int, str, Optional[bytes]]]:
         params: List[Any] = []
         if branch:
-            sql = "SELECT c.chunk_id, c.embed_model, c.vector_f32 FROM doc_chunks c JOIN items i ON i.id = c.item_id WHERE (i.parent_path = ? OR i.parent_path LIKE ?)"
-            params.extend([branch, branch.rstrip("/") + "/%"])
+            sql = "SELECT c.chunk_id, c.embed_model, c.vector_f32 FROM doc_chunks c JOIN items i ON i.id = c.item_id WHERE (i.parent_path = ? OR i.parent_path LIKE ? ESCAPE '\\')"
+            params.extend([branch, _escape_like(branch.rstrip("/")) + "/%"])
         else:
             sql = "SELECT c.chunk_id, c.embed_model, c.vector_f32 FROM doc_chunks c WHERE 1=1"
         if item_ids:
@@ -525,8 +529,8 @@ class SearchRepo:
         )
         params: List[Any] = []
         if branch:
-            sql += " AND (i.parent_path = ? OR i.parent_path LIKE ?)"
-            params.extend([branch, branch.rstrip("/") + "/%"])
+            sql += " AND (i.parent_path = ? OR i.parent_path LIKE ? ESCAPE '\\')"
+            params.extend([branch, _escape_like(branch.rstrip("/")) + "/%"])
         if item_ids:
             clean_ids = [str(x) for x in item_ids if str(x)]
             if clean_ids:

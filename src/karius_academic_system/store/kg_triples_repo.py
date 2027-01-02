@@ -33,6 +33,8 @@ _KG_TRIPLES_STATEMENTS: Tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_kg_triples_head ON kg_triples(head_entity, relation)",
     "CREATE INDEX IF NOT EXISTS idx_kg_triples_tail ON kg_triples(tail_entity)",
     "CREATE INDEX IF NOT EXISTS idx_kg_triples_doc ON kg_triples(doc_uid)",
+    "CREATE INDEX IF NOT EXISTS idx_kg_triples_head_low ON kg_triples(LOWER(head_entity))",
+    "CREATE INDEX IF NOT EXISTS idx_kg_triples_tail_low ON kg_triples(LOWER(tail_entity))",
 )
 
 _KG_SYNONYMS_STATEMENTS: Tuple[str, ...] = (
@@ -42,6 +44,7 @@ _KG_SYNONYMS_STATEMENTS: Tuple[str, ...] = (
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (entity_a, entity_b, space_id)
 )""",
+    "CREATE INDEX IF NOT EXISTS idx_kg_synonyms_b ON kg_entity_synonyms(entity_b, space_id)",
 )
 
 _SELECT_TRIPLE_COLS = (
@@ -96,8 +99,8 @@ def _ensure_table_without_commit(c: sqlite3.Connection, table_name: str, stateme
 def ensure_kg_triples_tables(conn: DbOrConn) -> None:
     """Ensure `kg_triples` and `kg_entity_synonyms` tables and indexes exist (idempotent)."""
     with _open_conn(conn) as c:
-        _ensure_table_without_commit(c, "kg_triples", _KG_TRIPLES_STATEMENTS)
-        _ensure_table_without_commit(c, "kg_entity_synonyms", _KG_SYNONYMS_STATEMENTS)
+        for stmt in (*_KG_TRIPLES_STATEMENTS, *_KG_SYNONYMS_STATEMENTS):
+            c.execute(stmt)
         c.commit()
 
 
@@ -268,7 +271,7 @@ def upsert_entity_synonyms(
     canonical: Dict[Tuple[str, str], float] = {}
     for raw_a, raw_b, raw_sim in pairs:
         a, b = normalize_entity(raw_a), normalize_entity(raw_b)
-        if not a or not b or a == b:
+        if not a or not b or a.lower() == b.lower():
             continue
         pair = (a, b) if a < b else (b, a)
         sim = max(0.0, min(1.0, float(raw_sim)))
@@ -346,6 +349,8 @@ def load_hipporag_graph_edges(
                 ).fetchall()
             for ea, eb, raw_sim in s_rows:
                 a, b, sim = str(ea), str(eb), float(raw_sim)
+                if a.lower() == b.lower():
+                    continue
                 key = (a, b) if a < b else (b, a)
                 if sim > syn_map.get(key, -1.0):
                     syn_map[key] = sim

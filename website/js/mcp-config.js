@@ -1,5 +1,5 @@
 /**
- * Karius Academic System (KAS v2.0.0) — MCP 2026-07-28 JSON/TOML Config Generator & Tools Viewer
+ * Karius Academic System (KAS v2.0.2) — MCP 2026-07-28 JSON/TOML Config Generator & Tools Viewer
  */
 
 import { getLang } from "./i18n.js";
@@ -7,7 +7,26 @@ import { getLang } from "./i18n.js";
 let mcpData = null;
 let activeClient = "antigravity";
 
-function renderClientTabs() {
+function syncClientTabSelection(tabsWrap, { focusActive = false } = {}) {
+  const buttons = Array.from(tabsWrap.querySelectorAll('[role="tab"]'));
+  for (const btn of buttons) {
+    const isSelected = btn.dataset.mcpClient === activeClient;
+    btn.classList.toggle("is-active", isSelected);
+    btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+    btn.tabIndex = isSelected ? 0 : -1;
+    if (isSelected && focusActive) {
+      btn.focus();
+    }
+  }
+}
+
+function activateClientTab(tabsWrap, nextKey, { focusActive = true } = {}) {
+  activeClient = nextKey;
+  syncClientTabSelection(tabsWrap, { focusActive });
+  renderClientConfig();
+}
+
+function renderClientTabs({ focusActive = false } = {}) {
   const tabsWrap = document.getElementById("mcpClientTabs");
   if (!tabsWrap || !mcpData) return;
 
@@ -15,6 +34,20 @@ function renderClientTabs() {
   const keys = Object.keys(configs);
   if (keys.length === 0) return;
   if (!configs[activeClient]) activeClient = keys[0];
+
+  const hadFocus =
+    focusActive ||
+    (typeof document !== "undefined" &&
+      document.activeElement instanceof Node &&
+      tabsWrap.contains(document.activeElement));
+
+  const existingKeys = Array.from(tabsWrap.querySelectorAll('[role="tab"]')).map(
+    (b) => b.dataset.mcpClient || ""
+  );
+  if (existingKeys.length === keys.length && existingKeys.every((k, i) => k === keys[i])) {
+    syncClientTabSelection(tabsWrap, { focusActive: hadFocus });
+    return;
+  }
 
   tabsWrap.replaceChildren();
   for (const key of keys) {
@@ -25,14 +58,31 @@ function renderClientTabs() {
     btn.className = `tab-btn${isSelected ? " is-active" : ""}`;
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+    btn.setAttribute("aria-controls", "mcpConfigCode");
+    btn.tabIndex = isSelected ? 0 : -1;
     btn.dataset.mcpClient = key;
     btn.textContent = cfg.label || key;
     btn.addEventListener("click", () => {
-      activeClient = key;
-      renderClientTabs();
-      renderClientConfig();
+      activateClientTab(tabsWrap, key, { focusActive: true });
+    });
+    btn.addEventListener("keydown", (event) => {
+      const idx = keys.indexOf(key);
+      if (idx === -1) return;
+      let nextIdx = -1;
+      if (event.key === "ArrowRight") nextIdx = (idx + 1) % keys.length;
+      else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + keys.length) % keys.length;
+      else if (event.key === "Home") nextIdx = 0;
+      else if (event.key === "End") nextIdx = keys.length - 1;
+      if (nextIdx !== -1) {
+        event.preventDefault();
+        activateClientTab(tabsWrap, keys[nextIdx], { focusActive: true });
+      }
     });
     tabsWrap.appendChild(btn);
+  }
+
+  if (hadFocus) {
+    syncClientTabSelection(tabsWrap, { focusActive: true });
   }
 }
 
@@ -161,8 +211,10 @@ async function boot() {
   document.addEventListener("kas:i18nready", onLang);
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
-} else {
-  void boot();
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
+  } else {
+    void boot();
+  }
 }

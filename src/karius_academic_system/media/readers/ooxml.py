@@ -6,7 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from karius_academic_system.media.readers.text import (
     _clean_whitespace,
@@ -18,6 +18,9 @@ from karius_academic_system.media.readers.text import (
 )
 
 OMML_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+MAX_READER_ZIP_ENTRY_BYTES = 32 * 1024 * 1024
+_ENDS_LATEX_WORD_RE = re.compile(r"\\[A-Za-z]+$")
+_STARTS_ALNUM_RE = re.compile(r"^[A-Za-z0-9]")
 
 _UNICODE_MATH_TO_LATEX: Dict[str, str] = {
     "α": r"\alpha", "β": r"\beta", "γ": r"\gamma", "δ": r"\delta", "ε": r"\varepsilon", "ϵ": r"\epsilon",
@@ -32,7 +35,7 @@ _UNICODE_MATH_TO_LATEX: Dict[str, str] = {
     "∀": r"\forall", "∃": r"\exists", "→": r"\to", "←": r"\leftarrow", "↔": r"\leftrightarrow",
     "⇒": r"\Rightarrow", "⇔": r"\Leftrightarrow", "⇌": r"\rightleftharpoons", "∅": r"\emptyset",
     "ℝ": r"\mathbb{R}", "ℕ": r"\mathbb{N}", "ℤ": r"\mathbb{Z}", "ℚ": r"\mathbb{Q}", "ℂ": r"\mathbb{C}",
-    "ℍ": r"\mathbb{H}", "ℙ": r"\mathbb{P}", "𝔼": r"\mathbb{E}", "¬": r"\neg", "°": r"^\circ",
+    "ℍ": r"\mathbb{H}", "ℙ": r"\mathbb{P}", "𝔼": r"\mathbb{E}", "¬": r"\lnot", "∧": r"\land", "∨": r"\lor", "°": r"^\circ",
     "ℏ": r"\hbar", "ℓ": r"\ell", "†": r"\dagger", "⊕": r"\oplus", "⊗": r"\otimes",
     "∝": r"\propto", "∼": r"\sim", "↦": r"\mapsto", "⟨": r"\langle", "⟩": r"\rangle", "−": "-",
 }
@@ -63,17 +66,28 @@ def _omml_val(el: Optional[ET.Element], default: str = "") -> str:
     return default if val is None else val
 
 
+def _read_zip_entry_bounded(zf: zipfile.ZipFile, name: str, max_bytes: int = MAX_READER_ZIP_ENTRY_BYTES) -> bytes:
+    info = zf.getinfo(name)
+    if info.file_size > max_bytes:
+        raise ValueError(f"ZIP entry `{name}` exceeds max allowed size ({max_bytes} bytes).")
+    with zf.open(info, "r") as fh:
+        data = fh.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"ZIP entry `{name}` payload exceeds max allowed size ({max_bytes} bytes).")
+    return data
+
+
+def _join_latex_tokens(parts: Sequence[str]) -> str:
+    acc = ""
+    for part in parts:
+        if not part:
+            continue
+        acc = f"{acc} {part}" if (acc and _ENDS_LATEX_WORD_RE.search(acc) and _STARTS_ALNUM_RE.match(part)) else (acc + part)
+    return acc
+
+
 def _unicode_math_to_latex(raw: str) -> str:
-    n = len(raw)
-    out: List[str] = []
-    for i, ch in enumerate(raw):
-        cmd = _UNICODE_MATH_TO_LATEX.get(ch)
-        if cmd is None:
-            out.append(ch)
-        else:
-            needs_sp = cmd.startswith("\\") and i + 1 < n and raw[i + 1].isalpha()
-            out.append(cmd + (" " if needs_sp else ""))
-    return "".join(out)
+    return _join_latex_tokens([_UNICODE_MATH_TO_LATEX.get(ch, ch) for ch in raw])
 
 
 def _wrap_script(s: str) -> str:
@@ -82,7 +96,7 @@ def _wrap_script(s: str) -> str:
 
 
 def _omml_children(el: Optional[ET.Element]) -> str:
-    return "" if el is None else "".join(omml_element_to_latex(c) for c in el)
+    return "" if el is None else _join_latex_tokens([omml_element_to_latex(c) for c in el])
 
 
 def _omml_nary_to_latex(el: ET.Element) -> str:
@@ -112,13 +126,13 @@ def _omml_eqarr_rows(el: ET.Element) -> List[str]:
         for child in row_e:
             ctag = _xml_local_name(child.tag)
             if ctag == "r" and _omml_has_aln(child, "rPr"):
-                txt = "".join(_unicode_math_to_latex(c.text or "") for c in child if _xml_local_name(c.tag) == "t")
+                txt = _join_latex_tokens([_unicode_math_to_latex(c.text or "") for c in child if _xml_local_name(c.tag) == "t"])
                 parts.append(f" & {txt}" if txt else " & ")
             elif ctag == "box" and _omml_has_aln(child, "boxPr"):
                 parts.append(f" & {_omml_children(_omml_child(child, 'e'))}")
             else:
                 parts.append(omml_element_to_latex(child))
-        row_s = re.sub(r"[ \t]{2,}", " ", "".join(parts)).strip()
+        row_s = re.sub(r"[ \t]{2,}", " ", _join_latex_tokens(parts)).strip()
         if row_s:
             rows.append(row_s)
     return rows
@@ -156,7 +170,11 @@ def _omml_delim_or_matrix(tag: str, el: ET.Element) -> str:
     rb = rf"\{end}" if end in {"{", "}"} else (_unicode_math_to_latex(end) if end else ".")
     joiner = f" {sep} " if sep == "|" else f"{sep} "
     inner = joiner.join(_omml_children(e).strip() for e in e_elems)
-    return rf"\left{lb}{inner}\right{rb}"
+    left_d, right_d = rf"\left{lb}", rf"\right{rb}"
+    body = _join_latex_tokens((left_d, inner))
+    if inner and (_ENDS_LATEX_WORD_RE.search(lb) or _ENDS_LATEX_WORD_RE.search(rb)):
+        return f"{body} {right_d}"
+    return _join_latex_tokens((body, right_d))
 
 
 def _omml_styled_or_func(tag: str, el: ET.Element) -> Optional[str]:
@@ -184,7 +202,7 @@ def omml_element_to_latex(el: ET.Element) -> str:
     if tag in {"oMath", "e", "num", "den", "sub", "sup", "deg", "fName", "lim", "box"}:
         return _omml_children(_omml_child(el, "e") if tag == "box" else el)
     if tag == "r":
-        return "".join(_unicode_math_to_latex(c.text or "") for c in el if _xml_local_name(c.tag) == "t")
+        return _join_latex_tokens([_unicode_math_to_latex(c.text or "") for c in el if _xml_local_name(c.tag) == "t"])
     if tag == "t":
         return _unicode_math_to_latex(el.text or "")
     if tag == "f":
@@ -209,7 +227,7 @@ def _parse_ooxml_core_and_app(zf: zipfile.ZipFile) -> Tuple[Dict[str, Any], Dict
     }
     if "docProps/core.xml" in zf.namelist():
         try:
-            for el in ET.fromstring(zf.read("docProps/core.xml")).iter():
+            for el in ET.fromstring(_read_zip_entry_bounded(zf, "docProps/core.xml")).iter():
                 ln, val = _xml_local_name(el.tag).lower(), _clean_whitespace(el.text or "")
                 if val and ln in core_map:
                     meta[core_map[ln]] = val
@@ -217,7 +235,7 @@ def _parse_ooxml_core_and_app(zf: zipfile.ZipFile) -> Tuple[Dict[str, Any], Dict
             pass
     if "docProps/app.xml" in zf.namelist():
         try:
-            for el in ET.fromstring(zf.read("docProps/app.xml")).iter():
+            for el in ET.fromstring(_read_zip_entry_bounded(zf, "docProps/app.xml")).iter():
                 ln, val = _xml_local_name(el.tag).lower(), (el.text or "").strip()
                 if ln in {"pages", "slides"} and val.isdigit():
                     app_stats[ln] = int(val)
@@ -353,7 +371,7 @@ def extract_docx_structured(path: Path) -> Dict[str, Any]:
         meta, app_stats = _parse_ooxml_core_and_app(zf)
         if "word/document.xml" not in zf.namelist():
             raise ValueError("Tệp `.docx` không chứa `word/document.xml` hợp lệ.")
-        root = ET.fromstring(zf.read("word/document.xml"))
+        root = ET.fromstring(_read_zip_entry_bounded(zf, "word/document.xml"))
 
     body = next((el for el in root if _xml_local_name(el.tag) == "body"), root)
     paragraphs: List[str] = []
@@ -422,7 +440,7 @@ def extract_pptx_slides(path: Path) -> Dict[str, Any]:
         slides: List[Dict[str, Any]] = []
         for idx, sname in enumerate(slide_names, 1):
             lines = [
-                ln for p in ET.fromstring(zf.read(sname)).iter() if _xml_local_name(p.tag) == "p"
+                ln for p in ET.fromstring(_read_zip_entry_bounded(zf, sname)).iter() if _xml_local_name(p.tag) == "p"
                 and (ln := _clean_whitespace("".join(c.text for c in p.iter() if _xml_local_name(c.tag) == "t" and c.text)))
             ]
             slides.append({"index": idx, "title": lines[0][:100] if lines else f"Slide {idx}", "lines": lines, "text": "\n\n".join(lines)})
@@ -513,18 +531,18 @@ def extract_xlsx_workbook(path: Path, *, sheet_name: str = "", max_rows: int = 5
         names = set(zf.namelist())
         shared = [
             "".join(t.text or "" for t in si.iter() if _xml_local_name(t.tag) == "t")
-            for si in (ET.fromstring(zf.read("xl/sharedStrings.xml")).iter() if "xl/sharedStrings.xml" in names else [])
+            for si in (ET.fromstring(_read_zip_entry_bounded(zf, "xl/sharedStrings.xml")).iter() if "xl/sharedStrings.xml" in names else [])
             if _xml_local_name(si.tag) == "si"
         ]
         rel_map: Dict[str, str] = {}
         if "xl/_rels/workbook.xml.rels" in names:
-            for rel in ET.fromstring(zf.read("xl/_rels/workbook.xml.rels")):
+            for rel in ET.fromstring(_read_zip_entry_bounded(zf, "xl/_rels/workbook.xml.rels")):
                 rid, tgt = rel.attrib.get("Id", ""), rel.attrib.get("Target", "").lstrip("/")
                 if rid and tgt:
                     rel_map[rid] = tgt if tgt.startswith("xl/") else f"xl/{tgt}"
         sheet_entries: List[Tuple[str, str]] = []
         if "xl/workbook.xml" in names:
-            for idx_s, sh in enumerate(ET.fromstring(zf.read("xl/workbook.xml")).iter()):
+            for idx_s, sh in enumerate(ET.fromstring(_read_zip_entry_bounded(zf, "xl/workbook.xml")).iter()):
                 if _xml_local_name(sh.tag) == "sheet":
                     nm = sh.attrib.get("name", f"Sheet{idx_s + 1}").strip() or f"Sheet{idx_s + 1}"
                     rid = next((av for ak, av in sh.attrib.items() if ak.endswith("}id") or ak == "r:id"), "")
@@ -532,7 +550,7 @@ def extract_xlsx_workbook(path: Path, *, sheet_name: str = "", max_rows: int = 5
         if not sheet_entries:
             sheet_entries = [(f"Sheet {i + 1}", wsf) for i, wsf in enumerate(sorted(n for n in names if re.match(r"^xl/worksheets/sheet\d+\.xml$", n)))]
 
-        sheets_raw = {nm: (_parse_xlsx_worksheet(zf.read(xp), shared, col_cap) if xp in names else []) for nm, xp in sheet_entries}
+        sheets_raw = {nm: (_parse_xlsx_worksheet(_read_zip_entry_bounded(zf, xp), shared, col_cap) if xp in names else []) for nm, xp in sheet_entries}
         sheet_names = [s[0] for s in sheet_entries] or ["Sheet1"]
         active = sheet_name if sheet_name in sheet_names else sheet_names[0]
         active_rows = sheets_raw.get(active, [])
